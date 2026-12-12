@@ -1,0 +1,23 @@
+{
+  "id": "k1dc",
+  "name": "K1 Modern Driver Compatibility",
+  "author": "Synchro",
+  "version": "2.0.1",
+  "licence": "MPL-2.0",
+  "source": "https://codeberg.org/Synchro/kotor-modern-driver-compatibility",
+  "origin": "https://codeberg.org/Synchro/kotor-modern-driver-compatibility/releases/download/v2.0.1/k1-modern-driver-compatibility-v2.0.1-standalone.zip",
+  "originSha256": "A1B4F998B0D32846FEC71C9B478E4350A1F8E6C35E2FA524C80A8467C4F0CE65",
+  "fetched": "2026-12-12",
+  "file": "k1-modern-driver-compatibility.asi",
+  "size": 596992,
+  "sha256": "E6DB3BE49EACC0A0F9A60A3909F5E29B9B44618DEB6D221CF6BB02DC20DF1CB7",
+  "modified": false,
+  "sites": [
+    ["0x004260D9", 6], ["0x004264A2", 9], ["0x00426529", 13], ["0x00428859", 5], ["0x0042BC21", 6],
+    ["0x0042BCB5", 6], ["0x0042BD3F", 6], ["0x0042BDD0", 6], ["0x0042BE3A", 6], ["0x004367D4", 5],
+    ["0x004373BD", 5], ["0x0043D0F2", 5], ["0x0044DF8E", 5], ["0x0045F7E7", 2], ["0x0045FA6C", 2],
+    ["0x00470D51", 5], ["0x00470EB6", 12], ["0x00474FCA", 5], ["0x004755A8", 5], ["0x0048741B", 5],
+    ["0x0048AB8F", 5], ["0x0048AD63", 5], ["0x0048AE0E", 5], ["0x0048B537", 5], ["0x0048B544", 5],
+    ["0x0048B5D4", 5], ["0x0048C59A", 5], ["0x00740968", 23]
+  ]
+}

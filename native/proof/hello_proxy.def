@@ -1,4 +1,0 @@
-LIBRARY hello-proxy
-EXPORTS
-    RelightProofAnswer
-    RelightProofTick = kernel32.GetTickCount
