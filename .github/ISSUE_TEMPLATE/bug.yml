@@ -1,0 +1,34 @@
+name: Something does not work
+description: The tool misbehaves, or the game has a problem with Relight installed.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please do not attach game files or screenshots of other people's content. Never paste the game's exe.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `relight doctor --json`
+      description: It contains your game folder path; edit your user name out if you prefer.
+      render: json
+    validations: { required: true }
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics chip and driver version
+      placeholder: Intel Arc 140V, driver 32.0.101.xxxx
+  - type: input
+    id: screen
+    attributes:
+      label: Screen resolution and Windows display scaling
+      placeholder: 1920x1200 at 125%
+  - type: input
+    id: version
+    attributes:
+      label: Relight version (`relight --version`)
+    validations: { required: true }

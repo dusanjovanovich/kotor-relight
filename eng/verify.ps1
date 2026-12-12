@@ -1,0 +1,53 @@
+#!/usr/bin/env pwsh
+# The full gate, before a merge: everything in check, plus coverage, end-to-end tests,
+# a dependency audit, the native build (when the toolchain is installed) and a docs check.
+# Usage: pwsh eng/verify.ps1 [-Floor 70]
+param([int]$Floor = 70, [switch]$NoExit)
+. "$PSScriptRoot/lib.ps1"
+Set-Location $RepoRoot
+$results = Join-Path $RepoRoot 'artifacts/coverage'
+
+Step 'format' { dotnet format Relight.slnx --verify-no-changes --no-restore }
+Step 'build' { dotnet build Relight.slnx --nologo -v q }
+Step 'tests with coverage' {
+    Remove-Item -Recurse -Force $results -ErrorAction SilentlyContinue
+    foreach ($project in 'Relight.Core.Tests', 'Relight.Cli.Tests') {
+        dotnet test --project "tests/$project" --no-build --coverage --coverage-output-format cobertura --coverage-output "$results/$project.xml"
+        if ($LASTEXITCODE -ne 0) { return }
+    }
+}
+Step "coverage floor ($Floor%)" {
+    $covered = 0; $valid = 0; $seen = @{}
+    foreach ($file in Get-ChildItem $results -Filter *.xml) {
+        foreach ($package in ([xml](Get-Content $file.FullName)).coverage.packages.package) {
+            # Shipped code only, and each assembly once (take the report that covers it best).
+            if ($package.name -notmatch '^(relight|Relight\.(Core|Infrastructure))') { continue }
+            $lines = @($package.classes.class.lines.line)
+            $hit = @($lines | Where-Object { [int]$_.hits -gt 0 }).Count
+            if (-not $seen.ContainsKey($package.name) -or $seen[$package.name].Hit -lt $hit) {
+                $seen[$package.name] = @{ Hit = $hit; All = $lines.Count }
+            }
+        }
+    }
+    foreach ($entry in $seen.GetEnumerator()) {
+        $covered += $entry.Value.Hit; $valid += $entry.Value.All
+        Write-Output ("{0}: {1}/{2}" -f $entry.Key, $entry.Value.Hit, $entry.Value.All)
+    }
+    if ($valid -eq 0) { throw 'No coverage data was produced.' }
+    $percent = [math]::Round(100 * $covered / $valid, 1)
+    Set-Content (Join-Path $results 'summary.txt') "$percent"
+    if ($percent -lt $Floor) { throw "Line coverage is $percent%, below the floor of $Floor%." }
+}
+Step 'end-to-end tests' { dotnet test --project tests/Relight.E2E --no-build }
+Step 'no stray snapshots' {
+    $received = Get-ChildItem -Recurse -Filter '*.received.txt' tests
+    if ($received) { throw "Unreviewed snapshot output: $($received.Name -join ', ')" }
+}
+Step 'dependency audit' {
+    $report = dotnet list Relight.slnx package --vulnerable --include-transitive 2>&1 | Out-String
+    if ($report -match 'has the following vulnerable packages') { throw $report }
+}
+Step 'native build' { & "$PSScriptRoot/native.ps1" }
+Step 'docs' { & "$PSScriptRoot/docs-check.ps1" }
+if ($NoExit) { if ($Failures.Count -gt 0) { exit 1 }; return }
+Complete 'verify'
