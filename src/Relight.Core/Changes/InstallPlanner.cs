@@ -175,7 +175,9 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         var name = profiles.Profile.IniName;
         steps.AddRange(retired.Select(op => new PlanStep(op.Before is null ? $"Remove {op.Key} from {name}  (widescreen off)" : $"Put {op.Key} back to {op.Before} in {name}  (widescreen off)", false)));
-        var clearGuard = state.Relight.LastRun.Strikes > 0;
+        var lines = state.Relight.LastRun.Lines;
+        var clearGuard = lines.Any(l => l.StartsWith("stopped:", StringComparison.Ordinal) && l.Contains("did not finish", StringComparison.Ordinal))
+            || (lines.Contains("applying") && !lines.Contains("healthy") && !lines.Contains("exit"));
         if (clearGuard)
         {
             steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)", false));
@@ -245,6 +247,11 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         switch (options.Resolution)
         {
             case ResolutionChoice.Off:
+                if (StateReader.WideOf(existing) is not null && state.Location.Path is not null && !IniWritable(state, state.Location.Path))
+                {
+                    refusals.Add($"{profiles.Profile.IniName} cannot be written (missing or read-only), so the size cannot be put back. Fix that, then run this again.");
+                }
+
                 return null;
             case ResolutionChoice.Keep:
                 size = StateReader.WideOf(existing);
@@ -269,7 +276,13 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return null;
         }
 
-        if (state.Display.Modes.Count > 0 && !state.Display.Offers(size.Width, size.Height))
+        if (state.Display.Modes.Count == 0)
+        {
+            refusals.Add($"The screen's modes cannot be read here, so Relight cannot check that it offers {size}. It only sets a size it has checked.");
+            return null;
+        }
+
+        if (!state.Display.Offers(size.Width, size.Height))
         {
             refusals.Add($"This screen does not offer {size} at 32-bit colour. The game would fall back to a small 4:3 size.");
             return null;
@@ -298,6 +311,9 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         return size;
     }
 
+    private bool IniWritable(GameState state, string game) =>
+        state.IniExists && !files.File.GetAttributes(reader.InGame(game, profiles.Profile.IniName)).HasFlag(FileAttributes.ReadOnly);
+
     /// <summary>
     /// Adds the ini changes and returns the earlier install's ini changes that are no longer wanted
     /// (to be undone first).
@@ -325,7 +341,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         var ini = IniEditor.Parse(files.File.ReadAllBytes(path));
-        var settings = new List<(string Key, string Value)> { ("V-Sync", "1"), ("RefreshRate", RefreshRate(state, ini, wide, notes).ToString(System.Globalization.CultureInfo.InvariantCulture)) };
+        var settings = new List<(string Key, string Value)> { ("V-Sync", "1"), ("RefreshRate", RefreshRate(state, ini, wide, StateReader.BeforeWide(existing), notes).ToString(System.Globalization.CultureInfo.InvariantCulture)) };
         if (wide is not null)
         {
             settings.Add(("Width", wide.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -351,9 +367,11 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
     /// rate together; if the screen has no such mode it falls back to a small size without a word.
     /// So the rate must be one the screen offers at the size the game will ask for.
     /// </summary>
-    private static int RefreshRate(GameState state, IniEditor ini, ScreenSize? wide, List<string> notes)
+    private static int RefreshRate(GameState state, IniEditor ini, ScreenSize? wide, ScreenSize? beforeWide, List<string> notes)
     {
-        var size = wide ?? ScreenSize.Parse($"{ini.Get(GraphicsSection, "Width")}x{ini.Get(GraphicsSection, "Height")}");
+        // The size the game will have after this install: the widescreen size; or, when widescreen
+        // is being switched off, the size it had before widescreen; or what the ini says now.
+        var size = wide ?? beforeWide ?? ScreenSize.Parse($"{ini.Get(GraphicsSection, "Width")}x{ini.Get(GraphicsSection, "Height")}");
         var rates = size is null ? [] : state.Display.RatesFor(size.Width, size.Height);
         if (rates.Count == 0 || rates.Contains(DesignedRate))
         {

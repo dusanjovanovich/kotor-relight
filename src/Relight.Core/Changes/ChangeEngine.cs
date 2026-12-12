@@ -394,7 +394,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 done.Add($"Removed {op.Target.Replace('/', '\\')}");
                 break;
 
-            case OpKind.IniKey when (state == OpState.After || reader.IsOurs(journal, op)) && state != OpState.Before && op.Before != op.After:
+            // An earlier install's value still counts as ours only while an update is unfinished.
+            // Once the install is complete, a setting that differs from ours is the player's.
+            case OpKind.IniKey when (state == OpState.After || (journal.Phase != JournalPhase.Installed && reader.IsOurs(journal, op))) && state != OpState.Before && op.Before != op.After:
                 var iniPath = reader.InGame(game, op.Target);
                 if (files.File.GetAttributes(iniPath).HasFlag(FileAttributes.ReadOnly))
                 {

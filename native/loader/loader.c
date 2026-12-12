@@ -3,10 +3,11 @@
  *   game starts -> Windows loads this DLL -> every Bink call is forwarded (proxy.def) to the
  *   game's own library, kept as relight_bink.dll
  *
- *   DllEntry      reads relight\relight.cfg (one small file), and, only if widescreen is on,
- *                 sets the START GATE; then starts one thread and returns.
+ *   DllEntry      reads relight\relight.cfg and the previous log (two small files): the CRASH
+ *                 GUARD decides whether this start does anything. Then, only if widescreen is
+ *                 on, it sets the START GATE; starts one thread and returns.
  *
- *   the thread    1. crash guard: did the last start die with our changes in?     yes -> stop
+ *   the thread    1. crash guard said no?                                         yes -> stop
  *                 2. is this the Steam game we know?                              no  -> stop
  *                 3. graphics fix: fingerprint the file, load it only if it is the pinned one
  *                 4. wait until Steam has unwrapped the game's code (or the gate is reached)
@@ -25,7 +26,7 @@
  * written to relight\relight.log, which `relight status` and `relight verify` read.
  *
  * Rules this file keeps (each answers a fault found in the loaders it replaces):
- *   - under the loader lock: no waiting, no library loading; one small file read and a few
+ *   - under the loader lock: no waiting, no library loading; two small file reads and a few
  *     pointer writes only;
  *   - one writer: only the thread reads files, logs, checks and patches;
  *   - never a partly applied group of patches;
@@ -71,11 +72,21 @@ static u32 code_start, code_end;         /* the game's first code section */
  * single aligned word, and only one of them waits on the other. */
 #define GATE_OFF 0          /* not set */
 #define GATE_SET 1          /* slots point at the wrappers */
-#define GATE_REACHED 2      /* the game's code called a wrapper and is being held */
-#define GATE_OPEN 3         /* the thread is done; the game may go on */
-#define GATE_CLOSED 4       /* too late: wrappers pass straight through */
+#define GATE_REACHED 2      /* the game's code called a wrapper and waits, for a limited time */
+#define GATE_PATCHING 3     /* the thread has seen it and is patching; the game waits until done */
+#define GATE_OPEN 4         /* the thread is done; the game may go on */
+#define GATE_CLOSED 5       /* missed or given up: wrappers pass straight through */
+/* Every change of state is a compare-and-swap, so for each step exactly one side wins:
+ *   SET -> REACHED       the game's thread (and it alone then puts the slots back)
+ *   SET -> CLOSED        the loader's thread (and it alone then puts the slots back)
+ *   REACHED -> PATCHING  the loader's thread: only now may anything "early" be applied
+ *   REACHED -> CLOSED    the game's thread, when it has waited long enough: nothing early any more
+ *   REACHED -> OPEN      the loader's thread, when it has nothing to apply
+ *   PATCHING -> OPEN     the loader's thread, when it is done */
 static volatile u32 gate_state;
 static volatile u32 gate_reached_at;
+static int guard_skip;      /* the crash guard says: apply nothing on this start */
+static u32 guard_strikes;
 
 /* ------------------------------------------------------------------ logging */
 
@@ -281,7 +292,8 @@ static void set_slot(u32 *slot, u32 value)
     }
 }
 
-/* Puts back every slot that still points at us. Safe to call twice, from either thread. */
+/* Puts back every slot that still points at us. Called by exactly one thread: whichever moved
+ * the gate out of SET. */
 static void restore_slots(void)
 {
     int i;
@@ -297,13 +309,26 @@ static void restore_slots(void)
 static void gate(u32 caller)
 {
     u32 began;
-    if (caller < code_start || caller >= code_end || !GATE_MOVE(GATE_SET, GATE_REACHED)) {
+    if (caller < code_start || caller >= code_end) {
+        return;
+    }
+    began = GetTickCount();
+    gate_reached_at = began;
+    if (!GATE_MOVE(GATE_SET, GATE_REACHED)) {
         return;
     }
     restore_slots();
-    began = GetTickCount();
-    gate_reached_at = began;
     while (gate_state == GATE_REACHED && GetTickCount() - began < GATE_HOLD_MS) {
+        Sleep(1);
+    }
+    /* Waited long enough with nobody answering: close the gate ourselves. From this moment the
+     * thread can no longer treat this start as "early". */
+    if (GATE_MOVE(GATE_REACHED, GATE_CLOSED)) {
+        return;
+    }
+    /* The thread is patching. That is memory writes only and takes milliseconds; wait it out,
+     * with a generous limit so that nothing here can hold the game for good. */
+    while (gate_state == GATE_PATCHING && GetTickCount() - began < GATE_HOLD_MS * 4) {
         Sleep(1);
     }
 }
@@ -659,11 +684,17 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
     return rl_guard(old_log, got, strikes);
 }
 
-static void close_gate(void)
+/* Ends the gate from the thread's side, whatever state it is in. */
+static void release_gate(void)
 {
-    /* From here on a wrapper passes straight through, and the slots are the game's again. */
-    (void)GATE_MOVE(GATE_SET, GATE_CLOSED);
-    restore_slots();
+    if (GATE_MOVE(GATE_PATCHING, GATE_OPEN)) {
+        return;                     /* we were patching: done, the game goes on */
+    }
+    if (GATE_MOVE(GATE_SET, GATE_CLOSED)) {
+        restore_slots();            /* never reached: the slots are the game's again */
+        return;
+    }
+    (void)GATE_MOVE(GATE_REACHED, GATE_OPEN); /* the game arrived just now: nothing to wait for */
 }
 
 static DWORD WINAPI loader_thread(void *unused)
@@ -676,11 +707,11 @@ static DWORD WINAPI loader_thread(void *unused)
 
     log_path = path_to(L"relight\\relight.log");
     if (log_path == 0) {
-        close_gate();
-        gate_state = GATE_OPEN;
+        release_gate();
         return 0;
     }
-    skip = crash_guard(log_path, &strikes);
+    skip = guard_skip;
+    strikes = guard_strikes;
     /* Kept open, and readable by others, for as long as the game runs. */
     log_file = CreateFileW(log_path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     log_text("relight-loader " RELIGHT_LOADER_VERSION " strikes=");
@@ -713,7 +744,8 @@ static DWORD WINAPI loader_thread(void *unused)
          * if that call never comes) it is when the places to patch show the expected code. */
         for (;;) {
             if (gate_state == GATE_REACHED) {
-                early = 1;
+                /* Only if we win this step is the game still waiting for us. */
+                early = GATE_MOVE(GATE_REACHED, GATE_PATCHING);
                 break;
             }
             if (group_is_stock(&rl_memfix)) {
@@ -732,11 +764,16 @@ static DWORD WINAPI loader_thread(void *unused)
             Sleep(POLL_MS);
             waited += POLL_MS;
         }
-        if (!early) {
-            close_gate();
-            early = gate_state == GATE_REACHED; /* the game's call arrived at the very last moment */
+        if (!early && gate_state != GATE_OFF) {
+            /* Not reached in time. Close it; if the game's call arrives at this very moment,
+             * take it after all. */
+            if (GATE_MOVE(GATE_SET, GATE_CLOSED)) {
+                restore_slots();
+            } else {
+                early = GATE_MOVE(GATE_REACHED, GATE_PATCHING);
+            }
         }
-        if (gate_state == GATE_REACHED || gate_state == GATE_CLOSED) {
+        if (gate_state != GATE_OFF) {
             log_text(early ? "gate reached\r\n" : "gate missed\r\n");
         }
 
@@ -779,22 +816,21 @@ static DWORD WINAPI loader_thread(void *unused)
         }
     }
 
-#ifdef RELIGHT_DIAG
-    if (applied && group_is_stock(&rl_wide)) {
-        diag_dump(); /* only once the code is unwrapped, and only in the diagnostic build */
-    }
-#endif
-
     /* Let the game go on. */
-    if (gate_state == GATE_REACHED) {
+    if (early) {
         u32 held = GetTickCount() - gate_reached_at;
-        gate_state = GATE_OPEN;
+        release_gate();
         log_text("gate released held=");
         log_number(held);
         log_text(" ms\r\n");
     } else {
-        close_gate();
+        release_gate();
     }
+#ifdef RELIGHT_DIAG
+    if (applied) {
+        diag_dump(); /* the diagnostic build only; after the game has been let go */
+    }
+#endif
     log_text("done\r\n");
 
     if (applied) {
@@ -819,21 +855,27 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
         if (!find_game_dir()) {
             return 1;
         }
+        const WCHAR *log_path;
         config_found = read_config();
-        /* The gate is only set when widescreen is switched on. Without it this DLL behaves
-         * exactly as it did before the gate existed. */
-        if (config_found && config.enabled && config.width != 0) {
+        /* What the last start left in the log decides whether this one does anything at all,
+         * the gate included. (Read here, before path_buffer is used for anything else.) */
+        log_path = path_to(L"relight\\relight.log");
+        guard_skip = log_path != 0 && crash_guard(log_path, &guard_strikes);
+        /* The gate is only set when widescreen is switched on and the crash guard allows this
+         * start. Without it this DLL behaves exactly as it did before the gate existed. */
+        if (config_found && config.enabled && config.width != 0 && !guard_skip) {
             set_gate();
         }
         thread = CreateThread(0, 0, loader_thread, 0, 0, 0);
         if (thread != 0) {
             CloseHandle(thread);
         } else {
-            close_gate();
+            release_gate();
         }
     } else if (reason == DLL_PROCESS_DETACH && log_file != INVALID_HANDLE_VALUE) {
         /* The game is closing in an orderly way: the crash guard reads this line next time. */
-        log_text("exit\r\n");
+        /* On a line of its own even if the thread was stopped in the middle of writing one. */
+        log_text("\r\nexit\r\n");
     }
     return 1;
 }

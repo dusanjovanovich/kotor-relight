@@ -151,6 +151,14 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         return width is null || height is null ? null : ScreenSize.Parse($"{width}x{height}");
     }
 
+    /// <summary>The size the game had before an install switched widescreen on, if the journal records one.</summary>
+    public static ScreenSize? BeforeWide(Journal? journal)
+    {
+        var width = journal?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == "Width")?.Before;
+        var height = journal?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == "Height")?.Before;
+        return width is null || height is null ? null : ScreenSize.Parse($"{width}x{height}");
+    }
+
     private LoaderRun ReadLastRun(string gamePath)
     {
         var log = InGame(gamePath, GameFiles.LoaderLog);

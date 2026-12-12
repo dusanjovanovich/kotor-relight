@@ -40,8 +40,14 @@ that could hang the game. What the research found:
 - **Late is late.** If the gate is not reached within 250 ms of the code being unwrapped,
   widescreen is not applied and the log says so. The crash guards and the graphics fix still are.
 - **Blast radius.** With widescreen off no gate is set and the loader does what M2's did.
+- **One winner per step.** The gate's state only changes by compare-and-swap. The game's thread
+  gives up after three seconds by closing the gate itself, so the loader's thread can never
+  treat a start as early after the game has moved on; and only the side that takes the gate out
+  of its first state puts the import slots back.
 - **Loader-lock rule, reworded:** under the loader lock, nothing that waits and no library
-  loading; one small file read (`relight.cfg`) and a few pointer writes are allowed.
+  loading; two small file reads (`relight.cfg`, the previous log) and a few pointer writes are
+  allowed. The crash guard is decided there, before the gate, so a start the guard switches off
+  has no gate either.
 - **Crash guard from the log**, no marker file: `applying`, then `healthy` after 30 s or `exit` on
   a clean close. A previous log with `applying` and neither of the others is a strike. One strike
   skips the next start; two in a row stay off until `relight install` removes the log.

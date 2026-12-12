@@ -320,6 +320,83 @@ public class WidescreenTests
     }
 
     [Fact]
+    public void A_size_is_never_written_when_the_screen_cannot_be_asked()
+    {
+        var game = FakeGame.Create();
+        game.Display.Offered.Clear();
+
+        Assert.Contains(Plan(game, Exact(1920, 1080)).Refusals, r => r.Contains("cannot be read", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Switching_widescreen_off_picks_the_refresh_rate_for_the_size_the_game_goes_back_to()
+    {
+        // A panel with 1920x1200 only at 120 Hz, and the usual 4:3 sizes at 60.
+        var game = FakeGame.Create();
+        game.Display.Connect(new DisplayMode(1920, 1200, 32, 120));
+        var before = game.Snapshot();
+        var rig = game.Rig();
+
+        rig.Install(Native);
+        Assert.Contains("RefreshRate=120", Ini(game), StringComparison.Ordinal);
+
+        rig.Install(new InstallOptions(Resolution: ResolutionChoice.Off));
+        Assert.Contains("Width=1280", Ini(game), StringComparison.Ordinal);
+        Assert.Contains("RefreshRate=60", Ini(game), StringComparison.Ordinal);
+
+        rig.Uninstall();
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public void Switching_widescreen_off_is_refused_while_the_settings_file_cannot_be_written()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install(Native);
+        game.Files.File.SetAttributes(game.InGame("swkotor.ini"), FileAttributes.ReadOnly);
+
+        var plan = Plan(game, new InstallOptions(Resolution: ResolutionChoice.Off));
+
+        Assert.Contains(plan.Refusals, r => r.Contains("cannot be written", StringComparison.Ordinal));
+        Assert.Equal("1920x1200", rig.Inspector.Inspect(null).Relight.Wide); // still on, and still said to be on
+    }
+
+    [Fact]
+    public void After_a_finished_size_change_a_value_the_player_sets_is_theirs_even_if_relight_once_wrote_it()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install(Native);                    // Height 1200
+        rig.Install(Exact(1920, 1080));         // Height 1080, earlier value 1200 remembered
+        var ini = game.InGame("swkotor.ini");
+        game.Files.File.WriteAllText(ini, Ini(game).Replace("Height=1080", "Height=1200", StringComparison.Ordinal)); // the player, in the game's options
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+
+        Assert.Contains("Height=1200", Ini(game), StringComparison.Ordinal);
+        Assert.Contains("Width=1280", Ini(game), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("relight-loader 2 strikes=1\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n", false)]
+    [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n\r\nexit\r\n", false)]
+    [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n", true)]
+    [InlineData("relight-loader 2 strikes=1\r\nstopped: the last start did not finish; nothing is applied this time\r\ndone\r\n\r\nexit\r\n", true)]
+    public void The_crash_guard_is_reset_only_when_it_has_something_against_the_last_start(string log, bool reset)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Add("relight/relight.log", log);
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+
+        Assert.Equal(reset, plan.ClearGuard);
+        Assert.Equal(!reset, plan.NothingToDo);
+    }
+
+    [Fact]
     public void The_installer_and_the_loader_agree_on_the_list_of_sizes()
     {
         var source = File.ReadAllText(Path.Combine(RepoPaths.Root, "native", "loader", "cfg.c"));
