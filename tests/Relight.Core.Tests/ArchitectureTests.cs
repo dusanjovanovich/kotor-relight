@@ -59,6 +59,22 @@ public class ArchitectureTests
     }
 
     [Fact]
+    public void The_banned_api_lists_are_named_so_the_analyzer_reads_them()
+    {
+        // The analyzer only picks up files called BannedSymbols*.txt. With any other name the
+        // bans are silently off (this happened once; see docs/history.md, M1).
+        var files = Directory.GetFiles(Path.Combine(RepoPaths.Root, "eng", "banned"));
+        var props = File.ReadAllText(Path.Combine(RepoPaths.Root, "Directory.Build.props"));
+
+        Assert.NotEmpty(files);
+        Assert.All(files, file =>
+        {
+            Assert.StartsWith("BannedSymbols.", Path.GetFileName(file), StringComparison.Ordinal);
+            Assert.Contains("eng/banned/" + Path.GetFileName(file), props, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public void Everyone_credited_in_the_tool_is_credited_in_the_repository()
     {
         var file = File.ReadAllText(Path.Combine(RepoPaths.Root, "CREDITS.md"));

@@ -168,7 +168,7 @@ suspicion and make the files checkable:
 | Measure | What it means | Planned for |
 |---------|---------------|-------------|
 | Source in the open | Every line of the tool and of our DLLs is in the repository under GPL-3.0. | M1 onward |
-| Reproducible builds | The build is deterministic: building the same source again gives the same bytes, so anyone can confirm that a released file comes from the published source. | M1 (tool), M3 (DLLs) |
+| Reproducible builds | The build is deterministic: building the same source again gives the same bytes, so anyone can confirm that a released file comes from the published source. | Not checked yet: deterministic settings are on for the tool, but nobody has compared two builds byte for byte (M5) |
 | No packing | No compression, no self-extracting exe, no obfuscation, no trimming tricks. The files are plain and inspectable. | M1 onward |
 | Published hashes | Every release lists the SHA-256 of each file. Third-party binaries we bundle unmodified (Synchro's fix) are pinned by the author's own published hash, and the tool checks them before installing. | M2 onward |
 | No network code | The tool never downloads, updates, or reports anything. There is no network code in it at all. | M1 onward |

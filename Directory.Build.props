@@ -42,12 +42,12 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(IsShippedCode)' == 'true'">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/network.txt" Link="BannedSymbols.network.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/BannedSymbols.Network.txt" />
   </ItemGroup>
   <ItemGroup Condition="'$(IsShippedCode)' == 'true' And '$(MSBuildProjectName)' != 'Relight.Cli'">
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/console.txt" Link="BannedSymbols.console.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/BannedSymbols.Console.txt" />
   </ItemGroup>
   <ItemGroup Condition="'$(IsShippedCode)' == 'true' And '$(RelightPureLayer)' == 'true'">
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/platform.txt" Link="BannedSymbols.platform.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/BannedSymbols.Platform.txt" />
   </ItemGroup>
 </Project>

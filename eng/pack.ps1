@@ -17,7 +17,7 @@ Step 'publish' {
 Step 'zip and checksums' {
     $exe = Join-Path $stage 'relight.exe'
     if (-not (Test-Path $exe)) { throw 'relight.exe was not produced.' }
-    $version = (dotnet msbuild src/Relight.Cli -getProperty:Version -p:Configuration=Release).Trim()
+    $version = (dotnet msbuild src/Relight.Cli -t:MinVer -getProperty:MinVerVersion -p:Configuration=Release | Select-Object -Last 1).Trim()
     foreach ($doc in 'LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md', 'CREDITS.md', 'README.md') { Copy-Item $doc $stage }
     Get-ChildItem $stage -Filter *.pdb | Remove-Item
     $zip = Join-Path $Output "relight-$version-$Runtime.zip"

@@ -12,7 +12,7 @@ Each promise names what enforces it. The reasoning is in [docs/safety.md](docs/s
 
 | Promise | Enforced by |
 |---|---|
-| No network use of any kind | Banned-API analyzer on every shipped project (`eng/banned/network.txt`); an architecture test on the compiled assemblies |
+| No network use of any kind | Banned-API analyzer on every shipped project (`eng/banned/BannedSymbols.Network.txt`); an architecture test on the compiled assemblies |
 | No administrator rights | `asInvoker` in `src/Relight.Cli/app.manifest`; only per-user registry access exists in the code |
 | Never edits the game's exe on disk | There is no code path that writes it; from M2 a test asserts the exe's fingerprint is unchanged by every command |
 | Never changes a game it cannot identify | Exe builds are matched by SHA-256 against a built-in list that cannot be extended at run time |

@@ -68,7 +68,7 @@ antivirus exclusion.
 No downloads, no update check, no telemetry, no crash upload. Everything the tool needs is inside
 the zip.
 
-*Enforced by:* `eng/banned/network.txt` (build error on any use of HTTP, sockets or DNS types in
+*Enforced by:* `eng/banned/BannedSymbols.Network.txt` (build error on any use of HTTP, sockets or DNS types in
 shipped code) and `ArchitectureTests.No_shipped_assembly_references_networking`.
 
 ### 7. Bundled binaries are pinned (from M2)

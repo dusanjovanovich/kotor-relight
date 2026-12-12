@@ -65,6 +65,7 @@
         "resolved": "11.1.0",
         "contentHash": "ijeocqwxQWPlcneMvPrPvKbVMTVtqwp3lAOZXuAtMGJFKmzFnFc7W02QsIi8bEZDkpK8ubTz7tLAoSaYVIo7Ng=="
       }
-    }
+    },
+    "net10.0/win-x64": {}
   }
 }
