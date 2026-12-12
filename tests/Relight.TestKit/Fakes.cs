@@ -1,3 +1,6 @@
+using System.IO.Abstractions;
+using Relight.Core;
+using Relight.Core.Changes;
 using Relight.Core.Games;
 using Relight.Core.Ports;
 
@@ -14,6 +17,13 @@ public sealed class FakeRegistry : IRegistryStore
         values.TryGetValue(keyPath + "|" + valueName, out var value) ? value : null;
 
     public void Set(string keyPath, string valueName, string value) => values[keyPath + "|" + valueName] = value;
+
+    public void WriteString(string keyPath, string valueName, string value) => Set(keyPath, valueName, value);
+
+    public void DeleteValue(string keyPath, string valueName) => values.Remove(keyPath + "|" + valueName);
+
+    /// <summary>Everything in the registry, for "nothing changed" checks.</summary>
+    public IReadOnlyDictionary<string, string> All => values;
 }
 
 /// <summary>A process list that says what the test tells it to.</summary>
@@ -40,4 +50,75 @@ public sealed class FakeEnvironment(string dataFolder) : IEnvironment
 public sealed class FakeProfiles(GameProfile profile) : IGameProfileProvider
 {
     public GameProfile Profile { get; } = profile;
+}
+
+/// <summary>A payload of synthetic files with real fingerprints.</summary>
+public sealed class FakePayloadStore : IPayloadStore
+{
+    private readonly Dictionary<string, byte[]> files = new()
+    {
+        ["loader"] = FakeDll.RelightLoader(),
+        ["k1dc"] = "a stand-in for the graphics fix"u8.ToArray(),
+    };
+
+    public bool Complete { get; set; } = true;
+
+    public IReadOnlyList<PayloadItem> Items =>
+    [
+        new PayloadItem("k1dc", "K1 Modern Driver Compatibility", GameFiles.Fingerprint(files["k1dc"]), files["k1dc"].Length, "2.0.1", "MPL-2.0", "https://example.invalid/source"),
+        .. Complete ? [new PayloadItem("loader", "Relight loader", GameFiles.Fingerprint(files["loader"]), files["loader"].Length, "1", "GPL-3.0-only", "built from source")] : Array.Empty<PayloadItem>(),
+    ];
+
+    public string Licences => "Licence texts would be here.\r\n";
+
+    public byte[] Read(string id) => files[id];
+
+    /// <summary>Swaps a payload file, as a newer Relight would bring a newer loader.</summary>
+    public void Replace(string id, byte[] bytes) => files[id] = bytes;
+}
+
+/// <summary>A lock the test can mark as taken.</summary>
+public sealed class FakeLock : IInstanceLock
+{
+    public bool Busy { get; set; }
+
+    public IDisposable? TryAcquire(string folder) => Busy ? null : new Held();
+
+    private sealed class Held : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+}
+
+/// <summary>The Core services wired to a fake PC, as the tool wires them to the real one.</summary>
+public sealed class Rig
+{
+    public Rig(FakeGame game)
+    {
+        Journals = new JournalStore(game.Files, game.Environment);
+        Reader = new StateReader(game.Files, game.Registry, Journals);
+        Inspector = new GameInspector(game.Files, game.Registry, game.Processes, game.Profiles, new GameLocator(game.Files, game.Registry, game.Environment, game.Profiles), Reader);
+        Planner = new InstallPlanner(game.Files, game.Registry, game.Payload, Journals, Reader, game.Profiles);
+        Engine = new ChangeEngine(game.Files, game.Registry, game.Payload, Journals, Reader, game.Profiles, TimeProvider.System);
+    }
+
+    public JournalStore Journals { get; }
+
+    public StateReader Reader { get; }
+
+    public GameInspector Inspector { get; }
+
+    public InstallPlanner Planner { get; }
+
+    public ChangeEngine Engine { get; }
+
+    /// <summary>Plans and applies an install with everything on.</summary>
+    public ChangeResult Install(InstallOptions? options = null) =>
+        Engine.Install(Planner.Plan(Inspector.Inspect(null), options ?? new InstallOptions(), "0.0.0-test"));
+
+    /// <summary>Uninstalls from the journal.</summary>
+    public ChangeResult Uninstall(bool restoreSettingsFile = false) =>
+        Engine.Remove(Journals.Read(Inspector.Inspect(null).Location.Path!)!, restoreSettingsFile);
 }

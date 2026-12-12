@@ -23,6 +23,10 @@ internal static class HomeView
         [
             ("relight status", "Show the game, its exe, other mods and current settings"),
             ("relight doctor", "Run health checks and say what to fix"),
+            ("relight install", "Install, repair or update Relight in the game (shows the plan and asks first)"),
+            ("relight verify", "Check an install and what happened the last time the game started"),
+            ("relight uninstall", "Remove Relight and put back what it changed"),
+            ("relight restore", "Uninstall, and put the game's settings file back exactly as it was"),
             ("relight about", "Credits, licences and what this tool is"),
         ]);
         screen.Line();
@@ -31,11 +35,14 @@ internal static class HomeView
         [
             ("--game-dir <folder>", "Use this game folder instead of looking in Steam"),
             ("--json", "Print the result as JSON (for scripts)"),
+            ("--dry-run", "Show what a command would do, then stop"),
+            ("--yes, --no-input", "Do it without asking; never ask (for scripts)"),
+            ("--verbosity <level>", "quiet, normal or detailed"),
             ("--no-color", "Plain text, no colour"),
             ("--help, --version", "Help for any command; the version"),
         ]);
         screen.Line();
-        screen.Line(screen.Muted("This version only looks. It changes nothing on your PC."));
+        screen.Line(screen.Muted("Only install, uninstall and restore change anything, and each shows its plan and asks first."));
     }
 
     private static void Rows(Screen screen, IEnumerable<(string Left, string Right)> rows)
@@ -118,13 +125,45 @@ internal static class StatusView
             game.AddRow(screen.Muted("Fingerprint"), Markup.Escape($"{hash[..8]}...{hash[^8..]}  ({state.Exe.Size.ToString("N0", CultureInfo.InvariantCulture)} bytes)"));
         }
 
+        var bink = state.Bink.Kind switch
+        {
+            BinkKind.Original => "the game's own",
+            BinkKind.RelightProxy => "Relight's loader",
+            BinkKind.ForeignProxy => Mark(screen, CheckStatus.Fail) + " another mod's loader",
+            BinkKind.Missing => Mark(screen, CheckStatus.Fail) + " missing",
+            _ => Mark(screen, CheckStatus.Fail) + " not a 32-bit library",
+        };
+        game.AddRow(screen.Muted("Video library"), bink + (state.Bink.Sha256 is { } binkHash ? Markup.Escape($"  ({binkHash[..8]}...{binkHash[^8..]})") : string.Empty));
         game.AddRow(screen.Muted("Running"), state.GameRunning ? Mark(screen, CheckStatus.Warn) + " yes" : "no");
         screen.Console.Write(game);
 
         screen.Line();
         screen.Heading("Relight");
         var relight = Grid();
-        relight.AddRow(screen.Muted("Installed"), state.RelightInstalled ? "yes" : "no");
+        var info = state.Relight;
+        var mark = info.Status switch
+        {
+            RelightStatus.Installed => Mark(screen, CheckStatus.Pass) + " ",
+            RelightStatus.NotInstalled => string.Empty,
+            RelightStatus.Damaged => Mark(screen, CheckStatus.Fail) + " ",
+            _ => Mark(screen, CheckStatus.Warn) + " ",
+        };
+        relight.AddRow(screen.Muted("State"), mark + Markup.Escape(info.Summary));
+        foreach (var problem in info.Problems)
+        {
+            relight.AddRow(string.Empty, Markup.Escape(problem));
+        }
+
+        if (info.Status != RelightStatus.NotInstalled)
+        {
+            var run = Relight.Core.Changes.LastRun.Check(state);
+            relight.AddRow(screen.Muted("Last game start"), Mark(screen, run.Status) + " " + Markup.Escape(run.Detail));
+            if (info.DataFolder is not null)
+            {
+                relight.AddRow(screen.Muted("Record and backups"), Markup.Escape(info.DataFolder));
+            }
+        }
+
         screen.Console.Write(relight);
 
         screen.Line();
@@ -192,9 +231,15 @@ internal static class StatusView
 /// <summary>What `relight doctor` shows.</summary>
 internal static class DoctorView
 {
-    public static void Render(Screen screen, DoctorReport report)
+    public static void Render(
+        Screen screen,
+        DoctorReport report,
+        string heading = "Health checks",
+        string good = "Everything looks good.",
+        string warned = "No blocking problems. {0} thing(s) worth a look.",
+        string failed = "{0} problem(s) to fix before Relight could change this game.")
     {
-        screen.Heading("Health checks");
+        screen.Heading(heading);
         var grid = new Grid()
             .AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(1))
             .AddColumn(new GridColumn().NoWrap().PadRight(3))
@@ -214,8 +259,8 @@ internal static class DoctorView
         var fails = report.Checks.Count(c => c.Status == CheckStatus.Fail);
         var warns = report.Checks.Count(c => c.Status == CheckStatus.Warn);
         var summary = fails > 0
-            ? $"{fails} problem(s) to fix before Relight could change this game."
-            : warns > 0 ? $"No blocking problems. {warns} thing(s) worth a look." : "Everything looks good.";
+            ? string.Format(CultureInfo.InvariantCulture, failed, fails)
+            : warns > 0 ? string.Format(CultureInfo.InvariantCulture, warned, warns) : good;
         var color = fails > 0 ? Theme.Fail : warns > 0 ? Theme.Warn : Theme.Ok;
         screen.Line(screen.Rich ? Theme.Bold(color, summary) : Markup.Escape(summary));
     }
@@ -245,5 +290,104 @@ internal static class AboutView
         screen.Line("  It never uses the network, never asks for administrator rights, and never edits the game's exe.");
         screen.Line("  Not affiliated with or endorsed by Lucasfilm, Disney, BioWare, Aspyr or Valve.");
         screen.Line(screen.Muted("  Star Wars and Knights of the Old Republic are trademarks of their owners."));
+    }
+}
+
+/// <summary>What install, uninstall and restore show: the plan before, the outcome after.</summary>
+internal static class ChangeView
+{
+    public static void Plan(Screen screen, Proposal proposal)
+    {
+        screen.Heading(proposal.Title);
+        var head = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
+        head.AddRow(screen.Muted("Game folder"), Markup.Escape(proposal.GamePath ?? "(not found)"));
+        screen.Console.Write(head);
+        screen.Line();
+        screen.Heading("Plan");
+        var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(1)).AddColumn();
+        for (var i = 0; i < proposal.Steps.Count; i++)
+        {
+            var step = proposal.Steps[i];
+            var number = (i + 1).ToString(CultureInfo.InvariantCulture).PadLeft(2);
+            grid.AddRow(screen.Rich ? Theme.Bold(Theme.Accent, number) : number, step.AlreadyDone ? screen.Muted(step.Text + "  (already so)") : Markup.Escape(step.Text));
+        }
+
+        screen.Console.Write(grid);
+        Notes(screen, proposal.Notes);
+        screen.Line();
+        screen.Line(screen.Muted(proposal.Promise));
+    }
+
+    public static void Result(Screen screen, ChangeReport report, Verbosity verbosity, Relight.Core.ExitCode code)
+    {
+        var printed = report.Plan.Count > 0 && report.Refusals.Count == 0 && report.Outcome != "nothing-to-do" && verbosity != Verbosity.Quiet;
+        if (report.Refusals.Count > 0)
+        {
+            screen.Heading("Refused");
+            Marked(screen, report.Refusals, CheckStatus.Fail);
+            printed = true;
+        }
+
+        if (verbosity != Verbosity.Quiet && report.Done.Count > 0)
+        {
+            screen.Line();
+            screen.Heading("Done");
+            Marked(screen, report.Done, CheckStatus.Pass);
+            printed = true;
+        }
+
+        if (report.Problems.Count > 0)
+        {
+            if (printed)
+            {
+                screen.Line();
+            }
+
+            screen.Heading("Problems");
+            Marked(screen, report.Problems, CheckStatus.Fail);
+            printed = true;
+        }
+
+        var color = code switch
+        {
+            Relight.Core.ExitCode.Ok => Theme.Ok,
+            Relight.Core.ExitCode.Cancelled => Theme.Warn,
+            _ => Theme.Fail,
+        };
+        if (printed)
+        {
+            screen.Line();
+        }
+
+        screen.Line(screen.Rich ? Theme.Bold(color, report.Summary) : Markup.Escape(report.Summary));
+    }
+
+    private static void Marked(Screen screen, IReadOnlyList<string> lines, CheckStatus status)
+    {
+        var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(1)).AddColumn();
+        foreach (var line in lines)
+        {
+            grid.AddRow(StatusView.Mark(screen, status), Markup.Escape(line));
+        }
+
+        screen.Console.Write(grid);
+    }
+
+    private static void Notes(Screen screen, IReadOnlyList<string> notes)
+    {
+        if (notes.Count == 0)
+        {
+            return;
+        }
+
+        screen.Line();
+        screen.Heading("Good to know");
+        var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(1)).AddColumn();
+        foreach (var note in notes)
+        {
+            grid.AddRow(Markup.Escape(screen.Glyphs.Bullet), Markup.Escape(note));
+        }
+
+        screen.Console.Write(grid);
     }
 }

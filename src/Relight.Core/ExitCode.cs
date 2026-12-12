@@ -15,6 +15,9 @@ public enum ExitCode
     /// <summary>The tool refused to act because the state is unknown or unsafe.</summary>
     Refused = 3,
 
-    /// <summary>Cancelled with Ctrl+C.</summary>
+    /// <summary>A change or an undo finished, but something could not be put back; the output lists what.</summary>
+    Incomplete = 4,
+
+    /// <summary>Cancelled with Ctrl+C, or the question was answered with no.</summary>
     Cancelled = 130,
 }

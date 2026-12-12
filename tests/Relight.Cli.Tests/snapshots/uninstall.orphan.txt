@@ -1,0 +1,27 @@
+UNINSTALL
+  Game folder   {PC}/Steam/steamapps/common/swkotor
+
+PLAN
+   1 Put the game's own binkw32.dll back (first, in one step)
+   2 Remove relight_bink.dll
+   3 Remove relight\LICENSES.txt
+   4 Remove relight\relight.cfg
+   5 Remove relight\k1-modern-driver-compatibility.asi
+   6 Remove the log and settings files that were written while the game ran
+
+GOOD TO KNOW
+  - No record of this install was found. The files will be removed; settings changed at install
+    cannot be put back from here.
+
+Settings you changed yourself since install are left as they are.
+
+DONE
+  [ok] Put the game's own binkw32.dll back
+  [ok] Removed relight_bink.dll
+  [ok] Removed relight\LICENSES.txt
+  [ok] Removed relight\relight.cfg
+  [ok] Removed relight\k1-modern-driver-compatibility.asi
+
+Relight's files are removed.
+
+--- exit 0

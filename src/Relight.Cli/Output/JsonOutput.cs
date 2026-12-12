@@ -15,6 +15,7 @@ internal sealed record JsonEnvelope<T>(int SchemaVersion, string RelightVersion,
     DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
 [JsonSerializable(typeof(JsonEnvelope<GameState>))]
 [JsonSerializable(typeof(JsonEnvelope<DoctorReport>))]
+[JsonSerializable(typeof(JsonEnvelope<ChangeReport>))]
 internal sealed partial class OutputJsonContext : JsonSerializerContext;
 
 /// <summary>Writes results as JSON on stdout.</summary>
@@ -27,4 +28,7 @@ internal static class JsonOutput
 
     public static void Write(TextWriter writer, string version, string command, DoctorReport report) =>
         writer.WriteLine(JsonSerializer.Serialize(new JsonEnvelope<DoctorReport>(SchemaVersion, version, command, report), OutputJsonContext.Default.JsonEnvelopeDoctorReport));
+
+    public static void Write(TextWriter writer, string version, string command, ChangeReport report) =>
+        writer.WriteLine(JsonSerializer.Serialize(new JsonEnvelope<ChangeReport>(SchemaVersion, version, command, report), OutputJsonContext.Default.JsonEnvelopeChangeReport));
 }

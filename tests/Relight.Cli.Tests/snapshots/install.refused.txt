@@ -1,0 +1,17 @@
+REFUSED
+  [FAIL] The exe is not Steam's own (Unknown or modified exe). Relight only changes a game it can
+         identify. Steam's "Verify integrity of game files" restores the original.
+  [FAIL] The game is running. Close it first.
+  [FAIL] Another mod is installed: KMRP (KOTOR Modern Restoration Patch). Changes the same parts of
+         the game. Use its own "Restore Original" first.
+  [FAIL] Another mod is installed: KotOR Patch Manager runtime. Another loader that patches the game
+         at start.
+  [FAIL] Another mod is installed: A replaced binkw32.dll (original kept as binkw32Hooked.dll).
+         Another mod already loads through the video library.
+  [FAIL] Another mod is installed: K1 Modern Driver Compatibility (standalone). Relight brings its
+         own copy of this fix; two copies must not run together. Remove this file (and its
+         dinput8.dll) first.
+
+Nothing was changed.
+
+--- exit 3

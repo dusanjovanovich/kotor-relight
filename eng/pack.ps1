@@ -12,7 +12,7 @@ Step 'publish' {
     Remove-Item -Recurse -Force $Output -ErrorAction SilentlyContinue
     dotnet publish src/Relight.Cli -c Release -r $Runtime --self-contained true `
         -p:PublishSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=false `
-        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -o $stage --nologo -v q
+        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -p:RestorePackagesWithLockFile=false -o $stage --nologo -v q
 }
 Step 'zip and checksums' {
     $exe = Join-Path $stage 'relight.exe'

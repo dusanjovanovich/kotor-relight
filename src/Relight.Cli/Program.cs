@@ -40,7 +40,11 @@ var host = new AppHost(
     new EmbeddedGameProfileProvider(),
     TimeProvider.System,
     version,
-    OutIsTerminal: !Console.IsOutputRedirected);
+    OutIsTerminal: !Console.IsOutputRedirected,
+    new EmbeddedPayloadStore(),
+    new FileInstanceLock(),
+    Console.In,
+    InIsTerminal: !Console.IsInputRedirected);
 
 using var cancel = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>

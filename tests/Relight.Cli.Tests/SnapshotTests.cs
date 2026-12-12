@@ -23,6 +23,95 @@ public class SnapshotTests
         Snapshot.Match(name, result.Out + "\n--- exit " + result.ExitCode + (result.Error.Length > 0 ? "\n--- stderr\n" + result.Error : string.Empty));
     }
 
+    private const string LoaderLog = "relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n";
+    private const string FixLog = "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n";
+
+    /// <summary>Snapshot of a command run on a game that something has already happened to.</summary>
+    private static async Task CheckAfter(string name, Action<FakeGame> arrange, string[] args, string? typed = null)
+    {
+        var game = FakeGame.Create();
+        arrange(game);
+        var result = await CliRunner.Run(game, args, typed: typed);
+        Snapshot.Match(name, result.Out + "\n--- exit " + result.ExitCode + (result.Error.Length > 0 ? "\n--- stderr\n" + result.Error : string.Empty));
+    }
+
+    private static void InstalledAndPlayed(FakeGame game)
+    {
+        game.Rig().Install();
+        game.Add("relight/relight.log", LoaderLog);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+    }
+
+    [Fact]
+    public Task Install_dry_run() => Check("install.dry-run", null, ["install", "--dry-run"]);
+
+    [Fact]
+    public Task Install_asks_and_does_it() => CheckAfter("install.done", _ => { }, ["install"], typed: "y\n");
+
+    [Fact]
+    public Task Install_refused() => Check("install.refused", Troubled, ["install", "--yes"]);
+
+    [Fact]
+    public Task Install_when_already_installed() => CheckAfter("install.again", g => g.Rig().Install(), ["install", "--yes"]);
+
+    [Fact]
+    public Task Install_after_steam_put_its_file_back() => CheckAfter("install.repair", g => { g.Rig().Install(); g.SteamVerify(); }, ["install", "--yes"]);
+
+    [Fact]
+    public Task Status_when_installed() => CheckAfter("status.installed", InstalledAndPlayed, ["status"]);
+
+    [Fact]
+    public Task Verify_when_installed_and_played() => CheckAfter("verify.installed", InstalledAndPlayed, ["verify"]);
+
+    [Fact]
+    public Task Verify_when_not_installed() => Check("verify.not-installed", null, ["verify"]);
+
+    [Fact]
+    public Task Verify_after_steam_put_its_file_back() => CheckAfter("verify.reverted", g => { InstalledAndPlayed(g); g.SteamVerify(); }, ["verify"]);
+
+    [Fact]
+    public Task Verify_when_the_loader_stopped() => CheckAfter(
+        "verify.stopped",
+        g =>
+        {
+            g.Rig().Install();
+            g.Add("relight/relight.log", "relight-loader 1\r\nstopped: switched off in relight.cfg\r\ndone\r\n");
+        },
+        ["verify"]);
+
+    [Fact]
+    public Task Verify_when_a_guard_was_not_applied() => CheckAfter(
+        "verify.guards-missing",
+        g =>
+        {
+            g.Rig().Install();
+            g.Add("relight/relight.log", "relight-loader 1\r\nk1dc loaded\r\nmemfix not applied: after 10000 ms these sites did not hold the expected code:\r\n  0x0041FEB5 holds E9 01 02 03 04\r\ndone\r\n");
+            g.Add("logs/K1DriverCompat.log", FixLog);
+        },
+        ["verify"]);
+
+    [Fact]
+    public Task Doctor_when_installed() => CheckAfter("doctor.installed", InstalledAndPlayed, ["doctor"]);
+
+    [Fact]
+    public Task Uninstall_with_yes() => CheckAfter("uninstall.done", InstalledAndPlayed, ["uninstall", "--yes"]);
+
+    [Fact]
+    public Task Uninstall_when_not_installed() => Check("uninstall.nothing", null, ["uninstall", "--yes"]);
+
+    [Fact]
+    public Task Restore_dry_run() => CheckAfter("restore.dry-run", InstalledAndPlayed, ["restore", "--dry-run"]);
+
+    [Fact]
+    public Task Uninstall_without_a_record() => CheckAfter(
+        "uninstall.orphan",
+        g =>
+        {
+            g.Rig().Install();
+            g.Files.Directory.Delete(g.Environment.DataFolder, recursive: true);
+        },
+        ["uninstall", "--yes"]);
+
     [Fact]
     public Task Home() => Check("home", null, []);
 

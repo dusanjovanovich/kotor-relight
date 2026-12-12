@@ -13,6 +13,17 @@ public sealed class SimulatedRegistryStore : IRegistryStore
 
     /// <inheritdoc />
     public string? ReadString(string keyPath, string valueName) => null;
+
+    /// <inheritdoc />
+    public void WriteString(string keyPath, string valueName, string value)
+    {
+        // Nothing to write to. Relight plans no registry change when the registry is simulated.
+    }
+
+    /// <inheritdoc />
+    public void DeleteValue(string keyPath, string valueName)
+    {
+    }
 }
 
 /// <summary>Stand-in for the process list on systems where the game cannot run.</summary>

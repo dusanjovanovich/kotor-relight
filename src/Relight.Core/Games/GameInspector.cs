@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using System.Security.Cryptography;
+using Relight.Core.Changes;
 using Relight.Core.Ports;
 
 namespace Relight.Core.Games;
@@ -12,9 +13,10 @@ public sealed class GameInspector(
     IRegistryStore registry,
     IProcessInspector processes,
     IGameProfileProvider profiles,
-    GameLocator locator)
+    GameLocator locator,
+    StateReader relight)
 {
-    private const string LayersKey = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+    private const string LayersKey = GameFiles.LayersKey;
 
     /// <summary>Takes the snapshot.</summary>
     public GameState Inspect(string? gameDirOption)
@@ -33,7 +35,9 @@ public sealed class GameInspector(
                 [],
                 null,
                 false,
-                registry.IsSimulated);
+                registry.IsSimulated,
+                new BinkInfo(BinkKind.Missing, null, 0, []),
+                new RelightInfo(RelightStatus.NotInstalled, "Not installed.", [], new LoaderRun(false, false, false, null, false, []), null));
         }
 
         var folder = location.Path;
@@ -42,18 +46,22 @@ public sealed class GameInspector(
         var iniPath = files.Path.Combine(folder, profile.IniName);
         var iniExists = files.File.Exists(iniPath);
         var ini = iniExists ? IniDocument.Parse(files.File.ReadAllText(iniPath)) : null;
+        var bink = relight.ReadBink(folder);
+        var info = relight.Read(folder, bink);
 
         return new GameState(
             profile.Name,
             location,
             ReadExe(exePath, profile),
-            components.Any(c => c.Kind == SignatureKind.Relight),
+            info.Status == RelightStatus.Installed,
             [.. components.Where(c => c.Kind != SignatureKind.Relight)],
             iniExists,
             [.. profile.IniKeys.Select(k => new IniSetting(k.Section, k.Key, ini?.Get(k.Section, k.Key)))],
             registry.ReadString(LayersKey, exePath),
             processes.IsRunning(profile.ProcessName),
-            registry.IsSimulated);
+            registry.IsSimulated,
+            bink,
+            info);
     }
 
     private ExeInfo ReadExe(string exePath, GameProfile profile)

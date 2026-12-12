@@ -1,0 +1,7 @@
+VERIFY
+  [FAIL] Relight   Not installed.
+                   Run 'relight install'.
+
+1 problem(s) found.
+
+--- exit 1

@@ -1,25 +1,27 @@
 GAME
-  Game          Star Wars: Knights of the Old Republic
-  Folder        {PC}/Steam/steamapps/common/swkotor
-                Found in the Steam library {PC}/Steam.
-  Exe           [FAIL] Unknown or modified exe
-  Fingerprint   872A2DDF...3A638728  (4,042,752 bytes)
-  Running       [warn] yes
+  Game            Star Wars: Knights of the Old Republic
+  Folder          {PC}/Steam/steamapps/common/swkotor
+                  Found in the Steam library {PC}/Steam.
+  Exe             [FAIL] Unknown or modified exe
+  Fingerprint     872A2DDF...3A638728  (4,042,752 bytes)
+  Video library   the game's own  (55EAB2C9...ED99252E)
+  Running         [warn] yes
 
 RELIGHT
-  Installed   no
+  State   Not installed.
 
 OTHER MODS
   [FAIL] KMRP (KOTOR Modern Restoration Patch)
       Changes the same parts of the game. Use its own "Restore Original" first.
   [FAIL] KotOR Patch Manager runtime
-      Uses the same loader files as Relight.
+      Another loader that patches the game at start.
   [FAIL] A replaced binkw32.dll (original kept as binkw32Hooked.dll)
       Another mod already loads through the video library.
   [warn] ASI loader (dinput8.dll)
       Loads other mods into the game.
-  [warn] K1 Modern Driver Compatibility (standalone)
-      Relight will bring its own copy of this fix; two copies must not run together.
+  [FAIL] K1 Modern Driver Compatibility (standalone)
+      Relight brings its own copy of this fix; two copies must not run together. Remove this file
+  (and its dinput8.dll) first.
 
 SETTINGS
   Width                 1280

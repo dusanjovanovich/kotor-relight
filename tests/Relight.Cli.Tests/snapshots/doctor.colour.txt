@@ -8,14 +8,17 @@
                                  [38;2;138;143;152mClose it before installing or restoring anything.[0m
   [1;38;2;229;72;77m✗[0m Other mods                   Found: KMRP (KOTOR Modern Restoration Patch); KotOR Patch Manager
                                  runtime; A replaced binkw32.dll (original kept as
-                                 binkw32Hooked.dll).
+                                 binkw32Hooked.dll); K1 Modern Driver Compatibility (standalone).
                                  [38;2;138;143;152mRemove these first (use their own uninstall, or Steam's "Verify [0m
                                  [38;2;138;143;152mintegrity of game files").[0m
+  [1;38;2;96;165;250m✓[0m Video library                binkw32.dll is the game's own.
   [1;38;2;242;193;78m![0m Windows compatibility mode   Set on the exe: WINXPSP3.
                                  [38;2;138;143;152mTurn it off: right-click swkotor.exe > Properties > Compatibility. [0m
                                  [38;2;138;143;152mOld-Windows modes cause black screens with modern fixes.[0m
   [1;38;2;96;165;250m✓[0m Settings file                swkotor.ini exists.
   [1;38;2;96;165;250m✓[0m Folder location              Nothing unusual about the folder.
+  [1;38;2;96;165;250m✓[0m Relight                      Not installed.
+  [1;38;2;138;143;152m–[0m Last game start              Relight is not installed.
 
 [1;38;2;229;72;77m2 problem(s) to fix before Relight could change this game.[0m
 

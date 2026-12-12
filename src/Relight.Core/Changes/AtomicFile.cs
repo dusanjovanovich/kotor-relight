@@ -1,0 +1,95 @@
+using System.IO.Abstractions;
+
+namespace Relight.Core.Changes;
+
+/// <summary>
+/// Writes a file so that it is either the old content or the complete new content, never half of
+/// one. The new bytes go to a temporary file beside the target, are pushed to the disk, read back
+/// and compared, and only then swapped in with a rename.
+/// </summary>
+public static class AtomicFile
+{
+    /// <summary>The temporary name: always the same, so a leftover from a crash is found and replaced.</summary>
+    public const string StagingSuffix = ".relight-new";
+
+    private const int Attempts = 3;
+
+    /// <summary>Writes the bytes and returns their fingerprint as found on disk afterwards.</summary>
+    /// <exception cref="IOException">The file could not be written, or what was read back differs.</exception>
+    public static string Write(IFileSystem files, string path, byte[] bytes)
+    {
+        var folder = files.Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(folder))
+        {
+            files.Directory.CreateDirectory(folder);
+        }
+
+        var staging = path + StagingSuffix;
+        var wanted = GameFiles.Fingerprint(bytes);
+        Retry(() =>
+        {
+            ClearReadOnly(files, staging);
+            using (var stream = files.File.Create(staging))
+            {
+                stream.Write(bytes);
+                stream.Flush(true);
+            }
+
+            if (GameFiles.Fingerprint(files.File.ReadAllBytes(staging)) != wanted)
+            {
+                throw new IOException($"{files.Path.GetFileName(path)}: what was written is not what was read back.");
+            }
+
+            ClearReadOnly(files, path);
+            files.File.Move(staging, path, overwrite: true);
+        });
+
+        // Looked at again after the swap: an antivirus program may remove a file a moment after it appears.
+        if (!files.File.Exists(path) || GameFiles.Fingerprint(files.File.ReadAllBytes(path)) != wanted)
+        {
+            throw new IOException($"{files.Path.GetFileName(path)} was removed or changed right after it was written (antivirus?).");
+        }
+
+        return wanted;
+    }
+
+    /// <summary>Deletes a file, clearing a read-only flag first. Does nothing if it is not there.</summary>
+    public static void Delete(IFileSystem files, string path)
+    {
+        if (!files.File.Exists(path))
+        {
+            return;
+        }
+
+        Retry(() =>
+        {
+            ClearReadOnly(files, path);
+            files.File.Delete(path);
+        });
+    }
+
+    private static void ClearReadOnly(IFileSystem files, string path)
+    {
+        if (files.File.Exists(path) && files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+        {
+            files.File.SetAttributes(path, FileAttributes.Normal);
+        }
+    }
+
+    /// <summary>Another program (a scanner, an indexer) may hold a file for a moment: try a few times.</summary>
+    private static void Retry(Action action)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (IOException) when (attempt < Attempts)
+            {
+                Thread.Sleep(200 * attempt);
+            }
+        }
+    }
+}

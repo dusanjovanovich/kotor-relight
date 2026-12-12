@@ -95,6 +95,27 @@ public sealed class EndToEndTests : IDisposable
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(temp, "home", "logs")));
     }
 
+    [Fact]
+    public async Task The_real_program_refuses_to_change_a_game_it_cannot_identify()
+    {
+        // The synthetic exe is not in the built-in profile, and nothing can add it: every changing
+        // command must refuse, with or without --yes, and leave every byte alone.
+        var before = TreeHash();
+
+        foreach (var args in new string[][] { ["install", "--yes"], ["install"], ["install", "--dry-run"], ["install", "--yes", "--json"] })
+        {
+            var (exit, output, _) = await Run(args);
+            Assert.Equal(3, exit);
+            Assert.Contains("Relight only changes a game it can identify", output, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(0, (await Run("uninstall", "--yes")).Exit);   // nothing installed: nothing to do
+        Assert.Equal(0, (await Run("restore", "--yes")).Exit);
+        Assert.Equal(1, (await Run("verify")).Exit);
+        Assert.Equal(before, TreeHash());
+        Assert.False(Directory.Exists(Path.Combine(temp, "home", "games")));
+    }
+
     private static string ToolPath()
     {
         var configuration = typeof(EndToEndTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "Configuration").Value!;

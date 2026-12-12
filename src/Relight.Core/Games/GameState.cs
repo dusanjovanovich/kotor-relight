@@ -14,7 +14,12 @@ public enum LocationSource
 }
 
 /// <summary>Where the game is, or why it was not found.</summary>
-public sealed record GameLocation(bool Found, string? Path, LocationSource Source, string Detail);
+/// <param name="Found">True when a game folder with the exe was found.</param>
+/// <param name="Path">The game folder.</param>
+/// <param name="Source">How it was found.</param>
+/// <param name="Detail">One line for people.</param>
+/// <param name="Ambiguous">True when Steam has the game in more than one library and none was chosen with --game-dir.</param>
+public sealed record GameLocation(bool Found, string? Path, LocationSource Source, string Detail, bool Ambiguous = false);
 
 /// <summary>What kind of exe is in the game folder.</summary>
 public enum ExeKind
@@ -38,6 +43,67 @@ public sealed record DetectedComponent(string Id, string Name, SignatureKind Kin
 /// <summary>One ini setting and its current value (null when absent).</summary>
 public sealed record IniSetting(string Section, string Key, string? Value);
 
+/// <summary>What the file called binkw32.dll in the game folder is.</summary>
+public enum BinkKind
+{
+    /// <summary>There is no such file.</summary>
+    Missing,
+
+    /// <summary>A plain 32-bit DLL with its own code: the game's video library.</summary>
+    Original,
+
+    /// <summary>Relight's loader.</summary>
+    RelightProxy,
+
+    /// <summary>A DLL that passes calls on to another one and is not Relight's: another mod's loader.</summary>
+    ForeignProxy,
+
+    /// <summary>Not a 32-bit DLL at all.</summary>
+    Invalid,
+}
+
+/// <summary>The game's video library as found on disk.</summary>
+public sealed record BinkInfo(BinkKind Kind, string? Sha256, long Size, IReadOnlyList<string> Exports);
+
+/// <summary>Whether Relight is installed in this game folder, and in what shape.</summary>
+public enum RelightStatus
+{
+    /// <summary>No trace of Relight.</summary>
+    NotInstalled,
+
+    /// <summary>Installed and every file is as Relight left it.</summary>
+    Installed,
+
+    /// <summary>Installed, but Steam's "Verify integrity of game files" put the game's own video library back, so nothing loads.</summary>
+    RevertedBySteam,
+
+    /// <summary>An install or removal did not finish.</summary>
+    Interrupted,
+
+    /// <summary>Installed, but files are missing or changed.</summary>
+    Damaged,
+
+    /// <summary>Relight's files are in the game folder but its record of the install is gone.</summary>
+    Orphaned,
+}
+
+/// <summary>What the loader and the graphics fix reported the last time the game was started.</summary>
+/// <param name="Found">A loader log exists.</param>
+/// <param name="FixLoaded">The loader loaded the graphics fix.</param>
+/// <param name="GuardsApplied">The loader applied the crash guards.</param>
+/// <param name="FixHooks">The graphics fix's own line about its hooks, if any.</param>
+/// <param name="FixAccepted">The graphics fix reported that the game accepted it before the renderer started.</param>
+/// <param name="Lines">The loader's log, line by line.</param>
+public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines);
+
+/// <summary>Relight's own state in this game folder.</summary>
+/// <param name="Status">The state.</param>
+/// <param name="Summary">One line for people.</param>
+/// <param name="Problems">What is wrong, when something is.</param>
+/// <param name="LastRun">What happened the last time the game started.</param>
+/// <param name="DataFolder">Where the journal and backups for this game are.</param>
+public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder);
+
 /// <summary>A read-only snapshot of the game install. Every command starts from one of these.</summary>
 public sealed record GameState(
     string GameName,
@@ -49,4 +115,6 @@ public sealed record GameState(
     IReadOnlyList<IniSetting> Settings,
     string? CompatibilityFlags,
     bool GameRunning,
-    bool Simulated);
+    bool Simulated,
+    BinkInfo Bink,
+    RelightInfo Relight);

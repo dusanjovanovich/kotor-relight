@@ -1,0 +1,18 @@
+VERIFY
+  [FAIL] Relight           Installed, but the game's own video library is back (Steam's file check
+                           does this), so Relight does not load.
+                           Run 'relight install' to put the loader back, or 'relight uninstall' to
+                           remove the rest.
+  [FAIL] Installed files   Not as installed: binkw32.dll.
+                           Run 'relight install' to repair.
+  [ok]   Version           The installed files are the ones this Relight carries.
+  [ok]   Backups           The game's own binkw32.dll is backed up, and so are the saves from before
+                           install.
+  [ok]   Game exe          Unchanged since install.
+  [ok]   Settings          As Relight set them.
+  [ok]   Last game start   Graphics fix loaded; crash guards applied; the fix reports: hooks
+                           installed=28/28 waited=0.345, accepted by the game.
+
+2 problem(s) found.
+
+--- exit 1

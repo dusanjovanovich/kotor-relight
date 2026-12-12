@@ -47,7 +47,7 @@
       "id": "relight",
       "name": "Relight",
       "kind": "relight",
-      "files": [ "patches/relight.dll" ],
+      "files": [ "relight/relight.cfg" ],
       "note": "Relight's own files."
     },
     {
@@ -62,7 +62,7 @@
       "name": "KotOR Patch Manager runtime",
       "kind": "conflict",
       "files": [ "KotorPatcher.dll", "patch_config.toml" ],
-      "note": "Uses the same loader files as Relight."
+      "note": "Another loader that patches the game at start."
     },
     {
       "id": "bink-proxy",
@@ -88,9 +88,9 @@
     {
       "id": "k1dc-standalone",
       "name": "K1 Modern Driver Compatibility (standalone)",
-      "kind": "loader",
+      "kind": "conflict",
       "files": [ "k1-modern-driver-compatibility.asi" ],
-      "note": "Relight will bring its own copy of this fix; two copies must not run together."
+      "note": "Relight brings its own copy of this fix; two copies must not run together. Remove this file (and its dinput8.dll) first."
     },
     {
       "id": "dsoal",

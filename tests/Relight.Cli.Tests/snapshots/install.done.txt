@@ -1,0 +1,32 @@
+INSTALL
+  Game folder   {PC}/Steam/steamapps/common/swkotor
+
+PLAN
+   1 Back up binkw32.dll, swkotor.ini and your saves to {PC}/RelightData/games/{id}
+   2 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,
+     unmodified)
+   3 Add relight\relight.cfg  (graphics fix on, crash fixes on)
+   4 Add relight\LICENSES.txt
+   5 Keep the game's own video library as relight_bink.dll
+   6 Set V-Sync=1 in swkotor.ini  (already so)
+   7 Set RefreshRate=60 in swkotor.ini  (already so)
+   8 Add the per-user compatibility flag HIGHDPIAWARE for swkotor.exe
+   9 Replace binkw32.dll with Relight's loader (last, in one step)
+
+The game's exe is not touched. 'relight uninstall' undoes every step.
+
+DONE
+  [ok] Backed up binkw32.dll and swkotor.ini
+  [ok] Copied your saves to {PC}/RelightData/games/{id}/backups/saves-{time}
+  [ok] Wrote relight\k1-modern-driver-compatibility.asi
+  [ok] Wrote relight\relight.cfg
+  [ok] Wrote relight\LICENSES.txt
+  [ok] Wrote relight_bink.dll
+  [ok] Added the compatibility flag HIGHDPIAWARE
+  [ok] Replaced binkw32.dll with Relight's loader
+
+Relight is installed. Start the game from Steam, then run 'relight verify'.
+
+--- exit 0
+--- stderr
+Proceed? [y/N]

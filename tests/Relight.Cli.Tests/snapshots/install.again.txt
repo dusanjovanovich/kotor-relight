@@ -1,0 +1,3 @@
+Relight is already installed and up to date. Nothing to do.
+
+--- exit 0

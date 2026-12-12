@@ -29,13 +29,19 @@ public sealed class GameLocator(IFileSystem files, IRegistryStore registry, IEnv
             return new GameLocation(false, null, LocationSource.None, "Steam was not found on this computer.");
         }
 
-        foreach (var library in roots.SelectMany(Libraries).Distinct(StringComparer.OrdinalIgnoreCase))
+        var found = roots.SelectMany(Libraries).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(library => (Library: library, Folder: InstallFolder(library, profile)))
+            .Where(f => f.Folder is not null)
+            .DistinctBy(f => f.Folder, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (found.Count > 1)
         {
-            var folder = InstallFolder(library, profile);
-            if (folder is not null)
-            {
-                return new GameLocation(true, folder, LocationSource.Steam, $"Found in the Steam library {library}.");
-            }
+            return new GameLocation(true, found[0].Folder, LocationSource.Steam, $"Found in the Steam library {found[0].Library}, and in {found.Count - 1} more. Choose one with --game-dir.", Ambiguous: true);
+        }
+
+        if (found.Count == 1)
+        {
+            return new GameLocation(true, found[0].Folder, LocationSource.Steam, $"Found in the Steam library {found[0].Library}.");
         }
 
         return new GameLocation(false, null, LocationSource.None, "Steam is installed, but the game is not in any Steam library.");

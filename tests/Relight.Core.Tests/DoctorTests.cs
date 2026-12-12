@@ -15,7 +15,7 @@ public class DoctorTests
     private static DoctorReport Run(FakeGameOptions? options = null, string? gameDir = null)
     {
         var game = FakeGame.Create(options);
-        var inspector = new GameInspector(game.Files, game.Registry, game.Processes, game.Profiles, new GameLocator(game.Files, game.Registry, game.Environment, game.Profiles));
+        var inspector = game.Rig().Inspector;
         return new DoctorRunner(AllChecks).Run(inspector.Inspect(gameDir));
     }
 
@@ -48,10 +48,12 @@ public class DoctorTests
     }
 
     [Fact]
-    public void Conflicting_mods_fail_and_loaders_warn()
+    public void Conflicting_mods_fail()
     {
         Assert.Equal(CheckStatus.Fail, Status(Run(new FakeGameOptions { Kmrp = true }), "other-mods"));
-        Assert.Equal(CheckStatus.Warn, Status(Run(new FakeGameOptions { AsiLoader = true }), "other-mods"));
+
+        // Since M2 Relight carries the graphics fix itself, so a second copy of it is a conflict, not a note.
+        Assert.Equal(CheckStatus.Fail, Status(Run(new FakeGameOptions { AsiLoader = true }), "other-mods"));
     }
 
     [Theory]

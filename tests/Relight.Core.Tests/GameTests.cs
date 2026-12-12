@@ -5,8 +5,7 @@ namespace Relight.Core.Tests;
 
 public class GameTests
 {
-    private static GameInspector Inspector(FakeGame game) =>
-        new(game.Files, game.Registry, game.Processes, game.Profiles, new GameLocator(game.Files, game.Registry, game.Environment, game.Profiles));
+    private static GameInspector Inspector(FakeGame game) => game.Rig().Inspector;
 
     [Fact]
     public void Finds_the_game_through_steam()

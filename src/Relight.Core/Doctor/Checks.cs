@@ -1,3 +1,4 @@
+using Relight.Core.Changes;
 using Relight.Core.Games;
 
 namespace Relight.Core.Doctor;
@@ -151,4 +152,59 @@ public sealed class GamePathCheck : IDoctorCheck
             ? new CheckResult(Id, Title, CheckStatus.Warn, "The game is inside a synced or protected folder.", "OneDrive sync and Windows \"Controlled folder access\" can block or undo changes there.")
             : new CheckResult(Id, Title, CheckStatus.Pass, "Nothing unusual about the folder.");
     }
+}
+
+/// <summary>Is binkw32.dll something Relight can work with?</summary>
+public sealed class VideoLibraryCheck : IDoctorCheck
+{
+    public string Id => "video-library";
+
+    public string Title => "Video library";
+
+    public bool NeedsGame => true;
+
+    public CheckResult Run(GameState state) => state.Bink.Kind switch
+    {
+        BinkKind.Original => new CheckResult(Id, Title, CheckStatus.Pass, "binkw32.dll is the game's own."),
+        BinkKind.RelightProxy => new CheckResult(Id, Title, CheckStatus.Pass, "binkw32.dll is Relight's loader."),
+        BinkKind.ForeignProxy => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll has been replaced by another mod's loader.", "Remove that mod first, or use Steam's \"Verify integrity of game files\"."),
+        BinkKind.Missing => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll is missing; the game will not start.", "Run 'relight uninstall' if Relight is installed; otherwise Steam's \"Verify integrity of game files\" restores it."),
+        _ => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll is not a 32-bit Windows library.", "Steam's \"Verify integrity of game files\" restores it."),
+    };
+}
+
+/// <summary>Is Relight installed, and is the install whole?</summary>
+public sealed class RelightInstallCheck : IDoctorCheck
+{
+    public string Id => "relight";
+
+    public string Title => "Relight";
+
+    public bool NeedsGame => true;
+
+    public CheckResult Run(GameState state)
+    {
+        var info = state.Relight;
+        var detail = info.Problems.Count > 0 ? info.Summary + " " + string.Join(" ", info.Problems) : info.Summary;
+        return info.Status switch
+        {
+            RelightStatus.NotInstalled or RelightStatus.Installed => new CheckResult(Id, Title, CheckStatus.Pass, detail),
+            RelightStatus.RevertedBySteam => new CheckResult(Id, Title, CheckStatus.Warn, detail, "Run 'relight install' to put the loader back, or 'relight uninstall' to remove the rest."),
+            RelightStatus.Interrupted => new CheckResult(Id, Title, CheckStatus.Warn, detail, "Run 'relight install' to finish it, or 'relight uninstall' to undo it."),
+            RelightStatus.Orphaned => new CheckResult(Id, Title, CheckStatus.Warn, detail, "Run 'relight uninstall' to remove the files, then install again."),
+            _ => new CheckResult(Id, Title, CheckStatus.Fail, detail, "Run 'relight install' to repair it, or 'relight restore' to put the game back as it was."),
+        };
+    }
+}
+
+/// <summary>What did the loader report the last time the game started?</summary>
+public sealed class LastRunCheck : IDoctorCheck
+{
+    public string Id => "last-run";
+
+    public string Title => "Last game start";
+
+    public bool NeedsGame => true;
+
+    public CheckResult Run(GameState state) => LastRun.Check(state);
 }

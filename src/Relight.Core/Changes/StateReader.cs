@@ -1,0 +1,163 @@
+using System.IO.Abstractions;
+using Relight.Core.Games;
+
+namespace Relight.Core.Changes;
+
+/// <summary>How one recorded change compares with what is on the PC now.</summary>
+public enum OpState
+{
+    /// <summary>As it was before Relight.</summary>
+    Before,
+
+    /// <summary>As Relight set it.</summary>
+    After,
+
+    /// <summary>Neither: someone else changed it.</summary>
+    Other,
+}
+
+/// <summary>
+/// Works out what state Relight is in by comparing the journal with the game folder. It only reads.
+/// Nothing is stored about progress: the truth is always what is on disk.
+/// </summary>
+public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals)
+{
+    /// <summary>The path of a file in the game folder, given with forward slashes.</summary>
+    public string InGame(string gamePath, string relative) =>
+        files.Path.Combine(gamePath, relative.Replace('/', files.Path.DirectorySeparatorChar));
+
+    /// <summary>The fingerprint of a file, or null if it does not exist.</summary>
+    public string? Fingerprint(string path) => files.File.Exists(path) ? GameFiles.Fingerprint(files.File.ReadAllBytes(path)) : null;
+
+    /// <summary>Looks at binkw32.dll.</summary>
+    public BinkInfo ReadBink(string gamePath) => Describe(InGame(gamePath, GameFiles.Proxy));
+
+    /// <summary>Says what a DLL file is.</summary>
+    public BinkInfo Describe(string path)
+    {
+        if (!files.File.Exists(path))
+        {
+            return new BinkInfo(BinkKind.Missing, null, 0, []);
+        }
+
+        var bytes = files.File.ReadAllBytes(path);
+        var pe = PeImage.Read(bytes);
+        var kind = !pe.Valid || !pe.Is32Bit || !pe.IsDll ? BinkKind.Invalid
+            : pe.Exports.Contains(GameFiles.MarkerExport) ? BinkKind.RelightProxy
+            : pe.Forwards ? BinkKind.ForeignProxy
+            : BinkKind.Original;
+        return new BinkInfo(kind, GameFiles.Fingerprint(bytes), bytes.Length, pe.Exports);
+    }
+
+    /// <summary>Compares one recorded change with the PC.</summary>
+    public OpState StateOf(Journal journal, JournalOp op)
+    {
+        switch (op.Kind)
+        {
+            case OpKind.File:
+                var hash = Fingerprint(InGame(journal.GamePath, op.Target));
+                return hash == op.After ? OpState.After : hash == op.Before ? OpState.Before : OpState.Other;
+            case OpKind.IniKey:
+                var path = InGame(journal.GamePath, op.Target);
+                var value = files.File.Exists(path) ? IniEditor.Parse(files.File.ReadAllBytes(path)).Get(op.Section!, op.Key!) : null;
+                return value == op.After ? OpState.After : value == op.Before ? OpState.Before : OpState.Other;
+            default:
+                return HasToken(registry.ReadString(GameFiles.LayersKey, op.Target), op.Key!) ? OpState.After : OpState.Before;
+        }
+    }
+
+    /// <summary>True when a compatibility-flags value contains a word.</summary>
+    public static bool HasToken(string? value, string token) =>
+        (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(token, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Relight's state in a game folder.</summary>
+    public RelightInfo Read(string gamePath, BinkInfo bink)
+    {
+        var run = ReadLastRun(gamePath);
+        var folder = journals.FolderFor(gamePath);
+        Journal? journal;
+        try
+        {
+            journal = journals.Read(gamePath);
+        }
+        catch (InvalidDataException e)
+        {
+            return new RelightInfo(RelightStatus.Damaged, "Relight's record of this install cannot be read.", [e.Message], run, folder);
+        }
+
+        if (journal is null)
+        {
+            var traces = bink.Kind == BinkKind.RelightProxy || files.File.Exists(InGame(gamePath, GameFiles.Config)) || files.File.Exists(InGame(gamePath, GameFiles.Original));
+            return traces
+                ? new RelightInfo(RelightStatus.Orphaned, "Relight's files are here, but its record of the install is missing.", [], run, null)
+                : new RelightInfo(RelightStatus.NotInstalled, "Not installed.", [], run, null);
+        }
+
+        if (journal.Schema > Journal.CurrentSchema)
+        {
+            return new RelightInfo(RelightStatus.Damaged, "This install was made by a newer Relight.", [$"Journal format {journal.Schema}; this tool understands {Journal.CurrentSchema}."], run, folder);
+        }
+
+        if (journal.Phase != JournalPhase.Installed)
+        {
+            var what = journal.Phase == JournalPhase.Installing ? "An install" : "A removal";
+            return new RelightInfo(RelightStatus.Interrupted, what + " did not finish.", [], run, folder);
+        }
+
+        var problems = new List<string>();
+        var reverted = false;
+        foreach (var op in journal.Ops.Where(o => o.Kind == OpKind.File))
+        {
+            var state = StateOf(journal, op);
+            if (state == OpState.After)
+            {
+                continue;
+            }
+
+            if (op.Target == GameFiles.Proxy && state == OpState.Before)
+            {
+                reverted = true;
+                continue;
+            }
+
+            problems.Add(files.File.Exists(InGame(gamePath, op.Target)) ? $"{op.Target} has been changed." : $"{op.Target} is missing.");
+        }
+
+        return problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder)
+            : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder)
+            : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder);
+    }
+
+    private LoaderRun ReadLastRun(string gamePath)
+    {
+        var log = InGame(gamePath, GameFiles.LoaderLog);
+        if (!files.File.Exists(log))
+        {
+            return new LoaderRun(false, false, false, null, false, []);
+        }
+
+        var lines = ReadLines(log);
+        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog));
+        return new LoaderRun(
+            true,
+            lines.Any(l => l.StartsWith("k1dc loaded", StringComparison.Ordinal)),
+            lines.Any(l => l.StartsWith("memfix applied 4/4", StringComparison.Ordinal)),
+            fix.FirstOrDefault(l => l.Contains("hooks ", StringComparison.Ordinal)),
+            fix.Any(l => l.Contains("ati_fragment_shader=accepted", StringComparison.Ordinal)),
+            lines);
+    }
+
+    private List<string> ReadLines(string path)
+    {
+        if (!files.File.Exists(path))
+        {
+            return [];
+        }
+
+        // Logs are small; cap what is read in case something else is at that path.
+        using var stream = files.File.OpenRead(path);
+        var buffer = new byte[(int)Math.Min(stream.Length, 16384)];
+        stream.ReadExactly(buffer);
+        return [.. System.Text.Encoding.Latin1.GetString(buffer).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~')).Take(40)];
+    }
+}

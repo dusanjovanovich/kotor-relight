@@ -1,0 +1,436 @@
+using System.Globalization;
+using System.IO.Abstractions;
+using Relight.Core.Games;
+using Relight.Core.Ports;
+
+namespace Relight.Core.Changes;
+
+/// <summary>How a change ended.</summary>
+public enum ChangeOutcome
+{
+    /// <summary>Everything was done.</summary>
+    Done,
+
+    /// <summary>The install failed and every change it had made was undone.</summary>
+    RolledBack,
+
+    /// <summary>Something could not be put back. The problems say what; the journal is kept so it can be retried.</summary>
+    Incomplete,
+}
+
+/// <summary>What a change did.</summary>
+/// <param name="Outcome">How it ended.</param>
+/// <param name="Done">What was done, in words.</param>
+/// <param name="Problems">What went wrong or was left alone on purpose.</param>
+public sealed record ChangeResult(ChangeOutcome Outcome, IReadOnlyList<string> Done, IReadOnlyList<string> Problems);
+
+/// <summary>
+/// Makes and undoes Relight's changes. The rules it keeps:
+/// the journal is on disk before the first change; every file is written to a temporary name,
+/// checked, and swapped in; the game's video library is replaced last on install and put back first
+/// on removal, so at every moment the game can start; undo steps do not depend on each other, and
+/// whatever cannot be put back is reported, never guessed at.
+/// </summary>
+public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles, TimeProvider clock)
+{
+    /// <summary>Called after each step with its name. Tests throw from here to imitate a crash or power cut.</summary>
+    public Action<string>? Checkpoint { get; set; }
+
+    /// <summary>Carries out an install plan.</summary>
+    public ChangeResult Install(InstallPlan plan)
+    {
+        var journal = plan.Journal ?? throw new InvalidOperationException("A refused plan cannot be applied.");
+        var done = new List<string>();
+        try
+        {
+            if (plan.Fresh)
+            {
+                journal = journal with { SavesBackup = BackUp(journal, done) };
+            }
+
+            journal = journal with { Phase = JournalPhase.Installing };
+            journals.Write(journal);
+            Checkpoint?.Invoke("journal");
+            foreach (var op in journal.Ops)
+            {
+                if (reader.StateOf(journal, op) != OpState.After)
+                {
+                    Apply(journal, op, plan.Content);
+                    done.Add(Describe(op));
+                }
+
+                Checkpoint?.Invoke(op.Target + (op.Key is null ? string.Empty : ":" + op.Key));
+            }
+
+            journals.Write(journal with { Phase = JournalPhase.Installed });
+            Checkpoint?.Invoke("installed");
+            return new ChangeResult(ChangeOutcome.Done, done, []);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            var undo = Remove(journal, restoreSettingsFile: false);
+            var problems = new List<string> { "The install failed: " + e.Message };
+            problems.AddRange(undo.Problems);
+            return new ChangeResult(undo.Outcome == ChangeOutcome.Done ? ChangeOutcome.RolledBack : ChangeOutcome.Incomplete, [], problems);
+        }
+    }
+
+    /// <summary>
+    /// Undoes a journal, newest change first. With restoreSettingsFile the game's ini is also put back
+    /// byte for byte from the backup taken at install.
+    /// </summary>
+    public ChangeResult Remove(Journal journal, bool restoreSettingsFile)
+    {
+        var done = new List<string>();
+        var problems = new List<string>();
+        var recorded = TryRead(journal.GamePath) is not null;
+        if (recorded)
+        {
+            journals.Write(journal with { Phase = JournalPhase.Removing });
+        }
+
+        Checkpoint?.Invoke("removing");
+        foreach (var op in journal.Ops.Reverse())
+        {
+            try
+            {
+                Undo(journal, op, done, problems);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                problems.Add($"{op.Target}: {e.Message}");
+            }
+
+            Checkpoint?.Invoke("undo " + op.Target + (op.Key is null ? string.Empty : ":" + op.Key));
+        }
+
+        try
+        {
+            if (restoreSettingsFile)
+            {
+                RestoreSettingsFile(journal, done, problems);
+            }
+
+            RemoveRuntimeFiles(journal, done);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problems.Add(e.Message);
+        }
+
+        if (problems.Count > 0)
+        {
+            return new ChangeResult(ChangeOutcome.Incomplete, done, problems);
+        }
+
+        // Only now, with everything back, do the record and the two file backups go. Saves stay.
+        AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, GameFiles.Proxy));
+        AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, profiles.Profile.IniName));
+        journals.Delete(journal.GamePath);
+        Checkpoint?.Invoke("removed");
+        return new ChangeResult(ChangeOutcome.Done, done, []);
+    }
+
+    /// <summary>
+    /// A journal for files that are in the game folder without a record (the data folder was lost,
+    /// or the game folder was moved). It covers only what can be recognised with certainty: files
+    /// whose fingerprints are Relight's own. Settings cannot be put back from it.
+    /// </summary>
+    public Journal? ForOrphan(GameState state, string toolVersion)
+    {
+        var game = state.Location.Path;
+        if (game is null || state.Relight.Status != RelightStatus.Orphaned)
+        {
+            return null;
+        }
+
+        var kept = reader.Describe(reader.InGame(game, GameFiles.Original));
+        var ops = new List<JournalOp>();
+        foreach (var item in payload.Items.Where(i => i.Id == "k1dc"))
+        {
+            ops.Add(new JournalOp(OpKind.File, GameFiles.Fix, null, item.Sha256));
+        }
+
+        foreach (var target in new[] { GameFiles.Config, GameFiles.Licences })
+        {
+            // Small text files inside Relight's own folder: recognised by where they are.
+            ops.Add(new JournalOp(OpKind.File, target, null, reader.Fingerprint(reader.InGame(game, target))));
+        }
+
+        if (kept.Kind == BinkKind.Original)
+        {
+            ops.Add(new JournalOp(OpKind.File, GameFiles.Original, null, kept.Sha256));
+            if (state.Bink.Kind is BinkKind.RelightProxy or BinkKind.Missing)
+            {
+                ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, kept.Sha256, state.Bink.Sha256));
+            }
+        }
+
+        return new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, kept.Sha256 ?? string.Empty, null, ["logs"], ops);
+    }
+
+    /// <summary>What undoing one change means, in words.</summary>
+    public static string DescribeUndo(JournalOp op) => op.Kind switch
+    {
+        OpKind.File when op.Target == GameFiles.Proxy => $"Put the game's own {GameFiles.Proxy} back (first, in one step)",
+        OpKind.File => $"Remove {op.Target.Replace('/', '\\')}",
+        OpKind.IniKey => op.Before is null ? $"Remove {op.Key} from {op.Target} (if it is still {op.After})" : $"Set {op.Key} back to {op.Before} in {op.Target} (if it is still {op.After})",
+        _ => $"Remove the compatibility flag {op.Key}",
+    };
+
+    private static string Describe(JournalOp op) => op.Kind switch
+    {
+        OpKind.File when op.Target == GameFiles.Proxy => $"Replaced {GameFiles.Proxy} with Relight's loader",
+        OpKind.File => $"Wrote {op.Target.Replace('/', '\\')}",
+        OpKind.IniKey => $"Set {op.Key}={op.After} in {op.Target}",
+        _ => $"Added the compatibility flag {op.Key}",
+    };
+
+    private Journal? TryRead(string gamePath)
+    {
+        try
+        {
+            return journals.Read(gamePath);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Copies the video library, the ini file and the saves out of the game folder. Returns where the saves went.</summary>
+    private string? BackUp(Journal journal, List<string> done)
+    {
+        var game = journal.GamePath;
+        var bink = files.File.ReadAllBytes(reader.InGame(game, GameFiles.Proxy));
+        if (GameFiles.Fingerprint(bink) != journal.OriginalBinkSha256)
+        {
+            throw new InvalidDataException($"{GameFiles.Proxy} changed while the plan was on screen.");
+        }
+
+        AtomicFile.Write(files, journals.BackupPath(game, GameFiles.Proxy), bink);
+        var ini = reader.InGame(game, profiles.Profile.IniName);
+        if (files.File.Exists(ini))
+        {
+            AtomicFile.Write(files, journals.BackupPath(game, profiles.Profile.IniName), files.File.ReadAllBytes(ini));
+        }
+
+        done.Add($"Backed up {GameFiles.Proxy} and {profiles.Profile.IniName}");
+        Checkpoint?.Invoke("backups");
+
+        var saves = reader.InGame(game, "saves");
+        if (!files.Directory.Exists(saves))
+        {
+            return null;
+        }
+
+        var stamp = clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var target = journals.BackupPath(game, "saves-" + stamp);
+        foreach (var file in files.Directory.EnumerateFiles(saves, "*", SearchOption.AllDirectories))
+        {
+            var copy = files.Path.Combine(target, files.Path.GetRelativePath(saves, file));
+            files.Directory.CreateDirectory(files.Path.GetDirectoryName(copy)!);
+            files.File.Copy(file, copy, overwrite: true);
+        }
+
+        done.Add($"Copied your saves to {target}");
+        Checkpoint?.Invoke("saves");
+        return target;
+    }
+
+    private void Apply(Journal journal, JournalOp op, IReadOnlyDictionary<string, byte[]> content)
+    {
+        var game = journal.GamePath;
+        switch (op.Kind)
+        {
+            case OpKind.File:
+                var bytes = op.Target switch
+                {
+                    GameFiles.Proxy => payload.Read("loader"),
+                    GameFiles.Fix => payload.Read("k1dc"),
+                    GameFiles.Original => OriginalBink(journal),
+                    _ => content[op.Target],
+                };
+                if (GameFiles.Fingerprint(bytes) != op.After)
+                {
+                    throw new InvalidDataException($"{op.Target}: the bytes to install are not the ones in the plan.");
+                }
+
+                if (op.Target == GameFiles.Proxy && reader.Fingerprint(reader.InGame(game, GameFiles.Original)) != journal.OriginalBinkSha256)
+                {
+                    // The loader forwards to the kept original. Without it the game would not start.
+                    throw new InvalidDataException($"{GameFiles.Original} is not in place; {GameFiles.Proxy} is left alone.");
+                }
+
+                AtomicFile.Write(files, reader.InGame(game, op.Target), bytes);
+                break;
+
+            case OpKind.IniKey:
+                var path = reader.InGame(game, op.Target);
+                var ini = IniEditor.Parse(files.File.ReadAllBytes(path));
+                if (ini.Set(op.Section!, op.Key!, op.After!))
+                {
+                    AtomicFile.Write(files, path, ini.ToBytes());
+                }
+
+                break;
+
+            default:
+                registry.WriteString(GameFiles.LayersKey, op.Target, op.After!);
+                if (registry.ReadString(GameFiles.LayersKey, op.Target) != op.After)
+                {
+                    throw new IOException("The compatibility flag could not be written to the registry.");
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>The game's own video library: from the game folder if it is still there, else from the kept copy, else from the backup.</summary>
+    private byte[] OriginalBink(Journal journal)
+    {
+        string[] sources =
+        [
+            reader.InGame(journal.GamePath, GameFiles.Proxy),
+            reader.InGame(journal.GamePath, GameFiles.Original),
+            journals.BackupPath(journal.GamePath, GameFiles.Proxy),
+        ];
+        foreach (var source in sources)
+        {
+            if (reader.Fingerprint(source) == journal.OriginalBinkSha256)
+            {
+                return files.File.ReadAllBytes(source);
+            }
+        }
+
+        throw new InvalidDataException($"No copy of the game's own {GameFiles.Proxy} with the recorded fingerprint was found.");
+    }
+
+    private void Undo(Journal journal, JournalOp op, List<string> done, List<string> problems)
+    {
+        var game = journal.GamePath;
+        var state = reader.StateOf(journal, op);
+        switch (op.Kind)
+        {
+            case OpKind.File when op.Target == GameFiles.Proxy:
+                var proxy = reader.InGame(game, GameFiles.Proxy);
+                if (state == OpState.Before)
+                {
+                    break; // already the game's own file (Steam put it back)
+                }
+
+                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind != BinkKind.RelightProxy)
+                {
+                    problems.Add($"{GameFiles.Proxy} is neither Relight's loader nor the game's own file. It was left alone.");
+                    break;
+                }
+
+                AtomicFile.Write(files, proxy, OriginalBink(journal));
+                done.Add($"Put the game's own {GameFiles.Proxy} back");
+                break;
+
+            case OpKind.File:
+                var path = reader.InGame(game, op.Target);
+                if (!files.File.Exists(path))
+                {
+                    break;
+                }
+
+                if (state == OpState.Other)
+                {
+                    problems.Add($"{op.Target} was changed after install. It was left in place.");
+                    break;
+                }
+
+                if (op.Target == GameFiles.Original && reader.Fingerprint(reader.InGame(game, GameFiles.Proxy)) != journal.OriginalBinkSha256)
+                {
+                    problems.Add($"{GameFiles.Original} was kept, because {GameFiles.Proxy} is not the game's own file yet.");
+                    break;
+                }
+
+                AtomicFile.Delete(files, path);
+                done.Add($"Removed {op.Target.Replace('/', '\\')}");
+                break;
+
+            case OpKind.IniKey when state == OpState.After && op.Before != op.After:
+                var iniPath = reader.InGame(game, op.Target);
+                var ini = IniEditor.Parse(files.File.ReadAllBytes(iniPath));
+                _ = op.Before is null ? ini.Remove(op.Section!, op.Key!) : ini.Set(op.Section!, op.Key!, op.Before);
+                AtomicFile.Write(files, iniPath, ini.ToBytes());
+                done.Add(op.Before is null ? $"Removed {op.Key} from {op.Target}" : $"Set {op.Key} back to {op.Before} in {op.Target}");
+                break;
+
+            case OpKind.RegistryToken when state == OpState.After && !StateReader.HasToken(op.Before, op.Key!):
+                var now = registry.ReadString(GameFiles.LayersKey, op.Target) ?? string.Empty;
+                var rest = now.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => !string.Equals(t, op.Key, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (op.Before is null && rest.All(t => t == "~"))
+                {
+                    registry.DeleteValue(GameFiles.LayersKey, op.Target);
+                }
+                else
+                {
+                    registry.WriteString(GameFiles.LayersKey, op.Target, string.Join(' ', rest));
+                }
+
+                if (StateReader.HasToken(registry.ReadString(GameFiles.LayersKey, op.Target), op.Key!))
+                {
+                    problems.Add($"The compatibility flag {op.Key} could not be removed from the registry.");
+                    break;
+                }
+
+                done.Add($"Removed the compatibility flag {op.Key}");
+                break;
+
+            default:
+                break; // a setting someone changed since install is theirs now
+        }
+    }
+
+    private void RestoreSettingsFile(Journal journal, List<string> done, List<string> problems)
+    {
+        var name = profiles.Profile.IniName;
+        var backup = journals.BackupPath(journal.GamePath, name);
+        if (!files.File.Exists(backup))
+        {
+            problems.Add($"There is no backup of {name} to restore from.");
+            return;
+        }
+
+        var target = reader.InGame(journal.GamePath, name);
+        var bytes = files.File.ReadAllBytes(backup);
+        if (reader.Fingerprint(target) != GameFiles.Fingerprint(bytes))
+        {
+            AtomicFile.Write(files, target, bytes);
+            done.Add($"Put {name} back exactly as it was before install");
+        }
+    }
+
+    private void RemoveRuntimeFiles(Journal journal, List<string> done)
+    {
+        var game = journal.GamePath;
+        foreach (var name in GameFiles.RuntimeFiles.Where(f => !journal.Preexisting.Contains(f)))
+        {
+            var path = reader.InGame(game, name);
+            if (files.File.Exists(path))
+            {
+                AtomicFile.Delete(files, path);
+                done.Add($"Removed {name.Replace('/', '\\')} (written while the game ran)");
+            }
+        }
+
+        // A temporary file left by a write that was cut short.
+        foreach (var op in journal.Ops.Where(o => o.Kind != OpKind.RegistryToken))
+        {
+            AtomicFile.Delete(files, reader.InGame(game, op.Target) + AtomicFile.StagingSuffix);
+        }
+
+        foreach (var folder in new[] { GameFiles.Folder, "logs" })
+        {
+            var path = reader.InGame(game, folder);
+            if ((folder == GameFiles.Folder || !journal.Preexisting.Contains(folder)) && files.Directory.Exists(path) && !files.Directory.EnumerateFileSystemEntries(path).Any())
+            {
+                files.Directory.Delete(path);
+            }
+        }
+    }
+}

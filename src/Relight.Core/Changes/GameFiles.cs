@@ -1,0 +1,60 @@
+using System.Security.Cryptography;
+
+namespace Relight.Core.Changes;
+
+/// <summary>The names of everything Relight puts in the game folder. One place, so nothing is spelled twice.</summary>
+public static class GameFiles
+{
+    /// <summary>The game's video library. After install this is Relight's loader.</summary>
+    public const string Proxy = "binkw32.dll";
+
+    /// <summary>The game's own video library, kept untouched under this name while Relight is installed.</summary>
+    public const string Original = "relight_bink.dll";
+
+    /// <summary>Relight's folder inside the game folder.</summary>
+    public const string Folder = "relight";
+
+    /// <summary>Synchro's graphics fix.</summary>
+    public const string Fix = "relight/k1-modern-driver-compatibility.asi";
+
+    /// <summary>The loader's settings.</summary>
+    public const string Config = "relight/relight.cfg";
+
+    /// <summary>Licence texts for the installed files.</summary>
+    public const string Licences = "relight/LICENSES.txt";
+
+    /// <summary>Written by the loader each time the game starts.</summary>
+    public const string LoaderLog = "relight/relight.log";
+
+    /// <summary>Written by the graphics fix each time the game starts.</summary>
+    public const string FixLog = "logs/K1DriverCompat.log";
+
+    /// <summary>The export by which Relight recognises its own loader.</summary>
+    public const string MarkerExport = "RelightLoader";
+
+    /// <summary>The compatibility flag that stops Windows from scaling the game a second time.</summary>
+    public const string DpiToken = "HIGHDPIAWARE";
+
+    /// <summary>The registry key that holds per-user compatibility flags, by exe path.</summary>
+    public const string LayersKey = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+
+    /// <summary>
+    /// Files the loader and the graphics fix create when the game runs. Uninstall removes those
+    /// that were not there before install.
+    /// </summary>
+    public static readonly IReadOnlyList<string> RuntimeFiles =
+    [
+        LoaderLog,
+        FixLog,
+        "K1DriverCompat.ini",
+        "K1DriverCompat.toml",
+        "K1DriverCompat Troubleshooting.toml",
+    ];
+
+    /// <summary>SHA-256 as upper-case hex.</summary>
+    public static string Fingerprint(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+
+    /// <summary>The loader's settings file for a choice of components.</summary>
+    public static string ConfigText(bool graphicsFix, bool crashFixes) =>
+        $"enabled=1\r\nk1dc={(graphicsFix ? 1 : 0)}\r\nmemfix={(crashFixes ? 1 : 0)}\r\n";
+}

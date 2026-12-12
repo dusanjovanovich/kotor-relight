@@ -44,8 +44,8 @@ public class BehaviourTests
 
         using var json = JsonDocument.Parse(result.Out);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks");
-        Assert.Equal(8, checks.GetArrayLength());
-        Assert.All(checks.EnumerateArray(), c => Assert.Equal("Pass", c.GetProperty("status").GetString()));
+        Assert.Equal(11, checks.GetArrayLength());
+        Assert.All(checks.EnumerateArray(), c => Assert.Contains(c.GetProperty("status").GetString(), new[] { "Pass", "Skip" }));
         Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
     }
 
@@ -126,5 +126,163 @@ public class BehaviourTests
         game.Files.AddFile(game.Environment.DataFolder, new System.IO.Abstractions.TestingHelpers.MockFileData("a file where the folder should be"));
 
         Assert.Equal(0, (await CliRunner.Run(game, ["status"])).ExitCode);
+    }
+
+    [Fact]
+    public async Task Nothing_is_changed_without_a_yes()
+    {
+        foreach (var (args, typed, exit) in new (string[] Args, string? Typed, int Exit)[]
+        {
+            (["install"], null, 3),                     // no terminal to ask at
+            (["install", "--no-input"], "y\n", 3),      // told not to ask
+            (["install", "--json"], "y\n", 3),          // a script must say --yes
+            (["install"], "n\n", 130),                  // asked, answered no
+            (["install"], "\n", 130),                   // asked, just pressed Enter
+            (["install"], "yes please\n", 130),         // only y or yes counts
+            (["install", "--dry-run"], null, 0),
+            (["install", "--dry-run", "--yes"], null, 0),
+        })
+        {
+            var game = FakeGame.Create();
+            var before = game.Snapshot();
+
+            var result = await CliRunner.Run(game, args, typed: typed);
+
+            Assert.Equal(exit, result.ExitCode);
+            Assert.Equal(before, game.Snapshot());
+            Assert.DoesNotContain(game.Files.AllFiles, f => f.Contains("journal", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task The_question_goes_to_stderr_and_y_or_yes_is_a_yes()
+    {
+        foreach (var typed in new[] { "y\n", "Y\n", " yes \n", "YES\n" })
+        {
+            var game = FakeGame.Create();
+
+            var result = await CliRunner.Run(game, ["install"], typed: typed);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("Proceed? [y/N]", result.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("Proceed?", result.Out, StringComparison.Ordinal);
+            Assert.True(game.Rig().Inspector.Inspect(null).RelightInstalled);
+        }
+    }
+
+    [Fact]
+    public async Task Install_verify_uninstall_through_the_command_line_ends_byte_identical()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["verify"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);   // again: nothing to do
+        Assert.Equal(0, (await CliRunner.Run(game, ["doctor"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode); // again: nothing to do
+
+        Assert.Equal(before, game.Snapshot());
+        Assert.Equal(1, (await CliRunner.Run(game, ["verify"])).ExitCode);
+    }
+
+    [Fact]
+    public async Task Change_commands_report_as_json()
+    {
+        var game = FakeGame.Create();
+
+        var dry = await CliRunner.Run(game, ["install", "--dry-run", "--json"]);
+        using (var json = JsonDocument.Parse(dry.Out))
+        {
+            Assert.Equal("install", json.RootElement.GetProperty("command").GetString());
+            Assert.Equal("dry-run", json.RootElement.GetProperty("result").GetProperty("outcome").GetString());
+            Assert.True(json.RootElement.GetProperty("result").GetProperty("plan").GetArrayLength() >= 7);
+        }
+
+        var done = await CliRunner.Run(game, ["install", "--yes", "--json"]);
+        using (var json = JsonDocument.Parse(done.Out))
+        {
+            Assert.Equal("done", json.RootElement.GetProperty("result").GetProperty("outcome").GetString());
+            Assert.NotEqual(0, json.RootElement.GetProperty("result").GetProperty("done").GetArrayLength());
+        }
+
+        var status = await CliRunner.Run(game, ["status", "--json"]);
+        using (var json = JsonDocument.Parse(status.Out))
+        {
+            var result = json.RootElement.GetProperty("result");
+            Assert.Equal("Installed", result.GetProperty("relight").GetProperty("status").GetString());
+            Assert.Equal("RelightProxy", result.GetProperty("bink").GetProperty("kind").GetString());
+            Assert.Equal(64, result.GetProperty("bink").GetProperty("sha256").GetString()!.Length);
+        }
+
+        var verify = await CliRunner.Run(game, ["verify", "--json"]);
+        using (var json = JsonDocument.Parse(verify.Out))
+        {
+            Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
+        }
+
+        var refused = await CliRunner.Run(FakeGame.Create(new FakeGameOptions { Running = true }), ["install", "--yes", "--json"]);
+        Assert.Equal(3, refused.ExitCode);
+        using (var json = JsonDocument.Parse(refused.Out))
+        {
+            Assert.Equal("refused", json.RootElement.GetProperty("result").GetProperty("outcome").GetString());
+            Assert.Contains("running", json.RootElement.GetProperty("result").GetProperty("refusals")[0].GetString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_second_relight_at_the_same_time_is_refused()
+    {
+        var game = FakeGame.Create();
+        game.Lock.Busy = true;
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Another Relight", result.Error, StringComparison.Ordinal);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public async Task Uninstall_refuses_while_the_game_runs_and_reports_what_it_could_not_put_back()
+    {
+        var running = FakeGame.Create();
+        running.Rig().Install();
+        running.Processes.Running.Add("swkotor");
+        var installed = running.Snapshot();
+        Assert.Equal(3, (await CliRunner.Run(running, ["uninstall", "--yes"])).ExitCode);
+        Assert.Equal(installed, running.Snapshot());
+
+        var changed = FakeGame.Create();
+        changed.Rig().Install();
+        await changed.Files.File.WriteAllTextAsync(changed.InGame("relight/relight.cfg"), "enabled=0\r\n", TestContext.Current.CancellationToken);
+        var result = await CliRunner.Run(changed, ["uninstall", "--yes"]);
+        Assert.Equal(4, result.ExitCode);
+        Assert.Contains("relight/relight.cfg was changed after install", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Quiet_prints_one_line_and_components_can_be_switched_off()
+    {
+        var game = FakeGame.Create();
+
+        var result = await CliRunner.Run(game, ["install", "--yes", "--verbosity", "quiet", "--without-crash-fixes"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(result.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Plain_output_of_the_changing_commands_is_ascii_too()
+    {
+        var game = FakeGame.Create();
+        foreach (var args in new string[][] { ["install", "--dry-run"], ["install", "--yes"], ["verify"], ["status"], ["doctor"], ["restore", "--yes"] })
+        {
+            var result = await CliRunner.Run(game, args);
+            Assert.DoesNotContain(result.Out + result.Error, c => c > 127);
+        }
     }
 }

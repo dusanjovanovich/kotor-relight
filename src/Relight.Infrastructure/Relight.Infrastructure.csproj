@@ -4,4 +4,17 @@
     <PackageReference Include="System.IO.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
+  <!--
+    The payload: the files `relight install` puts in the game folder. The pinned third-party file
+    and the licence texts are always there. The loader is built by eng/native.ps1; without it the
+    build still works and the tool refuses to install (a developer build).
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../third_party/k1dc/k1-modern-driver-compatibility.asi" LogicalName="payload/k1dc.asi" />
+    <EmbeddedResource Include="../../third_party/k1dc/MANIFEST.json" LogicalName="payload/k1dc.json" />
+    <EmbeddedResource Include="../../third_party/k1dc/LICENSE" LogicalName="payload/k1dc.licence" />
+    <EmbeddedResource Include="../../third_party/k1dc/THIRD-PARTY-NOTICES" LogicalName="payload/k1dc.notices" />
+    <EmbeddedResource Include="../../third_party/kpm-patches/LICENSE" LogicalName="payload/kpm.licence" />
+    <EmbeddedResource Include="../../artifacts/payload/binkw32.dll" LogicalName="payload/loader.dll" Condition="Exists('../../artifacts/payload/binkw32.dll')" />
+  </ItemGroup>
 </Project>

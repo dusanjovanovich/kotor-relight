@@ -23,6 +23,9 @@ public sealed record FakeGameOptions
 
     public bool AsiLoader { get; init; }
 
+    /// <summary>binkw32.dll is another mod's proxy.</summary>
+    public bool ForeignProxy { get; init; }
+
     public bool Running { get; init; }
 
     public string? CompatibilityFlags { get; init; }
@@ -73,6 +76,10 @@ public sealed class FakeGame
 
     public FakeEnvironment Environment { get; }
 
+    public FakePayloadStore Payload { get; } = new();
+
+    public FakeLock Lock { get; } = new();
+
     public FakeProfiles Profiles { get; private set; } = new(new EmbeddedGameProfileProvider().Profile);
 
     /// <summary>The top of the pretend disk. Different per operating system; scrub it from snapshots.</summary>
@@ -105,7 +112,7 @@ public sealed class FakeGame
         }
 
         game.AddExe(options.Exe);
-        game.Add("binkw32.dll", "stub");
+        files.AddFile(files.Path.Combine(game.GameFolder, "binkw32.dll"), new MockFileData(options.ForeignProxy ? FakeDll.ForeignProxy() : FakeDll.Original()));
         game.Add("saves/000001 - Game1/SAVEGAME.sav", "save");
         if (options.Ini)
         {
@@ -142,6 +149,29 @@ public sealed class FakeGame
     /// <summary>Adds a file to the game folder (forward slashes are fine).</summary>
     public void Add(string relativePath, string content) =>
         Files.AddFile(Files.Path.Combine(GameFolder, relativePath.Replace('/', Files.Path.DirectorySeparatorChar)), new MockFileData(content));
+
+    /// <summary>The path of a file in the game folder (forward slashes are fine).</summary>
+    public string InGame(string relativePath) => Files.Path.Combine(GameFolder, relativePath.Replace('/', Files.Path.DirectorySeparatorChar));
+
+    /// <summary>What Steam's "Verify integrity of game files" does: the game's own files come back, extra files stay.</summary>
+    public void SteamVerify() => Files.File.WriteAllBytes(InGame("binkw32.dll"), FakeDll.Original());
+
+    /// <summary>Every file on the pretend disk outside Relight's data folder, with its bytes, plus the registry.</summary>
+    public Dictionary<string, string> Snapshot()
+    {
+        var all = Files.AllFiles
+            .Where(f => !f.StartsWith(Environment.DataFolder, StringComparison.Ordinal))
+            .ToDictionary(f => f, f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Files.File.ReadAllBytes(f))));
+        foreach (var (key, value) in Registry.All)
+        {
+            all["registry:" + key] = value;
+        }
+
+        return all;
+    }
+
+    /// <summary>The services wired to this fake PC.</summary>
+    public Rig Rig() => new(this);
 
     /// <summary>Copies the whole pretend disk into a real folder, for tests that run the real program.</summary>
     public string WriteToDisk(string realFolder)

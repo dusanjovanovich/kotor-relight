@@ -5,16 +5,24 @@ Usage:
   Relight.Cli.Tests [command] [options]
 
 Options:
-  --game-dir <folder>  Use this game folder instead of looking in Steam.
-  --json               Print the result as JSON (for scripts).
-  --no-color           Plain text, no colour.
-  -?, -h, --help       Show help and usage information
-  --version            Show version information
+  --game-dir <folder>                  Use this game folder instead of looking in Steam.
+  --json                               Print the result as JSON (for scripts).
+  --no-color                           Plain text, no colour.
+  --dry-run                            Show what would be done, then stop without changing anything.
+  -y, --yes                            Do it without asking (needed when there is no terminal).
+  --no-input                           Never ask a question; refuse instead.
+  --verbosity <Detailed|Normal|Quiet>  How much to print: quiet, normal or detailed. [default: Normal]
+  -?, -h, --help                       Show help and usage information
+  --version                            Show version information
 
 Commands:
-  status  Show the game, its exe, other mods and current settings. Changes nothing.
-  doctor  Run health checks on the game and this PC, and say what to fix. Changes nothing.
-  about   Credits, licences and what this tool is.
+  status     Show the game, its exe, other mods and current settings. Changes nothing.
+  doctor     Run health checks on the game and this PC, and say what to fix. Changes nothing.
+  install    Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.
+  verify     Check an install: files, backups, settings, and what happened the last time the game started. Changes nothing.
+  uninstall  Remove Relight from the game and put back what it changed.
+  restore    Like uninstall, and also puts the game's settings file back exactly as it was before install.
+  about      Credits, licences and what this tool is.
 
 
 --- exit 0

@@ -40,6 +40,11 @@
   <PropertyGroup>
     <IsShippedCode Condition="$(MSBuildProjectDirectory.Replace('\','/').Contains('/src/'))">true</IsShippedCode>
   </PropertyGroup>
+  <!-- Shipped code is published for Windows x64. Saying so here keeps the lock files the same
+       whether the last command was a build or a publish. -->
+  <PropertyGroup Condition="'$(IsShippedCode)' == 'true'">
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
   <ItemGroup Condition="'$(IsShippedCode)' == 'true'">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/BannedSymbols.Network.txt" />

@@ -7,7 +7,7 @@ using Relight.Core.Ports;
 
 namespace Relight.Infrastructure.Windows;
 
-/// <summary>The real per-user registry. Read-only in this version.</summary>
+/// <summary>The real per-user registry (HKEY_CURRENT_USER only; no administrator rights are ever needed).</summary>
 public sealed class WindowsRegistryStore : IRegistryStore
 {
     /// <inheritdoc />
@@ -18,6 +18,20 @@ public sealed class WindowsRegistryStore : IRegistryStore
     {
         using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: false);
         return key?.GetValue(valueName) as string;
+    }
+
+    /// <inheritdoc />
+    public void WriteString(string keyPath, string valueName, string value)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(keyPath, writable: true);
+        key.SetValue(valueName, value, RegistryValueKind.String);
+    }
+
+    /// <inheritdoc />
+    public void DeleteValue(string keyPath, string valueName)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: true);
+        key?.DeleteValue(valueName, throwOnMissingValue: false);
     }
 }
 

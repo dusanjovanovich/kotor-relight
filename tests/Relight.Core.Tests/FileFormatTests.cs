@@ -1,0 +1,166 @@
+using System.Text;
+using Relight.Core.Changes;
+using Relight.Core.Games;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+public class FileFormatTests
+{
+    private static readonly Encoding Latin1 = Encoding.Latin1;
+
+    [Fact]
+    public void Ini_edit_changes_one_value_and_keeps_every_other_byte()
+    {
+        // Windows line endings, a comment, odd spacing, a byte that is not valid UTF-8 (0xE9), no final newline.
+        var file = Latin1.GetBytes("; made by the game\r\n[Graphics Options]\r\nV-Sync=0\r\n  Width = 1280\r\nName=Café\r\n\r\n[Sound Options]\r\nEAX=0");
+        var ini = IniEditor.Parse(file);
+
+        Assert.True(ini.Set("graphics options", "v-sync", "1"));
+
+        var expected = Latin1.GetBytes("; made by the game\r\n[Graphics Options]\r\nV-Sync=1\r\n  Width = 1280\r\nName=Café\r\n\r\n[Sound Options]\r\nEAX=0");
+        Assert.Equal(expected, ini.ToBytes());
+    }
+
+    [Fact]
+    public void Ini_untouched_round_trips_exactly()
+    {
+        foreach (var text in new[] { "[A]\r\nx=1\r\n", "[A]\nx=1\n", "[A]\nx=1", "", "\r\n\r\n", "no section\r\n=odd\r\n[B]\r\n" })
+        {
+            Assert.Equal(Latin1.GetBytes(text), IniEditor.Parse(Latin1.GetBytes(text)).ToBytes());
+        }
+    }
+
+    [Fact]
+    public void Ini_adds_a_missing_key_inside_its_section_and_a_missing_section_at_the_end()
+    {
+        var ini = IniEditor.Parse(Latin1.GetBytes("[Graphics Options]\nWidth=800\n\n[Sound Options]\nEAX=0\n"));
+
+        ini.Set("Graphics Options", "RefreshRate", "60");
+        ini.Set("Relight", "Test", "1");
+
+        Assert.Equal("[Graphics Options]\nWidth=800\nRefreshRate=60\n\n[Sound Options]\nEAX=0\n\n[Relight]\nTest=1\n", Latin1.GetString(ini.ToBytes()));
+        Assert.Equal("60", ini.Get("Graphics Options", "RefreshRate"));
+    }
+
+    [Fact]
+    public void Ini_remove_and_no_change_are_reported()
+    {
+        var ini = IniEditor.Parse(Latin1.GetBytes("[A]\r\nx=1\r\ny=2\r\n"));
+
+        Assert.False(ini.Set("A", "x", "1"));
+        Assert.True(ini.Remove("A", "y"));
+        Assert.False(ini.Remove("A", "y"));
+        Assert.Null(ini.Get("A", "y"));
+        Assert.Null(ini.Get("B", "x"));
+        Assert.Equal("[A]\r\nx=1\r\n", Latin1.GetString(ini.ToBytes()));
+    }
+
+    [Fact]
+    public void Ini_only_looks_in_the_first_section_of_a_name_and_ignores_comments()
+    {
+        var ini = IniEditor.Parse(Latin1.GetBytes("[A]\n;x=9\nx=1\n[B]\nx=2\n[A]\nx=3\n"));
+
+        Assert.Equal("1", ini.Get("A", "x"));
+        ini.Set("A", "x", "5");
+        Assert.Equal("[A]\n;x=9\nx=5\n[B]\nx=2\n[A]\nx=3\n", Latin1.GetString(ini.ToBytes()));
+    }
+
+    [Fact]
+    public void Pe_reader_tells_the_three_kinds_of_library_apart()
+    {
+        var original = PeImage.Read(FakeDll.Original());
+        Assert.True(original is { Valid: true, Is32Bit: true, IsDll: true, Forwards: false });
+        Assert.Equal(FakeDll.BinkExports, original.Exports);
+
+        var ours = PeImage.Read(FakeDll.RelightLoader());
+        Assert.True(ours.Forwards);
+        Assert.Contains(GameFiles.MarkerExport, ours.Exports);
+
+        Assert.True(PeImage.Read(FakeDll.ForeignProxy()).Forwards);
+        Assert.False(PeImage.Read(FakeDll.Build(["x"], null, machine64: true)).Is32Bit);
+    }
+
+    [Fact]
+    public void Pe_reader_never_throws_on_damaged_input()
+    {
+        var good = FakeDll.RelightLoader();
+        Assert.False(PeImage.Read([]).Valid);
+        Assert.False(PeImage.Read("MZ"u8).Valid);
+        Assert.False(PeImage.Read(new byte[4096]).Valid);
+
+        // Every truncation, and a 0xFF written over every position of the headers and export table.
+        for (var length = 0; length < good.Length; length += 7)
+        {
+            _ = PeImage.Read(good.AsSpan(0, length));
+        }
+
+        for (var i = 0; i < good.Length; i++)
+        {
+            var bad = (byte[])good.Clone();
+            bad[i] = 0xFF;
+            _ = PeImage.Read(bad);
+            bad[i] = 0x00;
+            _ = PeImage.Read(bad);
+        }
+    }
+
+    [Fact]
+    public void Pe_reader_reads_the_real_loader_when_it_has_been_built()
+    {
+        var path = Path.Combine(RepoPaths.Root, "artifacts", "payload", "binkw32.dll");
+        if (!File.Exists(path))
+        {
+            return; // built by eng/native.ps1; eng/verify.ps1 runs that first
+        }
+
+        var pe = PeImage.Read(File.ReadAllBytes(path));
+
+        Assert.True(pe is { Valid: true, Is32Bit: true, IsDll: true, Forwards: true });
+        Assert.Contains(GameFiles.MarkerExport, pe.Exports);
+        Assert.Equal(60, pe.Exports.Count);
+        Assert.Contains("_BinkCopyToBuffer@28", pe.Exports);
+    }
+
+    [Fact]
+    public void The_pin_compiled_into_the_loader_is_the_manifest_fingerprint_of_the_bundled_file()
+    {
+        var folder = Path.Combine(RepoPaths.Root, "third_party", "k1dc");
+        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "MANIFEST.json")));
+        var sha = manifest.RootElement.GetProperty("sha256").GetString()!;
+        var file = File.ReadAllBytes(Path.Combine(folder, manifest.RootElement.GetProperty("file").GetString()!));
+        var pin = string.Concat(System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(RepoPaths.Root, "native", "loader", "k1dc_pin.h")), "0x([0-9A-F]{2})").Select(m => m.Groups[1].Value));
+
+        Assert.Equal(sha, GameFiles.Fingerprint(file));
+        Assert.Equal(sha, pin);
+        Assert.Equal(manifest.RootElement.GetProperty("size").GetInt64(), file.Length);
+        Assert.False(manifest.RootElement.GetProperty("modified").GetBoolean());
+    }
+
+    [Fact]
+    public void The_bundled_payload_is_readable_checked_and_carries_its_licences()
+    {
+        var store = new Relight.Infrastructure.EmbeddedPayloadStore();
+
+        var fix = store.Items.Single(i => i.Id == "k1dc");
+        Assert.Equal("2.0.1", fix.Version);
+        Assert.Equal("MPL-2.0", fix.Licence);
+        Assert.Equal(fix.Sha256, GameFiles.Fingerprint(store.Read("k1dc")));
+        Assert.Contains("Mozilla Public License", store.Licences, StringComparison.Ordinal);
+        Assert.Contains("MIT License", store.Licences, StringComparison.Ordinal);
+        Assert.Contains("codeberg.org/Synchro", store.Licences, StringComparison.Ordinal);
+        Assert.DoesNotContain(store.Licences.Replace("\r\n", string.Empty, StringComparison.Ordinal), c => c == '\n' || c == '\r');
+
+        // The loader is there only when eng/native.ps1 has built it. Either way the store says so truthfully.
+        Assert.Equal(store.Complete, store.Items.Any(i => i.Id == "loader"));
+        if (store.Complete)
+        {
+            var loader = PeImage.Read(store.Read("loader"));
+            Assert.Contains(GameFiles.MarkerExport, loader.Exports);
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => store.Read("loader"));
+        }
+    }
+}

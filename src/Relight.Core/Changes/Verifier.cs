@@ -1,0 +1,188 @@
+using System.IO.Abstractions;
+using Relight.Core.Doctor;
+using Relight.Core.Games;
+using Relight.Core.Ports;
+
+namespace Relight.Core.Changes;
+
+/// <summary>
+/// `relight verify`: compares an install with its journal, its backups and this tool's own
+/// payload, and reads what the loader reported the last time the game started. It only reads.
+/// </summary>
+public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles)
+{
+    /// <summary>Runs every check. The report is healthy when none failed.</summary>
+    public DoctorReport Verify(GameState state)
+    {
+        var checks = new List<CheckResult> { InstallState(state) };
+        var game = state.Location.Path;
+        Journal? journal = null;
+        if (game is not null && state.Relight.Status is RelightStatus.Installed or RelightStatus.RevertedBySteam or RelightStatus.Damaged)
+        {
+            try
+            {
+                journal = journals.Read(game!);
+            }
+            catch (InvalidDataException)
+            {
+                // already reported by InstallState
+            }
+        }
+
+        if (journal is null || journal.Schema > Journal.CurrentSchema)
+        {
+            return new DoctorReport(checks);
+        }
+
+        checks.Add(Files(journal));
+        checks.Add(Payload(journal));
+        checks.Add(Backups(journal));
+        checks.Add(Exe(state, journal));
+        checks.Add(Settings(journal));
+        checks.Add(LastRun.Check(state));
+        return new DoctorReport(checks);
+    }
+
+    private static CheckResult InstallState(GameState state)
+    {
+        const string id = "install";
+        const string title = "Relight";
+        var info = state.Relight;
+        var detail = info.Problems.Count > 0 ? info.Summary + " " + string.Join(" ", info.Problems) : info.Summary;
+        return info.Status switch
+        {
+            RelightStatus.Installed => new CheckResult(id, title, CheckStatus.Pass, detail),
+            RelightStatus.NotInstalled when !state.Location.Found => new CheckResult(id, title, CheckStatus.Fail, state.Location.Detail, "Install the game from Steam, or point at it with --game-dir."),
+            RelightStatus.NotInstalled => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight install'."),
+            RelightStatus.RevertedBySteam => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight install' to put the loader back, or 'relight uninstall' to remove the rest."),
+            RelightStatus.Interrupted => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight install' to finish it, or 'relight uninstall' to undo it."),
+            RelightStatus.Orphaned => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight uninstall' to remove the files, then install again."),
+            _ => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight install' to repair it, or 'relight restore' to put the game back as it was."),
+        };
+    }
+
+    private CheckResult Files(Journal journal)
+    {
+        var ops = journal.Ops.Where(o => o.Kind == OpKind.File).ToList();
+        var wrong = ops.Where(o => reader.StateOf(journal, o) != OpState.After).Select(o => o.Target).ToList();
+        return wrong.Count == 0
+            ? new CheckResult("files", "Installed files", CheckStatus.Pass, $"All {ops.Count} files have the fingerprints recorded at install.")
+            : new CheckResult("files", "Installed files", CheckStatus.Fail, "Not as installed: " + string.Join(", ", wrong) + ".", "Run 'relight install' to repair.");
+    }
+
+    private CheckResult Payload(Journal journal)
+    {
+        var stale = new List<string>();
+        foreach (var (id, target) in new[] { ("loader", GameFiles.Proxy), ("k1dc", GameFiles.Fix) })
+        {
+            var item = payload.Items.FirstOrDefault(i => i.Id == id);
+            var recorded = journal.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == target)?.After;
+            if (item is not null && recorded != item.Sha256)
+            {
+                stale.Add(target);
+            }
+        }
+
+        return stale.Count == 0
+            ? new CheckResult("payload", "Version", CheckStatus.Pass, "The installed files are the ones this Relight carries.")
+            : new CheckResult("payload", "Version", CheckStatus.Warn, "Installed by a different Relight version: " + string.Join(", ", stale) + ".", "Run 'relight install' to update them.");
+    }
+
+    private CheckResult Backups(Journal journal)
+    {
+        var bink = reader.Fingerprint(journals.BackupPath(journal.GamePath, GameFiles.Proxy)) == journal.OriginalBinkSha256;
+        var kept = reader.Fingerprint(reader.InGame(journal.GamePath, GameFiles.Original)) == journal.OriginalBinkSha256;
+        var saves = journal.SavesBackup is null || files.Directory.Exists(journal.SavesBackup);
+        return bink && saves
+            ? new CheckResult("backups", "Backups", CheckStatus.Pass, $"The game's own {GameFiles.Proxy} is backed up{(journal.SavesBackup is null ? string.Empty : ", and so are the saves from before install")}.")
+            : kept
+                ? new CheckResult("backups", "Backups", CheckStatus.Warn, "A backup in Relight's data folder is missing; the copy kept in the game folder is intact.", "Uninstall still works. Steam's \"Verify integrity of game files\" is the fallback.")
+                : new CheckResult("backups", "Backups", CheckStatus.Fail, $"No intact copy of the game's own {GameFiles.Proxy} was found.", "Steam's \"Verify integrity of game files\" restores it.");
+    }
+
+    private static CheckResult Exe(GameState state, Journal journal) => state.Exe.Sha256 == journal.ExeSha256
+        ? new CheckResult("exe", "Game exe", CheckStatus.Pass, "Unchanged since install.")
+        : new CheckResult("exe", "Game exe", CheckStatus.Warn, "The exe is not the one that was there at install (a game update?).", "Run 'relight doctor'.");
+
+    private CheckResult Settings(Journal journal)
+    {
+        var changed = journal.Ops.Where(o => o.Kind != OpKind.File && reader.StateOf(journal, o) != OpState.After).Select(o => o.Key!).ToList();
+        var skipped = journal.Ops.All(o => o.Kind != OpKind.IniKey) ? $" {profiles.Profile.IniName} was not changed at install." : string.Empty;
+        return changed.Count == 0
+            ? new CheckResult("settings", "Settings", CheckStatus.Pass, "As Relight set them." + skipped)
+            : new CheckResult("settings", "Settings", CheckStatus.Warn, "Changed since install: " + string.Join(", ", changed) + ".", "That is allowed. Uninstall will leave your values alone.");
+    }
+}
+
+/// <summary>Reads what the loader said the last time the game started.</summary>
+public static class LastRun
+{
+    /// <summary>One check result for the last start of the game.</summary>
+    public static CheckResult Check(GameState state)
+    {
+        const string id = "last-run";
+        const string title = "Last game start";
+        var run = state.Relight.LastRun;
+        if (state.Relight.Status is RelightStatus.NotInstalled or RelightStatus.Orphaned)
+        {
+            return new CheckResult(id, title, CheckStatus.Skip, "Relight is not installed.");
+        }
+
+        if (!run.Found)
+        {
+            return new CheckResult(id, title, CheckStatus.Skip, "The game has not been started since install.");
+        }
+
+        var stopped = run.Lines.FirstOrDefault(l => l.StartsWith("stopped:", StringComparison.Ordinal));
+        if (stopped is not null)
+        {
+            return new CheckResult(id, title, CheckStatus.Warn, "The loader " + stopped, "Nothing was applied on that start. See relight\\relight.log in the game folder.");
+        }
+
+        var parts = new List<string>();
+        var worries = new List<string>();
+        Note(run.Lines, "k1dc", run.FixLoaded, "graphics fix loaded", parts, worries);
+        Note(run.Lines, "memfix", run.GuardsApplied, "crash guards applied", parts, worries);
+        if (run.FixLoaded && run.FixHooks is not null)
+        {
+            (run.FixHooks.Contains("installed=28/28", StringComparison.Ordinal) && run.FixAccepted ? parts : worries).Add("the fix reports: " + run.FixHooks + (run.FixAccepted ? ", accepted by the game" : ", NOT confirmed before the renderer started"));
+        }
+        else if (run.FixLoaded)
+        {
+            worries.Add("the graphics fix left no log (logs\\K1DriverCompat.log)");
+        }
+
+        return worries.Count == 0
+            ? new CheckResult(id, title, CheckStatus.Pass, Sentence(parts))
+            : new CheckResult(id, title, CheckStatus.Warn, Sentence([.. parts, .. worries]), "See relight\\relight.log and logs\\K1DriverCompat.log in the game folder.");
+    }
+
+    private static void Note(IReadOnlyList<string> lines, string prefix, bool good, string goodText, List<string> parts, List<string> worries)
+    {
+        if (good)
+        {
+            parts.Add(goodText);
+            return;
+        }
+
+        var line = lines.FirstOrDefault(l => l.StartsWith(prefix, StringComparison.Ordinal));
+        if (line is null)
+        {
+            worries.Add($"no word about {prefix}");
+        }
+        else if (line.Contains(" off in relight.cfg", StringComparison.Ordinal))
+        {
+            parts.Add(line);
+        }
+        else
+        {
+            worries.Add(line.TrimEnd(':'));
+        }
+    }
+
+    private static string Sentence(IReadOnlyList<string> parts)
+    {
+        var text = string.Join("; ", parts);
+        return text.Length == 0 ? "Nothing reported." : char.ToUpperInvariant(text[0]) + text[1..] + ".";
+    }
+}

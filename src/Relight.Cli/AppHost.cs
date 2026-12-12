@@ -18,5 +18,9 @@ public sealed record AppHost(
     TimeProvider Clock,
     string Version,
     bool OutIsTerminal,
+    IPayloadStore Payload,
+    IInstanceLock Lock,
+    TextReader In,
+    bool InIsTerminal,
     int? Width = null,
     bool ForceColor = false);

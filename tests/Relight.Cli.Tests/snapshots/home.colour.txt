@@ -12,16 +12,23 @@
   [1;38;2;79;195;247mrelight doctor[0m   Check the game and this PC before anything else
 
 [1;38;2;242;193;78mCOMMANDS[0m
-  [1;38;2;79;195;247mrelight status[0m   Show the game, its exe, other mods and current settings
-  [1;38;2;79;195;247mrelight doctor[0m   Run health checks and say what to fix
-  [1;38;2;79;195;247mrelight about[0m    Credits, licences and what this tool is
+  [1;38;2;79;195;247mrelight status[0m      Show the game, its exe, other mods and current settings
+  [1;38;2;79;195;247mrelight doctor[0m      Run health checks and say what to fix
+  [1;38;2;79;195;247mrelight install[0m     Install, repair or update Relight in the game (shows the plan and asks first)
+  [1;38;2;79;195;247mrelight verify[0m      Check an install and what happened the last time the game started
+  [1;38;2;79;195;247mrelight uninstall[0m   Remove Relight and put back what it changed
+  [1;38;2;79;195;247mrelight restore[0m     Uninstall, and put the game's settings file back exactly as it was
+  [1;38;2;79;195;247mrelight about[0m       Credits, licences and what this tool is
 
 [1;38;2;242;193;78mOPTIONS[0m
   [1;38;2;79;195;247m--game-dir <folder>[0m   Use this game folder instead of looking in Steam
   [1;38;2;79;195;247m--json[0m                Print the result as JSON (for scripts)
+  [1;38;2;79;195;247m--dry-run[0m             Show what a command would do, then stop
+  [1;38;2;79;195;247m--yes, --no-input[0m     Do it without asking; never ask (for scripts)
+  [1;38;2;79;195;247m--verbosity <level>[0m   quiet, normal or detailed
   [1;38;2;79;195;247m--no-color[0m            Plain text, no colour
   [1;38;2;79;195;247m--help, --version[0m     Help for any command; the version
 
-[38;2;138;143;152mThis version only looks. It changes nothing on your PC.[0m
+[38;2;138;143;152mOnly install, uninstall and restore change anything, and each shows its plan and asks first.[0m
 
 --- exit 0

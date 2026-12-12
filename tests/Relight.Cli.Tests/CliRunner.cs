@@ -6,12 +6,13 @@ namespace Relight.Cli.Tests;
 public sealed record CliResult(int ExitCode, string Out, string Error);
 
 /// <summary>Runs the real command line against a fake PC, without starting a process.</summary>
-public static class CliRunner
+public static partial class CliRunner
 {
     public const string Version = "0.0.0-test";
 
-    public static async Task<CliResult> Run(FakeGame game, string[] args, bool terminal = false, bool forceColor = false)
+    public static async Task<CliResult> Run(FakeGame game, string[] args, bool terminal = false, bool forceColor = false, string? typed = null)
     {
+        using var input = new StringReader(typed ?? string.Empty);
         using var output = new StringWriter();
         using var error = new StringWriter();
         var host = new AppHost(
@@ -25,12 +26,23 @@ public static class CliRunner
             TimeProvider.System,
             Version,
             OutIsTerminal: terminal,
+            game.Payload,
+            game.Lock,
+            input,
+            InIsTerminal: typed is not null,
             Width: 100,
             ForceColor: forceColor);
 
         var exit = await RelightApp.RunAsync(args, host, TestContext.Current.CancellationToken);
         return new CliResult(exit, Clean(output.ToString(), game), Clean(error.ToString(), game));
     }
+
+    // The data folder's name is derived from the game path, which differs per OS; the saves backup carries the time.
+    [System.Text.RegularExpressions.GeneratedRegex("games[/\\\\][0-9A-F]{16}")]
+    private static partial System.Text.RegularExpressions.Regex IdPattern();
+
+    [System.Text.RegularExpressions.GeneratedRegex("saves-[0-9]{8}-[0-9]{6}")]
+    private static partial System.Text.RegularExpressions.Regex StampPattern();
 
     /// <summary>Makes output the same on every OS: one name for the fake disk, forward slashes, no trailing spaces.</summary>
     private static string Clean(string text, FakeGame game)
@@ -39,6 +51,8 @@ public static class CliRunner
             .Replace(game.Root, "{PC}", StringComparison.Ordinal)
             .Split('\n')
             .Select(line => line.Contains("{PC}", StringComparison.Ordinal) ? line.Replace('\\', '/') : line)
+            .Select(line => IdPattern().Replace(line, "games/{id}"))
+            .Select(line => StampPattern().Replace(line, "saves-{time}"))
             .Select(line => line.TrimEnd());
         return string.Join('\n', lines);
     }

@@ -1,0 +1,508 @@
+using Relight.Core.Changes;
+using Relight.Core.Games;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+/// <summary>The promises of docs/safety.md about changing and undoing, proven on a fake PC.</summary>
+public class ChangeTests
+{
+    private const string LayersKey = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+
+    private sealed class SimulatedCrash : Exception
+    {
+        public SimulatedCrash()
+        {
+        }
+
+        public SimulatedCrash(string at)
+            : base(at)
+        {
+        }
+
+        public SimulatedCrash(string at, Exception inner)
+            : base(at, inner)
+        {
+        }
+    }
+
+    [Fact]
+    public void Install_puts_every_file_and_setting_in_place()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+
+        var result = rig.Install();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.True(state.RelightInstalled);
+        Assert.Equal(BinkKind.RelightProxy, state.Bink.Kind);
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("relight_bink.dll")));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", game.Files.File.ReadAllText(game.InGame("relight/relight.cfg")));
+        Assert.True(game.Files.File.Exists(game.InGame("relight/k1-modern-driver-compatibility.asi")));
+        Assert.True(game.Files.File.Exists(game.InGame("relight/LICENSES.txt")));
+        Assert.Equal("~ HIGHDPIAWARE", game.Registry.ReadString(LayersKey, game.InGame("swkotor.exe")));
+        Assert.DoesNotContain(game.Files.AllFiles, f => f.EndsWith(AtomicFile.StagingSuffix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Install_then_uninstall_leaves_the_pc_byte_identical()
+    {
+        var game = FakeGame.Create();
+        game.Files.File.WriteAllText(game.InGame("swkotor.ini"), FakeGame.Ini.Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal).Replace("RefreshRate=60", "RefreshRate=75", StringComparison.Ordinal));
+        var before = game.Snapshot();
+        var rig = game.Rig();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.NotEqual(before, game.Snapshot());
+        var result = rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal(before, game.Snapshot());
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+    }
+
+    [Fact]
+    public void The_exe_is_never_written()
+    {
+        var game = FakeGame.Create();
+        var exe = game.InGame("swkotor.exe");
+        var before = game.Files.File.ReadAllBytes(exe);
+        var written = game.Files.File.GetLastWriteTimeUtc(exe);
+        var rig = game.Rig();
+
+        rig.Install();
+        game.SteamVerify();
+        rig.Install();
+        rig.Uninstall();
+
+        Assert.Equal(before, game.Files.File.ReadAllBytes(exe));
+        Assert.Equal(written, game.Files.File.GetLastWriteTimeUtc(exe));
+    }
+
+    [Fact]
+    public void Installing_twice_changes_nothing_the_second_time()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var after = game.Snapshot();
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "0.0.0-test");
+
+        Assert.True(plan.NothingToDo);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal(after, game.Snapshot());
+    }
+
+    [Fact]
+    public void A_crash_at_any_moment_of_install_can_be_undone_exactly_and_the_game_can_always_start()
+    {
+        // Find out how many checkpoints an install has, then crash at each one in turn.
+        var count = 0;
+        var probe = FakeGame.Create().Rig();
+        probe.Engine.Checkpoint = _ => count++;
+        probe.Install();
+        Assert.True(count >= 8, $"expected at least 8 checkpoints, saw {count}");
+
+        for (var crashAt = 0; crashAt < count; crashAt++)
+        {
+            var game = FakeGame.Create();
+            var before = game.Snapshot();
+            var rig = game.Rig();
+            var seen = 0;
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
+
+            var crash = Assert.Throws<SimulatedCrash>(() => rig.Install());
+            AssertGameCanStart(game, crash.Message);
+
+            // A new run of the tool (nothing in memory survives a crash) undoes it.
+            var fresh = game.Rig();
+            var state = fresh.Inspector.Inspect(null);
+            var journal = fresh.Journals.Read(game.GameFolder);
+            if (journal is null)
+            {
+                Assert.Equal(RelightStatus.NotInstalled, state.Relight.Status);
+            }
+            else
+            {
+                Assert.Contains(state.Relight.Status, new[] { RelightStatus.Interrupted, RelightStatus.Installed });
+                Assert.Equal(ChangeOutcome.Done, fresh.Engine.Remove(journal, false).Outcome);
+            }
+
+            Assert.Equal(before, game.Snapshot());
+        }
+    }
+
+    [Fact]
+    public void A_crash_at_any_moment_of_install_can_be_finished_by_installing_again()
+    {
+        var count = 0;
+        var probe = FakeGame.Create().Rig();
+        probe.Engine.Checkpoint = _ => count++;
+        probe.Install();
+        var finished = FakeGame.Create();
+        finished.Rig().Install();
+
+        for (var crashAt = 0; crashAt < count; crashAt++)
+        {
+            var game = FakeGame.Create();
+            var before = game.Snapshot();
+            var rig = game.Rig();
+            var seen = 0;
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
+            Assert.Throws<SimulatedCrash>(() => rig.Install());
+
+            var fresh = game.Rig();
+            Assert.Equal(ChangeOutcome.Done, fresh.Install().Outcome);
+
+            Assert.Equal(finished.Snapshot(), game.Snapshot());
+            Assert.Equal(RelightStatus.Installed, fresh.Inspector.Inspect(null).Relight.Status);
+            Assert.Equal(ChangeOutcome.Done, fresh.Uninstall().Outcome);
+            Assert.Equal(before, game.Snapshot());
+        }
+    }
+
+    [Fact]
+    public void A_crash_at_any_moment_of_uninstall_can_be_finished_by_uninstalling_again()
+    {
+        var count = 0;
+        var probe = FakeGame.Create().Rig();
+        probe.Install();
+        probe.Engine.Checkpoint = _ => count++;
+        probe.Uninstall();
+
+        for (var crashAt = 0; crashAt < count; crashAt++)
+        {
+            var game = FakeGame.Create();
+            var before = game.Snapshot();
+            var rig = game.Rig();
+            rig.Install();
+            var seen = 0;
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
+            var crash = Assert.Throws<SimulatedCrash>(() => rig.Uninstall());
+            AssertGameCanStart(game, crash.Message);
+
+            var fresh = game.Rig();
+            var journal = fresh.Journals.Read(game.GameFolder);
+            if (journal is not null)
+            {
+                Assert.Equal(ChangeOutcome.Done, fresh.Engine.Remove(journal, false).Outcome);
+            }
+
+            Assert.Equal(before, game.Snapshot());
+        }
+    }
+
+    [Fact]
+    public void Steam_verify_is_detected_and_install_repairs_it()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var installed = game.Snapshot();
+
+        game.SteamVerify();
+
+        Assert.Equal(RelightStatus.RevertedBySteam, rig.Inspector.Inspect(null).Relight.Status);
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal(installed, game.Snapshot());
+        Assert.Equal(RelightStatus.Installed, rig.Inspector.Inspect(null).Relight.Status);
+    }
+
+    [Fact]
+    public void Uninstall_after_steam_verify_still_ends_byte_identical()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+        game.SteamVerify();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public void A_setting_the_user_changed_after_install_is_left_alone()
+    {
+        var game = FakeGame.Create();
+        game.Files.File.WriteAllText(game.InGame("swkotor.ini"), FakeGame.Ini.Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal));
+        var rig = game.Rig();
+        rig.Install();
+        var ini = game.InGame("swkotor.ini");
+        game.Files.File.WriteAllText(ini, game.Files.File.ReadAllText(ini).Replace("V-Sync=1", "V-Sync=2", StringComparison.Ordinal));
+        game.Registry.Set(LayersKey, game.InGame("swkotor.exe"), "~ HIGHDPIAWARE WINXPSP3");
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+
+        Assert.Contains("V-Sync=2", game.Files.File.ReadAllText(ini), StringComparison.Ordinal);
+        Assert.Equal("~ WINXPSP3", game.Registry.ReadString(LayersKey, game.InGame("swkotor.exe")));
+    }
+
+    [Fact]
+    public void A_compatibility_flag_that_was_already_there_stays()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ HIGHDPIAWARE" });
+        var before = game.Snapshot();
+        var rig = game.Rig();
+
+        rig.Install();
+        rig.Uninstall();
+
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public void Restore_puts_the_settings_file_back_byte_for_byte()
+    {
+        var game = FakeGame.Create();
+        var ini = game.InGame("swkotor.ini");
+        var original = game.Files.File.ReadAllBytes(ini);
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllText(ini, "[Graphics Options]\r\nSoft Shadows=1\r\n"); // as the graphics fix or the game might
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall(restoreSettingsFile: true).Outcome);
+
+        Assert.Equal(original, game.Files.File.ReadAllBytes(ini));
+    }
+
+    [Fact]
+    public void Files_written_while_the_game_ran_are_removed_unless_they_were_there_before()
+    {
+        var game = FakeGame.Create();
+        game.Add("K1DriverCompat.ini", "the user's own, from an earlier setup");
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+        game.Add("relight/relight.log", "relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n");
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+
+        var run = rig.Inspector.Inspect(null).Relight.LastRun;
+        Assert.True(run.Found && run.FixLoaded && run.GuardsApplied && run.FixAccepted);
+        Assert.Equal("hooks installed=28/28 waited=0.345", run.FixHooks);
+
+        rig.Uninstall();
+
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public void A_file_changed_by_someone_else_is_left_and_reported()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), "enabled=0\r\n");
+
+        Assert.Equal(RelightStatus.Damaged, rig.Inspector.Inspect(null).Relight.Status);
+        var result = rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
+        Assert.Contains(result.Problems, p => p.Contains("relight/relight.cfg", StringComparison.Ordinal));
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.NotNull(rig.Journals.Read(game.GameFolder)); // kept, so it can be retried
+    }
+
+    [Fact]
+    public void The_loader_being_removed_by_antivirus_is_seen_and_both_install_and_uninstall_recover()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+        var installed = game.Snapshot();
+        game.Files.File.Delete(game.InGame("binkw32.dll"));
+
+        Assert.Equal(RelightStatus.Damaged, rig.Inspector.Inspect(null).Relight.Status);
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal(installed, game.Snapshot());
+
+        game.Files.File.Delete(game.InGame("binkw32.dll"));
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public void A_failed_write_rolls_the_whole_install_back()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "0.0.0-test");
+        game.Payload.Replace("loader", FakeDll.RelightLoader(seed: 2)); // the payload no longer matches the plan
+
+        var result = rig.Engine.Install(plan);
+
+        Assert.Equal(ChangeOutcome.RolledBack, result.Outcome);
+        Assert.Contains(result.Problems, p => p.Contains("not the ones in the plan", StringComparison.Ordinal));
+        Assert.Equal(before, game.Snapshot());
+        Assert.Null(rig.Journals.Read(game.GameFolder));
+    }
+
+    [Fact]
+    public void A_newer_relight_upgrades_in_place_and_keeps_the_original_before_values()
+    {
+        var game = FakeGame.Create();
+        game.Files.File.WriteAllText(game.InGame("swkotor.ini"), FakeGame.Ini.Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal));
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+
+        game.Payload.Replace("loader", FakeDll.RelightLoader(seed: 2));
+        Assert.Equal(RelightStatus.Installed, rig.Inspector.Inspect(null).Relight.Status);
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(CrashFixes: false)).Outcome);
+
+        Assert.Equal(FakeDll.RelightLoader(seed: 2), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.Contains("memfix=0", game.Files.File.ReadAllText(game.InGame("relight/relight.cfg")), StringComparison.Ordinal);
+        Assert.Equal("0", rig.Journals.Read(game.GameFolder)!.Ops.Single(o => o.Key == "V-Sync").Before);
+        rig.Uninstall();
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public void Files_without_a_record_are_recognised_and_can_be_removed()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.Directory.Delete(game.Environment.DataFolder, recursive: true); // the data folder is lost
+
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Orphaned, state.Relight.Status);
+        Assert.NotEmpty(rig.Planner.Plan(state, new InstallOptions(), "t").Refusals);
+
+        var journal = rig.Engine.ForOrphan(state, "t");
+        Assert.NotNull(journal);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Remove(journal, false).Outcome);
+
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.False(game.Files.Directory.Exists(game.InGame("relight")));
+        Assert.False(game.Files.File.Exists(game.InGame("relight_bink.dll")));
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+    }
+
+    [Fact]
+    public void Saves_are_copied_out_before_the_first_install_and_kept_after_uninstall()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+
+        rig.Install();
+        var backup = rig.Journals.Read(game.GameFolder)!.SavesBackup;
+        rig.Uninstall();
+
+        Assert.NotNull(backup);
+        Assert.Equal("save", game.Files.File.ReadAllText(game.Files.Path.Combine(backup, "000001 - Game1", "SAVEGAME.sav")));
+    }
+
+    public static TheoryData<string, FakeGameOptions, string> Refusals => new()
+    {
+        { "unknown exe", new FakeGameOptions { Exe = FakeExeChoice.Unknown }, "not Steam's own" },
+        { "not Steam's exe", new FakeGameOptions { Exe = FakeExeChoice.Clean }, "not Steam's own" },
+        { "game running", new FakeGameOptions { Running = true }, "running" },
+        { "KMRP present", new FakeGameOptions { Kmrp = true }, "KMRP" },
+        { "standalone fix present", new FakeGameOptions { AsiLoader = true }, "two copies" },
+        { "another proxy", new FakeGameOptions { ForeignProxy = true }, "another mod's loader" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public void Install_refuses_and_touches_nothing(string name, FakeGameOptions options, string reason)
+    {
+        var game = FakeGame.Create(options);
+        var before = game.Snapshot();
+        var rig = game.Rig();
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+
+        Assert.True(plan.Refusals.Count > 0, name);
+        Assert.Contains(plan.Refusals, r => r.Contains(reason, StringComparison.OrdinalIgnoreCase));
+        Assert.Null(plan.Journal);
+        Assert.Throws<InvalidOperationException>(() => rig.Engine.Install(plan));
+        Assert.Equal(before, game.Snapshot());
+        Assert.DoesNotContain(game.Files.AllFiles, f => f.StartsWith(game.Environment.DataFolder, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read()
+    {
+        var odd = FakeGame.Create();
+        odd.Files.File.WriteAllBytes(odd.InGame("binkw32.dll"), FakeDll.Build([.. FakeDll.BinkExports, "_BinkBrandNew@4"], null));
+        var plan = odd.Rig().Planner.Plan(odd.Rig().Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Contains(plan.Refusals, r => r.Contains("_BinkBrandNew@4", StringComparison.Ordinal));
+
+        var junk = FakeGame.Create();
+        junk.Files.File.WriteAllText(junk.InGame("binkw32.dll"), "not a dll");
+        Assert.Contains(junk.Rig().Planner.Plan(junk.Rig().Inspector.Inspect(null), new InstallOptions(), "t").Refusals, r => r.Contains("not a 32-bit", StringComparison.Ordinal));
+
+        var gone = FakeGame.Create();
+        gone.Files.File.Delete(gone.InGame("binkw32.dll"));
+        Assert.Contains(gone.Rig().Planner.Plan(gone.Rig().Inspector.Inspect(null), new InstallOptions(), "t").Refusals, r => r.Contains("missing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Install_refuses_a_build_without_the_loader_and_two_copies_of_the_game()
+    {
+        var dev = FakeGame.Create();
+        dev.Payload.Complete = false;
+        Assert.Contains(dev.Rig().Planner.Plan(dev.Rig().Inspector.Inspect(null), new InstallOptions(), "t").Refusals, r => r.Contains("developer build", StringComparison.Ordinal));
+
+        var two = FakeGame.Create(new FakeGameOptions { SecondLibrary = true });
+        two.Files.AddFile(two.Files.Path.Combine(two.SteamRoot, "steamapps", "appmanifest_32370.acf"), new("\"AppState\"\n{\n\t\"installdir\"\t\t\"swkotor\"\n}\n"));
+        two.Files.AddFile(two.Files.Path.Combine(two.SteamRoot, "steamapps", "common", "swkotor", "swkotor.exe"), new("x"));
+        var state = two.Rig().Inspector.Inspect(null);
+        Assert.True(state.Location.Ambiguous);
+        Assert.Contains(two.Rig().Planner.Plan(state, new InstallOptions(), "t").Refusals, r => r.Contains("--game-dir", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_missing_or_read_only_settings_file_is_skipped_with_a_note()
+    {
+        var none = FakeGame.Create(new FakeGameOptions { Ini = false });
+        var plan = none.Rig().Planner.Plan(none.Rig().Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Empty(plan.Refusals);
+        Assert.Contains(plan.Notes, n => n.Contains("does not exist yet", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Journal!.Ops, o => o.Kind == OpKind.IniKey);
+
+        var locked = FakeGame.Create();
+        var before = locked.Files.File.ReadAllBytes(locked.InGame("swkotor.ini"));
+        locked.Files.File.SetAttributes(locked.InGame("swkotor.ini"), FileAttributes.ReadOnly);
+        var rig = locked.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal(before, locked.Files.File.ReadAllBytes(locked.InGame("swkotor.ini")));
+        Assert.True(locked.Files.File.GetAttributes(locked.InGame("swkotor.ini")).HasFlag(FileAttributes.ReadOnly));
+    }
+
+    [Fact]
+    public void A_journal_from_a_newer_relight_is_not_touched()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        rig.Journals.Write(rig.Journals.Read(game.GameFolder)! with { Schema = Journal.CurrentSchema + 1 });
+
+        var state = rig.Inspector.Inspect(null);
+
+        Assert.Equal(RelightStatus.Damaged, state.Relight.Status);
+        Assert.Contains(rig.Planner.Plan(state, new InstallOptions(), "t").Refusals, r => r.Contains("newer Relight", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The rule that keeps the game startable at every instant: binkw32.dll is either the game's own
+    /// file, or Relight's loader with the game's own file kept beside it.
+    /// </summary>
+    private static void AssertGameCanStart(FakeGame game, string moment)
+    {
+        var reader = game.Rig().Reader;
+        var bink = reader.ReadBink(game.GameFolder);
+        var kept = reader.Describe(game.InGame("relight_bink.dll"));
+        Assert.True(
+            bink.Kind == BinkKind.Original || (bink.Kind == BinkKind.RelightProxy && kept.Kind == BinkKind.Original),
+            $"after a crash at '{moment}': binkw32.dll is {bink.Kind}, relight_bink.dll is {kept.Kind}");
+    }
+}
