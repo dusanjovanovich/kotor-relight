@@ -1,0 +1,114 @@
+using System.IO.Abstractions;
+using System.Security.Cryptography;
+using Relight.Core.Changes;
+using Relight.Core.Games;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+/// <summary>
+/// The engine against a real folder on this machine's disk. The in-memory disk used elsewhere is
+/// fast but forgiving; flushing, renaming over an existing file, read-only flags and folder
+/// removal only really happen here.
+/// </summary>
+public sealed class RealDiskTests : IDisposable
+{
+    private readonly string temp = Path.Combine(Path.GetTempPath(), "relight-disk-" + Guid.NewGuid().ToString("N"));
+    private readonly FakeGame game = FakeGame.Create();
+    private readonly string gameFolder;
+    private readonly Rig rig;
+
+    public RealDiskTests()
+    {
+        gameFolder = game.WriteToDisk(Path.Combine(temp, "pc"));
+        rig = new Rig(game, new FileSystem(), new FakeEnvironment(Path.Combine(temp, "data")));
+    }
+
+    public void Dispose()
+    {
+        foreach (var file in Directory.GetFiles(temp, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(temp, recursive: true);
+    }
+
+    [Fact]
+    public void Install_and_uninstall_on_a_real_disk_end_byte_identical()
+    {
+        var before = Tree();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Install(gameDir: gameFolder).Outcome);
+        var state = rig.Inspector.Inspect(gameFolder);
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.Equal(BinkKind.RelightProxy, state.Bink.Kind);
+        Assert.Empty(Directory.GetFiles(Path.Combine(temp, "pc"), "*" + AtomicFile.StagingSuffix, SearchOption.AllDirectories));
+        Assert.NotEqual(before, Tree());
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall(gameDir: gameFolder).Outcome);
+
+        Assert.Equal(before, Tree());
+        Assert.False(Directory.Exists(Path.Combine(gameFolder, "relight")));
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(gameFolder).Relight.Status);
+    }
+
+    [Fact]
+    public void A_crash_at_any_moment_on_a_real_disk_is_undone_exactly()
+    {
+        var before = Tree();
+        var count = 0;
+        rig.Engine.Checkpoint = _ => count++;
+        rig.Install(gameDir: gameFolder);
+        rig.Uninstall(gameDir: gameFolder);
+        Assert.Equal(before, Tree());
+        var installSteps = count;
+
+        for (var crashAt = 0; crashAt < installSteps; crashAt++)
+        {
+            var seen = 0;
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new InvalidOperationException("crash at " + name); } };
+            try
+            {
+                rig.Install(gameDir: gameFolder);
+            }
+            catch (InvalidOperationException)
+            {
+                // the simulated crash
+            }
+
+            rig.Engine.Checkpoint = null;
+            var bink = rig.Reader.ReadBink(gameFolder);
+            Assert.True(bink.Kind == BinkKind.Original || rig.Reader.Describe(Path.Combine(gameFolder, "relight_bink.dll")).Kind == BinkKind.Original);
+            var journal = rig.Journals.Read(gameFolder);
+            if (journal is not null)
+            {
+                Assert.Equal(ChangeOutcome.Done, rig.Engine.Remove(journal, false).Outcome);
+            }
+
+            Assert.Equal(before, Tree());
+        }
+    }
+
+    [Fact]
+    public void Read_only_files_of_ours_are_replaced_and_a_read_only_settings_file_is_respected()
+    {
+        var ini = Path.Combine(gameFolder, "swkotor.ini");
+        var iniBefore = File.ReadAllBytes(ini);
+        File.SetAttributes(ini, FileAttributes.ReadOnly);
+        rig.Install(gameDir: gameFolder);
+        File.SetAttributes(Path.Combine(gameFolder, "binkw32.dll"), FileAttributes.ReadOnly);
+        File.SetAttributes(Path.Combine(gameFolder, "relight", "relight.cfg"), FileAttributes.ReadOnly);
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall(gameDir: gameFolder).Outcome);
+
+        Assert.Equal(FakeDll.Original(), File.ReadAllBytes(Path.Combine(gameFolder, "binkw32.dll")));
+        Assert.Equal(iniBefore, File.ReadAllBytes(ini));
+        Assert.False(Directory.Exists(Path.Combine(gameFolder, "relight")));
+    }
+
+    /// <summary>Every file under the pretend PC, by path and content.</summary>
+    private string Tree() => string.Join('\n', Directory.GetFiles(Path.Combine(temp, "pc"), "*", SearchOption.AllDirectories)
+        .Order(StringComparer.Ordinal)
+        .Select(f => Path.GetRelativePath(temp, f) + " " + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))));
+}

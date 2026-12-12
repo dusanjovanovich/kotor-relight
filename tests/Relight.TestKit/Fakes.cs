@@ -96,12 +96,18 @@ public sealed class FakeLock : IInstanceLock
 public sealed class Rig
 {
     public Rig(FakeGame game)
+        : this(game, game.Files, game.Environment)
     {
-        Journals = new JournalStore(game.Files, game.Environment);
-        Reader = new StateReader(game.Files, game.Registry, Journals);
-        Inspector = new GameInspector(game.Files, game.Registry, game.Processes, game.Profiles, new GameLocator(game.Files, game.Registry, game.Environment, game.Profiles), Reader);
-        Planner = new InstallPlanner(game.Files, game.Registry, game.Payload, Journals, Reader, game.Profiles);
-        Engine = new ChangeEngine(game.Files, game.Registry, game.Payload, Journals, Reader, game.Profiles, TimeProvider.System);
+    }
+
+    /// <summary>The same wiring on another file system: used to run the engine against a real disk.</summary>
+    public Rig(FakeGame game, IFileSystem files, IEnvironment environment)
+    {
+        Journals = new JournalStore(files, environment);
+        Reader = new StateReader(files, game.Registry, Journals);
+        Inspector = new GameInspector(files, game.Registry, game.Processes, game.Profiles, new GameLocator(files, game.Registry, environment, game.Profiles), Reader);
+        Planner = new InstallPlanner(files, game.Registry, game.Payload, Journals, Reader, game.Profiles);
+        Engine = new ChangeEngine(files, game.Registry, game.Payload, Journals, Reader, game.Profiles, TimeProvider.System);
     }
 
     public JournalStore Journals { get; }
@@ -115,10 +121,10 @@ public sealed class Rig
     public ChangeEngine Engine { get; }
 
     /// <summary>Plans and applies an install with everything on.</summary>
-    public ChangeResult Install(InstallOptions? options = null) =>
-        Engine.Install(Planner.Plan(Inspector.Inspect(null), options ?? new InstallOptions(), "0.0.0-test"));
+    public ChangeResult Install(InstallOptions? options = null, string? gameDir = null) =>
+        Engine.Install(Planner.Plan(Inspector.Inspect(gameDir), options ?? new InstallOptions(), "0.0.0-test"));
 
     /// <summary>Uninstalls from the journal.</summary>
-    public ChangeResult Uninstall(bool restoreSettingsFile = false) =>
-        Engine.Remove(Journals.Read(Inspector.Inspect(null).Location.Path!)!, restoreSettingsFile);
+    public ChangeResult Uninstall(bool restoreSettingsFile = false, string? gameDir = null) =>
+        Engine.Remove(Journals.Read(Inspector.Inspect(gameDir).Location.Path!)!, restoreSettingsFile);
 }

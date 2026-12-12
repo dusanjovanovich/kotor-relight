@@ -106,7 +106,7 @@ public sealed class EndToEndTests : IDisposable
         {
             var (exit, output, _) = await Run(args);
             Assert.Equal(3, exit);
-            Assert.Contains("Relight only changes a game it can identify", output, StringComparison.Ordinal);
+            Assert.Contains("Relight only changes a game", output, StringComparison.Ordinal); // the line wraps after this
         }
 
         Assert.Equal(0, (await Run("uninstall", "--yes")).Exit);   // nothing installed: nothing to do
