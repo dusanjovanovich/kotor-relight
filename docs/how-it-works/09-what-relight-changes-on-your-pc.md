@@ -1,9 +1,11 @@
 # 9. What Relight changes on your PC
 
-Status: written 2026-12-12 (M1), rewritten the same day for M2. `install`, `verify`, `uninstall` and
-`restore` now exist. They are tested against a fake game on the development Mac, in memory and on a real
-disk folder, including a crash at every step. They have **not yet been run on a Windows PC or against the
-real game**. M3 and M4 will add files; each will get a row here.
+Status: written 2026-12-12 (M1), rewritten the same day for M2 and updated for M3 (the `--resolution`
+option, the crash guard). `install`, `verify`, `uninstall` and `restore` are tested against a fake game on
+the development Mac, in memory and on a real disk folder, including a crash at every step. They have **not
+yet been run on a Windows PC or against the real game**, and the loader that runs inside the game has not
+been run at all, on Windows or under Wine: it is built, inspected and unit-tested only. The owner tests on
+the PC. M4 will add files; each will get a row here.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
 chapter is that list.
@@ -16,13 +18,19 @@ chapter is that list.
 | `relight status` | no | the game, its exe, the video library, Relight's state, other mods, settings |
 | `relight doctor` | no | health checks with advice |
 | `relight verify` | no | compares an install with its record and backups, and reads what happened at the last game start |
-| `relight install` | **yes** | installs; run again it repairs (after a Steam file check, an interrupted run, antivirus removing the loader) and updates |
+| `relight install` | **yes** | installs; run again it repairs (after a Steam file check, an interrupted run, antivirus removing the loader), updates, and resets the crash guard |
+| `relight install --resolution <native\|WxH\|off>` | **yes** | the same, and switches widescreen on (at the screen's own size, or a given one) or off |
 | `relight uninstall` | **yes** | removes Relight and puts back what it changed |
 | `relight restore` | **yes** | uninstall, and also puts `swkotor.ini` back byte for byte as it was before install |
 
 Options for the three that change things: `--dry-run` (show the plan and stop), `--yes` (do not ask),
-`--no-input` (never ask; refuse instead). `relight install` also takes `--without-graphics-fix` and
-`--without-crash-fixes`.
+`--no-input` (never ask; refuse instead). `relight install` also takes `--without-graphics-fix`,
+`--without-crash-fixes` and `--resolution`.
+
+`--resolution` in short (chapter 7 has the reasons): `native` is the size the main screen is running at
+now; a size is written as `1920x1200`; only 1920x1080, 1920x1200 and 3840x2160 are accepted for now, and
+only if the screen offers them. Without the option, an install keeps what an earlier install set up, and a
+first install leaves the size alone. Anything else after `--resolution` is a usage error (exit 2).
 
 | Exit code | Meaning |
 |-----------|---------|
@@ -45,6 +53,8 @@ computer, which only an administrator may change.
 | Steam's library files | `steamapps\libraryfolders.vdf` and `steamapps\appmanifest_<id>.acf` | to find the game folder (skipped when you give `--game-dir`) |
 | The game folder | `swkotor.exe` (size and SHA-256 fingerprint, chapter 2); whether files of known mods are present | which build this is; what else is installed |
 | `swkotor.ini` | the game folder | to show the current screen and graphics settings |
+| The exe's import table | `swkotor.exe`, the part Steam leaves readable | which of the Windows calls the loader's start gate watches this exe imports (chapter 3); shown as `exe.startCalls` in `status --json` |
+| The main screen's modes | Windows (`EnumDisplaySettings`): every size, colour depth and refresh rate it offers, and what it runs at now | to check a wanted size before writing it, and to warn when the saved size is not offered any more |
 | One compatibility value | `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, the value named after the full path of `swkotor.exe` | to warn if an old-Windows compatibility mode is set |
 | The list of running programs | Windows | to see whether the game is running |
 | `binkw32.dll` and `relight_bink.dll` | the game folder | whose video library this is: the game's, Relight's loader, or another mod's |
@@ -64,6 +74,7 @@ The only thing these commands write is the tool's own log: one text file per day
    swkotor.ini ─────────────────────────┼──────────────►│ relight  │ ───► (or --json)
    HKCU ...\AppCompatFlags\Layers ──────┤               └────┬─────┘
    Relight's journal, the two logs ─────┤                    │
+   the screen's modes ──────────────────┤                    │
    running programs ────────────────────┘                    │ the only write
                                                              ▼
                                               %LOCALAPPDATA%\Relight\logs\relight-<date>.log
@@ -74,11 +85,12 @@ The only thing these commands write is the tool's own log: one text file per day
 | Place | Item | Change | On uninstall |
 |-------|------|--------|--------------|
 | Game folder | `relight\k1-modern-driver-compatibility.asi` | added: Synchro's graphics fix, unmodified (chapter 6) | removed, if its fingerprint is still the one installed |
-| Game folder | `relight\relight.cfg` | added: three lines, `enabled=1`, `k1dc=1`, `memfix=1` | removed, same rule |
+| Game folder | `relight\relight.cfg` | added: `enabled=1`, `k1dc=1`, `memfix=1`; with widescreen also `width=1920` and `height=1200` (the chosen size) | removed, same rule |
 | Game folder | `relight\LICENSES.txt` | added: licence texts for the installed files | removed, same rule |
 | Game folder | `relight_bink.dll` | added: a copy of the game's own `binkw32.dll` (chapter 4) | removed, but only after `binkw32.dll` is the game's own again |
 | Game folder | `binkw32.dll` | replaced by Relight's loader. **Last step of install, first step of uninstall** | the game's own file is put back |
-| `swkotor.ini` | `V-Sync=1` and `RefreshRate=60` in `[Graphics Options]` | set, and nothing else in the file is touched. Skipped, with a note, if the file does not exist yet or is read-only | each key goes back to its old value, if it still has Relight's |
+| `swkotor.ini` | `V-Sync=1` and `RefreshRate` in `[Graphics Options]` | set, and nothing else in the file is touched. The refresh rate is one the screen offers at the game's size: 60 when offered, else the nearest (with a note). Skipped, with a note, if the file does not exist yet or is read-only | each key goes back to its old value, if it still has Relight's |
+| `swkotor.ini` | `Width` and `Height` in `[Graphics Options]` | **only with `--resolution`**: set to the chosen size. Refused, not skipped, if the file is missing or read-only | each goes back to its old value, if it still has Relight's. `--resolution off` does the same without uninstalling |
 | Registry, HKCU | `Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, the value named by the full path of `swkotor.exe` | the word `HIGHDPIAWARE` is added, so Windows does not scale the picture a second time. Other words in the value stay | the word is removed, if Relight added it |
 | `%LOCALAPPDATA%\Relight\games\<id>\` | `journal.json` | the record of the install (below) | deleted last, only when everything else went back |
 | same, `backups\` | `binkw32.dll`, `swkotor.ini` | copies made before the first change | deleted with the journal |
@@ -90,7 +102,7 @@ Written later, when the game runs, not by the tool:
 
 | File | Written by | On uninstall |
 |------|-----------|--------------|
-| `relight\relight.log` | Relight's loader, at every game start | removed |
+| `relight\relight.log` | Relight's loader, at every game start. Since M3 it is "version 2": it starts with `relight-loader 2 strikes=N`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds and `exit` when the game closes | removed |
 | `logs\K1DriverCompat.log`, `K1DriverCompat.ini` (and `.toml` files of the same name, if any) | the graphics fix | removed, unless the file was already there before install |
 
 The graphics fix also turns on Soft Shadows and Frame Buffer in the game's settings on its first run. That
@@ -123,7 +135,8 @@ or remove files in it. It does not look in `%LOCALAPPDATA%\Relight`, so the reco
         ▼
    2. plan      every step worked out in full; nothing touched
         │       exe not Steam's own, game running, another mod's loader, video library
-        │       not fully covered, two copies of the game, a build without the loader
+        │       not fully covered, two copies of the game, a build without the loader,
+        │       a --resolution the screen does not offer or that is not on the list
         │       ───────────────────────────────────────────────► REFUSED (exit 3), reasons listed
         ▼
    3. show      the numbered plan; steps already in place are marked "(already so)"
@@ -136,12 +149,16 @@ or remove files in it. It does not look in `%LOCALAPPDATA%\Relight`, so the reco
         │          was on screen ──► REFUSED
         ▼
    6. apply     in this order:
-        │         a. copy binkw32.dll, swkotor.ini and the saves to the data folder
+        │         a. copy binkw32.dll, swkotor.ini and the saves to the data folder (first install)
+        │            on a later install: first put back what is no longer wanted (widescreen
+        │            switched off: Width and Height), and reset the crash guard if it has a strike
         │         b. write the journal, complete, marked "installing"
         │         c. relight\ files  ──►  relight_bink.dll  ──►  ini keys  ──►  registry word
         │         d. binkw32.dll becomes the loader          (the only step that switches Relight on)
         │         e. mark the journal "installed"
-        │       a step fails ──► undo everything done so far; exit 1 (or 4 if the undo was incomplete)
+        │       a step fails ──► first install: undo everything done so far; exit 1 (or 4 if the
+        │                        undo was incomplete). An update or repair: the earlier install is
+        │                        left in place and the failure reported; exit 4
         ▼
    7. report    what was done
 ```
@@ -176,8 +193,24 @@ to find out how far a run got, it compares the PC with the journal. The truth is
 ```
 
 For files, "before" and "after" are fingerprints (SHA-256, chapter 2); `null` means "no such file". When
-`install` runs over an existing journal (a repair or an update) it keeps the original "before" values and
-never overwrites a backup. Otherwise Relight's own value would become "the original".
+`install` runs over an existing journal (a repair, an update, another screen size) it keeps the original
+"before" values and never overwrites a backup. Otherwise Relight's own value would become "the original".
+
+A step can carry a third value, `prior`: what an **earlier** install wrote there, when this one writes
+something different. It exists for the moment in between. Say widescreen is changed from 1920x1200 to
+1920x1080 and the PC loses power after the new journal is written but before `Height` is: the file still
+says 1200, which is neither the original 960 nor the new 1080. Without `prior`, undo would have to treat
+that as "someone else changed it" and leave it. With `prior: "1200"` it knows the value is still Relight's
+and puts 960 back. The same field covers files (a loader replaced by a newer one). M3 extended it from
+files to settings after a crash-at-every-step test found exactly this case.
+
+With widescreen on, the journal has two more `IniKey` steps, `Width` and `Height`. That is also how
+Relight remembers the size: `status` shows it as "Widescreen", and an install without `--resolution` keeps
+it. Switching widescreen off removes those two steps, after first putting the two values back while the old
+journal still describes them.
+
+A journal is only believed if it is about this game folder and names nothing but Relight's own five files,
+the game's ini file and the exe's compatibility value.
 
 What `relight status` makes of the journal and the disk together:
 
@@ -210,7 +243,7 @@ cannot be done does not stop the others.
 |-------|---------------|-----------|
 | `binkw32.dll` | it is Relight's loader, or missing. The game's own file is taken from `relight_bink.dll`, or from the backup, whichever still has the recorded fingerprint | already the game's own: nothing to do. Something else entirely: left alone and reported |
 | A file Relight added | its fingerprint is still the one Relight wrote | changed since: left in place and reported |
-| An ini key | its value is still the one Relight set | you changed it since: it is yours, left as it is |
+| An ini key (V-Sync, RefreshRate, and with widescreen Width, Height) | its value is still the one Relight set (or the one an earlier Relight install set, see `prior`) | you changed it since, in the game's options or by hand: it is yours, left as it is |
 | The registry word | Relight added it (it was not in the value before) | it was there before install: stays |
 | Run-time files (logs, the fix's settings file) | they did not exist before install | they did: kept |
 | The journal and the two file backups | everything above went back | something was reported: the journal is kept, the exit code is 4, and the command can be run again |
@@ -235,16 +268,59 @@ all: run Steam's verify, then delete `relight_bink.dll` and the `relight` folder
 What Steam's verify really leaves behind has not been observed by us; the tests imitate it by putting the
 original `binkw32.dll` back.
 
+## Widescreen, the screen, and what the tool tells you
+
+Since M3 the read-only commands say more:
+
+| Where | New | Meaning |
+|-------|-----|---------|
+| `status`, under Relight | **Widescreen** `1920x1200` or `off` | the size this install was set up for |
+| `status`, under Settings | **Screen now** `1920x1200 at 60 Hz` | what the main screen is running at |
+| `status` / `verify` / `doctor`, "Last game start" | `widescreen 1920x1200 in place` | the loader reached the start gate and changed the size check (chapter 3) |
+| the same line | `wide not applied: too late ...` | the gate was missed; the game ran at a small size that time. Nothing is broken |
+| the same line | "the loader stopped: the last start did not finish" | the crash guard skipped one start (below) |
+| `doctor` | a **Screen** check | warns when the saved size, or its refresh rate, is not offered by the screen now connected; when a widescreen size is in the ini without Relight's widescreen; when the screen lacks 640x480 (the game's movies) |
+| `status --json` | `exe.startCalls`, `display`, `relight.wide`, `relight.lastRun.strikes` / `gateReached` | the same, for scripts, and for sending back after a first run |
+
+A laptop that moves between its own panel and a monitor is the case the Screen check is for: the size set
+up for one screen may not exist on the other. `relight install --resolution native` sets it for the screen
+in use.
+
+## The crash guard
+
+If the game dies in its first half minute with Relight's changes in, the loader notices at the next start,
+from its own log (chapter 5 has the mechanism):
+
+```
+   start 1: applies ... the game dies early          (log: "applying", no "healthy", no "exit")
+   start 2: applies NOTHING; the game runs as if Relight were not there     strikes=1
+   start 3: tries again
+               │ fine  ──► back to normal, strikes=0
+               │ dies  ──► start 4 and every later start: nothing applied   strikes=2
+                           until `relight install` is run
+```
+
+`relight verify` (and `status`, `doctor`) explain which of these happened. `relight install` resets the
+guard by removing `relight\relight.log`; when that is all there is to do, the plan has that one step. The
+read-only commands never reset it. If it keeps happening, `relight install --resolution off` or
+`relight uninstall` takes the suspect change away.
+
+It does not catch a crash after the first half minute, and ending the game from Task Manager in its first
+half minute counts as a strike (the next start runs without Relight once; harmless).
+
 ## Fail-safe behaviours
 
 | Behaviour | What it means | State |
 |-----------|---------------|-------|
 | Refuse the unknown | Unknown exe, another mod's loader, a video library with functions the loader does not pass on, the game running: nothing is changed | M2, tested on a fake game |
 | Only one pinned file is ever loaded | The loader fingerprints the graphics fix at every game start and loads it only if it is the pinned one | M2, built; not yet run inside a game |
-| Crash guards all or none | Every site is checked first; one mismatch and no site is written; the log says why (chapter 5) | M2, built; not yet run inside a game |
-| Kill switch | `enabled=0` in `relight\relight.cfg` turns everything off without uninstalling; `k1dc=0` and `memfix=0` switch one part off | M2, built; not yet run inside a game |
+| Every patch group all or none | Every site of a group (crash guards; widescreen) is checked first; one mismatch and no site of that group is written; the log says why (chapter 5) | M2/M3, built; not yet run inside a game |
+| Widescreen in time or not at all | The size check is changed at the start gate, before the game reads its settings. If the gate is missed, it is left alone and the log says "too late" (chapter 3) | M3, built; not yet run inside a game |
+| Only three sizes can ever be written | The loader has its own list; a size in `relight.cfg` that is not on it is ignored | M3, unit-tested |
+| A size the screen cannot show is refused | `install --resolution` checks the screen's modes and writes a refresh rate it offers | M3, tested on a fake game |
+| Kill switch | `enabled=0` in `relight\relight.cfg` turns everything off without uninstalling; `k1dc=0` and `memfix=0` switch one part off. (Do not edit `width=` / `height=` by hand: use `--resolution`, which also sets the game's own settings) | M2, built; not yet run inside a game |
 | One Relight at a time | A lock file in the data folder | M2 |
-| Crash-loop guard | A marker left at game start and cleared after a healthy run; if still there next time, the mod stays off (chapter 5) | planned for M3 |
+| Crash guard | A start that died early with Relight's changes in makes the next start run without them; twice in a row switches them off until `relight install` (above) | M3, unit-tested; not yet run inside a game |
 
 Known limit: if `relight_bink.dll` is deleted while the loader is in place, Windows refuses to start the
 game (chapter 4). `relight doctor` says so; `relight install`, `relight uninstall` or Steam's verify fixes it.
@@ -263,7 +339,13 @@ game (chapter 4). `relight doctor` says so; `relight install`, `relight uninstal
 | Verify integrity restores `binkw32.dll` and leaves extra files | KMRP: `docs/kpm-edition.md` (section 1a), which says it was not verified | No - upstream says untested |
 | The graphics fix's run-time files and its change to Soft Shadows / Frame Buffer | Its `INSTALLING-STANDALONE.md` and source (chapter 6) | No - from upstream docs. The list of files it creates may be incomplete |
 | The design rules behind this chapter (journal first, independent undo steps, key-by-key ini restore, detect Steam's verify by fingerprint) | Lessons from KMRP's installer bug history: KMRP `CHANGELOG.md`, `docs/audit-2026-12-findings.md` | No - from upstream docs |
-| Crash-loop guard | Relight plan (M3) | Not built yet |
+| `--resolution`: what is written, what is refused, keep / change / off, and exact undo through all of them | Relight source: `InstallPlanner.cs`; `WidescreenTests`, `BehaviourTests` | Tested on a fake game, including a crash at every step of switching on, changing size and switching off |
+| `prior` for settings | Relight source: `Journal.cs`, `StateReader.IsOurs`; `WidescreenTests.A_crash_at_any_moment_of_switching_widescreen_on_or_off_can_still_be_undone_exactly` (it failed before the field covered settings) | Tested on a fake game |
+| The game needs size, colour depth and refresh rate to match one display mode | KMRP: `reverse-engineering/resolution-switch.md` | No - from upstream docs |
+| Reading the screen's modes | Relight source: `WindowsDisplayModes.cs` | Our own code, read; not yet run on a Windows PC. Tests use a stand-in screen |
+| The loader's version 2 log, `strikes`, `healthy`, `exit`, kept open while the game runs | Relight source: `native/loader/loader.c`, `guard.c`; read back by `StateReader`, `LastRun` | Loader: built and inspected, guard rule unit-tested, not yet run inside a game. Reading it: tested on a fake game |
+| `relight install` resets the crash guard; nothing else does | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
+| A failed update leaves the earlier install in place; a journal is only believed for this folder and Relight's own files | `ChangeTests.A_failed_update_leaves_the_working_install_in_place`, `A_journal_that_names_anything_but_relights_own_files_is_not_believed` | Tested on a fake game |
 
 Previous: [8. How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md) |
 Back to the [series overview](README.md)

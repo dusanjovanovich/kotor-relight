@@ -154,8 +154,8 @@ What the fingerprint is for, in Relight:
                             Steam install"               (UniWS etc.)                to change anything"
 ```
 
-- `relight status` (exists in M1, read-only) reports which case applies.
-- Install (planned for M2) will go ahead only for the Steam fingerprint. Unknown means refuse. There will be
+- `relight status` (read-only) reports which case applies.
+- `relight install` goes ahead only for the Steam fingerprint. Unknown means refuse. There is
   no "ignore the hash" switch.
 - The fingerprint identifies the file on disk. It says nothing about the code in memory, because on Steam
   the file's code is encrypted. So the in-memory patcher has a second, independent check: every place it

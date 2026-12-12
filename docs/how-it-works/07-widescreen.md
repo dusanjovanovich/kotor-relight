@@ -1,16 +1,21 @@
 # 7. Widescreen
 
-Status: short chapter, written 2026-12-12 (M1). **Expanded in M3** (engine changes) **and M4** (menus, HUD,
-fonts). The engine facts are upstream's. Nothing in this chapter is built or tested by us yet.
+Status: written 2026-12-12 (M1), the engine half expanded the same day for M3. The interface half (menus,
+HUD, fonts) is still short and is **expanded in M4**. The engine facts are upstream's. Relight's own
+widescreen change is built, inspected and unit-tested, and has **not been run**: not on Windows, not under
+Wine, not in the game. The owner tests on the PC.
 
 Relight has two screen shapes as equal, first-class targets: **16:9** (1920x1080 and 3840x2160) and
 **16:10** (1920x1200). These are the least tested sizes upstream. Upstream's layout rules were calibrated on
 one 21:9 screen (3440x1440). 16:10 is therefore an extrapolation that we must test ourselves, and 16:9 has
 only light coverage upstream (M3, M4). See the last section.
 
-Getting KOTOR to draw at 1920x1080 is not one change. The game was built for a handful of 4:3 screens, and
-that assumption is written into many separate places in the program. This chapter lists them and compares
-the old way of changing them with the way Relight plans to.
+Getting KOTOR to look right at 1920x1080 is not one change. The game was built for a handful of 4:3
+screens, and that assumption is written into many separate places in the program. This chapter lists them
+and compares the old way of changing them with Relight's.
+
+It comes in two halves. Making the **engine** run at the size turned out to need one small change, and that
+is M3. Making the **interface** fit the size is the large part, and that is M4.
 
 ## The engine accepts five sizes
 
@@ -25,9 +30,10 @@ validator (address `0x005F0C60`). The validator says yes to exactly five sizes:
 | 1280x1024 | 5:4 |
 | 1600x1200 | 4:3 |
 
-For anything else the game silently takes 800x600. There is a second fallback behind it: if the display
-does not offer the chosen size as a real mode with 32-bit colour, the game picks the mode nearest to
-800x600.
+For anything else the game silently takes 800x600. There is a second fallback behind it: the game asks
+the display for a mode with that size, 32-bit colour **and the refresh rate from `swkotor.ini`**, all
+three together. If the display has no such mode, the game picks the mode nearest to 800x600, again without
+a word.
 
 ```
    swkotor.ini: Width=1920 Height=1080
@@ -39,13 +45,87 @@ does not offer the chosen size as a real mode with 32-bit colour, the game picks
                                  use 800x600  (number stored at 0x005F0FB2)
                                       │
                                       ▼
-   set video mode (0x005F5AB0) ──► "does the display offer this mode?"
+   set video mode (0x005F5AB0) ──► "does the display offer this size, 32-bit colour
+                                      │    and this refresh rate, as one mode?"
                                       │ no
                                       ▼
                                  nearest to 800x600  (stored at 0x005F5B84)
 ```
 
 No setting gets around this. It is the reason a config-only tool can never give widescreen.
+
+## What Relight changes in the engine (M3)
+
+One thing. The validator's first test is "is this 800x600?" (the fifteen bytes shown in chapter 5).
+Relight's loader writes the wanted width and height over those two numbers, in memory, so the game accepts
+that size where it used to accept 800x600. Everything else in the engine is left as it is.
+
+```
+   relight install --resolution native          (the screen is 1920x1200)
+          │
+          ├─ swkotor.ini:  Width=1920  Height=1200  RefreshRate=60   (a rate the screen offers)
+          └─ relight.cfg:  width=1920  height=1200
+                 │
+                 ▼  at the next start, at the start gate (chapter 3)
+   validator:  "800x600?"  becomes  "1920x1200?"       (two numbers, nothing else)
+                 │
+                 ▼
+   the game reads swkotor.ini, asks the validator: yes
+   the game asks the display for 1920x1200, 32-bit, 60 Hz: offered
+                 │
+                 ▼
+   the 3D view is drawn at 1920x1200; the game's own code centres its 640x480 menus
+```
+
+Why so little is enough: the game already knows how to draw its 3D view at any size the validator lets
+through, and it already centres its own menus on whatever screen it gets (next section). The only thing
+stopping it was the list of five.
+
+### Why KMRP's 75-site recipe is not used
+
+KMRP changes 75 places in the engine (its "engine recipe"). Reading what each one is for showed that almost
+all of them exist to support KMRP's **rebuilt, full-size interface**, not to make the engine run at a size:
+
+| KMRP's sites | What they are for | In M3? |
+|--------------|-------------------|--------|
+| The validator's two numbers | Accept the size | **Yes: this is M3** |
+| The six 640/480 constants in the centring and mouse routines | Switch the game's own centring **off**, because KMRP's menus fill the screen | No. With the game's own menus they must stay 640 and 480, or the menus land in a corner and clicks miss. They belong to M4 |
+| HUD selector fixed to one width | KMRP places the HUD itself | No. Unchanged, the game falls through to one of its own HUD layouts |
+| Movies (eight sites and a piece of new code) | Play videos at the running size | Not yet (below) |
+| Dialogue bars, area map, minimap, lists, pop-ups, text (about 60 sites) | Scale the interface | No. M4 |
+
+So for a mod that keeps the game's own menus, most of that recipe would be wrong, not merely unneeded.
+Three of its interface groups also derive from a project that has no licence, which Relight must not reuse
+(M4 will work those out independently or leave them).
+
+### What you see after M3
+
+- The 3D view fills the screen at its real size.
+- Menus, the HUD and text are the game's own, at their original pixel size: small and in the middle at
+  1920x1080 and 1920x1200, **tiny at 3840x2160**. Playable at the first two; at 4K it is a preview until M4.
+- Movies behave as in the original game: the screen switches to 640x480 for each video and back. It works,
+  and it can flicker. Playing them at the full size needs a larger group of changes that upstream has an
+  open "black movies" report for; Relight has deferred it until after the first run on a real PC.
+
+### Three sizes, for now
+
+`relight install --resolution` takes `native` (the size the screen is running at), a size such as
+`1920x1080`, or `off`. Without the option, an install keeps what was set up before, and a first install
+leaves the size alone.
+
+| Rule | Why |
+|------|-----|
+| Only 1920x1080, 1920x1200 and 3840x2160 are accepted | With its own HUD layout the game is known to fit these. Other sizes are refused with the reason, until M4 |
+| The screen must offer the size at 32-bit colour | Otherwise the game would fall back near 800x600 |
+| The refresh rate written is one the screen offers at that size: 60 if offered, else the nearest | The same fallback. This also corrected M2, which always wrote 60 |
+| `swkotor.ini` must exist and be writable | The size lives there. Refused, not skipped |
+| The loader has the same list of three sizes | A size is never written into the game from a settings file alone (chapter 5) |
+| `--resolution off` | Puts `Width` and `Height` back to what they were, and the loader leaves the validator alone |
+
+`relight doctor` has a "Screen" check for the cases that show up later: the saved size is not offered by
+the screen now connected (a laptop moved to another monitor), the refresh rate is not offered, a widescreen
+size was typed into the ini by hand without Relight's widescreen, or the screen lacks 640x480 for the
+movies.
 
 ## Menus live in a 640x480 design space
 
@@ -75,16 +155,21 @@ routines.
 is in upstream's notes, not re-derived by us.)
 
 If you only make the engine accept 3840x2160, the result is a menu the size of a postcard in the middle of
-a large screen, with text too small to read. Making the game usable at a new size therefore has two halves:
-the engine must accept and use the size (M3), and the interface must be laid out and scaled for it (M4).
+a large screen, with text too small to read. That is exactly the state after M3. Making the game usable at
+a new size therefore has two halves: the engine must accept and use the size (M3, done as far as it can be
+without a real run), and the interface must be laid out and scaled for it (M4).
 
-## What must change
+## What must change for a full-size interface
+
+This is the complete list, as upstream worked it out. Row 1 is M3. Row 10 was done in M2. Row 2 Relight
+answers at install time instead (it checks the screen's modes, so the fallback is not reached). The rest is
+M4 or later.
 
 | # | Area | What the unmodified game does | What has to happen | Known sites (addresses) |
 |---|------|-------------------------------|--------------------|-------------------------|
-| 1 | Validator | Accepts five sizes | Accept the wanted size | `0x005F0C60`; numbers at `0x005F0C65`, `0x005F0C6F` |
+| 1 | Validator | Accepts five sizes | Accept the wanted size (**M3**) | `0x005F0C60`; numbers at `0x005F0C65`, `0x005F0C6F` |
 | 2 | Start-size fallbacks | Fall back to 800x600 twice | Fall back to something sensible (KMRP uses the desktop size) | `0x005F0FB2`, `0x005F5B84` |
-| 3 | Design-space constants | 640 and 480 written into the centring and mouse routines | Replace with the real width and height | `0x0040AA65`, `0x0040AA85`, `0x0040B6C7`, `0x0040B6DA`, `0x0040BA6C`, `0x0040BA83` |
+| 3 | Design-space constants | 640 and 480 written into the centring and mouse routines | Replace with the real width and height, **once the menus themselves are full size** | `0x0040AA65`, `0x0040AA85`, `0x0040B6C7`, `0x0040B6DA`, `0x0040BA6C`, `0x0040BA83` |
 | 4 | HUD selector | Picks one of a few ready-made HUD layouts by comparing the width with 1024, 1280 and 1600 | Give the wanted width a defined answer | `0x0068C4E3` and the two comparisons after it |
 | 5 | Area map | Map picture and overlay sized by constants (512x256, 440x256) and centred with 640 and 480 | Size and centre for the real screen | `0x006928B3`, `0x006928C3`, `0x0069505C` and neighbours |
 | 6 | Movies | Switches the display to 640x480 for every video clip, then back; scales the picture by width only | Stay at the running size; fit the video keeping its shape | `0x00403D6C`, `0x00403D78`, `0x005F5B3B`, `0x005F5B43`, `0x00403EAD`, `0x00403EB9`, `0x004057AC` |
@@ -145,11 +230,11 @@ an open font licence; it is the one planned exception to "no custom images".
 
 ## The old way and the in-memory way
 
-| | Old: UniWS + High Resolution Menus | In memory: KMRP, and Relight's plan |
+| | Old: UniWS + High Resolution Menus | In memory: KMRP, and Relight |
 |---|---|---|
 | Where the change is made | Bytes of the exe file on disk | The running process (chapters 4, 5) |
 | Works on the Steam exe | No. Needs a replaced exe (chapter 3) | Yes |
-| Engine side | UniWS rewrites the validator numbers and the HUD selector | The same sites and more (the table above), each byte-guarded |
+| Engine side | UniWS rewrites the validator numbers and the HUD selector | KMRP: the same sites and many more (the table above). Relight M3: the validator numbers only, byte-guarded |
 | Menu side | High Resolution Menus (by ndix UR, GPL-3) rewrites the ten 640/480 constants and ships ready-made `.gui` sets, one per resolution, copied into `Override` | Menus laid out at run time (next section) |
 | Sizes | One size per patched exe; switching means patching again and swapping the file set | Any size the display offers; can change in the game's options |
 | Fonts | Not scaled. Tiny at 4K | Scaled through the TXI numbers; HD font set planned |
@@ -202,7 +287,10 @@ first use in upstream's cache building, which the new design must avoid.
 | 16:9 (1920x1080) | A first-class target. The best-covered of our three sizes: Steam was checked there in the main menu, character creation, options and one movie. Not gameplay. |
 | Intel or AMD graphics | Not tested at all upstream. |
 | The HUD built from the game's own files without KMRP's art | Claimed in upstream code comments; not demonstrated. |
-| Steam start-up race (chapter 3) | A late patch means the widescreen size is rejected and the game starts at 800x600. |
+| Steam start-up race (chapter 3) | A late patch means the widescreen size is rejected and the game runs at 800x600. Relight's start gate is built for this and has not been run; if it is missed, `relight verify` says "too late". |
+| Does 16:9 show more of the scene, or crop it? | Unknown. Upstream's notes do not say whether the 3D view widens or loses top and bottom. To be seen on the PC. |
+| Changing the size in the game's own options | Once the validator accepts the size, the game's options screen may offer it and switch live. Relight has done nothing about that path; untested. |
+| Anti-aliasing at large sizes | Upstream records a black rectangle (1600x1200) in some set-ups, not reproduced by them. To be looked for on the PC. |
 | Movies | Upstream has an open report of black movies on one Windows 7 / AMD setup. |
 | Arithmetic at our sizes | Our code review found no number overflow at 3840x2160 and no rounding fault specific to 1920x1200. That was reading, not running. |
 
@@ -227,8 +315,16 @@ first use in upstream's cache building, which the new design must avoid.
 | Adjusted copies go to a cache folder registered with the game (hook `0x00407230`) | Our architecture report (reading of KMRP `src/controller-native/K1RuntimeAssets.cpp`) | No - code reading only |
 | Layout calibration carried from 21:9 as a ratio | Our bug hunt (KMRP `macos/tools/kmrp-guiadapt.c`) | No - code reading only |
 | 3840x2160 untested in game; 16:10 mostly unverified; Intel/AMD untested | KMRP: `docs/universal-resolution-math.md` ("Validation status"), `docs/kpm-edition.md` (section 7); our RE-notes report | No - upstream says untested |
-| 16:9 and 16:10 are both first-class targets (1920x1080, 3840x2160, 1920x1200) | Relight plan (owner's decision, 2026-12-12) | Not built yet; no size tested by us |
-| Engine changes in M3, interface in M4, HD Original fonts | Relight plan | Not built yet |
+| 16:9 and 16:10 are both first-class targets (1920x1080, 3840x2160, 1920x1200) | Relight plan (owner's decision, 2026-12-12) | No size tested by us in the game |
+| M3 changes the validator's two numbers and nothing else in the engine | Relight source: `native/loader/patches.c` (group `wide`); `native/tests/host_tests.c` (`test_wide`, golden bytes for the three sizes) | Unit-tested; built and inspected; not yet run inside a game |
+| What KMRP's 75 sites are each for; the centring sites switch the game's centring off | Our reading of KMRP `src/engine/windows-sites.json`, `tools/build_windows_engine.py`, `reverse-engineering/resolution-switch.md` (section 3), 2026-12-12 | No - code reading only |
+| Without the HUD-selector patch the game falls through to one of its own HUD layouts at other widths | The same reading; KMRP's notes describe its modified exe, so the stock behaviour is an inference | No - code reading only; to be seen on the PC |
+| The game needs size, 32-bit colour and refresh rate to match one display mode | KMRP: `reverse-engineering/resolution-switch.md` (the mode-setting function at `0x0070D220`) | No - from upstream docs |
+| `--resolution`: the three sizes, the screen must offer the size, the refresh rate is one the screen offers, refusal when the ini cannot be written, `off` puts the old values back | Relight source: `InstallPlanner`; `WidescreenTests` | Tested on a fake game |
+| The "Screen" check in `relight doctor` | Relight source: `ScreenCheck`; `WidescreenTests.Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to` | Tested on a fake game |
+| Reading the screen's modes on Windows (`EnumDisplaySettings`) | Relight source: `WindowsDisplayModes` | Our own code, read; not yet run on a Windows PC |
+| Three of KMRP's interface groups derive from an unlicensed project | Our reading of KMRP's notes on the dialogue bars, list rows and minimap | No - from upstream docs |
+| Full-size movies deferred; interface in M4; HD Original fonts | Relight plan | Not built yet |
 
 Previous: [6. Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md) |
 Next: [8. How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md)

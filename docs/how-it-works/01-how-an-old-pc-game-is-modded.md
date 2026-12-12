@@ -119,7 +119,8 @@ Chapter 5 explains.)
 Relight is mainly kind 4, with a little of kind 1:
 
 - **Kind 4** for everything that needs new behaviour: the graphics fix for modern Intel and AMD chips
-  (planned for M2), the memory-safety fixes (M2), widescreen and the scaling of menus and text (M3, M4).
+  and the memory-safety fixes (built in M2), widescreen for the engine (built in M3) and the scaling
+  of menus and text (M4). None of the built parts has been run in the game yet (2026-12-12).
 - **Kind 1** for the few settings that go with them, such as the screen size in `swkotor.ini` (M2 onward).
 - **No kind 3.** Relight will never write to `swkotor.exe` on disk.
 - **Kind 2 is avoided where possible.** The upstream project KMRP showed that menus can be laid out at run

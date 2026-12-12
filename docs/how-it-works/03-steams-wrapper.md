@@ -1,7 +1,9 @@
 # 3. Steam's wrapper
 
-Status: written 2026-12-12 (M1). The measurements quoted here were made upstream (KMRP), on one PC. We have
-not measured anything on the Steam exe ourselves.
+Status: written 2026-12-12 (M1), updated the same day for M3 (the start gate). The measurements quoted here
+were made upstream (KMRP), on one PC. We have not measured anything on the Steam exe ourselves, and none of
+Relight's native code has been run yet, on Windows or under Wine: it is built, inspected and unit-tested
+only. The owner tests on the PC.
 
 The Steam copy of `swkotor.exe` is not the plain program. It is the program inside a protective shell. This
 one fact decides Relight's whole design: it is why the exe cannot be edited on disk, why the mod must work
@@ -79,12 +81,12 @@ Our research on that file:
 A second route sometimes mentioned is a tool that strips SteamStub from the exe (Steamless). That is removal
 of DRM. KMRP refuses it, and so does Relight.
 
-Relight's position (install is planned for M2; nothing is installed by the M1 tool):
+Relight's position:
 
-- It will install on the unmodified Steam exe only, and will never replace or edit it.
+- It installs on the unmodified Steam exe only, and never replaces or edits it.
 - It does not ship, download, link to, or ask for any other exe.
-- It will not remove or bypass the wrapper. The plan is to wait until the wrapper has finished its own
-  normal work, and then change the running program, the same way mods for many other games do.
+- It does not remove or bypass the wrapper. It waits until the wrapper has finished its own normal work,
+  and then changes the running program, the same way mods for many other games do.
 
 This keeps the owner's game a normal Steam game: started with Play, synced with Steam Cloud, repairable by
 Steam.
@@ -102,8 +104,8 @@ different.
 | Files Steam does not know (added by a mod) | Left where they are, per upstream's description of its own install: after a verify, the renamed original `binkw32Hooked.dll` is still there as a now-duplicate file. |
 
 Upstream describes this from the design ("by its design replaces `binkw32.dll`") and lists Steam's verify
-among the things it has not actually run. Chapter 9 explains what Relight plans to do about it: detect the
-state, say so, and offer to install again.
+among the things it has not actually run. Chapter 9 explains what Relight does about it: it detects the
+state, says so, and `relight install` puts the loader back.
 
 ## The timing consequence
 
@@ -142,15 +144,15 @@ The exact order of the game's own start-up steps inside the race window is not e
 established is that the patch can land after the window exists (upstream logged both "before its window" and
 "after its window" on Steam).
 
-## Why this race is the main design problem for M3
+## Why this race is the main design problem for widescreen
 
 Some fixes only work if they are in place before the game does a particular thing once, at start:
 
 | Fix | Must be in place before | If it arrives late |
 |-----|-------------------------|--------------------|
-| Accepting a widescreen size (chapter 7) | the game reads `Width` and `Height` from `swkotor.ini` and validates them | the size is rejected and the game starts at 800x600 |
-| The graphics capability answers (chapter 6) | the game sets up its renderer and asks the driver what it supports | the renderer can be initialised on the degraded path |
-| Telling Windows the game handles screen scaling itself | the window is created | the picture can be scaled twice on a display set to 125% or 150% |
+| Accepting a widescreen size (chapter 7) | the game reads `Width` and `Height` from `swkotor.ini` and validates them | the size is rejected and the game runs at 800x600 for that whole session |
+| The graphics capability answers (chapter 6) | the game sets up its renderer and asks the driver what it supports | the renderer can be initialised on the degraded path (Synchro's fix reports in its own log whether it made it) |
+| Telling Windows the game handles screen scaling itself | the window is created | the picture can be scaled twice on a display set to 125% or 150% (Relight sets this with a registry flag at install, so it does not depend on timing) |
 
 Upstream's own statement is cautious: every screen it checked on Steam was built after the patch applied,
 "a change the game reads in its first ~450 ms would be missed, and none has been found". But upstream tested
@@ -160,17 +162,81 @@ which on Steam is not guaranteed, and that a late or failed apply can leave the 
 half-configured.
 
 A slower disk, a slower processor, or an antivirus scan at start can all move the events in the diagram. So
-M3 has to treat the race as a design problem, not as a rare accident:
+Relight treats the race as a design problem, not as a rare accident. Nobody has measured whether "poll until
+the code is readable" lands before or after the game reads its settings. Relight does not bet on it.
 
-- **Preferred direction (an idea, untested):** act before the stub finishes instead of after. The import
-  table in `.rdata` is not encrypted (chapter 4). A proxy DLL could redirect one early-called Windows
-  function there, and apply the patches from inside that call, on the game's own thread, at a known point
-  before the settings are read.
-- **Whatever the mechanism:** detect lateness. If the game has already passed the point of no return, do
-  not apply half of the changes. Apply nothing, let the game run unmodified, and write a log line that
-  `relight status` can show (chapter 5: fail whole and loud).
+## Relight's answer: the start gate (M3)
 
-None of this is built. It is recorded here because it shapes the rest of the series.
+The idea: do not race the game. Make the game wait, at a known point, by an ordinary function call.
+
+Every Windows program reaches the operating system through its **import table** (chapter 4): a list of
+slots, one per Windows function it uses, each holding the address of that function. The import table is not
+part of the encrypted code. And a program built with the compiler of that era calls a few Windows functions
+as the very first thing its own code does: asking for the Windows version, the start-up information, the
+command line.
+
+So, when widescreen is switched on:
+
+1. Relight's loader is loaded by Windows before Steam's wrapper has started (chapter 4). In that first
+   moment it looks up four of those early functions in the game's import table, by name: `GetVersion`,
+   `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA`. For each one the exe really imports, it saves what
+   the slot holds and points the slot at a small wrapper of its own. It never touches the functions Steam's
+   wrapper itself needs.
+2. Steam's wrapper runs, checks, decrypts. If the wrapper calls one of those functions, the call comes from
+   the `.bind` section. The loader's wrapper sees that and passes it straight through.
+3. The game's own code starts. Its first call to one of the four comes from the game's code section. That
+   call is **held**. First the slots are put back exactly as they were.
+4. While the game's only thread waits inside that call, the loader's own thread does all the work: checks
+   the original bytes, applies the crash guards and the widescreen change (chapter 5), writes the log.
+5. The loader's thread says "done", the held call goes on to the real Windows function, and the game
+   continues. It has not read its settings yet.
+
+```
+  0 ms                                  ~332 ms (upstream's figure)
+   │                                       │
+   │ Windows loads binkw32.dll (ours):     │ the game's own code starts
+   │ four import slots now point at        │   └─ first act: call GetVersion / GetCommandLineA ...
+   │ our wrappers                          │             │
+   │                                       │             ▼
+   │ SteamStub runs from ".bind"           │      ┌──────────────┐   loader's thread:
+   │   its calls ──► wrapper ──► straight  │      │  THE GATE    │   check bytes ─► crash guards
+   │                 through               │      │  call held,  │   ─► widescreen ─► log
+   │                                       │      │  slots put   │        │
+   │                                       │      │  back        │ ◄──────┘ "done"
+   │                                       │      └──────┬───────┘
+   │                                       │             ▼
+   │                                       │   the real function runs; the game goes on,
+   │                                       │   reads swkotor.ini, checks the size: accepted
+```
+
+The hold is normally a few milliseconds. It can never be longer than about three seconds: after that the
+call goes through whatever the loader's thread is doing. Nothing is suspended from outside and no thread is
+paused by force; the game simply sits inside a function call a little longer than usual. That is also why
+Relight needs no thread pausing (chapter 5).
+
+What if the gate is never reached? Then the loader's thread falls back to what M2 does: it watches for the
+code to become readable. If 250 ms pass after that with no gate, it applies the crash guards (the graphics
+fix is loaded either way), and writes `wide not applied: too late, the game had already started`. It does
+**not** apply widescreen late: that would do nothing for this session and would only open the game's
+untested in-game resolution switching. `relight status` and `relight verify` show the line.
+
+With widescreen off, no gate is set at all. The loader then behaves exactly as it did in M2.
+
+Two things this rests on are **not verified**, because we have no real exe here:
+
+- Which of the four functions the real `swkotor.exe` imports by name. `relight status --json` lists them
+  (`exe.startCalls`) from the file's import table, so the owner's PC can tell us. If it imports none, the
+  gate cannot be set, widescreen will always be "too late", and `relight install` warns about it.
+- That Steam's wrapper leaves the import table alone. If it rewrites the slots, the gate is never reached,
+  and the result is again "too late", not a broken game.
+
+The technique is not new. Ultimate ASI Loader, a widely used mod loader, starts its plugins the same way:
+on the first call from the game's own code to an early Windows function, ignoring calls that come from a
+protection wrapper. Relight's version is much smaller and does one thing.
+
+As of 2026-12-12 the gate is built, its parts are unit-tested on the build machine, and a stand-in game that
+starts the way Steam's does (an entry point in `.bind`, then the "game's" first call) is built to exercise
+it. None of it has been run.
 
 ## How we know
 
@@ -189,7 +255,11 @@ None of this is built. It is recorded here because it shapes the rest of the ser
 | Steam tested upstream only in menus and character creation at 1920x1080 | KMRP: `docs/kpm-edition.md` (section 7, "Not verified") | No - from upstream docs |
 | Late start-up steps can leave the game half-configured (A5) | Our bug hunt of KMRP `src/controller-native/K1KpmApplier.cpp` (read only, nothing run) | No - code reading only |
 | What the game reads first inside the race window | not established | - |
-| The early import-table idea | Relight plan (M3) | Not built yet; untested idea |
+| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s, 250 ms grace, "too late" instead of a late apply, no gate when widescreen is off | Relight source: `native/loader/loader.c` (`set_gate`, `gate`, `loader_thread`) | Built and inspected; not yet run inside a game |
+| Finding an import slot by name, safely, in a mapped program | Relight source: `native/loader/imports.c`; `native/tests/host_tests.c` (`test_imports`) | Unit-tested |
+| Which of the four functions the real exe imports | `relight status --json` (`exe.startCalls`), read from the file on disk | Not known yet; synthetic file only |
+| SteamStub leaves the game's import table to the Windows loader | Inferred from Steamless's description of the stub header; Ultimate ASI Loader's source (`startup.cpp`) relies on the same | No - code reading only |
+| Ultimate ASI Loader starts plugins on the first early kernel32 call from the game's code, skipping calls from `.bind` | Its source, read 2026-12-12 | No - code reading only |
 
 Previous: [2. Inside swkotor.exe](02-inside-swkotor-exe.md) |
 Next: [4. Getting code into the game](04-getting-code-into-the-game.md)

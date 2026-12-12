@@ -1,8 +1,10 @@
 # 5. Hooks and byte patches
 
-Status: written 2026-12-12 (M1), updated the same day for M2. Most byte values and addresses are upstream's,
-quoted to teach the method. Relight's own first patches, four crash guards, now exist in its loader
-(`native/loader/memfix.c`): built and inspected, unit-tested, **not yet run inside a game**.
+Status: written 2026-12-12 (M1), updated the same day for M2 and M3. Most byte values and addresses are
+upstream's, quoted to teach the method. Relight's own patches now exist in its loader
+(`native/loader/patches.c`): four crash guards (M2) and the widescreen change (M3). They are built and
+inspected and unit-tested, and **not yet run inside a game**, on Windows or under Wine. The owner tests on
+the PC.
 
 Chapter 4 got our code into the game's process. This chapter explains what that code then does to the
 game's code, and the rules that keep it from breaking the game.
@@ -114,7 +116,8 @@ elsewhere in the game (that jump would land inside our overwritten bytes).
 
 Writing into the code of a running program is dangerous in ways ordinary programming is not. These rules
 are standard practice. Upstream's applier (KMRP's) follows them, and our read-only review of that code found
-this part sound. Relight's loader follows all but rule 3; the section after this one says why.
+this part sound. Relight's loader follows all but rule 3; "Why Relight does not pause threads" below says
+why, and what it does instead.
 
 | # | Rule | Why |
 |---|------|-----|
@@ -143,12 +146,42 @@ this part sound. Relight's loader follows all but rule 3; the section after this
 Rule 1 is also what makes the Steam wait possible (chapter 3): the loader keeps checking until the bytes
 at its sites become the expected ones, which is the moment the code has been decrypted.
 
+## Patches as data: sites and groups
+
+Since M3 the loader does not have "the four guards" written into its logic. It has a small table, and one
+routine that applies any table (`rl_build_group` in `native/loader/patches.c`, `apply_group` in
+`loader.c`).
+
+| Word | Meaning |
+|------|---------|
+| **site** | One place in the game: its address, the bytes that must be there now, and what goes there instead |
+| **stub site** | The new code is longer than the old. The site gets a jump to new code kept elsewhere, which ends by jumping back |
+| **in-place site** | The new bytes are exactly as long as the old ones and are written over them. Nothing else is needed |
+| **fixup** | A number filled into the new bytes at run time, at a stated position: today the wanted width or height |
+| **group** | Sites that belong together. A group is applied whole or not at all, and has its own switch and its own log line |
+
+```
+   group "memfix"  (crash guards)          group "wide"  (widescreen)
+   ├─ stub site  0041FEB5                   └─ in-place site  005F0C64
+   ├─ stub site  0046BE64                        fixup: width  at byte 1
+   ├─ stub site  004A847C                        fixup: height at byte 11
+   └─ stub site  004A8380
+
+   for each group:   every site holds its original bytes?
+                        │ yes                      │ no
+                        ▼                          ▼
+                 write every site            write none of them
+                 (put back on a failure)     log "<group> not applied: ..."
+```
+
+Two groups are independent: if widescreen cannot go in, the crash guards still do, and the log says both.
+
 ## Relight's first patches: the four crash guards
 
 M2 ships four small patches of the game's own code, switched by `memfix=1` in `relight\relight.cfg`. They are
 by VexFlint, from two patches in KOTOR Patch Manager (MIT): Texture Bucket Memory Safety and Grass Buffer
 Double Free. The unchanged definitions are kept in `third_party/kpm-patches/`; the bytes are copied into
-`native/loader/memfix.c` with credit.
+`native/loader/patches.c` with credit.
 
 | Site | Function (upstream's name) | The fault | The guard |
 |------|----------------------------|-----------|-----------|
@@ -187,10 +220,12 @@ for the game's `free`) and never by distance. So the same bytes are correct wher
 be. The only bytes the loader computes itself are the two jumps per site, and a unit test checks them for a
 page above the game and for one below it.
 
-How the loader applies them (`apply_crash_guards` in `native/loader/loader.c`):
+How the loader applies them (`apply_group` in `native/loader/loader.c`; the same routine applies every
+group):
 
 ```
    every 5 ms, for at most 10 s:  do all four sites hold their original bytes?
+   (or: has the start gate been reached? chapter 3)
               │ yes                                         │ never
               ▼                                             ▼
    ask Windows for one page; build the 4 stubs      log which site held what;
@@ -208,27 +243,119 @@ How the loader applies them (`apply_crash_guards` in `native/loader/loader.c`):
 The wait at the top is how the loader knows Steam has unwrapped the code (chapter 3): before that, the sites
 hold encrypted noise, and nothing is written.
 
-Two things were left out on purpose:
+## Relight's second patch: the size check (M3)
 
-- **No thread pausing (rule 3).** The four sites are code for loading textures and tearing down grass. In
-  the first second of the process, when the patch lands, nothing is running there. Pausing the game's
-  threads is the one step that could hang the game (a paused thread may hold a lock the patcher then needs),
-  and "list the threads of a process, open them, suspend them, rewrite code" is exactly the profile
-  antivirus tools look for. Synchro's fix also writes its 28 sites without pausing. The loader re-checks the
-  bytes immediately before writing and reads them back after. This is a judgement, and it has not been
-  tested in a real game yet.
-- **The save-game leak fix is not shipped.** Upstream has a fifth patch, a detour at `0x005DDE32` that frees
-  a buffer the game forgets after saving. Upstream's own audit says the analysis of who owns that buffer was
-  never redone. A wrong free while a save is being written is the worst bug a mod could have; the gain is
-  one small leak per save. It may return in M3 after our own analysis.
+The widescreen change is the classic byte patch from the top of this chapter, done in memory and with rules.
+The site is the fifteen bytes at `0x005F0C64` in the game's size check (chapter 7):
 
-Our four sites share no byte and no 4 KB page of memory with the 28 sites of the graphics fix (chapter 6), so
-the two can change page protection at the same moment without disturbing each other. A unit test holds both
-lists and checks this.
+```
+  005F0C64  3D 20 03 00 00            cmp eax, 800               ; the width
+  005F0C69  75 12                     jne (try the next size)
+  005F0C6B  81 7C 24 08 58 02 00 00   cmp dword [esp+8], 600     ; the height
+
+  for 1920x1200 the loader writes, over the same fifteen bytes:
+            3D 80 07 00 00  75 12  81 7C 24 08 B0 04 00 00
+               └─ 1920 ─┘                      └─ 1200 ─┘
+```
+
+It is one in-place site with two fixups. Only the number bytes differ from the original: the instructions,
+their lengths and the jump stay. The effect is that the game accepts the wanted size in the place where it
+used to accept 800x600. That is the whole of M3's change to the engine.
+
+Rules specific to this patch:
+
+- **A size is written only if it is on a list.** The list has three entries (1920x1080, 1920x1200,
+  3840x2160). It is compiled into the loader, and the installer has the same list; a test compares the two.
+  A size that is not on it, or half a size, builds no patch at all. So nothing the settings file says can
+  make the loader write an arbitrary number into the game.
+- **It is applied at the start gate or not at all** (chapter 3). If the loader gets in too late, it leaves
+  the size check alone and logs `wide not applied: too late`.
+- The exact bytes for each of the three sizes are fixed in a unit test ("golden bytes").
+
+## Why Relight does not pause threads
+
+Rule 3 says: pause the game's other threads while writing. M2 left it out. For M3 the question was looked at
+again, with what established tools do:
+
+| Who | What it does | Note |
+|-----|--------------|------|
+| MinHook, Microsoft Detours (hooking libraries) | Pause every other thread, and move any thread caught inside the bytes being replaced | Microsoft's own engineers document the hazard: a paused thread may be holding the memory-allocator lock or the loader lock, and the patcher then waits for that lock forever |
+| safetyhook (a newer library) | Moved away from pausing threads to another method | Because of such problems |
+| KOTOR Patch Manager's loader | Does not pause | Writes its jumps directly |
+| KMRP's applier | Pauses, and retries if a thread is inside a site | Its notes never record a thread actually being found inside one |
+| Synchro's graphics fix | Does not pause | 28 sites |
+
+Pausing threads from inside the same process can hang the game, which is worse than the rare fault it
+guards against. And for start-up patches the real danger is not a torn instruction. It is arriving late.
+
+The start gate (chapter 3) answers both. When the gate is reached, the game has exactly one thread, and that
+thread is sitting inside an ordinary function call that the loader holds. Nothing is running the bytes
+being written. Nothing was suspended from outside, so nothing can be left holding a lock. When the loader's
+thread is done, the call returns and the game goes on.
+
+Without the gate (widescreen off, or the gate missed), the loader writes only the crash guards, which patch
+code for loading textures and tearing down grass: not running in the first second of the process. It
+re-checks the bytes immediately before writing and reads them back after. This is a judgement, and none of
+it has been tested in a real game yet.
+
+## The save-leak fix: still not shipped
+
+Upstream has a fifth patch, a detour at `0x005DDE32` that frees a buffer the game seems to forget each time
+it saves. It was looked at again for M3. What turned up: upstream published no analysis of who owns that
+buffer. No note says which code allocates it, how large it is, whether anything else uses or frees it
+afterwards, or how the fix was tested. The fix frees a copy of a pointer and clears nothing. KMRP's own
+audit says the analysis was "not re-derived", and warns that on another platform the game frees that buffer
+itself, where an extra free would be a double free.
+
+A wrong free while a save is being written is the worst bug a mod could have; the gain is one small leak per
+save. So it stays out.
+
+To decide with evidence, someone has to read the function it sits in, the game's two "free" routines and
+the code around every caller. That code exists unwrapped only inside the running game. Relight therefore has
+a separate **diagnostic build** of the loader (`native/diag/`, its own small zip, never inside
+`relight.exe`): used once on the owner's PC, it writes those pieces of code as text to one file, for
+analysis. A gate check makes sure the shipped loader does not contain it. If the code looks safe, the next
+step is a test build run through many saves with Windows' memory checking on. Until both pass, no fix.
+
+## The crash guard (M3)
+
+A patch that makes the game die at start could make it unstartable. The loader guards against that with
+its own log, and nothing else: no extra file, no extra Windows function.
+
+The log (`relight\relight.log`) now starts with `relight-loader 2 strikes=N`, and three lines matter:
+
+| Line | Written when |
+|------|--------------|
+| `applying` | just before the first byte of the game is changed |
+| `healthy` | 30 seconds later, if the game is still running |
+| `exit` | when the game closes in an orderly way |
+
+At the next start the loader reads the previous log before replacing it:
+
+```
+   previous log has "applying"  and neither "healthy" nor "exit"?
+        │ no                                   │ yes: the game died early with our changes in
+        ▼                                      ▼
+   carry on as usual                    that is a STRIKE
+                                          one strike:   apply nothing this time; next start tries again
+                                          two in a row: stay off until `relight install` is run
+```
+
+A start that skipped everything keeps the strike count, so "crash, skip, crash" counts as two in a row and
+stops. A good start (applied, then `healthy` or `exit`) clears the count. `relight verify`, `status` and
+`doctor` say what happened and what to do; `relight install` removes the log, which resets the guard.
+
+Limits, stated plainly: a crash after the first half minute is not caught. Ending the game from Task Manager
+in its first half minute looks like a crash (one start then runs without Relight; harmless). A power cut
+does too.
+
+Our sites (the four guards and the size check) share no byte and no 4 KB page of memory with the 28 sites
+of the graphics fix (chapter 6), so the two can change page protection at the same moment without
+disturbing each other. A unit test holds both lists and checks this.
 
 ## How a hook table expresses this
 
-Relight's loader has its four patches written into its source. Upstream's loader (KPM) works differently, and
+Relight's loader has its few patches as a table in its own source. Upstream's loader (KPM) works differently, and
 its way is worth knowing because the graphics fix and KMRP are both described in its terms. KPM does not have
 hooks written into its code. Each patch ships a table in a plain-text
 format (TOML), and the loader applies whatever the table says. One entry, shortened from KMRP's own table:
@@ -262,8 +389,9 @@ expects. Tools can check tables against each other. Upstream did this for Synchr
 against KMRP's own changes and found no site in common.
 
 KMRP adds a second mechanism beside the table, the "engine recipe": 92 guarded byte runs (855 bytes) plus a
-small block of generated machine code, applied by its own applier under rules 1 to 6. Relight plans to reuse
-that recipe in M3 and to apply it under the same rules.
+small block of generated machine code, applied by its own applier under rules 1 to 6. Relight's M3 does
+**not** reuse that recipe: almost all of it serves KMRP's rebuilt interface (chapter 7). M3 needs one site
+of it.
 
 ## Failure modes found in upstream, and what Relight intends
 
@@ -272,20 +400,17 @@ code we would keep. The real problems were all about what happens when something
 
 | Finding | What can happen | Relight's intent |
 |---------|-----------------|------------------|
-| KPM's loader stops at the first hook that fails and keeps the earlier ones | A partly patched game. Later patches silently missing. | Done in M2 by not using that loader: the crash guards go in all four or none, with put-back. The same rule will hold for M3's engine changes. |
+| KPM's loader stops at the first hook that fails and keeps the earlier ones | A partly patched game. Later patches silently missing. | Done in M2 by not using that loader: the crash guards go in all four or none, with put-back. Since M3 the rule is per group. |
 | After 30 s of waiting on Steam KPM's loader gives up without telling anyone | Game runs unpatched; the player sees wrong graphics and no reason | Done in M2: every outcome is a line in `relight\relight.log`, which `relight status` and `relight verify` read and explain. |
 | The engine is patched for a high resolution before the menu files for it are known to be ready; later failures are swallowed (A1) | 640x480 menus on a 4K picture for the whole session, one log line | Order the steps so nothing is switched until everything it depends on is ready (M3/M4). |
-| Start-up steps assume they run before the game reads its settings; on Steam they may not (A5) | Widescreen size rejected; graphics fix misses renderer set-up | The Steam start-up race is M3's main design problem (chapter 3). |
+| Start-up steps assume they run before the game reads its settings; on Steam they may not (A5) | Widescreen size rejected; graphics fix misses renderer set-up | Done in M3 (built, not yet run): the start gate holds the game's first call until the patches are in; if it is missed, widescreen is reported as too late and not applied (chapter 3). |
 | A helper routine calls `exit(1)` on an error (A3) | The whole game closes silently | No code path in our DLL may end the process. |
-| KMRP's applier pauses at most 256 threads; some small writes are made without pausing | Rare timing faults | M2 writes only cold code at start-up and does not pause (see above). M3's engine changes touch code that runs every frame; whether and how to pause is decided there. |
+| KMRP's applier pauses at most 256 threads; some small writes are made without pausing | Rare timing faults | Relight does not pause at all (see "Why Relight does not pause threads"). Its start-up patches go in at the gate, while the game's only thread is held. M4's interface patches touch code that runs every frame; they must also go in at the gate. |
 | Some features rely on several hooks all being present | Wrong behaviour if one is missing | Group hooks that depend on each other; a group applies together or not at all. |
 
-Two further guards are planned on top:
+Two further guards sit on top:
 
-- **Crash-loop guard** (M3, tuned in M5). The DLL leaves a marker when the game starts and clears it after
-  the game has run healthily for a while. If the marker is still there at the next start, the last run died
-  early. The DLL then stays switched off, the game runs unmodified, and `relight status` explains. This
-  stops a bad patch from making the game unstartable.
+- **Crash guard** (M3; described above). Built and unit-tested, not yet run.
 - **Kill switch.** One setting (`enabled=0` in `relight\relight.cfg`) turns the whole mod off without
   uninstalling it. This exists since M2.
 
@@ -313,14 +438,21 @@ owner's first test.
 | Failure modes A1, A3, A5, the 256-thread limit, unpaused writes | Our bug hunt of KMRP source (read only, nothing run) | No - code reading only |
 | KPM's loader stops at first failure and keeps earlier hooks; gives up after 30 s | KPM source read on 2026-12-12 (`src/KotorPatcher/src/core/patcher.cpp`); KMRP: `docs/audit-2026-12-findings.md` | No - code reading only |
 | The four crash guards: addresses, original and replacement bytes, what each fixes | KPM `Patches/TextureBucketSafety` and `Patches/GrassMemorySafety` at commit `760e9239`, kept in `third_party/kpm-patches/` | No - from upstream source. The original bytes have never been compared with a real exe by us |
-| How a "replace" hook is laid out (jump, no-ops, stub, jump back) | KPM `patcher.cpp` (`ApplyReplaceHook`), read on 2026-12-12; our `native/loader/memfix.c` | Unit-tested on the build machine (jump targets, golden bytes, 105 bytes in total); not yet run inside a game |
+| How a "replace" hook is laid out (jump, no-ops, stub, jump back) | KPM `patcher.cpp` (`ApplyReplaceHook`), read on 2026-12-12; our `native/loader/patches.c` | Unit-tested on the build machine (jump targets, golden bytes, 105 bytes in total); not yet run inside a game |
+| Sites, fixups and groups; the size check as one in-place site; golden bytes for 1920x1080, 1920x1200 and 3840x2160; a size off the list builds nothing | Our own source, `native/loader/patches.c`, `cfg.c`; `native/tests/host_tests.c` (`test_wide`, `test_cfg_numbers`) | Unit-tested; not yet run inside a game |
+| The installer and the loader hold the same three sizes | `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes` | Unit-tested |
+| What hooking libraries do about threads: MinHook and Detours pause them; safetyhook moved away from it; the deadlock on the allocator or loader lock | Their sources and issue trackers; Raymond Chen's articles on Microsoft's developer blog; read 2026-12-12 | No - code and documentation reading only |
+| KMRP's applier pauses threads and never recorded a thread found inside a site | KMRP: `src/controller-native/K1KpmApplier.cpp` and its audits, read only | No - code reading only |
+| The save-leak fix: frees a copy of a register through the game's `free`, clears nothing; no published ownership analysis | KPM `Patches/SaveGameMemoryLeak` (manifest, hooks, `main.cpp`) and its merge request, read 2026-12-12; KMRP: `docs/audit-2026-12-findings.md` | No - code reading only |
+| The diagnostic build is separate and not in the shipped loader | `native/diag/README.md`; `eng/native.ps1` ("the shipped loader has no diagnostic code") | Built and inspected; never run |
+| The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; not yet run inside a game |
+| `relight install` resets the guard; read-only commands do not | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
 | The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c` | Built and inspected; a stand-in game that exercises it exists (`native/testgame/`) but has not been run: no Wine on the development Mac |
 | Our four sites share no byte or page with the graphics fix's 28 | `native/tests/host_tests.c`, from the site list in `third_party/k1dc/MANIFEST.json` | Unit-tested |
 | Upstream's two patches list only the GOG and CD builds; KMRP applies copies on Steam; the save-leak fix's ownership analysis was not redone | KPM patch manifests; KMRP: `docs/kpm-edition.md` (section 5), `src/controller-native/kotor1.hooks.toml`, `docs/audit-2026-12-findings.md` | No - from upstream docs |
 | The graphics fix writes its sites without pausing threads | Its import list (no `SuspendThread`), read with `llvm-readobj`; its source | No - code reading only |
 | "Nothing was built, run, or tried in the game" for most recent fixes | KMRP: `docs/audit-2026-12-findings.md`, `docs/crash-audit-2026-12.md` | No - upstream says untested |
 | Fail whole and loud; kill switch | Our own source, `native/loader/loader.c` | Built and inspected; not yet run inside a game |
-| Crash-loop guard | Relight plan (M3) | Not built yet |
 
 Previous: [4. Getting code into the game](04-getting-code-into-the-game.md) |
 Next: [6. Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md)
