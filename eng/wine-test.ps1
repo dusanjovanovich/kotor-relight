@@ -47,5 +47,13 @@ Scenario 'fix file changed by one byte: not loaded, guards still in' 'patched' {
 Scenario 'fix file missing: not loaded, guards still in' 'patched' { Remove-Item $asi } @('file missing', 'memfix applied 4/4') $false
 Scenario 'guards off: fix loaded, game code untouched' 'vanilla' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=0`r`n" -NoNewline } @('k1dc loaded', 'memfix off') $true
 Scenario 'one site is one byte off: none of the four guards go in' 'corrupt' { } @('memfix not applied', '0x004A8380') $true
+# Widescreen and the start gate.
+$wideCfg = "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1920`r`nheight=1200`r`n"
+Scenario 'widescreen on: gate reached, size check changed, guards in' 'patched wide' { Set-Content $cfg $wideCfg -NoNewline } @('gate reached', 'memfix applied 4/4', 'wide applied 1920x1200', 'gate released') $true
+Scenario 'widescreen on but the game was already running: guards in, size check untouched, said plainly' 'patched late' { Set-Content $cfg $wideCfg -NoNewline } @('gate missed', 'memfix applied 4/4', 'wide not applied: too late') $true
+Scenario 'a size that is not on the list is ignored' 'patched' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1366`r`nheight=768`r`n" -NoNewline } @('memfix applied 4/4', 'wide off') $true
+Scenario 'the last start died: nothing applied this time' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=0`r`napplying`r`n" -NoNewline } @('strikes=1', 'the last start did not finish') $false
+Scenario 'two starts in a row died: stays off' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
+Scenario 'a start that ended well clears the count' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4', 'exit') $true
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 Complete 'wine-test'

@@ -21,3 +21,4 @@ EXPORTS
     ExitProcess@4
     GetCommandLineA@0
     GetCurrentDirectoryW@8
+    GetVersion@0

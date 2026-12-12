@@ -5,7 +5,7 @@ INSTALL
 PLAN
    1 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,
      unmodified)  (already so)
-   2 Add relight\relight.cfg  (graphics fix on, crash fixes on)  (already so)
+   2 Add relight\relight.cfg  (graphics fix on, crash fixes on, widescreen off)  (already so)
    3 Add relight\LICENSES.txt  (already so)
    4 Keep the game's own video library as relight_bink.dll  (already so)
    5 Set V-Sync=1 in swkotor.ini  (already so)

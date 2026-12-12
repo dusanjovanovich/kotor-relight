@@ -77,6 +77,32 @@ public sealed class FakePayloadStore : IPayloadStore
     public void Replace(string id, byte[] bytes) => files[id] = bytes;
 }
 
+/// <summary>A screen the test can describe. By default: a 1920x1200 laptop panel at 60 Hz.</summary>
+public sealed class FakeDisplay : IDisplayModes
+{
+    public DisplayMode? Current { get; set; } = new(1920, 1200, 32, 60);
+
+    public List<DisplayMode> Offered { get; } =
+    [
+        new(640, 480, 32, 60), new(800, 600, 32, 60), new(1024, 768, 32, 60), new(1280, 960, 32, 60), new(1280, 1024, 32, 60),
+        new(1600, 1200, 32, 60), new(1920, 1080, 32, 60), new(1920, 1200, 32, 60),
+    ];
+
+    public IReadOnlyList<DisplayMode> Modes => Offered;
+
+    /// <summary>Swaps the screen for another one: its modes and what it is running at.</summary>
+    public void Connect(DisplayMode current, params DisplayMode[] others)
+    {
+        Offered.Clear();
+        Offered.Add(new DisplayMode(640, 480, 32, 60));
+        Offered.Add(new DisplayMode(800, 600, 32, 60));
+        Offered.Add(new DisplayMode(1280, 960, 32, 60));
+        Offered.Add(current);
+        Offered.AddRange(others);
+        Current = current;
+    }
+}
+
 /// <summary>A lock the test can mark as taken.</summary>
 public sealed class FakeLock : IInstanceLock
 {
@@ -105,7 +131,7 @@ public sealed class Rig
     {
         Journals = new JournalStore(files, environment);
         Reader = new StateReader(files, game.Registry, Journals);
-        Inspector = new GameInspector(files, game.Registry, game.Processes, game.Profiles, new GameLocator(files, game.Registry, environment, game.Profiles), Reader);
+        Inspector = new GameInspector(files, game.Registry, game.Processes, game.Profiles, new GameLocator(files, game.Registry, environment, game.Profiles), Reader, game.Display);
         Planner = new InstallPlanner(files, game.Registry, game.Payload, Journals, Reader, game.Profiles);
         Engine = new ChangeEngine(files, game.Registry, game.Payload, Journals, Reader, game.Profiles, TimeProvider.System);
     }

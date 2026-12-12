@@ -1,0 +1,22 @@
+HEALTH CHECKS
+  [ok]   Windows                      Running on Windows.
+  [ok]   Game folder                  {PC}/Steam/steamapps/common/swkotor
+  [ok]   Game exe                     Steam build (wrapped by Steam, code identical to 1.03)
+  [ok]   Game is closed               The game is not running.
+  [ok]   Other mods                   No conflicting mods found.
+  [ok]   Video library                binkw32.dll is Relight's loader.
+  [ok]   Windows compatibility mode   No old-Windows compatibility mode is set.
+  [ok]   Settings file                swkotor.ini exists.
+  [ok]   Folder location              Nothing unusual about the folder.
+  [warn] Screen                       The game is set to 1920x1200, which this screen does not
+                                      offer. It will fall back to a small 4:3 size.
+                                      Connect the screen it was set up for, or run 'relight install
+                                      --resolution native' for this one.
+  [ok]   Relight                      Installed.
+  [ok]   Last game start              Graphics fix loaded; crash guards applied; widescreen
+                                      1920x1200 in place; the fix reports: hooks installed=28/28
+                                      waited=0.345, accepted by the game.
+
+No blocking problems. 1 thing(s) worth a look.
+
+--- exit 0

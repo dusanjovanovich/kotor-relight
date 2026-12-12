@@ -3,12 +3,13 @@ GAME
   Folder          {PC}/Steam/steamapps/common/swkotor
                   Found in the Steam library {PC}/Steam.
   Exe             [ok] Steam build (wrapped by Steam, code identical to 1.03)
-  Fingerprint     AF50F0E9...1C8DC23D  (4,395,008 bytes)
+  Fingerprint     89BC38AA...5CBCBD45  (4,395,008 bytes)
   Video library   Relight's loader  (90370577...A3230ECD)
   Running         no
 
 RELIGHT
   State                [ok] Installed.
+  Widescreen           off
   Last game start      [ok] Graphics fix loaded; crash guards applied; the fix reports: hooks
                        installed=28/28 waited=0.345, accepted by the game.
   Record and backups   {PC}/RelightData/games/{id}
@@ -26,5 +27,6 @@ SETTINGS
   Soft Shadows          0
   Frame Buffer          0
   Compatibility flags   ~ HIGHDPIAWARE
+  Screen now            1920x1200 at 60 Hz
 
 --- exit 0

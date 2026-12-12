@@ -57,6 +57,7 @@ public static class RelightApp
         services.AddSingleton<ILogger, FileLog>();
         services.AddSingleton(host.Payload);
         services.AddSingleton(host.Lock);
+        services.AddSingleton(host.Display);
         services.AddSingleton<GameLocator>();
         services.AddSingleton<JournalStore>();
         services.AddSingleton<StateReader>();
@@ -75,6 +76,7 @@ public static class RelightApp
         services.AddSingleton<IDoctorCheck, CompatibilityModeCheck>();
         services.AddSingleton<IDoctorCheck, SettingsFileCheck>();
         services.AddSingleton<IDoctorCheck, GamePathCheck>();
+        services.AddSingleton<IDoctorCheck, ScreenCheck>();
         services.AddSingleton<IDoctorCheck, RelightInstallCheck>();
         services.AddSingleton<IDoctorCheck, LastRunCheck>();
         services.AddSingleton<DoctorRunner>();
@@ -98,10 +100,23 @@ public static class RelightApp
 
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "Install with the graphics fix switched off." };
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "Install with the crash fixes switched off." };
-        var install = new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { withoutGraphics, withoutCrashFixes };
+        var resolution = new Option<string?>("--resolution") { Description = "Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.", HelpName = "size" };
+        var install = new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { withoutGraphics, withoutCrashFixes, resolution };
         install.SetAction(parsed =>
         {
-            var options = new InstallOptions(!parsed.GetValue(withoutGraphics), !parsed.GetValue(withoutCrashFixes));
+            var wanted = parsed.GetValue(resolution);
+            var size = ScreenSize.Parse(wanted);
+            var choice = wanted is null ? ResolutionChoice.Keep
+                : string.Equals(wanted, "off", StringComparison.OrdinalIgnoreCase) ? ResolutionChoice.Off
+                : string.Equals(wanted, "native", StringComparison.OrdinalIgnoreCase) ? ResolutionChoice.Native
+                : ResolutionChoice.Exact;
+            if (choice == ResolutionChoice.Exact && size is null)
+            {
+                host.Error.WriteLine($"--resolution: '{wanted}' is not 'native', 'off' or a size such as 1920x1200.");
+                return (int)ExitCode.Usage;
+            }
+
+            var options = new InstallOptions(!parsed.GetValue(withoutGraphics), !parsed.GetValue(withoutCrashFixes), choice, size);
             InstallPlan? plan = null;
             Proposal Propose()
             {

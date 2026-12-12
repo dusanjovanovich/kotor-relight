@@ -22,5 +22,6 @@ public sealed record AppHost(
     IInstanceLock Lock,
     TextReader In,
     bool InIsTerminal,
+    IDisplayModes Display,
     int? Width = null,
     bool ForceColor = false);

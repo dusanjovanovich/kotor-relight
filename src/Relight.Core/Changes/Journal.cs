@@ -42,8 +42,9 @@ public enum OpKind
 /// <param name="Section">Ini section, for <see cref="OpKind.IniKey"/>.</param>
 /// <param name="Key">Ini key or registry token.</param>
 /// <param name="Prior">
-/// For a file an earlier install wrote with different content (an update or a changed option): that
-/// earlier fingerprint. A file in this state is still Relight's, so undo may remove it.
+/// For a file or setting an earlier install wrote differently (an update, or a changed option such
+/// as the screen size): that earlier fingerprint or value. Something in this state is still
+/// Relight's, so undo may put the original back.
 /// </param>
 public sealed record JournalOp(OpKind Kind, string Target, string? Before, string? After, string? Section = null, string? Key = null, string? Prior = null);
 

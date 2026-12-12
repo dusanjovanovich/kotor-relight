@@ -30,6 +30,7 @@ public static partial class CliRunner
             game.Lock,
             input,
             InIsTerminal: typed is not null,
+            game.Display,
             Width: 100,
             ForceColor: forceColor);
 

@@ -112,6 +112,63 @@ public class SnapshotTests
         },
         ["uninstall", "--yes"]);
 
+    private const string LoaderLogWide = "relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\ngate released held=4 ms\r\ndone\r\nhealthy\r\n";
+
+    private static void WideInstalledAndPlayed(FakeGame game)
+    {
+        game.Rig().Install(new Relight.Core.Changes.InstallOptions(Resolution: Relight.Core.Changes.ResolutionChoice.Native));
+        game.Add("relight/relight.log", LoaderLogWide);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+    }
+
+    [Fact]
+    public Task Install_widescreen_dry_run() => Check("install.wide.dry-run", null, ["install", "--resolution", "native", "--dry-run"]);
+
+    [Fact]
+    public Task Install_widescreen_refused_for_a_size_off_the_list() => Check("install.wide.refused", null, ["install", "--resolution", "2560x1440", "--yes"]);
+
+    [Fact]
+    public Task Install_switching_widescreen_off() => CheckAfter("install.wide.off", WideInstalledAndPlayed, ["install", "--resolution", "off", "--yes"]);
+
+    [Fact]
+    public Task Status_with_widescreen() => CheckAfter("status.wide", WideInstalledAndPlayed, ["status"]);
+
+    [Fact]
+    public Task Verify_with_widescreen() => CheckAfter("verify.wide", WideInstalledAndPlayed, ["verify"]);
+
+    [Fact]
+    public Task Verify_when_widescreen_came_too_late() => CheckAfter(
+        "verify.wide.late",
+        g =>
+        {
+            WideInstalledAndPlayed(g);
+            g.Add("relight/relight.log", "relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\ndone\r\n");
+        },
+        ["verify"]);
+
+    [Fact]
+    public Task Verify_after_the_crash_guard_switched_off() => CheckAfter(
+        "verify.guard",
+        g =>
+        {
+            WideInstalledAndPlayed(g);
+            g.Add("relight/relight.log", "relight-loader 2 strikes=2\r\nstopped: two starts in a row did not finish; switched off until 'relight install' is run\r\ndone\r\n");
+        },
+        ["verify"]);
+
+    [Fact]
+    public Task Doctor_after_moving_to_another_screen() => CheckAfter(
+        "doctor.wide.other-screen",
+        g =>
+        {
+            WideInstalledAndPlayed(g);
+            g.Display.Connect(new Relight.Core.Ports.DisplayMode(3840, 2160, 32, 60), new Relight.Core.Ports.DisplayMode(1920, 1080, 32, 60));
+        },
+        ["doctor"]);
+
+    [Fact]
+    public Task Install_help() => Check("install.help", null, ["install", "--help"]);
+
     [Fact]
     public Task Home() => Check("home", null, []);
 

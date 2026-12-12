@@ -14,7 +14,8 @@ public sealed class GameInspector(
     IProcessInspector processes,
     IGameProfileProvider profiles,
     GameLocator locator,
-    StateReader relight)
+    StateReader relight,
+    IDisplayModes display)
 {
     private const string LayersKey = GameFiles.LayersKey;
 
@@ -37,7 +38,8 @@ public sealed class GameInspector(
                 false,
                 registry.IsSimulated,
                 new BinkInfo(BinkKind.Missing, null, 0, []),
-                new RelightInfo(RelightStatus.NotInstalled, "Not installed.", [], new LoaderRun(false, false, false, null, false, []), null));
+                new RelightInfo(RelightStatus.NotInstalled, "Not installed.", [], new LoaderRun(false, false, false, null, false, []), null),
+                new DisplayInfo(display.Current, display.Modes));
         }
 
         var folder = location.Path;
@@ -61,7 +63,8 @@ public sealed class GameInspector(
             processes.IsRunning(profile.ProcessName),
             registry.IsSimulated,
             bink,
-            info);
+            info,
+            new DisplayInfo(display.Current, display.Modes));
     }
 
     private ExeInfo ReadExe(string exePath, GameProfile profile)
@@ -71,19 +74,17 @@ public sealed class GameInspector(
             return new ExeInfo(ExeKind.Missing, 0, null, null, "Not found", false);
         }
 
-        string hash;
-        long size;
-        using (var stream = files.File.OpenRead(exePath))
-        {
-            size = stream.Length;
-            hash = Convert.ToHexString(SHA256.HashData(stream));
-        }
+        var bytes = files.File.ReadAllBytes(exePath);
+        long size = bytes.Length;
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        var imports = PeImage.Imports(bytes, "kernel32.dll");
+        List<string> startCalls = [.. GameFiles.StartCalls.Where(imports.Contains)];
 
         var build = profile.Builds.FirstOrDefault(b =>
             b.Size == size && string.Equals(b.Sha256, hash, StringComparison.OrdinalIgnoreCase));
         return build is null
-            ? new ExeInfo(ExeKind.Unknown, size, hash, null, "Unknown or modified exe", false)
-            : new ExeInfo(ExeKind.Known, size, hash, build.Id, build.Label, build.Supported);
+            ? new ExeInfo(ExeKind.Unknown, size, hash, null, "Unknown or modified exe", false, startCalls)
+            : new ExeInfo(ExeKind.Known, size, hash, build.Id, build.Label, build.Supported, startCalls);
     }
 
     private List<DetectedComponent> DetectComponents(string folder, GameProfile profile) =>

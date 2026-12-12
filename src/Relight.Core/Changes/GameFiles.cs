@@ -51,13 +51,44 @@ public static class GameFiles
         "K1DriverCompat Troubleshooting.toml",
     ];
 
+    /// <summary>The Windows functions whose first call from the game's own code the loader's start gate waits for.</summary>
+    public static readonly IReadOnlyList<string> StartCalls = ["GetVersion", "GetVersionExA", "GetStartupInfoA", "GetCommandLineA"];
+
     /// <summary>Every file an install writes in the game folder. A journal may name no other.</summary>
     public static readonly IReadOnlyList<string> Installed = [Proxy, Original, Fix, Config, Licences];
 
     /// <summary>SHA-256 as upper-case hex.</summary>
     public static string Fingerprint(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    /// <summary>The loader's settings file for a choice of components.</summary>
-    public static string ConfigText(bool graphicsFix, bool crashFixes) =>
-        $"enabled=1\r\nk1dc={(graphicsFix ? 1 : 0)}\r\nmemfix={(crashFixes ? 1 : 0)}\r\n";
+    /// <summary>The loader's settings file for a choice of components and, for widescreen, a size.</summary>
+    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null) =>
+        $"enabled=1\r\nk1dc={(graphicsFix ? 1 : 0)}\r\nmemfix={(crashFixes ? 1 : 0)}\r\n"
+        + (wide is null ? string.Empty : $"width={wide.Width}\r\nheight={wide.Height}\r\n");
+}
+
+/// <summary>A screen size in pixels.</summary>
+public sealed record ScreenSize(int Width, int Height)
+{
+    /// <summary>
+    /// The widescreen sizes Relight will set. The list is short until the interface is rescaled
+    /// (a later version): the game's own HUD is known to fit these. The loader has the same list.
+    /// </summary>
+    public static readonly IReadOnlyList<ScreenSize> Allowed = [new(1920, 1080), new(1920, 1200), new(3840, 2160)];
+
+    /// <summary>True when this size is on the list.</summary>
+    public bool IsAllowed => Allowed.Contains(this);
+
+    /// <summary>Reads "1920x1200". Null for anything else.</summary>
+    public static ScreenSize? Parse(string? text)
+    {
+        var parts = (text ?? string.Empty).Split('x', 'X');
+        return parts.Length == 2
+            && int.TryParse(parts[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var width)
+            && int.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var height)
+            ? new ScreenSize(width, height)
+            : null;
+    }
+
+    /// <inheritdoc />
+    public override string ToString() => $"{Width}x{Height}";
 }

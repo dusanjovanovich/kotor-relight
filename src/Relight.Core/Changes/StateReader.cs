@@ -69,6 +69,13 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
     /// <summary>True when a recorded file is on disk exactly as this or an earlier install wrote it.</summary>
     public bool IsOurs(Journal journal, JournalOp op)
     {
+        if (op.Kind == OpKind.IniKey)
+        {
+            var path = InGame(journal.GamePath, op.Target);
+            var value = files.File.Exists(path) ? IniEditor.Parse(files.File.ReadAllBytes(path)).Get(op.Section!, op.Key!) : null;
+            return value is not null && (value == op.After || value == op.Prior);
+        }
+
         var hash = Fingerprint(InGame(journal.GamePath, op.Target));
         return hash is not null && (hash == op.After || hash == op.Prior);
     }
@@ -130,9 +137,18 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
             problems.Add(files.File.Exists(InGame(gamePath, op.Target)) ? $"{op.Target} has been changed." : $"{op.Target} is missing.");
         }
 
-        return problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder)
-            : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder)
-            : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder);
+        var size = WideOf(journal)?.ToString();
+        return problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size)
+            : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder, size)
+            : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size);
+    }
+
+    /// <summary>The widescreen size a journal was set up for: it records Width and Height only then.</summary>
+    public static ScreenSize? WideOf(Journal? journal)
+    {
+        var width = journal?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == "Width")?.After;
+        var height = journal?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == "Height")?.After;
+        return width is null || height is null ? null : ScreenSize.Parse($"{width}x{height}");
     }
 
     private LoaderRun ReadLastRun(string gamePath)
@@ -145,13 +161,21 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
 
         var lines = ReadLines(log);
         var fix = ReadLines(InGame(gamePath, GameFiles.FixLog));
+        const string strikes = "strikes=";
+        const string wide = "wide applied ";
+        var header = lines.Count > 0 ? lines[0] : string.Empty;
+        var at = header.IndexOf(strikes, StringComparison.Ordinal);
+        var count = at >= 0 && at + strikes.Length < header.Length && char.IsAsciiDigit(header[at + strikes.Length]) ? header[at + strikes.Length] - '0' : 0;
         return new LoaderRun(
             true,
             lines.Any(l => l.StartsWith("k1dc loaded", StringComparison.Ordinal)),
-            lines.Any(l => l.StartsWith("memfix applied 4/4", StringComparison.Ordinal)),
+            lines.Any(l => l.StartsWith("memfix applied ", StringComparison.Ordinal)),
             fix.FirstOrDefault(l => l.Contains("hooks ", StringComparison.Ordinal)),
             fix.Any(l => l.Contains("ati_fragment_shader=accepted", StringComparison.Ordinal)),
-            lines);
+            lines,
+            count,
+            lines.FirstOrDefault(l => l.StartsWith(wide, StringComparison.Ordinal))?[wide.Length..],
+            lines.Any(l => l == "gate reached"));
     }
 
     private List<string> ReadLines(string path)

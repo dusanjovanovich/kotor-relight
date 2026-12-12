@@ -11,7 +11,7 @@ endif()
 add_compile_options(/W4 /WX /GS- /Zl)
 add_link_options(/NODEFAULTLIB /NXCOMPAT /Brepro)
 
-set(PORTABLE loader/sha256.c loader/cfg.c loader/memfix.c loader/crt.c)
+set(PORTABLE loader/sha256.c loader/cfg.c loader/patches.c loader/imports.c loader/guard.c loader/crt.c)
 
 # The real thing: installed as binkw32.dll.
 add_library(binkw32 SHARED loader/loader.c ${PORTABLE} loader/proxy.def)

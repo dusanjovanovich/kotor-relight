@@ -32,3 +32,13 @@ public sealed class SimulatedProcessInspector : IProcessInspector
     /// <inheritdoc />
     public bool IsRunning(string processName) => false;
 }
+
+/// <summary>Stand-in for the screen on systems where its modes cannot be asked for: it knows nothing.</summary>
+public sealed class SimulatedDisplayModes : IDisplayModes
+{
+    /// <inheritdoc />
+    public DisplayMode? Current => null;
+
+    /// <inheritdoc />
+    public IReadOnlyList<DisplayMode> Modes => [];
+}

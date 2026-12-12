@@ -35,7 +35,18 @@ public enum ExeKind
 }
 
 /// <summary>The exe as found on disk.</summary>
-public sealed record ExeInfo(ExeKind Kind, long Size, string? Sha256, string? BuildId, string Label, bool Supported);
+/// <param name="Kind">What kind of file it is.</param>
+/// <param name="Size">Its size in bytes.</param>
+/// <param name="Sha256">Its fingerprint.</param>
+/// <param name="BuildId">The profile's name for this build.</param>
+/// <param name="Label">The build, in words.</param>
+/// <param name="Supported">True for the one build Relight changes.</param>
+/// <param name="StartCalls">
+/// Which of the Windows functions the loader's start gate watches this exe imports by name
+/// (read from the file's import table, which Steam leaves readable). Empty means the gate cannot
+/// be set and widescreen would always arrive too late.
+/// </param>
+public sealed record ExeInfo(ExeKind Kind, long Size, string? Sha256, string? BuildId, string Label, bool Supported, IReadOnlyList<string>? StartCalls = null);
 
 /// <summary>Another mod (or Relight) recognised in the game folder.</summary>
 public sealed record DetectedComponent(string Id, string Name, SignatureKind Kind, string Note);
@@ -94,7 +105,10 @@ public enum RelightStatus
 /// <param name="FixHooks">The graphics fix's own line about its hooks, if any.</param>
 /// <param name="FixAccepted">The graphics fix reported that the game accepted it before the renderer started.</param>
 /// <param name="Lines">The loader's log, line by line.</param>
-public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines);
+/// <param name="Strikes">How many starts in a row began applying and did not report a good end (the crash guard's count).</param>
+/// <param name="Wide">The size the loader made the game accept, as "1920x1200"; null if it did not.</param>
+/// <param name="GateReached">True when the loader got in before the game's own code ran.</param>
+public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false);
 
 /// <summary>Relight's own state in this game folder.</summary>
 /// <param name="Status">The state.</param>
@@ -102,7 +116,21 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
 /// <param name="Problems">What is wrong, when something is.</param>
 /// <param name="LastRun">What happened the last time the game started.</param>
 /// <param name="DataFolder">Where the journal and backups for this game are.</param>
-public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder);
+/// <param name="Wide">The widescreen size this install was set up for, as "1920x1200"; null when widescreen is off.</param>
+public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder, string? Wide = null);
+
+/// <summary>The main screen, as far as it can be read.</summary>
+/// <param name="Current">How it is driven now.</param>
+/// <param name="Modes">Every mode it offers.</param>
+public sealed record DisplayInfo(Ports.DisplayMode? Current, IReadOnlyList<Ports.DisplayMode> Modes)
+{
+    /// <summary>True when the screen offers this size at 32-bit colour (at any refresh rate).</summary>
+    public bool Offers(int width, int height) => Modes.Any(m => m.Width == width && m.Height == height && m.BitsPerPixel == 32);
+
+    /// <summary>The refresh rates offered for a size at 32-bit colour.</summary>
+    public IReadOnlyList<int> RatesFor(int width, int height) =>
+        [.. Modes.Where(m => m.Width == width && m.Height == height && m.BitsPerPixel == 32).Select(m => m.RefreshRate).Distinct().Order()];
+}
 
 /// <summary>A read-only snapshot of the game install. Every command starts from one of these.</summary>
 public sealed record GameState(
@@ -117,4 +145,5 @@ public sealed record GameState(
     bool GameRunning,
     bool Simulated,
     BinkInfo Bink,
-    RelightInfo Relight);
+    RelightInfo Relight,
+    DisplayInfo Display);

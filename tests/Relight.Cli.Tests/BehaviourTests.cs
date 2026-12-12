@@ -44,7 +44,7 @@ public class BehaviourTests
 
         using var json = JsonDocument.Parse(result.Out);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks");
-        Assert.Equal(11, checks.GetArrayLength());
+        Assert.Equal(12, checks.GetArrayLength());
         Assert.All(checks.EnumerateArray(), c => Assert.Equal(c.GetProperty("id").GetString() == "last-run" ? "Skip" : "Pass", c.GetProperty("status").GetString()));
         Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
     }
@@ -308,5 +308,55 @@ public class BehaviourTests
 
         Assert.Equal(0, (await CliRunner.Run(game, ["status"])).ExitCode);
         Assert.Equal(0, (await CliRunner.Run(game, ["doctor"])).ExitCode);
+    }
+
+    [Fact]
+    public async Task Resolution_option_is_checked_before_anything_else()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+
+        foreach (var bad in new[] { "big", "1920", "1920x", "x1200", "1920x1200x32", "-1920x1200" })
+        {
+            var result = await CliRunner.Run(game, ["install", "--resolution", bad, "--yes"]);
+            Assert.Equal(2, result.ExitCode);
+            Assert.Contains("--resolution", result.Error, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(3, (await CliRunner.Run(game, ["install", "--resolution", "1366x768", "--yes"])).ExitCode);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public async Task Widescreen_through_the_command_line_on_change_off_uninstall_ends_byte_identical()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--yes"])).ExitCode);
+        Assert.Contains("Width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);                               // keeps it
+        Assert.Contains("width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920X1080", "--yes"])).ExitCode);   // another size
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "OFF", "--yes"])).ExitCode);
+        Assert.Contains("Width=1280", await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
+
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public async Task Status_json_carries_what_the_owner_is_asked_to_send_back()
+    {
+        var game = FakeGame.Create();
+        await CliRunner.Run(game, ["install", "--resolution", "native", "--yes"]);
+
+        using var json = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out);
+        var result = json.RootElement.GetProperty("result");
+
+        Assert.Equal("1920x1200", result.GetProperty("relight").GetProperty("wide").GetString());
+        Assert.Equal(3, result.GetProperty("exe").GetProperty("startCalls").GetArrayLength());
+        Assert.Equal(1920, result.GetProperty("display").GetProperty("current").GetProperty("width").GetInt32());
+        Assert.True(result.GetProperty("display").GetProperty("modes").GetArrayLength() >= 8);
     }
 }

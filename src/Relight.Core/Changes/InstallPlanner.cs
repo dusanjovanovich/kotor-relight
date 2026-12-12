@@ -5,10 +5,28 @@ using Relight.Core.Ports;
 
 namespace Relight.Core.Changes;
 
+/// <summary>What to do about the game's screen size.</summary>
+public enum ResolutionChoice
+{
+    /// <summary>Not said: keep what an earlier install set up; a first install leaves the size alone.</summary>
+    Keep,
+
+    /// <summary>Widescreen off: the game's own 4:3 sizes.</summary>
+    Off,
+
+    /// <summary>The size the main screen is running at now.</summary>
+    Native,
+
+    /// <summary>The size given in <see cref="InstallOptions.Size"/>.</summary>
+    Exact,
+}
+
 /// <summary>Which parts to switch on.</summary>
 /// <param name="GraphicsFix">Synchro's graphics fix.</param>
 /// <param name="CrashFixes">The four crash guards.</param>
-public sealed record InstallOptions(bool GraphicsFix = true, bool CrashFixes = true);
+/// <param name="Resolution">What to do about the screen size.</param>
+/// <param name="Size">The size, for <see cref="ResolutionChoice.Exact"/>.</param>
+public sealed record InstallOptions(bool GraphicsFix = true, bool CrashFixes = true, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null);
 
 /// <summary>One line of a plan, as shown to the user.</summary>
 /// <param name="Text">What will be done.</param>
@@ -25,13 +43,17 @@ public sealed record PlanStep(string Text, bool AlreadyDone);
 /// <param name="Notes">Things worth knowing that do not stop the install.</param>
 /// <param name="Content">The bytes of the small files generated for this install, by target.</param>
 /// <param name="Fresh">True when there is no earlier install to build on (backups will be made).</param>
+/// <param name="Retired">Changes of an earlier install that this one no longer wants (widescreen switched off): undone first.</param>
+/// <param name="ClearGuard">True when the loader's crash guard has a strike against it: its log is removed so it starts clean.</param>
 public sealed record InstallPlan(
     Journal? Journal,
     IReadOnlyList<PlanStep> Steps,
     IReadOnlyList<string> Refusals,
     IReadOnlyList<string> Notes,
     IReadOnlyDictionary<string, byte[]> Content,
-    bool Fresh)
+    bool Fresh,
+    IReadOnlyList<JournalOp>? Retired = null,
+    bool ClearGuard = false)
 {
     /// <summary>True when the game is already exactly as an install would leave it.</summary>
     public bool NothingToDo => Journal is { Phase: JournalPhase.Installed } && !Fresh && Steps.All(s => s.AlreadyDone);
@@ -41,7 +63,7 @@ public sealed record InstallPlan(
 public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles)
 {
     private const string GraphicsSection = "Graphics Options";
-    private static readonly (string Key, string Value)[] Settings = [("V-Sync", "1"), ("RefreshRate", "60")];
+    private const int DesignedRate = 60; // the game's speed is tied to 60 pictures a second
 
     /// <summary>Works out what installing would do to this game.</summary>
     public InstallPlan Plan(GameState state, InstallOptions options, string toolVersion)
@@ -100,7 +122,13 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return Refused(refusals);
         }
 
-        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(options.GraphicsFix, options.CrashFixes));
+        var wide = Widescreen(state, options, existing, refusals, notes);
+        if (refusals.Count > 0)
+        {
+            return Refused(refusals);
+        }
+
+        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(options.GraphicsFix, options.CrashFixes, wide));
         var licences = Encoding.UTF8.GetBytes(payload.Licences);
         var content = new Dictionary<string, byte[]> { [GameFiles.Config] = config, [GameFiles.Licences] = licences };
         var loader = payload.Items.Single(i => i.Id == "loader");
@@ -124,10 +152,10 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         AddFile(GameFiles.Fix, fix.Sha256, $"Add {GameFiles.Fix.Replace('/', '\\')}  ({fix.Name} {fix.Version}, unmodified)");
-        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(options.GraphicsFix)}, crash fixes {OnOff(options.CrashFixes)})");
+        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(options.GraphicsFix)}, crash fixes {OnOff(options.CrashFixes)}, widescreen {wide?.ToString() ?? "off"})");
         AddFile(GameFiles.Licences, GameFiles.Fingerprint(licences), $"Add {GameFiles.Licences.Replace('/', '\\')}");
         AddFile(GameFiles.Original, original, $"Keep the game's own video library as {GameFiles.Original}");
-        AddSettings(state, game, existing, ops, text, notes);
+        var retired = AddSettings(state, game, existing, wide, ops, text, notes);
         AddCompatibilityFlag(state, game, existing, ops, text, notes);
         var earlierProxy = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Proxy);
         ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original, loader.Sha256, Prior: earlierProxy is null ? null : earlierProxy.After != loader.Sha256 ? earlierProxy.After : earlierProxy.Prior));
@@ -145,8 +173,16 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             steps.Add(new PlanStep($"Back up {GameFiles.Proxy}, {profiles.Profile.IniName} and your saves to Relight's data folder", false));
         }
 
+        var name = profiles.Profile.IniName;
+        steps.AddRange(retired.Select(op => new PlanStep(op.Before is null ? $"Remove {op.Key} from {name}  (widescreen off)" : $"Put {op.Key} back to {op.Before} in {name}  (widescreen off)", false)));
+        var clearGuard = state.Relight.LastRun.Strikes > 0;
+        if (clearGuard)
+        {
+            steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)", false));
+        }
+
         steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || text[i].StartsWith("Keep the record", StringComparison.Ordinal))));
-        return new InstallPlan(journal, steps, [], notes, content, existing is null);
+        return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard);
     }
 
     private static string OnOff(bool on) => on ? "on" : "off";
@@ -197,36 +233,136 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
     }
 
-    private void AddSettings(GameState state, string game, Journal? existing, List<JournalOp> ops, List<string> text, List<string> notes)
+    /// <summary>
+    /// Decides the widescreen size, or null for none. A size newly asked for is checked hard (it must
+    /// be on the list and the screen must offer it); a size kept from an earlier install is not
+    /// re-argued here: `doctor` warns if the screen has changed since.
+    /// </summary>
+    private ScreenSize? Widescreen(GameState state, InstallOptions options, Journal? existing, List<string> refusals, List<string> notes)
+    {
+        var allowed = string.Join(", ", ScreenSize.Allowed);
+        ScreenSize? size;
+        switch (options.Resolution)
+        {
+            case ResolutionChoice.Off:
+                return null;
+            case ResolutionChoice.Keep:
+                size = StateReader.WideOf(existing);
+                return size is { IsAllowed: true } ? size : null;
+            case ResolutionChoice.Native:
+                if (state.Display.Current is not { } now)
+                {
+                    refusals.Add("The screen's size cannot be read here. Give the size instead: --resolution 1920x1200.");
+                    return null;
+                }
+
+                size = new ScreenSize(now.Width, now.Height);
+                break;
+            default:
+                size = options.Size;
+                break;
+        }
+
+        if (size is not { IsAllowed: true })
+        {
+            refusals.Add($"{size?.ToString() ?? "That"} is not a size Relight sets yet. Until the game's menus are rescaled (a later version) it is limited to {allowed}.");
+            return null;
+        }
+
+        if (state.Display.Modes.Count > 0 && !state.Display.Offers(size.Width, size.Height))
+        {
+            refusals.Add($"This screen does not offer {size} at 32-bit colour. The game would fall back to a small 4:3 size.");
+            return null;
+        }
+
+        var name = profiles.Profile.IniName;
+        var path = state.Location.Path is null ? null : reader.InGame(state.Location.Path, name);
+        if (!state.IniExists || path is null)
+        {
+            refusals.Add($"{name} does not exist yet, and the size is set there. Start the game once from Steam, then run this again.");
+            return null;
+        }
+
+        if (files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+        {
+            refusals.Add($"{name} is read-only, and the size is set there. Clear the read-only flag, then run this again.");
+            return null;
+        }
+
+        if (state.Exe.StartCalls is { Count: 0 })
+        {
+            notes.Add("This exe's import table shows none of the Windows calls the loader waits for at start. Widescreen may arrive too late; 'relight verify' will say after the first start.");
+        }
+
+        notes.Add($"The game's own menus and HUD keep their size for now: at {size} they are small and centred. Rescaling them comes in a later version.");
+        return size;
+    }
+
+    /// <summary>
+    /// Adds the ini changes and returns the earlier install's ini changes that are no longer wanted
+    /// (to be undone first).
+    /// </summary>
+    private List<JournalOp> AddSettings(GameState state, string game, Journal? existing, ScreenSize? wide, List<JournalOp> ops, List<string> text, List<string> notes)
     {
         var name = profiles.Profile.IniName;
         var path = reader.InGame(game, name);
+        var earlierOps = existing?.Ops.Where(o => o.Kind == OpKind.IniKey).ToList() ?? [];
         var blocked = !state.IniExists ? $"{name} does not exist yet, so V-Sync and the refresh rate are left alone. Start the game once, then run install again."
-            : files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly) ? $"{name} is read-only, so V-Sync and the refresh rate are left alone."
+            : files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly) ? $"{name} is read-only, so its settings are left alone."
             : null;
         if (blocked is not null)
         {
             notes.Add(blocked);
 
             // What an earlier install changed stays on record, so uninstall can still put it back.
-            foreach (var earlier in existing?.Ops.Where(o => o.Kind == OpKind.IniKey) ?? [])
+            foreach (var earlier in earlierOps)
             {
                 ops.Add(earlier);
                 text.Add($"Keep the record of {earlier.Key} in {name}");
             }
 
-            return;
+            return [];
         }
 
         var ini = IniEditor.Parse(files.File.ReadAllBytes(path));
-        foreach (var (key, value) in Settings)
+        var settings = new List<(string Key, string Value)> { ("V-Sync", "1"), ("RefreshRate", RefreshRate(state, ini, wide, notes).ToString(System.Globalization.CultureInfo.InvariantCulture)) };
+        if (wide is not null)
         {
-            var earlier = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == key);
+            settings.Add(("Width", wide.Width.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            settings.Add(("Height", wide.Height.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        foreach (var (key, value) in settings)
+        {
+            var earlier = earlierOps.FirstOrDefault(o => o.Key == key);
             var before = earlier is not null ? earlier.Before : ini.Get(GraphicsSection, key);
-            ops.Add(new JournalOp(OpKind.IniKey, name, before, value, GraphicsSection, key));
+            // A value an earlier install wrote (another size, say) is still ours: remember it.
+            var prior = earlier is null ? null : earlier.After != value ? earlier.After : earlier.Prior;
+            ops.Add(new JournalOp(OpKind.IniKey, name, before, value, GraphicsSection, key, prior));
             var now = ini.Get(GraphicsSection, key);
             text.Add(now == value ? $"Set {key}={value} in {name}" : $"Set {key}={value} in {name}  (now {now ?? "not set"})");
         }
+
+        return [.. earlierOps.Where(o => settings.All(s => s.Key != o.Key))];
+    }
+
+    /// <summary>
+    /// The refresh rate to write. The game asks the screen for a size, a colour depth and a refresh
+    /// rate together; if the screen has no such mode it falls back to a small size without a word.
+    /// So the rate must be one the screen offers at the size the game will ask for.
+    /// </summary>
+    private static int RefreshRate(GameState state, IniEditor ini, ScreenSize? wide, List<string> notes)
+    {
+        var size = wide ?? ScreenSize.Parse($"{ini.Get(GraphicsSection, "Width")}x{ini.Get(GraphicsSection, "Height")}");
+        var rates = size is null ? [] : state.Display.RatesFor(size.Width, size.Height);
+        if (rates.Count == 0 || rates.Contains(DesignedRate))
+        {
+            return DesignedRate;
+        }
+
+        var nearest = rates.OrderBy(r => Math.Abs(r - DesignedRate)).ThenBy(r => r).First();
+        notes.Add($"This screen offers {size} only at {string.Join(", ", rates)} Hz, not at {DesignedRate}. The refresh rate is set to {nearest}; above {DesignedRate} the game can misbehave (it was made for {DesignedRate}).");
+        return nearest;
     }
 
     private void AddCompatibilityFlag(GameState state, string game, Journal? existing, List<JournalOp> ops, List<string> text, List<string> notes)

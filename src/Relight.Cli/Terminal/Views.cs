@@ -24,6 +24,7 @@ internal static class HomeView
             ("relight status", "Show the game, its exe, other mods and current settings"),
             ("relight doctor", "Run health checks and say what to fix"),
             ("relight install", "Install, repair or update Relight in the game (shows the plan and asks first)"),
+            ("relight install --resolution native", "The same, and run the game at the screen's own size"),
             ("relight verify", "Check an install and what happened the last time the game started"),
             ("relight uninstall", "Remove Relight and put back what it changed"),
             ("relight restore", "Uninstall, and put the game's settings file back exactly as it was"),
@@ -149,6 +150,11 @@ internal static class StatusView
             _ => Mark(screen, CheckStatus.Warn) + " ",
         };
         relight.AddRow(screen.Muted("State"), mark + Markup.Escape(info.Summary));
+        if (info.Status != RelightStatus.NotInstalled)
+        {
+            relight.AddRow(screen.Muted("Widescreen"), Markup.Escape(info.Wide ?? "off"));
+        }
+
         foreach (var problem in info.Problems)
         {
             relight.AddRow(string.Empty, Markup.Escape(problem));
@@ -204,6 +210,11 @@ internal static class StatusView
         }
 
         settings.AddRow(screen.Muted("Compatibility flags"), Markup.Escape(state.CompatibilityFlags ?? "(none)"));
+        if (state.Display.Current is { } now)
+        {
+            settings.AddRow(screen.Muted("Screen now"), Markup.Escape($"{now.Width}x{now.Height} at {now.RefreshRate} Hz"));
+        }
+
         screen.Console.Write(settings);
 
         if (state.Simulated)

@@ -8,6 +8,7 @@ HEALTH CHECKS
   [ok] Windows compatibility mode   No old-Windows compatibility mode is set.
   [ok] Settings file                swkotor.ini exists.
   [ok] Folder location              Nothing unusual about the folder.
+  [ok] Screen                       1280x960 is offered by this screen.
   [ok] Relight                      Installed.
   [ok] Last game start              Graphics fix loaded; crash guards applied; the fix reports:
                                     hooks installed=28/28 waited=0.345, accepted by the game.

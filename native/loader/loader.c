@@ -2,27 +2,38 @@
  *
  *   game starts -> Windows loads this DLL -> every Bink call is forwarded (proxy.def) to the
  *   game's own library, kept as relight_bink.dll
- *        |
- *        +-> DllEntry starts one thread and returns. Nothing else happens while Windows holds
- *            its loader lock.
- *        |
- *        +-> the thread:  1. is this the Steam game we know?          no -> log, stop
- *                         2. read relight\relight.cfg                 off -> log, stop
- *                         3. graphics fix: fingerprint the file, load it only if it is the
- *                            pinned one
- *                         4. crash guards: wait until Steam has unwrapped the code, then apply
- *                            all four or none
+ *
+ *   DllEntry      reads relight\relight.cfg (one small file), and, only if widescreen is on,
+ *                 sets the START GATE; then starts one thread and returns.
+ *
+ *   the thread    1. crash guard: did the last start die with our changes in?     yes -> stop
+ *                 2. is this the Steam game we know?                              no  -> stop
+ *                 3. graphics fix: fingerprint the file, load it only if it is the pinned one
+ *                 4. wait until Steam has unwrapped the game's code (or the gate is reached)
+ *                 5. apply each group of patches, all of its sites or none
+ *                 6. after half a minute, note that the game is still running
+ *
+ * THE START GATE. Widescreen must be in place before the game reads its settings, and the game
+ * reads them almost as soon as its code is unwrapped. So DllEntry points a few of the game's
+ * kernel32 import slots at small wrappers here. The first time the game's own code calls one,
+ * the wrapper puts the slots back and holds that thread (the only one the game has then) until
+ * this DLL's thread has finished step 5. Nothing is paused from outside; the game simply waits
+ * inside an ordinary function call, for a few milliseconds. If the gate is never reached, the
+ * thread carries on as before and widescreen is reported as "too late", not applied.
  *
  * Whatever goes wrong, the game keeps running as if Relight were not there, and the reason is
  * written to relight\relight.log, which `relight status` and `relight verify` read.
  *
  * Rules this file keeps (each answers a fault found in the loaders it replaces):
- *   - no work under the loader lock;
- *   - never a partly applied set of patches;
+ *   - under the loader lock: no waiting, no library loading; one small file read and a few
+ *     pointer writes only;
+ *   - one writer: only the thread reads files, logs, checks and patches;
+ *   - never a partly applied group of patches;
  *   - every outcome is logged to a file, not to a debugger;
  *   - files are opened by full path built from this DLL's own location, never by search;
  *   - the working directory is never changed (the graphics fix writes its files relative to it);
- *   - exactly one file can be loaded, and only if its SHA-256 equals the one compiled in. */
+ *   - exactly one file can be loaded, and only if its SHA-256 equals the one compiled in;
+ *   - a size is written into the game only if it is on the list in cfg.c. */
 #include "win.h"
 #include "rl.h"
 #ifdef RELIGHT_TEST_PIN
@@ -33,13 +44,16 @@
 
 /* The loader's own version. It changes only when this file's behaviour or log format does, so
  * that the DLL's fingerprint stays the same from one release of the tool to the next. */
-#define RELIGHT_LOADER_VERSION "1"
+#define RELIGHT_LOADER_VERSION "2"
 
 #define PATH_MAX_CHARS 600
 #define POLL_MS 5
 #define WAIT_LIMIT_MS 10000
 #define GAME_BASE 0x00400000u
 #define GAME_SIZE_OF_IMAGE 0x004C3000u
+#define GATE_GRACE_MS 250       /* how long after the code is unwrapped the gate may still be reached */
+#define GATE_HOLD_MS 3000       /* the longest the game's thread is ever held */
+#define HEALTHY_MS 30000        /* still running after this: the start counts as good */
 
 static HANDLE self_module;
 static HANDLE log_file = INVALID_HANDLE_VALUE;
@@ -48,6 +62,20 @@ static u32 game_dir_len;
 static WCHAR path_buffer[PATH_MAX_CHARS + 80];
 static u8 read_buffer[65536];
 static char cfg_buffer[512];
+static char old_log[4096];
+static struct rl_cfg config;
+static int config_found;
+static u32 code_start, code_end;         /* the game's first code section */
+
+/* Gate states. Written by the thread and by the game's thread inside a wrapper; each is a
+ * single aligned word, and only one of them waits on the other. */
+#define GATE_OFF 0          /* not set */
+#define GATE_SET 1          /* slots point at the wrappers */
+#define GATE_REACHED 2      /* the game's code called a wrapper and is being held */
+#define GATE_OPEN 3         /* the thread is done; the game may go on */
+#define GATE_CLOSED 4       /* too late: wrappers pass straight through */
+static volatile u32 gate_state;
+static volatile u32 gate_reached_at;
 
 /* ------------------------------------------------------------------ logging */
 
@@ -97,6 +125,13 @@ static void log_bytes(const u8 *bytes, u32 len)
             log_text(" ");
         }
     }
+}
+
+static void log_size(u32 width, u32 height)
+{
+    log_number(width);
+    log_text("x");
+    log_number(height);
 }
 
 /* ------------------------------------------------------------------ paths */
@@ -174,6 +209,8 @@ static const char *check_game(void)
         return "unexpected image size";
     }
     section = nt + 24 + optional_size;
+    code_start = GAME_BASE + read32(section + 12);
+    code_end = code_start + read32(section + 8);
     for (i = 0; i < sections; i++) {
         const u8 *name = section + i * 40;
         if (name[0] == '.' && name[1] == 'b' && name[2] == 'i' && name[3] == 'n' && name[4] == 'd' && name[5] == 0) {
@@ -185,7 +222,7 @@ static const char *check_game(void)
 
 /* ------------------------------------------------------------------ step 2: the config */
 
-static int read_config(struct rl_cfg *cfg)
+static int read_config(void)
 {
     const WCHAR *path = path_to(L"relight\\relight.cfg");
     HANDLE file;
@@ -201,8 +238,132 @@ static int read_config(struct rl_cfg *cfg)
         got = 0;
     }
     CloseHandle(file);
-    rl_cfg_parse(cfg_buffer, got, cfg);
+    rl_cfg_parse(cfg_buffer, got, &config);
     return 1;
+}
+
+static int readable(u32 va, u32 len);
+
+/* ------------------------------------------------------------------ the start gate */
+
+#if defined(_MSC_VER) && !defined(__clang__)
+void *_ReturnAddress(void);
+#pragma intrinsic(_ReturnAddress)
+#define RETURN_ADDRESS() ((u32)_ReturnAddress())
+#else
+#define RETURN_ADDRESS() ((u32)__builtin_return_address(0))
+#endif
+
+/* Changes the gate from one state to another only if it is still in the first: one processor
+ * instruction, so the game's thread and ours can never both win. */
+#if defined(_MSC_VER) && !defined(__clang__)
+long _InterlockedCompareExchange(long volatile *, long, long);
+#pragma intrinsic(_InterlockedCompareExchange)
+#define GATE_MOVE(from, to) (_InterlockedCompareExchange((long volatile *)&gate_state, (long)(to), (long)(from)) == (long)(from))
+#else
+#define GATE_MOVE(from, to) __sync_bool_compare_and_swap(&gate_state, (u32)(from), (u32)(to))
+#endif
+
+struct gate_hook {
+    const char *name;
+    u32 wrapper;
+    volatile u32 real;      /* what the slot held before (kernel32's function, or a Windows shim) */
+    u32 *slot;              /* 0: the game does not import this one by name */
+};
+static struct gate_hook hooks[4];
+
+static void set_slot(u32 *slot, u32 value)
+{
+    DWORD old, ignored;
+    if (VirtualProtect(slot, 4, PAGE_READWRITE, &old)) {
+        *slot = value;
+        VirtualProtect(slot, 4, old, &ignored);
+    }
+}
+
+/* Puts back every slot that still points at us. Safe to call twice, from either thread. */
+static void restore_slots(void)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        if (hooks[i].slot != 0 && *hooks[i].slot == hooks[i].wrapper) {
+            set_slot(hooks[i].slot, hooks[i].real);
+        }
+    }
+}
+
+/* Called at the top of every wrapper. Only a call from the game's own code, the first one,
+ * while the gate is set, is held; everything else passes straight through. */
+static void gate(u32 caller)
+{
+    u32 began;
+    if (caller < code_start || caller >= code_end || !GATE_MOVE(GATE_SET, GATE_REACHED)) {
+        return;
+    }
+    restore_slots();
+    began = GetTickCount();
+    gate_reached_at = began;
+    while (gate_state == GATE_REACHED && GetTickCount() - began < GATE_HOLD_MS) {
+        Sleep(1);
+    }
+}
+
+static DWORD WINAPI wrap_GetVersion(void)
+{
+    gate(RETURN_ADDRESS());
+    return ((DWORD (WINAPI *)(void))hooks[0].real)();
+}
+
+static BOOL WINAPI wrap_GetVersionExA(void *info)
+{
+    gate(RETURN_ADDRESS());
+    return ((BOOL (WINAPI *)(void *))hooks[1].real)(info);
+}
+
+static void WINAPI wrap_GetStartupInfoA(void *info)
+{
+    gate(RETURN_ADDRESS());
+    ((void (WINAPI *)(void *))hooks[2].real)(info);
+}
+
+static char *WINAPI wrap_GetCommandLineA(void)
+{
+    gate(RETURN_ADDRESS());
+    return ((char *(WINAPI *)(void))hooks[3].real)();
+}
+
+/* Runs in DllEntry. A few pointer reads and writes; nothing that can wait. */
+static int set_gate(void)
+{
+    const u8 *base = (const u8 *)GetModuleHandleW(0);
+    int i, set = 0;
+    hooks[0].name = "GetVersion";       hooks[0].wrapper = (u32)wrap_GetVersion;
+    hooks[1].name = "GetVersionExA";    hooks[1].wrapper = (u32)wrap_GetVersionExA;
+    hooks[2].name = "GetStartupInfoA";  hooks[2].wrapper = (u32)wrap_GetStartupInfoA;
+    hooks[3].name = "GetCommandLineA";  hooks[3].wrapper = (u32)wrap_GetCommandLineA;
+    if (check_game() != 0) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        u32 at = rl_find_import(base, GAME_SIZE_OF_IMAGE, "kernel32.dll", hooks[i].name);
+        if (at != 0 && readable(GAME_BASE + at, 4)) {
+            hooks[i].slot = (u32 *)(GAME_BASE + at);
+            hooks[i].real = *hooks[i].slot;
+        }
+    }
+    gate_state = GATE_SET; /* before the first slot changes: a wrapper may be called at once */
+    for (i = 0; i < 4; i++) {
+        if (hooks[i].slot != 0 && hooks[i].real != 0) {
+            set_slot(hooks[i].slot, hooks[i].wrapper);
+            set += *hooks[i].slot == hooks[i].wrapper;
+        } else {
+            hooks[i].slot = 0;
+        }
+    }
+    if (set == 0) {
+        gate_state = GATE_OFF;
+    }
+    return set;
 }
 
 /* ------------------------------------------------------------------ step 3: the graphics fix */
@@ -258,7 +419,7 @@ static void load_graphics_fix(void)
     CloseHandle(file);
 }
 
-/* ------------------------------------------------------------------ step 4: the crash guards */
+/* ------------------------------------------------------------------ patching */
 
 static int readable(u32 va, u32 len)
 {
@@ -277,11 +438,11 @@ static int site_is_stock(const struct rl_site *site)
     return readable(site->va, site->orig_len) && rl_equal((const u8 *)site->va, site->orig, site->orig_len);
 }
 
-static int all_sites_stock(void)
+static int group_is_stock(const struct rl_group *group)
 {
-    int i;
-    for (i = 0; i < RL_SITE_COUNT; i++) {
-        if (!site_is_stock(&rl_sites[i])) {
+    u32 i;
+    for (i = 0; i < group->count; i++) {
+        if (!site_is_stock(&group->sites[i])) {
             return 0;
         }
     }
@@ -305,128 +466,249 @@ static int write_code(u32 va, const u8 *bytes, u32 len)
     return rl_equal((const u8 *)va, bytes, len);
 }
 
-static void apply_crash_guards(void)
+static void log_bad_sites(const struct rl_group *group)
 {
-    struct rl_patch patches[RL_SITE_COUNT];
-    u8 *page;
-    DWORD old;
-    u32 waited = 0, used;
-    int i, written = 0;
-
-    /* On Steam the game's code is still wrapped when this DLL loads. Wait until every site
-     * shows the bytes of the unwrapped game. */
-    while (!all_sites_stock()) {
-        if (waited >= WAIT_LIMIT_MS) {
-            log_text("memfix not applied: after ");
-            log_number(waited);
-            log_text(" ms these sites did not hold the expected code:\r\n");
-            for (i = 0; i < RL_SITE_COUNT; i++) {
-                if (!site_is_stock(&rl_sites[i])) {
-                    log_text("  0x");
-                    log_hex(rl_sites[i].va, 8);
-                    if (readable(rl_sites[i].va, rl_sites[i].orig_len)) {
-                        log_text(" holds ");
-                        log_bytes((const u8 *)rl_sites[i].va, rl_sites[i].orig_len);
-                    } else {
-                        log_text(" is not readable");
-                    }
-                    log_text("\r\n");
-                }
+    u32 i;
+    for (i = 0; i < group->count; i++) {
+        const struct rl_site *site = &group->sites[i];
+        if (!site_is_stock(site)) {
+            log_text("  0x");
+            log_hex(site->va, 8);
+            if (readable(site->va, site->orig_len)) {
+                log_text(" holds ");
+                log_bytes((const u8 *)site->va, site->orig_len);
+            } else {
+                log_text(" is not readable");
             }
-            return;
+            log_text("\r\n");
         }
-        Sleep(POLL_MS);
-        waited += POLL_MS;
+    }
+}
+
+/* Applies one group: every site of it, or none. Returns 1 when it is in. The caller logs success;
+ * failure is logged here, starting with "<name> not applied: ". */
+static int apply_group(const struct rl_group *group, const struct rl_values *values)
+{
+    struct rl_patch patches[RL_GROUP_MAX];
+    u8 *page = 0;
+    DWORD old;
+    u32 used, i, written = 0;
+    int needs_stubs = 0;
+
+    for (i = 0; i < group->count; i++) {
+        needs_stubs |= group->sites[i].kind == RL_STUB;
+    }
+    if (needs_stubs) {
+        page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (page == 0) {
+            log_text(group->name);
+            log_text(" not applied: no memory for the stubs\r\n");
+            return 0;
+        }
+    }
+    used = rl_build_group(group, values, page, page == 0 ? 0 : 4096, (u32)page, patches);
+    if (used == RL_BUILD_FAILED || (page != 0 && !VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &old))) {
+        if (page != 0) {
+            VirtualFree(page, 0, MEM_RELEASE);
+        }
+        log_text(group->name);
+        log_text(" not applied: could not prepare the patch\r\n");
+        return 0;
+    }
+    if (page != 0) {
+        FlushInstructionCache(GetCurrentProcess(), page, used);
     }
 
-    page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (page == 0) {
-        log_text("memfix not applied: no memory for the stubs\r\n");
-        return;
+    /* Last look before writing, then every site. If any write fails, the ones already made are
+     * put back, so the game is never left with part of a group. */
+    if (!group_is_stock(group)) {
+        if (page != 0) {
+            VirtualFree(page, 0, MEM_RELEASE);
+        }
+        log_text(group->name);
+        log_text(" not applied: these places do not hold the expected code:\r\n");
+        log_bad_sites(group);
+        return 0;
     }
-    used = rl_build_stubs(page, 4096, (u32)page, patches);
-    if (used == 0 || !VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &old)) {
-        VirtualFree(page, 0, MEM_RELEASE);
-        log_text("memfix not applied: could not prepare the stubs\r\n");
-        return;
-    }
-    FlushInstructionCache(GetCurrentProcess(), page, used);
-
-    /* Last look before writing, then all four. If any write fails, the ones already made are
-     * put back, so the game is never left with some guards and not others. */
-    if (!all_sites_stock()) {
-        VirtualFree(page, 0, MEM_RELEASE);
-        log_text("memfix not applied: a site changed while preparing\r\n");
-        return;
-    }
-    for (i = 0; i < RL_SITE_COUNT; i++) {
-        if (!write_code(rl_sites[i].va, patches[i].bytes, patches[i].len)) {
+    for (i = 0; i < group->count; i++) {
+        if (!write_code(group->sites[i].va, patches[i].bytes, patches[i].len)) {
             break;
         }
         written++;
     }
-    if (written != RL_SITE_COUNT) {
+    if (written != group->count) {
         int restored = 1;
-        log_text("memfix not applied: write failed at 0x");
-        log_hex(rl_sites[written].va, 8);
-        for (i = written; i >= 0; i--) {
-            if (!site_is_stock(&rl_sites[i]) && !write_code(rl_sites[i].va, rl_sites[i].orig, rl_sites[i].orig_len)) {
+        u32 n;
+        log_text(group->name);
+        log_text(" not applied: write failed at 0x");
+        log_hex(group->sites[written].va, 8);
+        for (n = written + 1; n-- > 0;) {
+            const struct rl_site *site = &group->sites[n];
+            if (!site_is_stock(site) && !write_code(site->va, site->orig, site->orig_len)) {
                 restored = 0;
             }
         }
         log_text(restored ? "; original code put back\r\n" : "; ORIGINAL CODE NOT FULLY PUT BACK\r\n");
         /* The stub page is left in place on purpose: if a jump could not be removed it must
          * still lead somewhere valid. */
-        return;
+        return 0;
     }
-    log_text("memfix applied 4/4 waited=");
-    log_number(waited);
-    log_text(" ms\r\n");
+    return 1;
 }
 
 /* ------------------------------------------------------------------ the thread */
 
-static DWORD WINAPI loader_thread(void *unused)
+/* Reads what the previous start left in the log, before this start replaces it. */
+static int crash_guard(const WCHAR *log_path, u32 *strikes)
 {
-    struct rl_cfg cfg;
-    const char *problem;
-    const WCHAR *log_path;
-    (void)unused;
-
-    if (!find_game_dir()) {
+    HANDLE file = CreateFileW(log_path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    DWORD got = 0;
+    *strikes = 0;
+    if (file == INVALID_HANDLE_VALUE) {
         return 0;
     }
-    log_path = path_to(L"relight\\relight.log");
-    if (log_path != 0) {
-        log_file = CreateFileW(log_path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (!ReadFile(file, old_log, sizeof old_log, &got, 0)) {
+        got = 0;
     }
-    log_text("relight-loader " RELIGHT_LOADER_VERSION "\r\n");
+    CloseHandle(file);
+    return rl_guard(old_log, got, strikes);
+}
 
+static void close_gate(void)
+{
+    /* From here on a wrapper passes straight through, and the slots are the game's again. */
+    (void)GATE_MOVE(GATE_SET, GATE_CLOSED);
+    restore_slots();
+}
+
+static DWORD WINAPI loader_thread(void *unused)
+{
+    const char *problem;
+    const WCHAR *log_path;
+    u32 strikes = 0, waited = 0, stock_at = 0;
+    int skip, early = 0, wide_wanted, applied = 0;
+    (void)unused;
+
+    log_path = path_to(L"relight\\relight.log");
+    if (log_path == 0) {
+        close_gate();
+        gate_state = GATE_OPEN;
+        return 0;
+    }
+    skip = crash_guard(log_path, &strikes);
+    /* Kept open, and readable by others, for as long as the game runs. */
+    log_file = CreateFileW(log_path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    log_text("relight-loader " RELIGHT_LOADER_VERSION " strikes=");
+    log_number(strikes);
+    log_text("\r\n");
+
+    wide_wanted = config.width != 0;
     problem = check_game();
-    if (problem != 0) {
+    if (skip) {
+        log_text(strikes >= 2
+            ? "stopped: two starts in a row did not finish; switched off until 'relight install' is run\r\n"
+            : "stopped: the last start did not finish; nothing is applied this time\r\n");
+    } else if (problem != 0) {
         log_text("stopped: this is not the Steam game Relight knows (");
         log_text(problem);
         log_text(")\r\n");
-    } else if (!read_config(&cfg)) {
+    } else if (!config_found) {
         log_text("stopped: relight\\relight.cfg is missing\r\n");
-    } else if (!cfg.enabled) {
+    } else if (!config.enabled) {
         log_text("stopped: switched off in relight.cfg\r\n");
     } else {
-        if (cfg.k1dc) {
+        if (config.k1dc) {
             load_graphics_fix();
         } else {
             log_text("k1dc off in relight.cfg\r\n");
         }
-        if (cfg.memfix) {
-            apply_crash_guards();
-        } else {
+
+        /* Wait for the game's code. On Steam it is still wrapped when this DLL loads. With the
+         * gate set, the best moment is when the game's own first call arrives; without it (or
+         * if that call never comes) it is when the places to patch show the expected code. */
+        for (;;) {
+            if (gate_state == GATE_REACHED) {
+                early = 1;
+                break;
+            }
+            if (group_is_stock(&rl_memfix)) {
+                if (gate_state != GATE_SET) {
+                    break;
+                }
+                if (stock_at == 0) {
+                    stock_at = waited + 1;
+                } else if (waited + 1 - stock_at >= GATE_GRACE_MS) {
+                    break;
+                }
+            }
+            if (waited >= WAIT_LIMIT_MS) {
+                break;
+            }
+            Sleep(POLL_MS);
+            waited += POLL_MS;
+        }
+        if (!early) {
+            close_gate();
+            early = gate_state == GATE_REACHED; /* the game's call arrived at the very last moment */
+        }
+        if (gate_state == GATE_REACHED || gate_state == GATE_CLOSED) {
+            log_text(early ? "gate reached\r\n" : "gate missed\r\n");
+        }
+
+        log_text("applying\r\n");
+        applied = 1;
+        if (!config.memfix) {
             log_text("memfix off in relight.cfg\r\n");
+        } else if (!group_is_stock(&rl_memfix)) {
+            log_text("memfix not applied: after ");
+            log_number(waited);
+            log_text(" ms these places did not hold the expected code:\r\n");
+            log_bad_sites(&rl_memfix);
+        } else if (apply_group(&rl_memfix, 0)) {
+            log_text("memfix applied ");
+            log_number(rl_memfix.count);
+            log_text("/");
+            log_number(rl_memfix.count);
+            log_text(" waited=");
+            log_number(waited);
+            log_text(" ms\r\n");
+        }
+
+        if (!wide_wanted) {
+            log_text("wide off\r\n");
+        } else if (!early) {
+            /* The game has probably read its settings already. Changing the check now would do
+             * nothing for this session, so it is left alone and said plainly. */
+            log_text("wide not applied: too late, the game had already started (");
+            log_size(config.width, config.height);
+            log_text(")\r\n");
+        } else {
+            struct rl_values values;
+            values.width = config.width;
+            values.height = config.height;
+            if (apply_group(&rl_wide, &values)) {
+                log_text("wide applied ");
+                log_size(config.width, config.height);
+                log_text("\r\n");
+            }
         }
     }
+
+    /* Let the game go on. */
+    if (gate_state == GATE_REACHED) {
+        u32 held = GetTickCount() - gate_reached_at;
+        gate_state = GATE_OPEN;
+        log_text("gate released held=");
+        log_number(held);
+        log_text(" ms\r\n");
+    } else {
+        close_gate();
+    }
     log_text("done\r\n");
-    if (log_file != INVALID_HANDLE_VALUE) {
-        CloseHandle(log_file);
-        log_file = INVALID_HANDLE_VALUE;
+
+    if (applied) {
+        Sleep(HEALTHY_MS);
+        log_text("healthy\r\n");
     }
     return 0;
 }
@@ -434,7 +716,7 @@ static DWORD WINAPI loader_thread(void *unused)
 /* The marker export. Its value is the loader's interface version. */
 __declspec(dllexport) int __cdecl RelightLoader(void)
 {
-    return 1;
+    return 2;
 }
 
 BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
@@ -443,10 +725,24 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
     if (reason == DLL_PROCESS_ATTACH) {
         HANDLE thread;
         self_module = module;
+        if (!find_game_dir()) {
+            return 1;
+        }
+        config_found = read_config();
+        /* The gate is only set when widescreen is switched on. Without it this DLL behaves
+         * exactly as it did before the gate existed. */
+        if (config_found && config.enabled && config.width != 0) {
+            set_gate();
+        }
         thread = CreateThread(0, 0, loader_thread, 0, 0, 0);
         if (thread != 0) {
             CloseHandle(thread);
+        } else {
+            close_gate();
         }
+    } else if (reason == DLL_PROCESS_DETACH && log_file != INVALID_HANDLE_VALUE) {
+        /* The game is closing in an orderly way: the crash guard reads this line next time. */
+        log_text("exit\r\n");
     }
     return 1;
 }

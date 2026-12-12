@@ -1,0 +1,21 @@
+Description:
+  Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.
+
+Usage:
+  Relight.Cli.Tests install [options]
+
+Options:
+  --without-graphics-fix               Install with the graphics fix switched off.
+  --without-crash-fixes                Install with the crash fixes switched off.
+  --resolution <size>                  Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.
+  -?, -h, --help                       Show help and usage information
+  --game-dir <folder>                  Use this game folder instead of looking in Steam.
+  --json                               Print the result as JSON (for scripts).
+  --no-color                           Plain text, no colour.
+  --dry-run                            Show what would be done, then stop without changing anything.
+  -y, --yes                            Do it without asking (needed when there is no terminal).
+  --no-input                           Never ask a question; refuse instead.
+  --verbosity <Detailed|Normal|Quiet>  How much to print: quiet, normal or detailed. [default: Normal]
+
+
+--- exit 0

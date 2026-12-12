@@ -12,15 +12,18 @@ Console.OutputEncoding = Encoding.UTF8;
 
 IRegistryStore registry;
 IProcessInspector processes;
+IDisplayModes display;
 if (OperatingSystem.IsWindows())
 {
     registry = new WindowsRegistryStore();
     processes = new WindowsProcessInspector();
+    display = new WindowsDisplayModes();
 }
 else
 {
     registry = new SimulatedRegistryStore();
     processes = new SimulatedProcessInspector();
+    display = new SimulatedDisplayModes();
 }
 
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
@@ -44,7 +47,8 @@ var host = new AppHost(
     new EmbeddedPayloadStore(),
     new FileInstanceLock(),
     Console.In,
-    InIsTerminal: !Console.IsInputRedirected);
+    InIsTerminal: !Console.IsInputRedirected,
+    display);
 
 using var cancel = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>

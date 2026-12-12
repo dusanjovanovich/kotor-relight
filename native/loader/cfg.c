@@ -4,8 +4,11 @@
  *     enabled=1
  *     k1dc=1
  *     memfix=1
+ *     width=1920
+ *     height=1200
  *
- * A key is on only when its value is exactly "1". Unknown keys, blank lines and lines starting
+ * A switch is on only when its value is exactly "1". width and height are plain digits and only
+ * count as a pair that is on the loader's list. Unknown keys, blank lines and lines starting
  * with '#' are ignored. A missing file never reaches this code: the loader treats it as "off". */
 #include "rl.h"
 
@@ -30,24 +33,70 @@ static int key_is(const char *line, u32 len, const char *key)
     return 1;
 }
 
+/* key=<digits>, at most five of them, then nothing but spaces or a carriage return.
+ * Returns the number, or 0 for anything else. */
+static u32 key_number(const char *line, u32 len, const char *key)
+{
+    u32 i = 0, digits = 0, value = 0;
+    while (key[i] != 0) {
+        if (i >= len || line[i] != key[i]) {
+            return 0;
+        }
+        i++;
+    }
+    if (i >= len || line[i] != '=') {
+        return 0;
+    }
+    for (i++; i < len && line[i] >= '0' && line[i] <= '9'; i++) {
+        if (++digits > 5) {
+            return 0;
+        }
+        value = value * 10 + (u32)(line[i] - '0');
+    }
+    for (; i < len; i++) {
+        if (line[i] != ' ' && line[i] != '\r' && line[i] != '\t') {
+            return 0;
+        }
+    }
+    return digits == 0 ? 0 : value;
+}
+
+int rl_size_allowed(u32 width, u32 height)
+{
+    return (width == 1920 && height == 1080) || (width == 1920 && height == 1200) || (width == 3840 && height == 2160);
+}
+
 void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
 {
     u32 start = 0;
     out->enabled = 0;
     out->k1dc = 0;
     out->memfix = 0;
+    out->width = 0;
+    out->height = 0;
     while (start < len) {
         u32 end = start;
+        u32 n;
         while (end < len && text[end] != '\n') {
             end++;
         }
-        if (key_is(text + start, end - start, "enabled")) {
+        n = end - start;
+        if (key_is(text + start, n, "enabled")) {
             out->enabled = 1;
-        } else if (key_is(text + start, end - start, "k1dc")) {
+        } else if (key_is(text + start, n, "k1dc")) {
             out->k1dc = 1;
-        } else if (key_is(text + start, end - start, "memfix")) {
+        } else if (key_is(text + start, n, "memfix")) {
             out->memfix = 1;
+        } else if (n > 6 && text[start] == 'w') {
+            out->width = key_number(text + start, n, "width");
+        } else if (n > 7 && text[start] == 'h') {
+            out->height = key_number(text + start, n, "height");
         }
         start = end + 1;
+    }
+    /* Half a size, or a size that is not on the list, is no size. */
+    if (!rl_size_allowed(out->width, out->height)) {
+        out->width = 0;
+        out->height = 0;
     }
 }

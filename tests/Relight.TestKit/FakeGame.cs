@@ -80,6 +80,8 @@ public sealed class FakeGame
 
     public FakeLock Lock { get; } = new();
 
+    public FakeDisplay Display { get; } = new();
+
     public FakeProfiles Profiles { get; private set; } = new(new EmbeddedGameProfileProvider().Profile);
 
     /// <summary>The top of the pretend disk. Different per operating system; scrub it from snapshots.</summary>

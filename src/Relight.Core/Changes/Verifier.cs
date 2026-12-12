@@ -136,13 +136,30 @@ public static class LastRun
         var stopped = run.Lines.FirstOrDefault(l => l.StartsWith("stopped:", StringComparison.Ordinal));
         if (stopped is not null)
         {
-            return new CheckResult(id, title, CheckStatus.Warn, "The loader " + stopped, "Nothing was applied on that start. See relight\\relight.log in the game folder.");
+            return stopped.Contains("did not finish", StringComparison.Ordinal)
+                ? new CheckResult(id, title, run.Strikes >= 2 ? CheckStatus.Fail : CheckStatus.Warn, "The loader " + stopped + ".", run.Strikes >= 2
+                    ? "The game died early twice in a row with Relight's changes in, so they are off. Run 'relight install' to try again, or 'relight install --resolution off' / 'relight uninstall' if it keeps happening."
+                    : "The game ended abnormally right after its previous start, so that one start ran without Relight's changes. The next start tries again. If the game was simply closed from Task Manager, this is harmless.")
+                : new CheckResult(id, title, CheckStatus.Warn, "The loader " + stopped, "Nothing was applied on that start. See relight\\relight.log in the game folder.");
         }
 
         var parts = new List<string>();
         var worries = new List<string>();
         Note(run.Lines, "k1dc", run.FixLoaded, "graphics fix loaded", parts, worries);
         Note(run.Lines, "memfix", run.GuardsApplied, "crash guards applied", parts, worries);
+        if (run.Wide is not null)
+        {
+            parts.Add($"widescreen {run.Wide} in place");
+        }
+        else if (run.Lines.FirstOrDefault(l => l.StartsWith("wide not applied", StringComparison.Ordinal)) is { } late)
+        {
+            worries.Add(late.TrimEnd(':'));
+        }
+        else if (state.Relight.Wide is not null && run.Lines.Any(l => l.StartsWith("relight-loader 2", StringComparison.Ordinal)))
+        {
+            worries.Add($"widescreen {state.Relight.Wide} was set up but the loader did not report it");
+        }
+
         if (run.FixLoaded && run.FixHooks is not null)
         {
             (run.FixHooks.Contains("installed=28/28", StringComparison.Ordinal) && run.FixAccepted ? parts : worries).Add("the fix reports: " + run.FixHooks + (run.FixAccepted ? ", accepted by the game" : ", NOT confirmed before the renderer started"));

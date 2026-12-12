@@ -33,5 +33,6 @@ SETTINGS
   Soft Shadows          0
   Frame Buffer          0
   Compatibility flags   ~ WINXPSP3 HIGHDPIAWARE
+  Screen now            1920x1200 at 60 Hz
 
 --- exit 0

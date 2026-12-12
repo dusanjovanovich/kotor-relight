@@ -69,6 +69,29 @@ public static class FakeExe
 
         if (steam)
         {
+            // The import table stays readable on disk. A small one: three of the Windows calls
+            // the loader's start gate watches, in a ".rdata" that maps one-to-one onto the file.
+            const int rdata = 0x34_0000;
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(optional + 0x5C), 16);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(optional + 0x68), rdata);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(optional + 0x6C), 40);
+            var header = table + 40;
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(header + 8), 0x1000);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(header + 12), rdata);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(header + 16), 0x1000);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(header + 20), rdata);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(rdata), rdata + 0x100);       // names list
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(rdata + 12), rdata + 0x200);  // dll name
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(rdata + 16), rdata + 0x300);  // pointer list
+            "KERNEL32.dll"u8.CopyTo(bytes.AsSpan(rdata + 0x200));
+            string[] imports = ["GetVersionExA", "GetStartupInfoA", "GetCommandLineA", "HeapCreate"];
+            for (var i = 0; i < imports.Length; i++)
+            {
+                var entry = rdata + 0x400 + (i * 0x20);
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(rdata + 0x100 + (i * 4)), entry);
+                Encoding.ASCII.GetBytes(imports[i]).CopyTo(bytes.AsSpan(entry + 2));
+            }
+
             // On disk Steam's code is encrypted: fill the code area with reproducible noise.
             var state = (uint)seed | 0x9E37_0000u;
             for (var i = 0x1000; i < 0x1000 + 0x33_0000; i++)

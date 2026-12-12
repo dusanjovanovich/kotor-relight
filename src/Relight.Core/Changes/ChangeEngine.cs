@@ -48,6 +48,26 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 journal = journal with { SavesBackup = BackUp(journal, done) };
             }
 
+            // Changes of the earlier install that are no longer wanted are undone while the earlier
+            // journal still describes them: a crash here leaves a state that journal explains.
+            var notUndone = new List<string>();
+            foreach (var op in plan.Retired ?? [])
+            {
+                Undo(journal, op, done, notUndone);
+                Checkpoint?.Invoke("retire " + op.Key);
+            }
+
+            if (notUndone.Count > 0)
+            {
+                return new ChangeResult(ChangeOutcome.Incomplete, done, notUndone);
+            }
+
+            if (plan.ClearGuard)
+            {
+                AtomicFile.Delete(files, reader.InGame(journal.GamePath, GameFiles.LoaderLog));
+                done.Add("Reset the crash guard");
+            }
+
             journal = journal with { Phase = JournalPhase.Installing };
             journals.Write(journal);
             Checkpoint?.Invoke("journal");
@@ -374,7 +394,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 done.Add($"Removed {op.Target.Replace('/', '\\')}");
                 break;
 
-            case OpKind.IniKey when state == OpState.After && op.Before != op.After:
+            case OpKind.IniKey when (state == OpState.After || reader.IsOurs(journal, op)) && state != OpState.Before && op.Before != op.After:
                 var iniPath = reader.InGame(game, op.Target);
                 if (files.File.GetAttributes(iniPath).HasFlag(FileAttributes.ReadOnly))
                 {

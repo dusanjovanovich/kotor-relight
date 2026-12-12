@@ -24,7 +24,7 @@ if (Get-Command cc -ErrorAction SilentlyContinue) {
     $hostOut = Join-Path $RepoRoot 'native/build/host'
     New-Item -ItemType Directory -Force $hostOut | Out-Null
     Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-fsanitize=address,undefined',
-        "$loader/sha256.c", "$loader/cfg.c", "$loader/memfix.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
+        "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
     Run "$hostOut/host_tests" @($pinned)
 } else {
     Write-Output 'native: host tests skipped (no C compiler)'
@@ -43,12 +43,12 @@ $dll = '/nologo', '/machine:x86', '/dll', '/nodefaultlib', '/entry:DllEntry', '/
 function Compile { param([string]$Source, [string]$Object, [string[]]$Extra = @()) Run clang ($cflags + $Extra + @($Source, '-o', "$out/$Object")) }
 function LinkLoader { param([string]$Name, [string]$LoaderObject)
     New-Item -ItemType Directory -Force (Split-Path "$out/$Name") | Out-Null
-    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/sha256.obj", "$out/cfg.obj", "$out/memfix.obj", "$out/crt.obj", "$out/kernel32.lib"))
+    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/crt.obj", "$out/kernel32.lib"))
 }
 
 # 2. The loader.
 Run llvm-dlltool @('-m', 'i386', '-k', '-d', "$loader/kernel32.def", '-l', "$out/kernel32.lib")
-foreach ($unit in 'sha256', 'cfg', 'memfix', 'crt') { Compile "$loader/$unit.c" "$unit.obj" }
+foreach ($unit in 'sha256', 'cfg', 'patches', 'imports', 'guard', 'crt') { Compile "$loader/$unit.c" "$unit.obj" }
 Compile "$loader/loader.c" 'loader.obj'
 LinkLoader 'binkw32.dll' 'loader.obj'
 $first = Sha "$out/binkw32.dll"
@@ -65,8 +65,8 @@ Compile "$testgame/fakebink.c" 'fakebink.obj'
 Run lld-link ($dll + @("/def:$testgame/fakebink.def", "/out:$out/relight_bink.dll", "$out/fakebink.obj"))
 Run llvm-dlltool @('-m', 'i386', '-d', "$testgame/binkw32-import.def", '-l', "$out/binkw32-import.lib")
 Compile "$testgame/fakegame.c" 'fakegame.obj'
-Run lld-link @('/nologo', '/machine:x86', '/nodefaultlib', '/entry:Entry', '/subsystem:console', '/Brepro', '/fixed', '/base:0x400000', '/section:.game,ERW',
-    "/out:$out/fakegame.exe", "$out/fakegame.obj", "$out/memfix.obj", "$out/crt.obj", "$out/binkw32-import.lib", "$out/kernel32.lib")
+Run lld-link @('/nologo', '/machine:x86', '/nodefaultlib', '/entry:Entry', '/subsystem:console', '/Brepro', '/fixed', '/base:0x400000', '/section:.game,ERW', '/section:.bind,ER',
+    "/out:$out/fakegame.exe", "$out/fakegame.obj", "$out/patches.obj", "$out/cfg.obj", "$out/crt.obj", "$out/binkw32-import.lib", "$out/kernel32.lib")
 
 # 4. Inspect.
 $headers = (llvm-readobj --file-headers "$out/binkw32.dll") -join "`n"
@@ -75,7 +75,7 @@ $exports = (llvm-readobj --coff-exports "$out/binkw32.dll") -join "`n"
 $game = (llvm-readobj --file-headers --sections --coff-imports "$out/fakegame.exe") -join "`n"
 
 $allowed = 'CloseHandle', 'CreateFileW', 'CreateThread', 'FlushInstructionCache', 'GetCurrentProcess', 'GetLastError',
-    'GetModuleFileNameW', 'GetModuleHandleW', 'LoadLibraryW', 'ReadFile', 'Sleep', 'VirtualAlloc', 'VirtualFree',
+    'GetModuleFileNameW', 'GetModuleHandleW', 'GetTickCount', 'LoadLibraryW', 'ReadFile', 'Sleep', 'VirtualAlloc', 'VirtualFree',
     'VirtualProtect', 'VirtualQuery', 'WriteFile'
 $importedDlls = @([regex]::Matches($imports, '(?m)^  Name: (.+)$') | ForEach-Object { $_.Groups[1].Value })
 $importedSymbols = @([regex]::Matches($imports, 'Symbol: (\S+)') | ForEach-Object { $_.Groups[1].Value })
@@ -84,6 +84,13 @@ $got = @([regex]::Matches($exports, 'Name: (_Bink\S+)\s+ForwardedTo: (\S+)') | F
 $exportNames = @([regex]::Matches($exports, '(?m)^\s+Name: (\S+)') | ForEach-Object { $_.Groups[1].Value })
 $pinText = [BitConverter]::ToString([Convert]::FromHexString((Sha $pinned))) # bytes as they sit in the file
 $dllText = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32.dll"))
+# Where the fake game starts: the entry point must lie in its ".bind" section, as on Steam.
+$entry = [Convert]::ToUInt32(([regex]::Match($game, 'AddressOfEntryPoint: (0x[0-9A-Fa-f]+)')).Groups[1].Value, 16)
+$sections = @([regex]::Matches($game, 'Name: (\.\w+)[^\n]*\n\s+VirtualSize: (0x[0-9A-Fa-f]+)\n\s+VirtualAddress: (0x[0-9A-Fa-f]+)') | ForEach-Object {
+    [pscustomobject]@{ Name = $_.Groups[1].Value; Size = [Convert]::ToUInt32($_.Groups[2].Value, 16); Start = [Convert]::ToUInt32($_.Groups[3].Value, 16) } })
+$firstSection = if ($sections.Count -gt 0) { $sections[0].Name } else { '' }
+$bind = $sections | Where-Object Name -eq '.bind'
+$entryInBind = $bind -and $entry -ge $bind.Start -and $entry -lt ($bind.Start + $bind.Size)
 $manifest = Get-Content (Join-Path $RepoRoot 'third_party/k1dc/MANIFEST.json') -Raw | ConvertFrom-Json
 
 $checks = [ordered]@{
@@ -101,6 +108,8 @@ $checks = [ordered]@{
     'fake game has five sections, one named .bind'       = $game -match 'SectionCount: 5' -and $game -match 'Name: \.bind'
     'fake game image size is 0x4C3000'                   = $game -match 'SizeOfImage: 4993024'
     'fake game imports the decorated Bink name'          = $game -match 'Symbol: _BinkGetError@0'
+    'fake game imports the calls the start gate watches' = $game -match 'Symbol: GetCommandLineA' -and $game -match 'Symbol: GetVersion'
+    'fake game starts in .bind, its code is section one' = $entryInBind -and $firstSection -eq '.text'
 }
 $failed = $checks.GetEnumerator() | Where-Object { -not $_.Value }
 $checks.GetEnumerator() | ForEach-Object { Write-Output ("  {0} {1}" -f $(if ($_.Value) { 'ok  ' } else { 'FAIL' }), $_.Key) }

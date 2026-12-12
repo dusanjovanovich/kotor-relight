@@ -30,7 +30,7 @@ using var output = new StringWriter();
 using var error = new StringWriter();
 var plain = args.Contains("--no-color");
 using var input = new StringReader("y\n");
-var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "0.1.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, Width: 100, ForceColor: !plain);
+var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "0.1.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, game.Display, Width: 100, ForceColor: !plain);
 var exit = await RelightApp.RunAsync(args[Math.Min(1, args.Length)..], host);
 
 // Standard error (the question a changing command asks) is shown only when the command failed.

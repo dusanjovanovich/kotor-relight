@@ -96,15 +96,16 @@ static u32 rel32_target(const u8 *jump, u32 jump_va)
 static void test_stubs(void)
 {
     u8 buf[256];
-    struct rl_patch patches[RL_SITE_COUNT];
+    struct rl_patch patches[RL_GROUP_MAX];
     const u32 page = 0x02340000; /* any address: the result must be right wherever the page is */
-    u32 used = rl_build_stubs(buf, sizeof buf, page, patches);
+    u32 used = rl_build_group(&rl_memfix, 0, buf, sizeof buf, page, patches);
     u32 offset = 0;
-    int i;
+    u32 i;
 
+    CHECK("memfix has four sites", rl_memfix.count == 4);
     CHECK("stubs fit and total 105 bytes", used == 105);
-    for (i = 0; i < RL_SITE_COUNT; i++) {
-        const struct rl_site *site = &rl_sites[i];
+    for (i = 0; i < rl_memfix.count; i++) {
+        const struct rl_site *site = &rl_memfix.sites[i];
         u32 n;
         CHECK("stub starts with the replacement code", memcmp(buf + offset, site->repl, site->repl_len) == 0);
         CHECK("stub ends with a jump", buf[offset + site->repl_len] == 0xE9);
@@ -125,9 +126,152 @@ static void test_stubs(void)
         CHECK("golden jump bytes for site 1", memcmp(patches[0].bytes, expect, 5) == 0);
     }
     /* A page below the game (distance wraps around) must work too. */
-    used = rl_build_stubs(buf, sizeof buf, 0x00010000, patches);
-    CHECK("wrap-around jump is right", rel32_target(patches[1].bytes, rl_sites[1].va) == 0x00010000 + 18);
-    CHECK("too small a buffer is refused", rl_build_stubs(buf, 100, page, patches) == 0);
+    used = rl_build_group(&rl_memfix, 0, buf, sizeof buf, 0x00010000, patches);
+    CHECK("wrap-around jump is right", rel32_target(patches[1].bytes, rl_memfix.sites[1].va) == 0x00010000 + 18);
+    CHECK("too small a buffer is refused", rl_build_group(&rl_memfix, 0, buf, 100, page, patches) == RL_BUILD_FAILED);
+    CHECK("no buffer is refused for stubs", rl_build_group(&rl_memfix, 0, 0, 0, page, patches) == RL_BUILD_FAILED);
+}
+
+static void test_wide(void)
+{
+    struct rl_patch patches[RL_GROUP_MAX];
+    struct rl_values v;
+    /* cmp eax,W / jne +0x12 / cmp dword [esp+8],H  with the three sizes Relight accepts. */
+    static const u8 w1920x1080[15] = { 0x3D, 0x80, 0x07, 0x00, 0x00, 0x75, 0x12, 0x81, 0x7C, 0x24, 0x08, 0x38, 0x04, 0x00, 0x00 };
+    static const u8 w1920x1200[15] = { 0x3D, 0x80, 0x07, 0x00, 0x00, 0x75, 0x12, 0x81, 0x7C, 0x24, 0x08, 0xB0, 0x04, 0x00, 0x00 };
+    static const u8 w3840x2160[15] = { 0x3D, 0x00, 0x0F, 0x00, 0x00, 0x75, 0x12, 0x81, 0x7C, 0x24, 0x08, 0x70, 0x08, 0x00, 0x00 };
+
+    CHECK("wide is one in-place site of 15 bytes at the validator", rl_wide.count == 1 && rl_wide.sites[0].kind == RL_INPLACE
+        && rl_wide.sites[0].va == 0x005F0C64 && rl_wide.sites[0].orig_len == 15);
+
+    v.width = 1920; v.height = 1080;
+    CHECK("wide needs no stub buffer", rl_build_group(&rl_wide, &v, 0, 0, 0, patches) == 0);
+    CHECK("golden bytes 1920x1080", patches[0].len == 15 && memcmp(patches[0].bytes, w1920x1080, 15) == 0);
+    v.height = 1200;
+    CHECK("builds 1920x1200", rl_build_group(&rl_wide, &v, 0, 0, 0, patches) == 0);
+    CHECK("golden bytes 1920x1200", memcmp(patches[0].bytes, w1920x1200, 15) == 0);
+    v.width = 3840; v.height = 2160;
+    CHECK("builds 3840x2160", rl_build_group(&rl_wide, &v, 0, 0, 0, patches) == 0);
+    CHECK("golden bytes 3840x2160", memcmp(patches[0].bytes, w3840x2160, 15) == 0);
+
+    /* Only the two numbers differ from the original. */
+    {
+        u32 n, differ = 0;
+        for (n = 0; n < 15; n++) {
+            differ += patches[0].bytes[n] != rl_wide.sites[0].orig[n];
+        }
+        CHECK("only bytes of the two numbers change", differ <= 4 && patches[0].bytes[0] == 0x3D && patches[0].bytes[5] == 0x75);
+    }
+
+    /* A size that is not on the list is never written into the game. */
+    v.width = 1366; v.height = 768;
+    CHECK("a size off the list builds nothing", rl_build_group(&rl_wide, &v, 0, 0, 0, patches) == RL_BUILD_FAILED);
+    v.width = 1920; v.height = 0;
+    CHECK("half a size builds nothing", rl_build_group(&rl_wide, &v, 0, 0, 0, patches) == RL_BUILD_FAILED);
+    CHECK("no values builds nothing", rl_build_group(&rl_wide, 0, 0, 0, 0, patches) == RL_BUILD_FAILED);
+    CHECK("the list is exactly three sizes", rl_size_allowed(1920, 1080) && rl_size_allowed(1920, 1200) && rl_size_allowed(3840, 2160)
+        && !rl_size_allowed(800, 600) && !rl_size_allowed(2560, 1440) && !rl_size_allowed(1080, 1920) && !rl_size_allowed(0, 0));
+}
+
+static void test_cfg_numbers(void)
+{
+    struct rl_cfg c = parse("enabled=1\r\nwidth=1920\r\nheight=1200\r\n");
+    CHECK("cfg size read", c.width == 1920 && c.height == 1200);
+    c = parse("width=3840\nheight=2160");
+    CHECK("cfg size without final newline", c.width == 3840 && c.height == 2160);
+    c = parse("width=1920\n");
+    CHECK("cfg half a size is no size", c.width == 0 && c.height == 0);
+    c = parse("width=1366\nheight=768\n");
+    CHECK("cfg size off the list is no size", c.width == 0 && c.height == 0);
+    c = parse("width=1920x\nheight=1200\n");
+    CHECK("cfg digits only", c.width == 0);
+    c = parse("width=001920\nheight=1200\n");
+    CHECK("cfg at most five digits", c.width == 0);
+    c = parse("width=-1920\nheight=1200\n");
+    CHECK("cfg no sign", c.width == 0);
+    c = parse("width=\nheight=1200\n");
+    CHECK("cfg empty number", c.width == 0);
+    c = parse("widthx=1920\nheight=1200\nwidth =1920\n");
+    CHECK("cfg key must match exactly", c.width == 0);
+    c = parse("width=99999\nheight=99999\n");
+    CHECK("cfg big numbers do not overflow into a valid size", c.width == 0);
+    c = parse("enabled=1\nk1dc=1\nmemfix=1\n");
+    CHECK("cfg without a size leaves wide off", c.enabled && c.width == 0 && c.height == 0);
+}
+
+/* A tiny program image as Windows would map it: headers, then an import table for two DLLs. */
+static u32 build_image(u8 *image, u32 size)
+{
+    u32 pe = 0x80, opt = pe + 24, table = 0x400, at;
+    memset(image, 0, size);
+    image[0] = 'M'; image[1] = 'Z';
+    image[0x3C] = (u8)pe;
+    memcpy(image + pe, "PE\0\0", 4);
+    image[opt] = 0x0B; image[opt + 1] = 0x01;
+    image[opt + 0x68] = (u8)table; image[opt + 0x69] = (u8)(table >> 8);
+    /* record 0: user32.dll with one import; record 1: KERNEL32.dll with three (one by number) */
+    #define PUT32(off, v) do { image[(off)] = (u8)(v); image[(off) + 1] = (u8)((v) >> 8); image[(off) + 2] = 0; image[(off) + 3] = (u8)((v) >> 24); } while (0)
+    PUT32(table + 0, 0x500); PUT32(table + 12, 0x600); PUT32(table + 16, 0x700);
+    PUT32(table + 20, 0x520); PUT32(table + 32, 0x610); PUT32(table + 36, 0x720);
+    strcpy((char *)image + 0x600, "user32.dll");
+    strcpy((char *)image + 0x610, "KERNEL32.dll");
+    PUT32(0x500, 0x800);
+    PUT32(0x520, 0x820); PUT32(0x524, 0x80000010u); PUT32(0x528, 0x840);
+    at = 0x800; strcpy((char *)image + at + 2, "GetVersion");          /* in user32 on purpose */
+    at = 0x820; strcpy((char *)image + at + 2, "GetCommandLineA");
+    at = 0x840; strcpy((char *)image + at + 2, "GetStartupInfoA");
+    #undef PUT32
+    return size;
+}
+
+static void test_imports(void)
+{
+    static u8 image[0x1000];
+    u32 size = build_image(image, sizeof image);
+    u32 cut;
+
+    CHECK("finds a kernel32 import by name, whatever the case of the dll name",
+        rl_find_import(image, size, "kernel32.dll", "GetCommandLineA") == 0x720);
+    CHECK("finds the entry after one imported by number", rl_find_import(image, size, "kernel32.dll", "GetStartupInfoA") == 0x728);
+    CHECK("function names are case-sensitive", rl_find_import(image, size, "kernel32.dll", "getcommandlinea") == 0);
+    CHECK("a name must match whole", rl_find_import(image, size, "kernel32.dll", "GetCommandLine") == 0);
+    CHECK("not found in the wrong dll", rl_find_import(image, size, "kernel32.dll", "GetVersion") == 0);
+    CHECK("absent import", rl_find_import(image, size, "kernel32.dll", "GetVersionExA") == 0);
+    CHECK("not a program", rl_find_import((const u8 *)"hello", 5, "kernel32.dll", "GetVersion") == 0);
+
+    /* Cut the image short at every length, and damage every byte: it must never read outside. */
+    for (cut = 0; cut < size; cut += 3) {
+        (void)rl_find_import(image, cut, "kernel32.dll", "GetStartupInfoA");
+    }
+    for (cut = 0; cut < 0x900; cut++) {
+        u8 keep = image[cut];
+        image[cut] = 0xFF;
+        (void)rl_find_import(image, size, "kernel32.dll", "GetStartupInfoA");
+        image[cut] = keep;
+    }
+}
+
+static int guard(const char *log, u32 *strikes)
+{
+    return rl_guard(log, (u32)strlen(log), strikes);
+}
+
+static void test_guard(void)
+{
+    u32 strikes = 99;
+    CHECK("no earlier log: go", guard("", &strikes) == 0 && strikes == 0);
+    CHECK("a healthy start: go", guard("relight-loader 2 strikes=0\r\napplying\r\nmemfix applied 4/4\r\nhealthy\r\nexit\r\n", &strikes) == 0 && strikes == 0);
+    CHECK("closed normally within half a minute: go", guard("relight-loader 2 strikes=0\r\napplying\r\nexit\r\n", &strikes) == 0 && strikes == 0);
+    CHECK("died after applying: skip, one strike", guard("relight-loader 2 strikes=0\r\napplying\r\nmemfix applied 4/4\r\n", &strikes) == 1 && strikes == 1);
+    CHECK("the skipped start keeps the strike and the next one tries again",
+        guard("relight-loader 2 strikes=1\r\nstopped: the last start did not finish\r\nexit\r\n", &strikes) == 0 && strikes == 1);
+    CHECK("died again: two strikes, skip", guard("relight-loader 2 strikes=1\r\napplying\r\n", &strikes) == 1 && strikes == 2);
+    CHECK("two strikes stay off", guard("relight-loader 2 strikes=2\r\nstopped: two starts\r\nexit\r\n", &strikes) == 1 && strikes == 2);
+    CHECK("a good start after one strike clears it", guard("relight-loader 2 strikes=1\r\napplying\r\nhealthy\r\n", &strikes) == 0 && strikes == 0);
+    CHECK("a start that never got to applying is not a strike", guard("relight-loader 2 strikes=0\r\nstopped: switched off in relight.cfg\r\n", &strikes) == 0 && strikes == 0);
+    CHECK("an M2 log (no count) reads as zero", guard("relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n", &strikes) == 0 && strikes == 0);
+    CHECK("words inside other lines do not count", guard("relight-loader 2 strikes=0\r\nnot applying\r\nunhealthy\r\n", &strikes) == 0);
+    CHECK("the count does not run away", guard("relight-loader 2 strikes=9\r\napplying\r\n", &strikes) == 1 && strikes == 9);
 }
 
 /* Synchro's 28 sites (third_party/k1dc/MANIFEST.json). Ours must not share a byte or a 4 KB page
@@ -143,19 +287,25 @@ static const u32 k1dc_sites[28][2] = {
 
 static void test_disjoint(void)
 {
-    int i, j;
-    for (i = 0; i < RL_SITE_COUNT; i++) {
-        u32 first = rl_sites[i].va >> 12;
-        u32 last = (rl_sites[i].va + rl_sites[i].orig_len - 1) >> 12;
-        for (j = 0; j < 28; j++) {
-            u32 other_first = k1dc_sites[j][0] >> 12;
-            u32 other_last = (k1dc_sites[j][0] + k1dc_sites[j][1] - 1) >> 12;
-            CHECK("no page shared with the graphics fix", last < other_first || first > other_last);
-        }
-        for (j = 0; j < RL_SITE_COUNT; j++) {
-            if (i != j) {
-                CHECK("our sites do not overlap each other",
-                    rl_sites[i].va + rl_sites[i].orig_len <= rl_sites[j].va || rl_sites[j].va + rl_sites[j].orig_len <= rl_sites[i].va);
+    const struct rl_group *groups[2] = { &rl_memfix, &rl_wide };
+    u32 g, h, i, j;
+    for (g = 0; g < 2; g++) {
+        for (i = 0; i < groups[g]->count; i++) {
+            const struct rl_site *a = &groups[g]->sites[i];
+            u32 first = a->va >> 12;
+            u32 last = (a->va + a->orig_len - 1) >> 12;
+            for (j = 0; j < 28; j++) {
+                u32 other_first = k1dc_sites[j][0] >> 12;
+                u32 other_last = (k1dc_sites[j][0] + k1dc_sites[j][1] - 1) >> 12;
+                CHECK("no page shared with the graphics fix", last < other_first || first > other_last);
+            }
+            for (h = 0; h < 2; h++) {
+                for (j = 0; j < groups[h]->count; j++) {
+                    const struct rl_site *b = &groups[h]->sites[j];
+                    if (a != b) {
+                        CHECK("our sites do not overlap each other", a->va + a->orig_len <= b->va || b->va + b->orig_len <= a->va);
+                    }
+                }
             }
         }
     }
@@ -165,7 +315,11 @@ int main(int argc, char **argv)
 {
     test_sha256();
     test_cfg();
+    test_cfg_numbers();
     test_stubs();
+    test_wide();
+    test_imports();
+    test_guard();
     test_disjoint();
     if (argc > 1) {
         test_sha256_of_file(argv[1]);

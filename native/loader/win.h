@@ -57,5 +57,6 @@ IMPORT DWORD WINAPI VirtualQuery(const void *address, struct rl_memory_info *inf
 #define PAGE_EXECUTE_READWRITE 0x40
 #define PAGE_GUARD 0x100
 #define DLL_PROCESS_ATTACH 1
+#define DLL_PROCESS_DETACH 0
 
 #endif

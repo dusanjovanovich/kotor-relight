@@ -208,3 +208,52 @@ public sealed class LastRunCheck : IDoctorCheck
 
     public CheckResult Run(GameState state) => LastRun.Check(state);
 }
+
+/// <summary>Can the screen show what the game's settings ask for?</summary>
+public sealed class ScreenCheck : IDoctorCheck
+{
+    public string Id => "screen";
+
+    public string Title => "Screen";
+
+    public bool NeedsGame => true;
+
+    public CheckResult Run(GameState state)
+    {
+        if (state.Display.Modes.Count == 0)
+        {
+            return new CheckResult(Id, Title, CheckStatus.Skip, "The screen's modes cannot be read here.");
+        }
+
+        string? Setting(string key) => state.Settings.FirstOrDefault(s => s.Key == key)?.Value;
+        var size = ScreenSize.Parse($"{Setting("Width")}x{Setting("Height")}");
+        if (size is null)
+        {
+            return new CheckResult(Id, Title, CheckStatus.Skip, "No size is set in the game's settings yet.");
+        }
+
+        var wideSetUp = state.Relight.Wide == size.ToString();
+        if (!state.Display.Offers(size.Width, size.Height))
+        {
+            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which this screen does not offer. It will fall back to a small 4:3 size.", wideSetUp
+                ? "Connect the screen it was set up for, or run 'relight install --resolution native' for this one."
+                : "Pick a size this screen offers in the game's options, or run 'relight install --resolution native'.");
+        }
+
+        var fourByThree = size.Width * 3 == size.Height * 4 || size is { Width: 1280, Height: 1024 };
+        if (!fourByThree && !wideSetUp)
+        {
+            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which it only accepts with Relight's widescreen switched on. It will fall back to a small 4:3 size.", $"Run 'relight install --resolution {size}' if that is the size you want.");
+        }
+
+        var rates = state.Display.RatesFor(size.Width, size.Height);
+        if (int.TryParse(Setting("RefreshRate"), out var rate) && !rates.Contains(rate))
+        {
+            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size} at {rate} Hz; this screen offers that size at {string.Join(", ", rates)} Hz. It will fall back to a small 4:3 size.", "Run 'relight install' to set a refresh rate the screen offers.");
+        }
+
+        return state.Display.Offers(640, 480)
+            ? new CheckResult(Id, Title, CheckStatus.Pass, $"{size} is offered by this screen.")
+            : new CheckResult(Id, Title, CheckStatus.Warn, $"{size} is offered, but this screen does not offer 640x480, which the game switches to for its movies.", "Movies may not show. Nothing else is affected.");
+    }
+}

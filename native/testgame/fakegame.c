@@ -9,9 +9,17 @@
  * It contains no byte of the real game except the four short original sequences the guards
  * replace, which are already public in the patches they come from.
  *
- * Usage:  fakegame.exe patched   expects all four guards in place
- *         fakegame.exe vanilla   expects none (loader off, file missing, wrong fingerprint...)
- *         fakegame.exe corrupt   one site is one byte off: expects none, after the full wait
+ * It also starts the way the Steam build does. Its entry point lives in the ".bind" section and
+ * plays Steam's wrapper: it calls a couple of Windows functions itself (which the loader's start
+ * gate must let through), "unwraps" the game, and only then enters the game's own code, whose
+ * first act is to call GetCommandLineA. That call is where the gate holds the game.
+ *
+ * Usage:  fakegame.exe [words]
+ *         patched   expects all four crash guards in place
+ *         vanilla   expects none (loader off, file missing, wrong fingerprint...)
+ *         corrupt   one site is one byte off: expects none, after the full wait
+ *         wide      expects the size check to accept 1920x1200 and no longer 800x600
+ *         late      the game's first call comes long after unwrapping: the gate is missed
  * Exit code: number of failed expectations. */
 #include "../loader/win.h"
 #include "../loader/rl.h"
@@ -19,6 +27,7 @@
 IMPORT HANDLE WINAPI GetStdHandle(DWORD which);
 IMPORT void WINAPI ExitProcess(unsigned int code);
 IMPORT char *WINAPI GetCommandLineA(void);
+IMPORT DWORD WINAPI GetVersion(void);
 IMPORT const char *WINAPI BinkGetError(void);
 
 /* The arena: writable, executable memory inside the image that covers every address used below.
@@ -28,7 +37,7 @@ IMPORT const char *WINAPI BinkGetError(void);
 __declspec(allocate(".game")) volatile u8 arena[ARENA_SIZE] = { 0 };
 
 /* Steam's wrapper adds a section called ".bind"; the loader looks for it. */
-#pragma section(".bind", read)
+#pragma section(".bind", read, execute)
 __declspec(allocate(".bind")) const char bind_marker[16] = "not really bind";
 
 static u32 last_freed = 0xFFFFFFFF;
@@ -111,23 +120,56 @@ static void unwrap(int corrupt)
     put32(0x006FA39B, (u32)&free_count);
     put(0x006FA39F, ret, sizeof ret);
 
-    for (i = 0; i < RL_SITE_COUNT; i++) {
-        put(rl_sites[i].va, rl_sites[i].orig, rl_sites[i].orig_len);
+    /* The size check: IsValidResolution(width, height), reduced to its first test.
+     *   005F0C60  mov eax,[esp+4]
+     *   005F0C64  cmp eax,800 / jne 005F0C7D / cmp dword [esp+8],600     <- the real bytes
+     *   005F0C73  jne 005F0C79 / return 1
+     *   005F0C79  return 0        005F0C7D  return 0 */
+    {
+        static const u8 v_head[] = { 0x8B, 0x44, 0x24, 0x04 };
+        static const u8 v_tail[] = { 0x75, 0x04, 0x33, 0xC0, 0x40, 0xC3, 0x33, 0xC0, 0xC3 };
+        static const u8 v_no[] = { 0x33, 0xC0, 0xC3 };
+        put(0x005F0C60, v_head, sizeof v_head);
+        put(0x005F0C73, v_tail, sizeof v_tail);
+        put(0x005F0C7D, v_no, sizeof v_no);
+        put(rl_wide.sites[0].va, rl_wide.sites[0].orig, rl_wide.sites[0].orig_len);
+    }
+
+    for (i = 0; i < (int)rl_memfix.count; i++) {
+        put(rl_memfix.sites[i].va, rl_memfix.sites[i].orig, rl_memfix.sites[i].orig_len);
     }
     if (corrupt) {
-        u8 wrong = (u8)(rl_sites[3].orig[1] ^ 0x01);
-        put(rl_sites[3].va + 1, &wrong, 1);
+        u8 wrong = (u8)(rl_memfix.sites[3].orig[1] ^ 0x01);
+        put(rl_memfix.sites[3].va + 1, &wrong, 1);
     }
     FlushInstructionCache(GetCurrentProcess(), (const void *)arena, ARENA_SIZE);
 }
 
 typedef u32 (__cdecl *fn1)(u32);
+typedef u32 (__cdecl *fn2)(u32, u32);
 
-void Entry(void)
+static void game_main(void);
+
+/* Steam's wrapper, played by us: it runs from ".bind", uses Windows functions the game also
+ * imports, unwraps the game and jumps into it. */
+__declspec(code_seg(".bind")) void Entry(void)
 {
-    const char *line = GetCommandLineA();
+    const char *line = GetCommandLineA();   /* from ".bind": the gate must let this through */
+    (void)GetVersion();
+    Sleep(300);
+    unwrap(has(line, "corrupt"));
+    if (has(line, "late")) {
+        Sleep(700);                         /* longer than the gate waits after unwrapping */
+    }
+    game_main();
+}
+
+static void game_main(void)
+{
+    const char *line = GetCommandLineA();   /* the game's own first call: the gate holds it here */
     int corrupt = has(line, "corrupt");
     int patched = has(line, "patched");
+    int wide = has(line, "wide");
     u32 same[16], different[16];
     u32 i;
 
@@ -145,9 +187,11 @@ void Entry(void)
     if (arena[0] != 0 || bind_marker[0] != 'n') {
         failures++;
     }
-    Sleep(300);
-    unwrap(corrupt);
     Sleep(corrupt ? 11500 : 1500);
+    say(wide ? "fakegame: expecting 1920x1200 to be accepted\r\n" : "fakegame: expecting the size check untouched\r\n");
+    expect(wide ? "the size check accepts 1920x1200" : "the size check rejects 1920x1200", ((fn2)0x005F0C60)(1920, 1200), wide ? 1u : 0u);
+    expect(wide ? "the size check no longer accepts 800x600" : "the size check accepts 800x600", ((fn2)0x005F0C60)(800, 600), wide ? 0u : 1u);
+    expect("the size check rejects a size nobody asked for", ((fn2)0x005F0C60)(1366, 768), 0);
     say(patched ? "fakegame: expecting the crash guards\r\n" : "fakegame: expecting the game untouched\r\n");
 
     put32(0x0041FEB1, 100);
