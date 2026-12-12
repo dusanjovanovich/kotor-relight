@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>relight</AssemblyName>
+    <RootNamespace>Relight.Cli</RootNamespace>
+    <RelightPureLayer>true</RelightPureLayer>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Relight.Core/Relight.Core.csproj" />
+    <ProjectReference Include="../Relight.Infrastructure/Relight.Infrastructure.csproj" />
+    <ProjectReference Include="../Relight.Infrastructure.Windows/Relight.Infrastructure.Windows.csproj" />
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <EmbeddedResource Include="Terminal/banner.txt" LogicalName="banner.txt" />
+    <InternalsVisibleTo Include="Relight.Cli.Tests" />
+  </ItemGroup>
+</Project>

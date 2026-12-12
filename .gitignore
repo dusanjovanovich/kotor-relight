@@ -1,0 +1,21 @@
+bin/
+obj/
+out/
+artifacts/
+build/
+TestResults/
+*.received.*
+*.user
+.vs/
+.idea/
+.vscode/
+.DS_Store
+# local working notes (plans in progress); commit one with `git add -f` when worth keeping
+/plans/
+# never commit game files (docs/safety.md)
+swkotor.exe
+*.bik
+*.erf
+*.rim
+*.bif
+chitin.key

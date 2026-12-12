@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Relight.Cli/Relight.Cli.csproj" />
+  </ItemGroup>
+</Project>

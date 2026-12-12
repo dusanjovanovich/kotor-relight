@@ -1,0 +1,53 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Deterministic>true</Deterministic>
+    <DebugType>embedded</DebugType>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Authors>Relight contributors</Authors>
+    <Product>Relight</Product>
+    <Copyright>Copyright (C) Relight contributors. GPL-3.0-only.</Copyright>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerDefaultPreReleaseIdentifiers>dev</MinVerDefaultPreReleaseIdentifiers>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <RestoreLockedMode>true</RestoreLockedMode>
+  </PropertyGroup>
+
+  <!-- Every project is versioned from git tags. -->
+  <ItemGroup>
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    Banned APIs. Shipped code (src/) may not touch the network at all; Core and the CLI may not touch
+    the file system, registry, console or clock directly (they go through ports). See docs/adr/0003.
+  -->
+  <PropertyGroup>
+    <IsShippedCode Condition="$(MSBuildProjectDirectory.Replace('\','/').Contains('/src/'))">true</IsShippedCode>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsShippedCode)' == 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/network.txt" Link="BannedSymbols.network.txt" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IsShippedCode)' == 'true' And '$(MSBuildProjectName)' != 'Relight.Cli'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/console.txt" Link="BannedSymbols.console.txt" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IsShippedCode)' == 'true' And '$(RelightPureLayer)' == 'true'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/banned/platform.txt" Link="BannedSymbols.platform.txt" />
+  </ItemGroup>
+</Project>

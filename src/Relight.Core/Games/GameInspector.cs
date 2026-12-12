@@ -1,0 +1,85 @@
+using System.IO.Abstractions;
+using System.Security.Cryptography;
+using Relight.Core.Ports;
+
+namespace Relight.Core.Games;
+
+/// <summary>
+/// Reads the state of the game install. It only reads: no file, setting or registry value is changed.
+/// </summary>
+public sealed class GameInspector(
+    IFileSystem files,
+    IRegistryStore registry,
+    IProcessInspector processes,
+    IGameProfileProvider profiles,
+    GameLocator locator)
+{
+    private const string LayersKey = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+
+    /// <summary>Takes the snapshot.</summary>
+    public GameState Inspect(string? gameDirOption)
+    {
+        var profile = profiles.Profile;
+        var location = locator.Locate(gameDirOption);
+        if (!location.Found || location.Path is null)
+        {
+            return new GameState(
+                profile.Name,
+                location,
+                new ExeInfo(ExeKind.Missing, 0, null, null, "Not found", false),
+                false,
+                [],
+                false,
+                [],
+                null,
+                false,
+                registry.IsSimulated);
+        }
+
+        var folder = location.Path;
+        var exePath = files.Path.Combine(folder, profile.ExeName);
+        var components = DetectComponents(folder, profile);
+        var iniPath = files.Path.Combine(folder, profile.IniName);
+        var iniExists = files.File.Exists(iniPath);
+        var ini = iniExists ? IniDocument.Parse(files.File.ReadAllText(iniPath)) : null;
+
+        return new GameState(
+            profile.Name,
+            location,
+            ReadExe(exePath, profile),
+            components.Any(c => c.Kind == SignatureKind.Relight),
+            [.. components.Where(c => c.Kind != SignatureKind.Relight)],
+            iniExists,
+            [.. profile.IniKeys.Select(k => new IniSetting(k.Section, k.Key, ini?.Get(k.Section, k.Key)))],
+            registry.ReadString(LayersKey, exePath),
+            processes.IsRunning(profile.ProcessName),
+            registry.IsSimulated);
+    }
+
+    private ExeInfo ReadExe(string exePath, GameProfile profile)
+    {
+        if (!files.File.Exists(exePath))
+        {
+            return new ExeInfo(ExeKind.Missing, 0, null, null, "Not found", false);
+        }
+
+        string hash;
+        long size;
+        using (var stream = files.File.OpenRead(exePath))
+        {
+            size = stream.Length;
+            hash = Convert.ToHexString(SHA256.HashData(stream));
+        }
+
+        var build = profile.Builds.FirstOrDefault(b =>
+            b.Size == size && string.Equals(b.Sha256, hash, StringComparison.OrdinalIgnoreCase));
+        return build is null
+            ? new ExeInfo(ExeKind.Unknown, size, hash, null, "Unknown or modified exe", false)
+            : new ExeInfo(ExeKind.Known, size, hash, build.Id, build.Label, build.Supported);
+    }
+
+    private List<DetectedComponent> DetectComponents(string folder, GameProfile profile) =>
+        [.. profile.Signatures
+            .Where(s => s.Files.All(f => files.File.Exists(files.Path.Combine(folder, f.Replace('/', files.Path.DirectorySeparatorChar)))))
+            .Select(s => new DetectedComponent(s.Id, s.Name, s.Kind, s.Note))];
+}

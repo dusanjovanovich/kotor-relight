@@ -1,0 +1,7 @@
+GAME
+  Game     Star Wars: Knights of the Old Republic
+  Folder   [FAIL] Steam was not found on this computer.
+
+Install the game from Steam, or point at it with --game-dir <folder>.
+
+--- exit 0

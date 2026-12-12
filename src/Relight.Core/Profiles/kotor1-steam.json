@@ -1,0 +1,113 @@
+{
+  "id": "kotor1-steam",
+  "name": "Star Wars: Knights of the Old Republic",
+  "steamAppId": 32370,
+  "exeName": "swkotor.exe",
+  "processName": "swkotor",
+  "iniName": "swkotor.ini",
+  "builds": [
+    {
+      "id": "steam",
+      "label": "Steam build (wrapped by Steam, code identical to 1.03)",
+      "sha256": "34E6D971C034222A417995D8E1E8FDD9F8781795C9C289BD86C499A439F34C88",
+      "size": 4395008,
+      "supported": true
+    },
+    {
+      "id": "editable",
+      "label": "Community \"editable\" exe (not Steam's file)",
+      "sha256": "761F9466F456A83909036BAEBB5C43167D722387BE66E54617BA20A8C49E9886",
+      "size": 4042752,
+      "supported": false
+    },
+    {
+      "id": "editable-laa",
+      "label": "Community \"editable\" exe with the 4 GB flag (not Steam's file)",
+      "sha256": "CA9D22EACB5BDFA8E2AD3F8935B0E8E2FED72DA8132D0622D576A650AA7E1889",
+      "size": 4042752,
+      "supported": false
+    },
+    {
+      "id": "gog",
+      "label": "GOG build 1.03",
+      "sha256": "9C10E0450A6EECA417E036E3CDE7474FED1F0A92AAB018446D156944DEA91435",
+      "size": 4042752,
+      "supported": false
+    },
+    {
+      "id": "gog-laa",
+      "label": "GOG build 1.03 with the 4 GB flag",
+      "sha256": "01B808251B3EE85F86F4C893FD4EE1A0448F94D9316FE9B09BD8B222C2B4132F",
+      "size": 4042752,
+      "supported": false
+    }
+  ],
+  "signatures": [
+    {
+      "id": "relight",
+      "name": "Relight",
+      "kind": "relight",
+      "files": [ "patches/relight.dll" ],
+      "note": "Relight's own files."
+    },
+    {
+      "id": "kmrp",
+      "name": "KMRP (KOTOR Modern Restoration Patch)",
+      "kind": "conflict",
+      "files": [ "KotorPatcher.dll", "patches/kmrp.dll" ],
+      "note": "Changes the same parts of the game. Use its own \"Restore Original\" first."
+    },
+    {
+      "id": "kpm",
+      "name": "KotOR Patch Manager runtime",
+      "kind": "conflict",
+      "files": [ "KotorPatcher.dll", "patch_config.toml" ],
+      "note": "Uses the same loader files as Relight."
+    },
+    {
+      "id": "bink-proxy",
+      "name": "A replaced binkw32.dll (original kept as binkw32Hooked.dll)",
+      "kind": "conflict",
+      "files": [ "binkw32Hooked.dll" ],
+      "note": "Another mod already loads through the video library."
+    },
+    {
+      "id": "uniws",
+      "name": "UniWS widescreen patch leftovers",
+      "kind": "conflict",
+      "files": [ "swkotorb.undo1" ],
+      "note": "The exe was patched on disk for widescreen."
+    },
+    {
+      "id": "asi-loader",
+      "name": "ASI loader (dinput8.dll)",
+      "kind": "loader",
+      "files": [ "dinput8.dll" ],
+      "note": "Loads other mods into the game."
+    },
+    {
+      "id": "k1dc-standalone",
+      "name": "K1 Modern Driver Compatibility (standalone)",
+      "kind": "loader",
+      "files": [ "k1-modern-driver-compatibility.asi" ],
+      "note": "Relight will bring its own copy of this fix; two copies must not run together."
+    },
+    {
+      "id": "dsoal",
+      "name": "A replaced dsound.dll (for example DSOAL)",
+      "kind": "info",
+      "files": [ "dsound.dll" ],
+      "note": "Audio only. Does not affect Relight."
+    }
+  ],
+  "iniKeys": [
+    { "section": "Graphics Options", "key": "Width" },
+    { "section": "Graphics Options", "key": "Height" },
+    { "section": "Graphics Options", "key": "RefreshRate" },
+    { "section": "Graphics Options", "key": "FullScreen" },
+    { "section": "Graphics Options", "key": "V-Sync" },
+    { "section": "Graphics Options", "key": "Grass" },
+    { "section": "Graphics Options", "key": "Soft Shadows" },
+    { "section": "Graphics Options", "key": "Frame Buffer" }
+  ]
+}

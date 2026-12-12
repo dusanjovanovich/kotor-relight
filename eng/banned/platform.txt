@@ -1,0 +1,14 @@
+T:System.IO.File;Use IFileSystem (a port) so the code can be tested against a fake game.
+T:System.IO.Directory;Use IFileSystem (a port) so the code can be tested against a fake game.
+T:System.IO.FileInfo;Use IFileSystem (a port) so the code can be tested against a fake game.
+T:System.IO.DirectoryInfo;Use IFileSystem (a port) so the code can be tested against a fake game.
+T:System.IO.FileStream;Use IFileSystem (a port) so the code can be tested against a fake game.
+T:Microsoft.Win32.Registry;Use IRegistryStore (a port).
+T:Microsoft.Win32.RegistryKey;Use IRegistryStore (a port).
+T:System.Diagnostics.Process;Use IProcessInspector (a port).
+P:System.DateTime.Now;Use TimeProvider.
+P:System.DateTime.UtcNow;Use TimeProvider.
+P:System.DateTimeOffset.Now;Use TimeProvider.
+P:System.DateTimeOffset.UtcNow;Use TimeProvider.
+M:System.Environment.GetEnvironmentVariable(System.String);Use IEnvironment (a port).
+M:System.Environment.GetFolderPath(System.Environment.SpecialFolder);Use IEnvironment (a port).

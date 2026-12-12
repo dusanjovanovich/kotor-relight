@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Relight.Cli/Relight.Cli.csproj" />
+    <Project Path="src/Relight.Core/Relight.Core.csproj" />
+    <Project Path="src/Relight.Infrastructure.Windows/Relight.Infrastructure.Windows.csproj" />
+    <Project Path="src/Relight.Infrastructure/Relight.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Relight.Cli.Tests/Relight.Cli.Tests.csproj" />
+    <Project Path="tests/Relight.Core.Tests/Relight.Core.Tests.csproj" />
+    <Project Path="tests/Relight.E2E/Relight.E2E.csproj" />
+    <Project Path="tests/Relight.TestKit/Relight.TestKit.csproj" />
+  </Folder>
+</Solution>

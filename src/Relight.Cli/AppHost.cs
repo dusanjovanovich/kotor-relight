@@ -1,0 +1,22 @@
+using System.IO.Abstractions;
+using Relight.Core.Ports;
+
+namespace Relight.Cli;
+
+/// <summary>
+/// Everything from the outside world that a run of the tool needs. Program.cs builds the real one;
+/// tests build one from fakes and run the whole command line in-process.
+/// </summary>
+public sealed record AppHost(
+    TextWriter Out,
+    TextWriter Error,
+    IFileSystem Files,
+    IRegistryStore Registry,
+    IProcessInspector Processes,
+    IEnvironment Environment,
+    IGameProfileProvider Profiles,
+    TimeProvider Clock,
+    string Version,
+    bool OutIsTerminal,
+    int? Width = null,
+    bool ForceColor = false);

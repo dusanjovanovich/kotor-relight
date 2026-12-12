@@ -1,0 +1,11 @@
+# LF everywhere, so formatting, snapshots and hashes match on every OS.
+* text=auto eol=lf
+*.ps1 text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.gif binary
+*.ico binary
+*.dll binary
+*.exe binary
+*.verified.txt text eol=lf

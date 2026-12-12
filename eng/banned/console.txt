@@ -1,0 +1,1 @@
+T:System.Console;Only the CLI writes to the console, through the Terminal layer.

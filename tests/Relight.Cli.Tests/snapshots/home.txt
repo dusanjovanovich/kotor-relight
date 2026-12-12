@@ -1,0 +1,21 @@
+RELIGHT
+
+Relight 0.0.0-test  Knights of the Old Republic on modern hardware
+
+GET STARTED
+  relight doctor   Check the game and this PC before anything else
+
+COMMANDS
+  relight status   Show the game, its exe, other mods and current settings
+  relight doctor   Run health checks and say what to fix
+  relight about    Credits, licences and what this tool is
+
+OPTIONS
+  --game-dir <folder>   Use this game folder instead of looking in Steam
+  --json                Print the result as JSON (for scripts)
+  --no-color            Plain text, no colour
+  --help, --version     Help for any command; the version
+
+This version only looks. It changes nothing on your PC.
+
+--- exit 0

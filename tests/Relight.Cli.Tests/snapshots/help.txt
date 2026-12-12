@@ -1,0 +1,20 @@
+Description:
+  Relight - Knights of the Old Republic (Steam) on modern Windows PCs.
+
+Usage:
+  Relight.Cli.Tests [command] [options]
+
+Options:
+  --game-dir <folder>  Use this game folder instead of looking in Steam.
+  --json               Print the result as JSON (for scripts).
+  --no-color           Plain text, no colour.
+  -?, -h, --help       Show help and usage information
+  --version            Show version information
+
+Commands:
+  status  Show the game, its exe, other mods and current settings. Changes nothing.
+  doctor  Run health checks on the game and this PC, and say what to fix. Changes nothing.
+  about   Credits, licences and what this tool is.
+
+
+--- exit 0

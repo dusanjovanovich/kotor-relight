@@ -1,0 +1,9 @@
+T:System.Net.Http.HttpClient;Relight never uses the network (docs/safety.md).
+T:System.Net.Http.HttpMessageInvoker;Relight never uses the network (docs/safety.md).
+T:System.Net.WebClient;Relight never uses the network (docs/safety.md).
+T:System.Net.WebRequest;Relight never uses the network (docs/safety.md).
+T:System.Net.Sockets.Socket;Relight never uses the network (docs/safety.md).
+T:System.Net.Sockets.TcpClient;Relight never uses the network (docs/safety.md).
+T:System.Net.Sockets.UdpClient;Relight never uses the network (docs/safety.md).
+T:System.Net.Dns;Relight never uses the network (docs/safety.md).
+T:System.Net.NetworkInformation.Ping;Relight never uses the network (docs/safety.md).

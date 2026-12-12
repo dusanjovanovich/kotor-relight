@@ -1,0 +1,26 @@
+GAME
+  Game          Star Wars: Knights of the Old Republic
+  Folder        {PC}/Steam/steamapps/common/swkotor
+                Found in the Steam library {PC}/Steam.
+  Exe           [ok] Steam build (wrapped by Steam, code identical to 1.03)
+  Fingerprint   AF50F0E9...1C8DC23D  (4,395,008 bytes)
+  Running       no
+
+RELIGHT
+  Installed   no
+
+OTHER MODS
+  none found
+
+SETTINGS
+  Width                 1280
+  Height                960
+  RefreshRate           60
+  FullScreen            1
+  V-Sync                1
+  Grass                 0
+  Soft Shadows          0
+  Frame Buffer          0
+  Compatibility flags   (none)
+
+--- exit 0

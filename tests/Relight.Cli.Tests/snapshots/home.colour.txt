@@ -1,0 +1,27 @@
+
+  [38;2;79;195;247m██████╗ ███████╗██╗     ██╗ ██████╗ ██╗  ██╗████████╗[0m
+  [38;2;112;195;213m██╔══██╗██╔════╝██║     ██║██╔════╝ ██║  ██║╚══██╔══╝[0m
+  [38;2;144;194;179m██████╔╝█████╗  ██║     ██║██║  ███╗███████║   ██║[0m
+  [38;2;177;194;146m██╔══██╗██╔══╝  ██║     ██║██║   ██║██╔══██║   ██║[0m
+  [38;2;209;193;112m██║  ██║███████╗███████╗██║╚██████╔╝██║  ██║   ██║[0m
+  [38;2;242;193;78m╚═╝  ╚═╝╚══════╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝[0m
+
+[1;38;2;79;195;247mRelight[0m [38;2;138;143;152m0.0.0-test[0m  [38;2;138;143;152mKnights of the Old Republic on modern hardware[0m
+
+[1;38;2;242;193;78mGET STARTED[0m
+  [1;38;2;79;195;247mrelight doctor[0m   Check the game and this PC before anything else
+
+[1;38;2;242;193;78mCOMMANDS[0m
+  [1;38;2;79;195;247mrelight status[0m   Show the game, its exe, other mods and current settings
+  [1;38;2;79;195;247mrelight doctor[0m   Run health checks and say what to fix
+  [1;38;2;79;195;247mrelight about[0m    Credits, licences and what this tool is
+
+[1;38;2;242;193;78mOPTIONS[0m
+  [1;38;2;79;195;247m--game-dir <folder>[0m   Use this game folder instead of looking in Steam
+  [1;38;2;79;195;247m--json[0m                Print the result as JSON (for scripts)
+  [1;38;2;79;195;247m--no-color[0m            Plain text, no colour
+  [1;38;2;79;195;247m--help, --version[0m     Help for any command; the version
+
+[38;2;138;143;152mThis version only looks. It changes nothing on your PC.[0m
+
+--- exit 0

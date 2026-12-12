@@ -1,0 +1,249 @@
+using System.Globalization;
+using System.Reflection;
+using Relight.Core.About;
+using Relight.Core.Doctor;
+using Relight.Core.Games;
+using Spectre.Console;
+
+namespace Relight.Cli.Terminal;
+
+/// <summary>The start screen: banner, version, how to begin, the commands.</summary>
+internal static class HomeView
+{
+    public static void Render(Screen screen, string version)
+    {
+        Banner.Render(screen);
+        screen.Line($"{screen.Strong("Relight")} {screen.Muted(version)}  {screen.Muted("Knights of the Old Republic on modern hardware")}");
+        screen.Line();
+        screen.Heading("Get started");
+        Rows(screen, [("relight doctor", "Check the game and this PC before anything else")]);
+        screen.Line();
+        screen.Heading("Commands");
+        Rows(screen,
+        [
+            ("relight status", "Show the game, its exe, other mods and current settings"),
+            ("relight doctor", "Run health checks and say what to fix"),
+            ("relight about", "Credits, licences and what this tool is"),
+        ]);
+        screen.Line();
+        screen.Heading("Options");
+        Rows(screen,
+        [
+            ("--game-dir <folder>", "Use this game folder instead of looking in Steam"),
+            ("--json", "Print the result as JSON (for scripts)"),
+            ("--no-color", "Plain text, no colour"),
+            ("--help, --version", "Help for any command; the version"),
+        ]);
+        screen.Line();
+        screen.Line(screen.Muted("This version only looks. It changes nothing on your PC."));
+    }
+
+    private static void Rows(Screen screen, IEnumerable<(string Left, string Right)> rows)
+    {
+        var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
+        foreach (var (left, right) in rows)
+        {
+            grid.AddRow(screen.Strong(left), Markup.Escape(right));
+        }
+
+        screen.Console.Write(grid);
+    }
+}
+
+/// <summary>The RELIGHT lettering. Our own block letters; plain terminals get one line of text.</summary>
+internal static class Banner
+{
+    private static readonly Lazy<string[]> Lines = new(Load);
+
+    public static void Render(Screen screen)
+    {
+        if (!screen.Rich)
+        {
+            screen.Line("RELIGHT");
+            screen.Line();
+            return;
+        }
+
+        screen.Line();
+        var lines = Lines.Value;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            // Fade from the panel blue to gold, top to bottom.
+            var t = lines.Length == 1 ? 0 : (double)i / (lines.Length - 1);
+            var color = new Color(Mix(Theme.Primary.R, Theme.Accent.R, t), Mix(Theme.Primary.G, Theme.Accent.G, t), Mix(Theme.Primary.B, Theme.Accent.B, t));
+            screen.Line("  " + Theme.Paint(color, lines[i]));
+        }
+
+        screen.Line();
+    }
+
+    private static byte Mix(byte from, byte to, double t) => (byte)Math.Round(from + ((to - from) * t));
+
+    private static string[] Load()
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("banner.txt")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+}
+
+/// <summary>What `relight status` shows.</summary>
+internal static class StatusView
+{
+    public static void Render(Screen screen, GameState state)
+    {
+        screen.Heading("Game");
+        var game = Grid();
+        game.AddRow(screen.Muted("Game"), Markup.Escape(state.GameName));
+        if (!state.Location.Found)
+        {
+            game.AddRow(screen.Muted("Folder"), Mark(screen, CheckStatus.Fail) + " " + Markup.Escape(state.Location.Detail));
+            screen.Console.Write(game);
+            screen.Line();
+            screen.Line(screen.Muted("Install the game from Steam, or point at it with --game-dir <folder>."));
+            return;
+        }
+
+        game.AddRow(screen.Muted("Folder"), Markup.Escape(state.Location.Path!));
+        game.AddRow(string.Empty, screen.Muted(state.Location.Detail));
+        var exeStatus = state.Exe switch
+        {
+            { Kind: ExeKind.Known, Supported: true } => CheckStatus.Pass,
+            { Kind: ExeKind.Known } => CheckStatus.Warn,
+            _ => CheckStatus.Fail,
+        };
+        game.AddRow(screen.Muted("Exe"), Mark(screen, exeStatus) + " " + Markup.Escape(state.Exe.Label));
+        if (state.Exe.Sha256 is { } hash)
+        {
+            game.AddRow(screen.Muted("Fingerprint"), Markup.Escape($"{hash[..8]}...{hash[^8..]}  ({state.Exe.Size.ToString("N0", CultureInfo.InvariantCulture)} bytes)"));
+        }
+
+        game.AddRow(screen.Muted("Running"), state.GameRunning ? Mark(screen, CheckStatus.Warn) + " yes" : "no");
+        screen.Console.Write(game);
+
+        screen.Line();
+        screen.Heading("Relight");
+        var relight = Grid();
+        relight.AddRow(screen.Muted("Installed"), state.RelightInstalled ? "yes" : "no");
+        screen.Console.Write(relight);
+
+        screen.Line();
+        screen.Heading("Other mods");
+        var mods = new Grid().AddColumn(new GridColumn().PadLeft(2));
+        if (state.Components.Count == 0)
+        {
+            mods.AddRow("none found");
+        }
+
+        foreach (var component in state.Components)
+        {
+            var status = component.Kind switch
+            {
+                SignatureKind.Conflict => CheckStatus.Fail,
+                SignatureKind.Loader => CheckStatus.Warn,
+                _ => CheckStatus.Skip,
+            };
+            mods.AddRow(Mark(screen, status) + " " + Markup.Escape(component.Name));
+            mods.AddRow("    " + screen.Muted(component.Note));
+        }
+
+        screen.Console.Write(mods);
+
+        screen.Line();
+        screen.Heading("Settings");
+        var settings = Grid();
+        if (!state.IniExists)
+        {
+            settings.AddRow(screen.Muted("swkotor.ini"), "not written yet (start the game once)");
+        }
+        else
+        {
+            foreach (var setting in state.Settings)
+            {
+                settings.AddRow(screen.Muted(setting.Key), Markup.Escape(setting.Value ?? "(not set)"));
+            }
+        }
+
+        settings.AddRow(screen.Muted("Compatibility flags"), Markup.Escape(state.CompatibilityFlags ?? "(none)"));
+        screen.Console.Write(settings);
+
+        if (state.Simulated)
+        {
+            screen.Line();
+            screen.Line(screen.Muted("Not on Windows: registry and running-game checks are simulated."));
+        }
+    }
+
+    internal static string Mark(Screen screen, CheckStatus status)
+    {
+        var (glyph, color) = status switch
+        {
+            CheckStatus.Pass => (screen.Glyphs.Pass, Theme.Ok),
+            CheckStatus.Warn => (screen.Glyphs.Warn, Theme.Warn),
+            CheckStatus.Fail => (screen.Glyphs.Fail, Theme.Fail),
+            _ => (screen.Glyphs.Skip, Theme.Muted),
+        };
+        return screen.Rich ? Theme.Bold(color, glyph) : Markup.Escape(glyph);
+    }
+
+    private static Grid Grid() => new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
+}
+
+/// <summary>What `relight doctor` shows.</summary>
+internal static class DoctorView
+{
+    public static void Render(Screen screen, DoctorReport report)
+    {
+        screen.Heading("Health checks");
+        var grid = new Grid()
+            .AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(1))
+            .AddColumn(new GridColumn().NoWrap().PadRight(3))
+            .AddColumn();
+        foreach (var check in report.Checks)
+        {
+            grid.AddRow(StatusView.Mark(screen, check.Status), Markup.Escape(check.Title), Markup.Escape(check.Detail));
+            if (check.Advice is not null && check.Status is CheckStatus.Warn or CheckStatus.Fail)
+            {
+                grid.AddRow(string.Empty, string.Empty, screen.Muted(check.Advice));
+            }
+        }
+
+        screen.Console.Write(grid);
+        screen.Line();
+
+        var fails = report.Checks.Count(c => c.Status == CheckStatus.Fail);
+        var warns = report.Checks.Count(c => c.Status == CheckStatus.Warn);
+        var summary = fails > 0
+            ? $"{fails} problem(s) to fix before Relight could change this game."
+            : warns > 0 ? $"No blocking problems. {warns} thing(s) worth a look." : "Everything looks good.";
+        var color = fails > 0 ? Theme.Fail : warns > 0 ? Theme.Warn : Theme.Ok;
+        screen.Line(screen.Rich ? Theme.Bold(color, summary) : Markup.Escape(summary));
+    }
+}
+
+/// <summary>What `relight about` shows.</summary>
+internal static class AboutView
+{
+    public static void Render(Screen screen, string version)
+    {
+        screen.Line($"{screen.Strong("Relight")} {screen.Muted(version)}");
+        screen.Line("Makes the Steam version of Star Wars: Knights of the Old Republic run well on modern");
+        screen.Line("Windows PCs. Free software under the GNU General Public License, version 3.");
+        screen.Line();
+        screen.Heading("Built on the work of");
+        var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
+        foreach (var credit in Credits.All)
+        {
+            grid.AddRow(screen.Strong(credit.Who), Markup.Escape($"{credit.Work} ({credit.Licence})"));
+            grid.AddRow(string.Empty, screen.Muted(credit.Use));
+        }
+
+        screen.Console.Write(grid);
+        screen.Line();
+        screen.Heading("Good to know");
+        screen.Line("  Relight contains no game files and needs your own copy of the game from Steam.");
+        screen.Line("  It never uses the network, never asks for administrator rights, and never edits the game's exe.");
+        screen.Line("  Not affiliated with or endorsed by Lucasfilm, Disney, BioWare, Aspyr or Valve.");
+        screen.Line(screen.Muted("  Star Wars and Knights of the Old Republic are trademarks of their owners."));
+    }
+}

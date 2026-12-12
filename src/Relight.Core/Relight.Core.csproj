@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RelightPureLayer>true</RelightPureLayer>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <EmbeddedResource Include="Profiles/*.json" />
+    <InternalsVisibleTo Include="Relight.Core.Tests" />
+  </ItemGroup>
+</Project>

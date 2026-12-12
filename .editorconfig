@@ -1,0 +1,67 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{json,yml,yaml,csproj,props,targets,slnx,config,toml}]
+indent_size = 2
+
+[*.{cmd,bat}]
+end_of_line = crlf
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:error
+csharp_using_directive_placement = outside_namespace:error
+dotnet_sort_system_directives_first = true
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = true:suggestion
+csharp_prefer_braces = true:error
+dotnet_style_qualification_for_field = false:error
+dotnet_style_readonly_field = true:error
+dotnet_diagnostic.IDE0005.severity = none
+dotnet_diagnostic.IDE0130.severity = none
+
+# Analyzer rules switched off on purpose, each with its reason.
+# A console tool has no synchronisation context; ConfigureAwait adds noise only.
+dotnet_diagnostic.CA2007.severity = none
+# User-facing text is English only for now (docs/open-questions.md).
+dotnet_diagnostic.CA1303.severity = none
+# Logging here is rare and not on a hot path.
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+# Nullable reference types already cover argument null checks inside this solution.
+dotnet_diagnostic.CA1062.severity = none
+# Records and small result types are public by design.
+dotnet_diagnostic.CA1034.severity = none
+dotnet_diagnostic.CA1515.severity = none
+# Collections in reports are read-only lists of plain data.
+dotnet_diagnostic.CA1002.severity = none
+dotnet_diagnostic.CA2227.severity = none
+# Paths and hashes are compared with explicit comparers where it matters.
+dotnet_diagnostic.CA1308.severity = none
+# URIs are shown as text, never fetched.
+dotnet_diagnostic.CA1054.severity = none
+dotnet_diagnostic.CA1055.severity = none
+dotnet_diagnostic.CA1056.severity = none
+# No strong naming, no CLS compliance, no COM.
+dotnet_diagnostic.CA1014.severity = none
+dotnet_diagnostic.CA1017.severity = none
+dotnet_diagnostic.CA2210.severity = none
+
+[tests/**.cs]
+# Test names use underscores; tests build paths and catch broadly.
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1031.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2000.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1812.severity = none

@@ -1,0 +1,5 @@
+
+--- exit 2
+--- stderr
+Unrecognized command or argument 'instal'.
+Run 'relight --help' to see the commands.

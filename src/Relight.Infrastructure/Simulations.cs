@@ -1,0 +1,23 @@
+using Relight.Core.Ports;
+
+namespace Relight.Infrastructure;
+
+/// <summary>
+/// Stand-in for the Windows registry on other systems, so the tool can be developed and tested on
+/// macOS against a fake game. It holds nothing and says so through <see cref="IsSimulated"/>.
+/// </summary>
+public sealed class SimulatedRegistryStore : IRegistryStore
+{
+    /// <inheritdoc />
+    public bool IsSimulated => true;
+
+    /// <inheritdoc />
+    public string? ReadString(string keyPath, string valueName) => null;
+}
+
+/// <summary>Stand-in for the process list on systems where the game cannot run.</summary>
+public sealed class SimulatedProcessInspector : IProcessInspector
+{
+    /// <inheritdoc />
+    public bool IsRunning(string processName) => false;
+}

@@ -1,0 +1,102 @@
+using System.IO.Abstractions;
+using Relight.Core.Ports;
+
+namespace Relight.Core.Games;
+
+/// <summary>Finds the game folder: from --game-dir, or by reading Steam's library files.</summary>
+public sealed class GameLocator(IFileSystem files, IRegistryStore registry, IEnvironment environment, IGameProfileProvider profiles)
+{
+    /// <summary>Environment variable naming a Steam folder, used where there is no registry (development).</summary>
+    public const string SteamRootVariable = "RELIGHT_STEAM_ROOT";
+
+    private const string SteamKey = @"Software\Valve\Steam";
+
+    /// <summary>Finds the game. Never throws for a missing game; the result says what was tried.</summary>
+    public GameLocation Locate(string? gameDirOption)
+    {
+        var profile = profiles.Profile;
+        if (!string.IsNullOrWhiteSpace(gameDirOption))
+        {
+            var folder = files.Path.GetFullPath(gameDirOption);
+            return files.File.Exists(files.Path.Combine(folder, profile.ExeName))
+                ? new GameLocation(true, folder, LocationSource.Option, "Given with --game-dir.")
+                : new GameLocation(false, null, LocationSource.None, $"No {profile.ExeName} in {folder}.");
+        }
+
+        var roots = SteamRoots();
+        if (roots.Count == 0)
+        {
+            return new GameLocation(false, null, LocationSource.None, "Steam was not found on this computer.");
+        }
+
+        foreach (var library in roots.SelectMany(Libraries).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var folder = InstallFolder(library, profile);
+            if (folder is not null)
+            {
+                return new GameLocation(true, folder, LocationSource.Steam, $"Found in the Steam library {library}.");
+            }
+        }
+
+        return new GameLocation(false, null, LocationSource.None, "Steam is installed, but the game is not in any Steam library.");
+    }
+
+    private List<string> SteamRoots()
+    {
+        var candidates = new List<string?>
+        {
+            environment.GetVariable(SteamRootVariable),
+            registry.ReadString(SteamKey, "SteamPath"),
+        };
+        var programFiles = environment.GetVariable("ProgramFiles(x86)");
+        if (programFiles is not null)
+        {
+            candidates.Add(files.Path.Combine(programFiles, "Steam"));
+        }
+
+        return [.. candidates
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => files.Path.GetFullPath(c!))
+            .Where(files.Directory.Exists)
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private IEnumerable<string> Libraries(string steamRoot)
+    {
+        yield return steamRoot;
+        var list = files.Path.Combine(steamRoot, "steamapps", "libraryfolders.vdf");
+        if (!files.File.Exists(list))
+        {
+            yield break;
+        }
+
+        foreach (var path in VdfReader.FindValues(files.File.ReadAllText(list), "path"))
+        {
+            if (!string.IsNullOrWhiteSpace(path) && files.Directory.Exists(path))
+            {
+                yield return files.Path.GetFullPath(path);
+            }
+        }
+    }
+
+    private string? InstallFolder(string library, GameProfile profile)
+    {
+        var manifest = files.Path.Combine(library, "steamapps", $"appmanifest_{profile.SteamAppId}.acf");
+        if (!files.File.Exists(manifest))
+        {
+            return null;
+        }
+
+        var names = VdfReader.FindValues(files.File.ReadAllText(manifest), "installdir");
+        var name = names.Count > 0 ? names[0] : null;
+
+        // The folder name comes from a file; it must be a plain name, never a path that leads elsewhere.
+        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(['/', '\\', ':']) >= 0)
+        {
+            return null;
+        }
+
+        var folder = files.Path.Combine(library, "steamapps", "common", name);
+        return files.File.Exists(files.Path.Combine(folder, profile.ExeName)) ? folder : null;
+    }
+}

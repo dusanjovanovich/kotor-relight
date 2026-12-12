@@ -1,0 +1,27 @@
+Relight 0.0.0-test
+Makes the Steam version of Star Wars: Knights of the Old Republic run well on modern
+Windows PCs. Free software under the GNU General Public License, version 3.
+
+BUILT ON THE WORK OF
+  RaymanGT (RayesDiyab)           KMRP - KOTOR Modern Restoration Patch (GPL-3.0)
+                                  Relight is derived from it: engine changes, hook tables, layout
+                                  engine.
+  Lane Dibello and contributors   KotOR Patch Manager (MIT)
+                                  The in-memory patch loader and its crash fixes.
+  VexFlint                        KotOR1 Engine Fixes (see project)
+                                  Original research behind several crash fixes.
+  Synchro                         K1 Modern Driver Compatibility (MPL-2.0)
+                                  The graphics fix for modern Intel and AMD drivers, bundled
+                                  unmodified.
+  ndix UR                         KotOR High Resolution Menus (GPL-3.0)
+                                  The menu layout rules that widescreen menus derive from.
+  D3M0                            High FPS Fixes (MIT)
+                                  Optional fix for screens faster than 60 Hz.
+
+GOOD TO KNOW
+  Relight contains no game files and needs your own copy of the game from Steam.
+  It never uses the network, never asks for administrator rights, and never edits the game's exe.
+  Not affiliated with or endorsed by Lucasfilm, Disney, BioWare, Aspyr or Valve.
+  Star Wars and Knights of the Old Republic are trademarks of their owners.
+
+--- exit 0

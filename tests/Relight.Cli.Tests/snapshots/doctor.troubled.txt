@@ -1,0 +1,24 @@
+HEALTH CHECKS
+  [ok]   Windows                      Running on Windows.
+  [ok]   Game folder                  {PC}/Steam/steamapps/common/swkotor
+  [FAIL] Game exe                     The exe is not a build Relight knows (it may have been
+                                      patched).
+                                      Relight never changes a game it cannot identify. Steam's
+                                      "Verify integrity of game files" restores the original.
+  [warn] Game is closed               The game is running.
+                                      Close it before installing or restoring anything.
+  [FAIL] Other mods                   Found: KMRP (KOTOR Modern Restoration Patch); KotOR Patch
+                                      Manager runtime; A replaced binkw32.dll (original kept as
+                                      binkw32Hooked.dll).
+                                      Remove these first (use their own uninstall, or Steam's
+                                      "Verify integrity of game files").
+  [warn] Windows compatibility mode   Set on the exe: WINXPSP3.
+                                      Turn it off: right-click swkotor.exe > Properties >
+                                      Compatibility. Old-Windows modes cause black screens with
+                                      modern fixes.
+  [ok]   Settings file                swkotor.ini exists.
+  [ok]   Folder location              Nothing unusual about the folder.
+
+2 problem(s) to fix before Relight could change this game.
+
+--- exit 1
