@@ -115,14 +115,51 @@ to a debugger; Relight's loader is built so that this cannot happen ([ADR 0009](
 One limit: Synchro's fix applies its own 28 changes one by one, by its own rules; Relight reports
 what it logged but does not control it.
 
-*Enforced by:* `apply_crash_guards` in `native/loader/loader.c`; scenarios in `eng/wine-test.ps1`.
+The same holds for every group of patches: the crash guards, and widescreen. Widescreen has two
+more rules. A size is written into the game only if it is on a list of three that the installer
+and the loader share. And it is applied only if the loader got in before the game's own code ran
+(the start gate, [ADR 0013](adr/0013-start-gate.md)); otherwise it is left out for that start
+and reported as "too late". No thread of the game is ever paused from outside.
 
-### 9. Kill switch (now) and crash-loop guard (from M3)
+*Enforced by:* `apply_group` in `native/loader/loader.c`; `native/tests/host_tests.c` (a size off
+the list builds nothing; golden bytes for the three sizes);
+`WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes`; scenarios in
+`eng/wine-test.ps1`.
+
+### 9. Kill switch and crash guard
 
 `enabled=0` in `relight\relight.cfg` turns the loader off without uninstalling; a missing or
-unreadable file means off. From M3 the native code will also leave a marker when the game starts
-and remove it after the game has run healthily for a while; if the marker is still there on the
-next start, Relight stays disabled for that run and the tool explains why.
+unreadable file means off.
+
+The loader also guards against a start that dies with its changes in. Before it changes anything
+it writes `applying` to its log; after half a minute `healthy`; on a normal close `exit`. If the
+previous log has `applying` and neither of the others, that start died early. Then:
+
+```
+ one such start        -> this start applies nothing; the game runs as if Relight were not there
+ next start            -> tries again
+ two in a row          -> stays off until `relight install` is run (it removes the log)
+```
+
+`relight status`, `doctor` and `verify` say which of these happened and what to do. Limits, said
+plainly: a crash after the first half minute is not noticed, and ending the game from Task
+Manager in its first half minute counts as a strike.
+
+*Enforced by:* `rl_guard` (`native/loader/guard.c`) with twelve cases in `native/tests/host_tests.c`;
+`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` and
+`Trouble_at_the_last_start_is_reported_with_advice`.
+
+### 9a. The screen is asked before the game's size is written
+
+The game does not check what it is told. Given a size, colour depth and refresh rate that the
+screen does not offer together, it silently falls back to a small 4:3 size. So `relight install`
+reads the screen's modes: it refuses a widescreen size the screen lacks, and writes a refresh
+rate the screen offers at the size the game will ask for (60 when offered). `doctor` warns when
+the saved size is not a mode of the screen now connected.
+
+*Enforced by:* `WidescreenTests.A_size_that_is_not_on_the_list_or_not_offered_by_the_screen_is_refused`,
+`The_refresh_rate_written_is_one_the_screen_offers_at_that_size`,
+`Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to`.
 
 ### 10. Nothing of the game in the repository
 
@@ -146,6 +183,9 @@ read-through of KotOR Patch Manager's runtime, 2026-12-12):
 | Failures were only visible in a debugger | A log file, shown by `status`, `doctor` and `verify` |
 | Run-time files of the bundled fix were left behind after uninstall | They are removed unless they were there before install |
 | A compatibility setting in the registry could not be restored after a folder move | The value name is recorded; only the one word Relight added is removed |
+| The patch sometimes landed after the game had read its settings, and nobody was told | The start gate holds the game's first own call; if it is missed, widescreen is not applied and the log says "too late" |
+| The game ran at a size the screen did not offer, unreadable | The screen's modes are read before a size or refresh rate is written |
+| Threads were paused from inside the process while patching | Nothing is paused; the game's one thread waits inside a normal call |
 
 ## For releases
 

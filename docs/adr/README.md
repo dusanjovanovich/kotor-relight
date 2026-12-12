@@ -18,3 +18,4 @@ the old one's status to `superseded by NNNN`; do not rewrite it. Small calls go 
 | [0010](0010-journal.md) | Changes are journalled; state is read from the disk, never remembered |
 | [0011](0011-bundled-binary.md) | The one third-party binary is committed, pinned and embedded |
 | [0012](0012-payload-and-release-toolchain.md) | The loader is built with clang everywhere and embedded in the tool |
+| [0013](0013-start-gate.md) | A start gate instead of pausing threads; widescreen is one small patch |

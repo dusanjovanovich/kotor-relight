@@ -56,6 +56,11 @@ detected components, ini settings, the compatibility-flags registry value, wheth
 running, whether the registry is simulated, what `binkw32.dll` is (`BinkInfo`) and Relight's own
 state (`RelightInfo`). It is immutable. Everything else works from it.
 
+`GameState` also carries the main screen (`DisplayInfo`: how it is driven now and every mode it
+offers, from the `IDisplayModes` port), the widescreen size an install was set up for
+(`RelightInfo.Wide`, read from the journal) and, for the exe, which of the start gate's four
+Windows functions it imports (`ExeInfo.StartCalls`, read from the file with `PeImage.Imports`).
+
 `PeImage.Read` tells the kinds of `binkw32.dll` apart from its export table: the game's own (its
 own code), Relight's loader (it exports `RelightLoader`), another mod's proxy (exports that only
 point at another DLL), or not a 32-bit library at all. The reader checks every offset and never
@@ -89,8 +94,20 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `IniEditor` | Changes one value and keeps every other byte: handled as bytes, line endings kept |
 
 The steps of an install, in order: the graphics fix, the settings file, the licences, the game's
-own video library under its kept name, two ini keys, one registry word, and last the loader over
-`binkw32.dll`. Undo runs them backwards, so the game's file comes back first.
+own video library under its kept name, the ini keys (`V-Sync`, `RefreshRate`, and with widescreen
+`Width` and `Height`), one registry word, and last the loader over `binkw32.dll`. Undo runs them
+backwards, so the game's file comes back first.
+
+**Widescreen.** `InstallOptions.Resolution` is `Keep` (not said: keep what an earlier install set
+up), `Off`, `Native` or `Exact`. `InstallPlanner.Widescreen` decides the size and refuses a new
+request that is not on `ScreenSize.Allowed`, that the screen does not offer at 32-bit, or when
+the ini cannot be written. `RefreshRate` picks a rate the screen offers at the size the game will
+ask for. When widescreen is switched off, the earlier install's `Width`/`Height` steps are
+"retired": `ChangeEngine.Install` undoes them first, while the earlier journal still describes
+them, and only then writes the new journal. A step whose value an earlier install wrote
+differently carries that value as `Prior`, for files and for settings, so a crash between two
+versions leaves nothing unowned. If the loader's crash guard has a strike, the plan gains a step
+and install removes the loader's log.
 
 Relight's states:
 
@@ -122,7 +139,8 @@ failure always carries advice (a test enforces it).
 | `game-path` | - | very long path, non-ASCII path, or inside OneDrive/Documents |
 | `video-library` | `binkw32.dll` is missing, another mod's proxy, or not a 32-bit library | - |
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
-| `last-run` | - | the loader stopped, or a part reported a problem (skipped until the game has been started) |
+| `last-run` | the crash guard has switched Relight off (two bad starts in a row) | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
+| `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (skipped where the screen cannot be read) |
 
 `other-mods` now fails on a second copy of the graphics fix in the game folder.
 
@@ -180,19 +198,42 @@ the item's fingerprint. A build without the loader says `Complete == false` and 
 
 ## Native
 
-`native/loader/` is Relight's `binkw32.dll` ([ADR 0009](adr/0009-own-loader.md)):
+`native/loader/` is Relight's `binkw32.dll` ([ADR 0009](adr/0009-own-loader.md),
+[ADR 0013](adr/0013-start-gate.md)):
 
 | File | Holds |
 |---|---|
 | `proxy.def` | The 59 forwards to `relight_bink.dll`, and the marker export |
-| `loader.c` | The only file that talks to Windows: the thread, the image check, the config, loading the pinned fix, applying the guards, the log |
-| `sha256.c`, `cfg.c`, `memfix.c` | Portable: fingerprinting, `relight.cfg`, the four guards and the stub builder |
+| `loader.c` | The only file that talks to Windows: `DllEntry` (config, start gate), the thread, the image check, loading the pinned fix, applying groups, the log |
+| `patches.c` | The patch groups as data: `memfix` (four stub sites) and `wide` (one in-place site with two values), and the builder that turns a group into bytes |
+| `cfg.c` | `relight.cfg`: switches and numbers; the list of sizes the loader accepts |
+| `imports.c` | Finds an import slot by name in a program mapped in memory |
+| `guard.c` | The crash guard's rule, from the previous log |
+| `sha256.c` | Fingerprinting |
 | `k1dc_pin.h` | The fingerprint of the one file the loader may load |
 | `win.h`, `kernel32.def`, `crt.c` | Hand-written declarations and the two functions a compiler may call behind your back, so no SDK and no C runtime are needed |
 
-The log it writes, `relight\relight.log`, is what `StateReader` parses: `relight-loader 1`, then
-`k1dc loaded` or `k1dc refused: ...` or `k1dc off ...`, then `memfix applied 4/4 waited=N ms` or
-`memfix not applied: ...` or `memfix off ...`, or a single `stopped: ...`, then `done`.
+Everything except `loader.c` is portable C with unit tests in `native/tests/host_tests.c`.
+
+The log, `relight\relight.log` (version 2), is what `StateReader` parses. In order:
+
+```
+relight-loader 2 strikes=N
+stopped: <why>                          (then nothing else but "done")
+k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg
+gate reached | gate missed              (only when widescreen is on)
+applying
+memfix applied 4/4 waited=N ms | memfix not applied: ... | memfix off in relight.cfg
+wide applied WxH | wide not applied: ... | wide off
+gate released held=N ms                 (only after "gate reached")
+done
+healthy                                 (30 s later, if the game is still running)
+exit                                    (when the game closes normally)
+```
+
+`native/diag/` documents a separate build of the same source with one extra step
+(`-DRELIGHT_DIAG`), for the save-leak question. `eng/native.ps1` builds it apart and checks the
+shipped loader does not contain it.
 
 `eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result
 and copies it to `artifacts/payload/`. `native/CMakeLists.txt` builds the same sources with

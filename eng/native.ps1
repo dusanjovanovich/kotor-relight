@@ -61,6 +61,9 @@ $fakePin = (Sha "$out/fakeasi.dll") -replace '(..)', '0x$1, '
 Set-Content "$out/test_pin.h" "static const unsigned char rl_k1dc_sha256[32] = { $fakePin };"
 Compile "$loader/loader.c" 'loader-test.obj' @('-DRELIGHT_TEST_PIN', "-I$out")
 LinkLoader 'binkw32-test.dll' 'loader-test.obj'
+# The diagnostic variant (native/diag/README.md): the same source with one extra step. Never shipped inside relight.exe.
+Compile "$loader/loader.c" 'loader-diag.obj' @('-DRELIGHT_DIAG')
+LinkLoader 'diag/binkw32.dll' 'loader-diag.obj'
 Compile "$testgame/fakebink.c" 'fakebink.obj'
 Run lld-link ($dll + @("/def:$testgame/fakebink.def", "/out:$out/relight_bink.dll", "$out/fakebink.obj"))
 Run llvm-dlltool @('-m', 'i386', '-d', "$testgame/binkw32-import.def", '-l', "$out/binkw32-import.lib")
@@ -103,6 +106,8 @@ $checks = [ordered]@{
     'loader exports nothing else but RelightLoader'      = $exportNames.Count -eq 60 -and 'RelightLoader' -in $exportNames
     'loader carries the pinned fingerprint'              = $dllText.Contains($pinText)
     'pin matches third_party/k1dc/MANIFEST.json'         = (Sha $pinned) -eq $manifest.sha256 -and (Get-Item $pinned).Length -eq $manifest.size
+    'the shipped loader has no diagnostic code'          = -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('diag-saveleak')))
+    'the diagnostic build is a separate file with it'    = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/diag/binkw32.dll")).Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('relight diagnostic 1')))
     'test loader does not carry the real pin'            = -not [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32-test.dll")).Contains($pinText)
     'fake game sits at 0x400000'                         = $game -match 'ImageBase: 0x400000'
     'fake game has five sections, one named .bind'       = $game -match 'SectionCount: 5' -and $game -match 'Name: \.bind'

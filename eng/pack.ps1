@@ -43,6 +43,14 @@ Step 'zip and checksums' {
         Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $Output "relight-selftest-$version-win-x86.zip")
         Remove-Item -Recurse -Force $self
     }
+    if (Test-Path 'native/build/x86-clang/diag/binkw32.dll') {
+        $diag = Join-Path $Output 'diag'
+        New-Item -ItemType Directory -Force $diag | Out-Null
+        Copy-Item native/build/x86-clang/diag/binkw32.dll $diag
+        Copy-Item native/diag/README.md (Join-Path $diag 'README.txt')
+        Compress-Archive -Path (Join-Path $diag '*') -DestinationPath (Join-Path $Output "relight-diag-saveleak-$version-win-x86.zip")
+        Remove-Item -Recurse -Force $diag
+    }
     $lines = Get-ChildItem $Output -Filter *.zip | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
     Set-Content (Join-Path $Output 'SHA256SUMS') $lines
     Write-Output $lines

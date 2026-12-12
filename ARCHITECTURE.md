@@ -22,7 +22,9 @@ The tool carries the loader and one pinned third-party file (Synchro's graphics 
 - Refuse on unknown state: an exe that is not a known build is never touched.
 - Nothing changes before the plan was shown and confirmed; every change is journalled and undoable.
 - At every instant the game can start: its video library is replaced last and put back first.
-- Inside the game: all or nothing, one pinned file, every outcome in a log.
+- Inside the game: all or nothing per group, one pinned file, every outcome in a log, no thread
+  ever paused from outside, a size only from a short list.
+- A size or refresh rate is written to the game's settings only if the screen offers it.
 - Everything builds and tests on macOS; the game itself needs Windows.
 - No game files, and no real game bytes, in the repository.
 
@@ -82,9 +84,14 @@ relight install
 
 then, each time the game starts:
    Windows loads binkw32.dll (ours) ──► video calls are forwarded to relight_bink.dll
-        └─ one thread: check the game ──► read relight.cfg ──► load the pinned fix
-                       ──► wait for Steam to unwrap the code ──► four crash guards, all or none
-                       ──► relight\relight.log   (read back by status, doctor, verify)
+        ├─ DllEntry: read relight.cfg; with widescreen on, set the START GATE
+        │            (a few of the game's Windows import slots point at our wrappers)
+        └─ one thread: crash guard ──► check the game ──► load the pinned fix
+                       ──► wait: the game's first own call is held at the gate
+                           (or, without a gate, until Steam has unwrapped the code)
+                       ──► patch groups, each all or none: crash guards, widescreen
+                       ──► release the gate ──► relight\relight.log
+                           (read back by status, doctor, verify)
 ```
 
 ## Where do I put...?
@@ -94,6 +101,7 @@ then, each time the game starts:
 | A new command | `src/Relight.Cli/RelightApp.cs` + a view in `Terminal/` | `add-command` skill |
 | A new health check | `src/Relight.Core/Doctor/Checks.cs`, registered in `RelightApp.BuildServices` | `add-check` skill |
 | A new exe build or mod signature | `src/Relight.Core/Profiles/kotor1-steam.json` | data only; add a test |
+| A new engine patch | a site in a group in `native/loader/patches.c`, with a unit test of its bytes | all-or-nothing per group |
 | Something that touches Windows | a port in `Core/Ports`, an adapter in `Infrastructure.Windows`, a fake in `tests/Relight.TestKit` | |
 | Colours, symbols | `src/Relight.Cli/Terminal/Theme.cs` only | |
 | A command that changes something | as above, through `ChangeFlow` and `ChangeEngine`; new steps are `JournalOp`s | never write any other way |

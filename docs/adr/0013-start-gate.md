@@ -1,0 +1,59 @@
+# 0013: A start gate instead of pausing threads; widescreen is one small patch
+
+Status: accepted (2026-12-12). Amends 0009 (its "nothing else runs under the loader lock").
+
+## Context
+
+M3 makes the engine run at the screen's size. Two questions came with it.
+
+**How much to patch.** KMRP changes 75 places in the engine. Reading them showed almost all exist
+for its rebuilt, full-size interface. With the game's own menus the engine needs one thing: its
+size check knows five 4:3 sizes, and the first it tests is 800x600. Its centring code then
+places the game's own menus in the middle by itself. KMRP's centring patches would switch that off.
+
+**When to patch, and whether to pause the game's threads while doing it.** The owner asked that
+pausing be looked at again. The size check must be changed before the game reads its settings,
+which happens just after Steam unwraps the code. M2's loader polls and patches at about that
+moment; nobody has measured which comes first. And pausing was left out of M2 as the one step
+that could hang the game. What the research found:
+
+- Pausing threads from inside the process can deadlock: a paused thread may hold the heap lock or
+  the loader lock that the patcher then needs. Microsoft's own engineers describe it and advise
+  doing it from another process. MinHook and Detours pause; safetyhook has moved away from it;
+  KotOR Patch Manager does not; KMRP does, and its notes never record a thread caught in a site.
+- The risk for M3 is not a half-written instruction. It is arriving late.
+- Ultimate ASI Loader solves "be early" another way: it borrows a few of the program's Windows
+  import slots and acts on the first call that comes from the program's own code.
+
+## Decision
+
+- **Widescreen is the two numbers of the 800x600 test** (`0x005F0C65`, `0x005F0C6F`), written in
+  place. Nothing else of the engine is changed in M3. Sizes are limited to 1920x1080, 1920x1200
+  and 3840x2160 until the interface is rescaled; the installer and the loader share the list.
+- **The start gate.** With widescreen on, `DllEntry` points the game's import slots for
+  `GetVersion`, `GetVersionExA`, `GetStartupInfoA` and `GetCommandLineA` (those it imports by name)
+  at small wrappers. A call from Steam's wrapper passes through. The first call from the game's
+  own code puts the slots back and waits, at most three seconds, for the loader's thread, which
+  is still the only code that reads files, logs, checks and patches.
+- **No thread is paused.** While the patches are written the game's only thread is inside an
+  ordinary function call of ours.
+- **Late is late.** If the gate is not reached within 250 ms of the code being unwrapped,
+  widescreen is not applied and the log says so. The crash guards and the graphics fix still are.
+- **Blast radius.** With widescreen off no gate is set and the loader does what M2's did.
+- **Loader-lock rule, reworded:** under the loader lock, nothing that waits and no library
+  loading; one small file read (`relight.cfg`) and a few pointer writes are allowed.
+- **Crash guard from the log**, no marker file: `applying`, then `healthy` after 30 s or `exit` on
+  a clean close. A previous log with `applying` and neither of the others is a strike. One strike
+  skips the next start; two in a row stay off until `relight install` removes the log.
+- **The save-leak fix stays out.** Upstream published no analysis of who owns the buffer. A
+  separate diagnostic build (`native/diag`, never inside `relight.exe`) can collect the code
+  needed to judge it on the owner's PC.
+
+## Consequences
+
+Far less engine patching than planned, and nothing copied from KMRP's recipe. The gate rests on
+facts that cannot be checked without the game: which of those functions the exe imports
+(`relight status --json` reports them from the file) and that Steam's wrapper leaves the import
+table alone. If either is false the gate is never reached, widescreen does not apply, and
+`relight verify` says so. None of this has run yet; the owner's PC is the first test. Full-size
+movies, in-game resolution switching and the hardware-mipmap workaround wait for that run.

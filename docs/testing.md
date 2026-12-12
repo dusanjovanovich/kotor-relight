@@ -7,9 +7,9 @@
 | Unit | `tests/Relight.Core.Tests` | Parsers, locator, inspector, each doctor check, the layering rules; the change engine (`ChangeTests`), also on a real folder (`RealDiskTests`); the ini editor and the DLL reader (`FileFormatTests`) | `check` |
 | Command line | `tests/Relight.Cli.Tests` | Real argument parsing and real drawing, in-process, against a fake PC; output pinned by snapshots | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes | `verify` |
-| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser, the exact stub bytes and jump targets, no shared page with the graphics fix | `verify` |
-| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports sixteen `kernel32.dll` functions and nothing else, carries the pin, and links to the same bytes twice | `verify` |
-| Loader run | `eng/wine-test.ps1` | The loader inside a stand-in game: seven scenarios. Needs Windows or Wine; otherwise it prints `skip` in the gate output | `verify` |
+| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser (switches and numbers), the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input, the crash guard's rule, no shared page with the graphics fix | `verify` |
+| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports seventeen `kernel32.dll` functions and nothing else, carries the pin, and links to the same bytes twice | `verify` |
+| Loader run | `eng/wine-test.ps1` | The loader inside a stand-in game: thirteen scenarios. Needs Windows or Wine; otherwise it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -70,10 +70,20 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
    fix file changed / missing    -> not loaded, guards still in
    memfix=0                      -> fix loaded, code untouched
    one site one byte off         -> none of the four guards go in
+   widescreen on                 -> gate reached, size check changed, guards in
+   widescreen on, game "late"    -> gate missed, guards in, size check untouched, said plainly
+   a size not on the list        -> ignored
+   last start died / two died    -> nothing applied / stays off
+   last start ended well         -> count cleared
 ```
 
-As of 2026-12-12 this has **not been run**: there is no Wine on the development Mac
-([open question 2](open-questions.md)). The same folder is packed as
+The stand-in also starts the way the Steam build does: its entry point is in `.bind` and plays
+Steam's wrapper (it calls Windows functions the gate watches, which must pass through), then
+"unwraps" the game, and only then runs the game's own code, whose first act is the call the gate
+holds. It has a real-shaped size check at `0x005F0C60` to test widescreen against.
+
+As of 2026-12-12 this has **not been run**. The owner chose to test native code on the Windows
+PC only. The same folder is packed as
 `relight-selftest-<version>-win-x86.zip` so it can be run on a Windows PC by double-clicking
 `run-selftest.cmd`. It touches nothing outside its own folder.
 
@@ -109,7 +119,9 @@ A new gate is not trusted until it has been seen to fail. Each milestone plan li
 failures to try (for M1: a `Console.WriteLine` in Core, Core referencing Infrastructure, a changed
 snapshot, an unformatted file, an edit to a lock file; for M2: a jump distance off by one, a
 renamed forward, an extra import, a changed manifest digit, the loader swapped in before the
-original is kept, the ini written as UTF-8, the confirmation rule dropped).
+original is kept, the ini written as UTF-8, the confirmation rule dropped; for M3: the stub
+builder no longer checking the size list, the crash guard never staying off, the loader's size
+list differing from the installer's, the refresh rate always 60).
 
 ## What cannot be tested here
 
@@ -142,3 +154,31 @@ antivirus program objects, note which one and what it says.
 
 If something goes wrong, the three things to send back are the output of `relight doctor --json`,
 `relight\relight.log` and `logs\K1DriverCompat.log` from the game folder.
+
+### Widescreen (M3), after the steps above have passed
+
+Do the M2 steps first: M3 builds on them. Then, with Relight installed:
+
+| # | Do | What proves it worked |
+|---|---|---|
+| 11 | Run the self-test again from the M3 zip | `fakegame: PASS`; the log has `memfix applied 4/4` |
+| 12 | `relight status --json` | `exe.startCalls` lists at least one function (send the list back); `display.modes` lists your screen's modes |
+| 13 | On the laptop screen: `relight install --resolution native --dry-run`, then without `--dry-run` | The plan sets Width=1920, Height=1200 and a RefreshRate your screen offers; exit code 0 |
+| 14 | Start the game from Steam | It runs at 1920x1200. Menus and HUD are small and centred; the mouse lands where it points; the 3D view fills the screen |
+| 15 | `relight verify` | "Last game start": `widescreen 1920x1200 in place`. In `relight\relight.log`: `gate reached`, `wide applied 1920x1200`, `gate released held=N ms` (send N back) |
+| 16 | On the monitor: `relight install --resolution native` at 1920x1080 and at 3840x2160 | Same as 14 and 15 at each size. After switching screens without reinstalling, `relight doctor` warns that the saved size is not offered |
+| 17 | In the game: anti-aliasing on; change resolution in Options and back; watch a movie (it switches the screen to 640x480 and back, as the original game does) | Note anything odd: a black rectangle, a wrong size after switching, a movie that does not show |
+| 18 | Quit within 30 seconds of starting, then start again | Normal start: quitting cleanly is not a strike |
+| 19 | End the game from Task Manager within 30 seconds, twice in a row; then `relight verify` | After the first: the next start runs without Relight (verify explains). After the second: "switched off until relight install". `relight install` clears it |
+| 20 | Close Steam, start `swkotor.exe` from the game folder | Steam starts the game; widescreen still applies (or verify says "too late") |
+| 21 | `relight install --resolution off`, start the game | Back to the 4:3 size it had; `relight uninstall` afterwards leaves everything as it was before Relight |
+
+If step 15 says `gate missed` or "too late": widescreen did not apply on that start and the game
+ran small. Send the log; that is open question 4, and the answer decides the next step.
+
+### The save-leak diagnostic (optional)
+
+`relight-diag-saveleak-<version>-win-x86.zip` holds a separate build of the loader and a README.
+It is not part of Relight as installed. It writes about 10 KB of the running game's code, as
+text, to `relight\diag-saveleak.txt`, so the question "is that fix safe?" can be answered from
+evidence ([open question 12](open-questions.md)).

@@ -6,6 +6,28 @@ All notable changes to Relight are written here, in the style of
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+Widescreen for the engine. Built and tested on a pretend PC; not yet run on a real game.
+
+### Added
+
+- `relight install --resolution native|WxH|off`: the game at 1920x1080, 1920x1200 or 3840x2160.
+  Menus and HUD keep their original size (small and centred) until a later version.
+- The loader gets in before the game's own code runs (a "start gate") so the size is accepted;
+  if it could not, it says "too late" and leaves the size alone for that start.
+- A crash guard: if the game dies in its first half minute with Relight's changes in, the next
+  start runs without them; twice in a row switches them off until `relight install`.
+- `doctor`: a Screen check (the saved size and refresh rate against the screen now connected).
+- `status`: the widescreen size, the screen's current mode, and in `--json` the screen's modes
+  and which start calls the exe imports.
+- A separate diagnostic build for one open question (the save-game leak fix); not installed.
+
+### Changed
+
+- Install writes a refresh rate the screen offers at the game's size, not always 60.
+- The loader's log is version 2 and stays open while the game runs.
+
 ## [0.1.0] - 2026-12-12
 
 First version that changes anything. Built and tested on a pretend PC; not yet run on a real game.

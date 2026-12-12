@@ -1,6 +1,6 @@
 # 0009: Relight has its own small loader; KotOR Patch Manager's runtime is not used
 
-Status: accepted (2026-12-12). Settles open question 3.
+Status: accepted (2026-12-12). Settles open question 3. Amended by 0013 (the loader-lock rule; thread pausing and the save-leak fix revisited).
 
 ## Context
 
