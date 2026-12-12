@@ -139,7 +139,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var steps = new List<PlanStep>();
         if (existing is null)
         {
-            steps.Add(new PlanStep($"Back up {GameFiles.Proxy}, {profiles.Profile.IniName} and your saves to {journals.FolderFor(game)}", false));
+            steps.Add(new PlanStep($"Back up {GameFiles.Proxy}, {profiles.Profile.IniName} and your saves to Relight's data folder", false));
         }
 
         steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After)));

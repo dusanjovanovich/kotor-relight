@@ -14,15 +14,28 @@ Each promise names what enforces it. The reasoning is in [docs/safety.md](docs/s
 |---|---|
 | No network use of any kind | Banned-API analyzer on every shipped project (`eng/banned/BannedSymbols.Network.txt`); an architecture test on the compiled assemblies |
 | No administrator rights | `asInvoker` in `src/Relight.Cli/app.manifest`; only per-user registry access exists in the code |
-| Never edits the game's exe on disk | There is no code path that writes it; from M2 a test asserts the exe's fingerprint is unchanged by every command |
+| Never edits the game's exe on disk | There is no code path that writes it; `ChangeTests.The_exe_is_never_written` checks its bytes and its timestamp across install, repair and uninstall |
+| Nothing changes without a yes | `BehaviourTests.Nothing_is_changed_without_a_yes`: no terminal, `--no-input`, `--json` without `--yes`, or any answer but y/yes changes no byte |
+| Every change can be undone exactly | `ChangeTests` and `RealDiskTests`: a byte-identical PC after uninstall, also after a crash at any step |
+| The loader loads one known file only | Its SHA-256 is compiled in (`native/loader/k1dc_pin.h`); `eng/native.ps1` and a unit test tie it to `third_party/k1dc/MANIFEST.json` |
+| The loader depends on nothing but Windows | `eng/native.ps1` fails on any import outside a list of sixteen `kernel32.dll` functions |
 | Never changes a game it cannot identify | Exe builds are matched by SHA-256 against a built-in list that cannot be extended at run time |
-| M1 commands change nothing | Tests hash the whole fake game before and after every command |
+| `status`, `doctor`, `verify`, `about` change nothing | Tests hash the whole fake game before and after every command |
 | No game files in the repository | `.gitignore` entries; fixtures are synthetic (`tests/Relight.TestKit/FakeExe.cs`) |
 
 ## What leaves your machine
 
 Nothing. The tool writes one log file per day under `%LOCALAPPDATA%\Relight\logs`. It contains the
-commands you ran and what they found (including your game folder path). It is never sent anywhere.
+commands you ran and what they found (including your game folder path). The loader writes
+`relight\relight.log` in the game folder each time the game starts. Neither is ever sent anywhere.
+
+## About the loader and antivirus programs
+
+`binkw32.dll` in the game folder is replaced by a small DLL that passes video calls on and loads
+one more DLL. That is the same shape some malware has, so an antivirus program may ask about it.
+Relight never asks you to add an exclusion. The loader is under 20 KB, not packed, built from
+`native/loader` (about 400 lines of C you can read), imports sixteen ordinary Windows functions,
+and will only load a file whose fingerprint is compiled into it.
 
 ## Releases
 

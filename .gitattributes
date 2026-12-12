@@ -7,5 +7,8 @@
 *.gif binary
 *.ico binary
 *.dll binary
+*.asi binary
 *.exe binary
 *.verified.txt text eol=lf
+# Third-party files are kept byte for byte as published.
+third_party/** -text

@@ -1,9 +1,11 @@
 # How it works: a learning series
 
-Status: written 2026-12-12, during milestone M1 (foundation). Relight is not finished. Only a read-only
-command-line tool exists (`relight`, `relight status`, `relight doctor`, `relight about`). Everything else in this
-series is either "how this kind of modding works" or "what Relight will do (planned for milestone Mx)".
-Nothing here has been run by us in the real game.
+Status: written 2026-12-12 during milestone M1, updated the same day for M2. Relight is not finished. The
+command-line tool can now install, verify and remove the first fixes (the loader, the Intel graphics fix and
+four crash guards); widescreen is still to come. Everything else in this series is either "how this kind of
+modding works" or "what Relight will do (planned for milestone Mx)". The installer is tested against a fake
+game only, and the code that runs inside the game is built and inspected but has not been run. Nothing here
+has been run by us in the real game.
 
 This series is for a software developer who has never modded a game. After reading it you should understand
 how an old Windows game is changed without its source code, how this particular game (Star Wars: Knights of
@@ -18,12 +20,12 @@ Read the chapters in order the first time. Each one builds on the terms of the o
 | 1 | [How an old PC game is modded](01-how-an-old-pc-game-is-modded.md) | Files on disk vs the running game; the four kinds of mod | full |
 | 2 | [Inside swkotor.exe](02-inside-swkotor-exe.md) | What an exe file contains; addresses; the known builds and their fingerprints | full |
 | 3 | [Steam's wrapper](03-steams-wrapper.md) | Why the Steam exe cannot be edited on disk, and the timing problem that follows | full |
-| 4 | [Getting code into the game](04-getting-code-into-the-game.md) | The `binkw32.dll` proxy and the loader chain | full |
-| 5 | [Hooks and byte patches](05-hooks-and-byte-patches.md) | How running code is changed, and how that is made safe | full |
-| 6 | [Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md) | Missing lighting, fog, reflections, broken grass, and the fix | short; expanded in M2 |
+| 4 | [Getting code into the game](04-getting-code-into-the-game.md) | The `binkw32.dll` proxy, Relight's own loader, and why it replaced upstream's | full |
+| 5 | [Hooks and byte patches](05-hooks-and-byte-patches.md) | How running code is changed and made safe; the four crash guards as a worked example | full |
+| 6 | [Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md) | Missing lighting, fog, reflections, broken grass; Synchro's fix and how Relight ships it | full |
 | 7 | [Widescreen](07-widescreen.md) | What the engine assumes about screen size and what must change | short; expanded in M3 and M4 |
 | 8 | [How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md) | Method, tools, what is proven and what is only inferred | full |
-| 9 | [What Relight changes on your PC](09-what-relight-changes-on-your-pc.md) | The exact inventory, and how undo works | full |
+| 9 | [What Relight changes on your PC](09-what-relight-changes-on-your-pc.md) | The exact inventory, the commands, the journal, and how undo decides | full |
 
 If you only want to know whether the tool is safe to run, read chapter 9 first and come back.
 
@@ -43,8 +45,8 @@ If you only want to know whether the tool is safe to run, read chapter 9 first a
 
 | Milestone | Result | State on 2026-12-12 |
 |-----------|--------|---------------------|
-| M1 | Foundation: repository, docs, read-only `relight status` / `relight doctor` / `relight about` | in progress |
-| M2 | Safe install and uninstall, the loader, the Intel graphics fix, memory-safety patches | planned |
+| M1 | Foundation: repository, docs, read-only `relight status` / `relight doctor` / `relight about` | done |
+| M2 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | built; not yet run on Windows |
 | M3 | Our own native DLL with the widescreen engine changes | planned |
 | M4 | Menus, HUD and fonts at any size | planned |
 | M5 | Hardening and release | planned |
@@ -73,6 +75,7 @@ Sources are named in one of three ways:
 - A named external project or page, for example KOTOR Patch Manager (KPM, by Lane Dibello and contributors,
   MIT) or K1 Modern Driver Compatibility (by Synchro, MPL-2.0).
 - "Relight plan" - a decision of our own that is written down but not built yet.
+- "Relight source" or a test name - our own code, with the test that proves the statement.
 
 ### Legend for the "Checked by us?" column
 
@@ -83,11 +86,15 @@ Sources are named in one of three ways:
 | No - upstream says untested | Upstream itself states it was never tested (in the game, on Intel, or at 4K). Doubly uncertain. |
 | Synthetic file only | We tested our own code against a made-up stand-in file with the documented bytes at the documented places. Never against a real game file. |
 | Not built yet | Our own design. It is planned for the milestone named and does not exist. |
-| Our own code, read; not yet run on a Windows PC | A statement about what the M1 tool does, taken from its source. Used in chapter 9 only. |
+| Our own code, read; not yet run on a Windows PC | A statement about what the tool does, taken from its source. |
+| Tested on a fake game | Our installer run by automated tests against a made-up game folder (in memory, or a real folder on macOS). Never on Windows, never against the real game. |
+| Unit-tested | A small piece of our code checked on the build machine. |
+| Built and inspected; not yet run inside a game | Our native code: compiled for 32-bit Windows and its file examined (imports, exports), but never started. |
 | No - code reading only | We read upstream's source code ourselves and did not run it. |
 
-As of 2026-12-12 no row in this series says "Yes". We have not run the real game with any change, and we have
-not opened a real `swkotor.exe` in any tool. When a later milestone verifies a fact, its row is updated in
+As of 2026-12-12 the only rows that say "Yes" are about files we inspected without running them (the pinned
+graphics fix's fingerprint and export list). We have not run the real game with any change, and we have not
+opened a real `swkotor.exe` in any tool. When a later milestone verifies a fact, its row is updated in
 the same commit.
 
 ### How much weight to give upstream

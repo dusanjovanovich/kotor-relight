@@ -7,6 +7,9 @@ param([int]$Floor = 70, [switch]$NoExit)
 Set-Location $RepoRoot
 $results = Join-Path $RepoRoot 'artifacts/coverage'
 
+# The native build comes first: the .NET build embeds the loader it produces.
+Step 'native build' { & "$PSScriptRoot/native.ps1" }
+Step 'loader run test' { & "$PSScriptRoot/wine-test.ps1" }
 Step 'format' { dotnet format Relight.slnx --verify-no-changes --no-restore }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
 Step 'tests with coverage' {
@@ -48,7 +51,6 @@ Step 'dependency audit' {
     $report = dotnet list Relight.slnx package --vulnerable --include-transitive 2>&1 | Out-String
     if ($report -match 'has the following vulnerable packages') { throw $report }
 }
-Step 'native build' { & "$PSScriptRoot/native.ps1" }
 Step 'docs' { & "$PSScriptRoot/docs-check.ps1" }
 if ($NoExit) { if ($Failures.Count -gt 0) { exit 1 }; return }
 Complete 'verify'

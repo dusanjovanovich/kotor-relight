@@ -301,6 +301,11 @@ internal static class ChangeView
         screen.Heading(proposal.Title);
         var head = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
         head.AddRow(screen.Muted("Game folder"), Markup.Escape(proposal.GamePath ?? "(not found)"));
+        if (proposal.DataFolder is not null)
+        {
+            head.AddRow(screen.Muted("Data folder"), Markup.Escape(proposal.DataFolder));
+        }
+
         screen.Console.Write(head);
         screen.Line();
         screen.Heading("Plan");

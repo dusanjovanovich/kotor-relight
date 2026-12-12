@@ -10,9 +10,9 @@ public static class Credits
     public static IReadOnlyList<Credit> All { get; } =
     [
         new("RaymanGT (RayesDiyab)", "KMRP - KOTOR Modern Restoration Patch", "GPL-3.0", "Relight is derived from it: engine changes, hook tables, layout engine.", "github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch"),
-        new("Lane Dibello and contributors", "KotOR Patch Manager", "MIT", "The in-memory patch loader and its crash fixes.", "github.com/LaneDibello/Kotor-Patch-Manager"),
-        new("VexFlint", "KotOR1 Engine Fixes", "see project", "Original research behind several crash fixes.", "deadlystream.com/files/file/3023-kotor1-engine-fixes"),
-        new("Synchro", "K1 Modern Driver Compatibility", "MPL-2.0", "The graphics fix for modern Intel and AMD drivers, bundled unmodified.", "codeberg.org/Synchro/kotor-modern-driver-compatibility"),
+        new("Lane Dibello and contributors", "KotOR Patch Manager", "MIT", "The patch format and proxy idea the loader follows, and the home of the crash guards.", "github.com/LaneDibello/Kotor-Patch-Manager"),
+        new("VexFlint", "Texture Bucket Memory Safety and Grass Buffer Double Free", "MIT", "The four crash guards the loader applies, byte for byte.", "github.com/LaneDibello/Kotor-Patch-Manager"),
+        new("Synchro", "K1 Modern Driver Compatibility", "MPL-2.0", "The graphics fix for modern Intel and AMD drivers, bundled unmodified (2.0.1).", "codeberg.org/Synchro/kotor-modern-driver-compatibility"),
         new("ndix UR", "KotOR High Resolution Menus", "GPL-3.0", "The menu layout rules that widescreen menus derive from.", "deadlystream.com/files/file/1159-kotor-high-resolution-menus"),
         new("D3M0", "High FPS Fixes", "MIT", "Optional fix for screens faster than 60 Hz.", "github.com/LaneDibello/Kotor-Patch-Manager"),
     ];

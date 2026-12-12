@@ -4,10 +4,12 @@
 
 | Level | Project | What it proves | Runs in |
 |---|---|---|---|
-| Unit | `tests/Relight.Core.Tests` | Parsers, locator, inspector, each doctor check, the layering rules | `check` |
+| Unit | `tests/Relight.Core.Tests` | Parsers, locator, inspector, each doctor check, the layering rules; the change engine (`ChangeTests`), also on a real folder (`RealDiskTests`); the ini editor and the DLL reader (`FileFormatTests`) | `check` |
 | Command line | `tests/Relight.Cli.Tests` | Real argument parsing and real drawing, in-process, against a fake PC; output pinned by snapshots | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes | `verify` |
-| Native inspection | `eng/native.ps1` | The 32-bit files have the expected machine type, exports and imports | `verify` |
+| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser, the exact stub bytes and jump targets, no shared page with the graphics fix | `verify` |
+| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports sixteen `kernel32.dll` functions and nothing else, carries the pin, and links to the same bytes twice | `verify` |
+| Loader run | `eng/wine-test.ps1` | The loader inside a stand-in game: seven scenarios. Needs Windows or Wine; otherwise it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -24,6 +26,56 @@ header with the documented layout (five sections ending in `.bind` for Steam, fo
 unwrapped build), and the documented original bytes at the places patches will look at. It
 contains no byte of the real game. `FakeGame` teaches a test profile its fingerprint; the shipped
 program cannot be taught, so in end-to-end tests the fake exe is, correctly, "Unknown".
+
+`FakeDll` builds small 32-bit DLLs with a real export table: the game's video library, Relight's
+loader, another mod's proxy. `FakePayloadStore` is the bundled payload with real fingerprints.
+`game.Rig()` wires Core's services to the fake PC the way `RelightApp` wires them to the real
+one; `game.Snapshot()` is every file's fingerprint plus the registry, for "nothing changed" and
+"byte-identical after undo"; `game.SteamVerify()` does what Steam's file check does.
+
+## Testing changes
+
+Every promise about install and undo is a test in `ChangeTests`:
+
+| Promise | How it is tested |
+|---|---|
+| Undo is exact | Install, uninstall, compare `Snapshot()` with the one taken before |
+| A crash at any moment is recoverable | The engine calls `Checkpoint` after each step. The test counts the checkpoints, then, for each one, starts fresh, throws there, builds new services (nothing in memory survives a crash) and undoes or finishes |
+| The game can always start | After each simulated crash: `binkw32.dll` is the game's own, or it is the loader and `relight_bink.dll` is the game's own |
+| The exe is never written | Bytes and last-write time before and after |
+| Nothing happens without a yes | `BehaviourTests`: eight ways of not saying yes, each leaving the snapshot equal |
+
+`RealDiskTests` repeats the core of this on a real temporary folder, because the in-memory disk is
+forgiving about flushing, renaming over a file and read-only flags.
+
+## The stand-in game
+
+`native/testgame/fakegame.c` builds `fakegame.exe`: to the loader it looks like the Steam build
+(loaded at `0x00400000`, five sections, one called `.bind`, image size `0x4C3000`). At start the
+places the crash guards patch are empty ("still wrapped"); 300 ms later they get the original
+bytes, each inside a tiny callable function ("unwrapped"). After the loader has had time to work,
+the exe calls those functions and checks what they do. Next to it sit a stand-in video library
+and a stand-in graphics fix that only leaves a file behind when it is loaded.
+
+```
+ eng/native.ps1  ──►  native/build/selftest/
+                        fakegame.exe          the stand-in game
+                        binkw32.dll           the loader (pinned to the stand-in fix)
+                        relight_bink.dll      stand-in video library
+                        relight\*.asi, .cfg   stand-in fix, settings
+
+ eng/wine-test.ps1 runs it seven ways:
+   everything on                 -> fix loaded, four guards in
+   enabled=0 / no config         -> game untouched
+   fix file changed / missing    -> not loaded, guards still in
+   memfix=0                      -> fix loaded, code untouched
+   one site one byte off         -> none of the four guards go in
+```
+
+As of 2026-12-12 this has **not been run**: there is no Wine on the development Mac
+([open question 2](open-questions.md)). The same folder is packed as
+`relight-selftest-<version>-win-x86.zip` so it can be run on a Windows PC by double-clicking
+`run-selftest.cmd`. It touches nothing outside its own folder.
 
 ## Snapshots
 
@@ -55,11 +107,38 @@ it becomes true; lower it only with a reason in the commit message.
 
 A new gate is not trusted until it has been seen to fail. Each milestone plan lists the deliberate
 failures to try (for M1: a `Console.WriteLine` in Core, Core referencing Infrastructure, a changed
-snapshot, an unformatted file, an edit to a lock file).
+snapshot, an unformatted file, an edit to a lock file; for M2: a jump distance off by one, a
+renamed forward, an extra import, a changed manifest digit, the loader swapped in before the
+original is kept, the ini written as UTF-8, the confirmation rule dropped).
 
 ## What cannot be tested here
 
-Anything that needs the real game, a real Windows registry or a real graphics driver. Those are
-tested by the owner on Windows, with `relight doctor --json` and the logs as the report format.
-From M3 a stand-in "game" exe (`native/proof/fakegame.c` grows into it) lets patches be tried
-under Wine or in a virtual machine.
+Anything that needs the real game, a real Windows registry, a real graphics driver, Steam, or
+Microsoft Defender. As of 2026-12-12 that includes every line of the loader running inside a
+process. Those are tested by the owner on Windows.
+
+## First run on a real PC
+
+Back-out, at any point: Steam > the game > Properties > Installed Files > "Verify integrity of
+game files", then delete `relight_bink.dll` and the `relight` folder from the game folder.
+
+**Step 0, optional but recommended: the self-test, without the game.** Unzip
+`relight-selftest-<version>-win-x86.zip` anywhere, double-click `run-selftest.cmd`. A pass ends
+with `fakegame: PASS`, exit code 0, and a log saying `k1dc loaded` and `memfix applied 4/4`. If an
+antivirus program objects, note which one and what it says.
+
+| # | Do | What proves it worked |
+|---|---|---|
+| 1 | `relight doctor` | No `[FAIL]` lines |
+| 2 | `relight status --json` and keep the output | It contains `bink.sha256` (send it back so it can be pinned) and `"kind": "Original"` |
+| 3 | `relight install --dry-run` | A nine-step plan; nothing changed (`relight verify` says not installed) |
+| 4 | `relight install`, answer `y` | Ends with "Relight is installed."; `echo %ERRORLEVEL%` is 0 |
+| 5 | Wait ten seconds, `relight verify` | "The install is whole." Windows Security > Protection history shows nothing new |
+| 6 | Start the game from Steam, load a save, look around, quit | It starts. Walls and characters are lit; grass on Dantooine has no streaks; a movie plays; saving and loading work |
+| 7 | `relight verify` | "Last game start": graphics fix loaded, crash guards applied, `hooks installed=28/28`, accepted by the game |
+| 8 | In the game folder, `relight\relight.cfg`: change `enabled=1` to `enabled=0`, start the game | Looks as it did before Relight; `relight verify` says the loader stopped. Change it back |
+| 9 | Steam "Verify integrity of game files", then `relight status` | "the game's own video library is back"; `relight install` repairs it |
+| 10 | `relight uninstall`, then `relight status --json` | "Relight is removed."; `bink.sha256` equals the value from step 2; the `relight` folder is gone |
+
+If something goes wrong, the three things to send back are the output of `relight doctor --json`,
+`relight\relight.log` and `logs\K1DriverCompat.log` from the game folder.

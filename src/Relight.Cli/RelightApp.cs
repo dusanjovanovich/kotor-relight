@@ -110,6 +110,7 @@ public static class RelightApp
                 return new Proposal(
                     "Install",
                     state.Location.Path,
+                    state.Location.Path is null ? null : journals.FolderFor(state.Location.Path),
                     plan.Steps,
                     plan.Notes,
                     plan.Refusals,
@@ -193,6 +194,7 @@ public static class RelightApp
                     return new Proposal(
                         restore ? "Restore" : "Uninstall",
                         state.Location.Path,
+                        state.Location.Path is null ? null : journals.FolderFor(state.Location.Path),
                         steps,
                         notes,
                         refusals,

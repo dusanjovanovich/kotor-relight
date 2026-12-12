@@ -7,9 +7,9 @@ same names (a test keeps the two in step). Details of what is reused under which
 | Who | Work | Licence | How Relight uses it |
 |---|---|---|---|
 | RaymanGT (RayesDiyab) | [KMRP - KOTOR Modern Restoration Patch](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch) | GPL-3.0 | Relight is derived from it: the engine changes, hook tables and the run-time layout engine (from milestone M3). |
-| Lane Dibello and contributors | [KotOR Patch Manager](https://github.com/LaneDibello/Kotor-Patch-Manager) | MIT | The in-memory patch loader and its crash fixes (from M2). |
-| VexFlint | [KotOR1 Engine Fixes](https://deadlystream.com/files/file/3023-kotor1-engine-fixes/) | see project | Original research behind several crash fixes that the patch manager carries. |
-| Synchro | [K1 Modern Driver Compatibility](https://codeberg.org/Synchro/kotor-modern-driver-compatibility) | MPL-2.0 | The graphics fix for modern Intel and AMD drivers, bundled unmodified (from M2). |
+| Lane Dibello and contributors | [KotOR Patch Manager](https://github.com/LaneDibello/Kotor-Patch-Manager) | MIT | The patch format and proxy idea Relight's loader follows, the list of video functions it forwards, and the home of the crash guards below. |
+| VexFlint | Texture Bucket Memory Safety and Grass Buffer Double Free (in KotOR Patch Manager) | MIT | The four crash guards Relight's loader applies, byte for byte. |
+| Synchro | [K1 Modern Driver Compatibility](https://codeberg.org/Synchro/kotor-modern-driver-compatibility) | MPL-2.0 | The graphics fix for modern Intel and AMD drivers, bundled unmodified (version 2.0.1). |
 | ndix UR | [KotOR High Resolution Menus](https://deadlystream.com/files/file/1159-kotor-high-resolution-menus/) | GPL-3.0 | The menu layout rules that widescreen menus derive from (from M4). |
 | D3M0 | High FPS Fixes (distributed with KotOR Patch Manager) | MIT | Optional fix for screens faster than 60 Hz (M5). |
 

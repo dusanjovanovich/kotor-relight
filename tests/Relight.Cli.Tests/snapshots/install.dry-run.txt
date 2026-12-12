@@ -1,8 +1,9 @@
 INSTALL
   Game folder   {PC}/Steam/steamapps/common/swkotor
+  Data folder   {PC}/RelightData/games/{id}
 
 PLAN
-   1 Back up binkw32.dll, swkotor.ini and your saves to {PC}/RelightData/games/{id}
+   1 Back up binkw32.dll, swkotor.ini and your saves to Relight's data folder
    2 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,
      unmodified)
    3 Add relight\relight.cfg  (graphics fix on, crash fixes on)

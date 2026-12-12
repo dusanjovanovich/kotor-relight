@@ -30,6 +30,7 @@ internal sealed record ChangeReport(
 internal sealed record Proposal(
     string Title,
     string? GamePath,
+    string? DataFolder,
     IReadOnlyList<PlanStep> Steps,
     IReadOnlyList<string> Notes,
     IReadOnlyList<string> Refusals,

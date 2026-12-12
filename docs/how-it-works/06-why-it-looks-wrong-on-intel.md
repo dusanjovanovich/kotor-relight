@@ -1,8 +1,9 @@
 # 6. Why it looks wrong on Intel
 
-Status: short chapter, written 2026-12-12 (M1). **Expanded in M2**, when the fix is installed and tested for
-the first time. Everything here comes from the fix's author (Synchro) and from KMRP's notes. Nobody in
-either project reports a test on our target chip, the Intel Arc 140V.
+Status: written 2026-12-12 (M1), expanded the same day for M2. `relight install` now installs the fix and
+Relight's loader loads it. Neither has been run in the game by us yet: the first test is the owner's, on an
+Intel Arc 140V. Everything about what the fix does comes from its author (Synchro), its source and KMRP's
+notes. Nobody in either project reports a test on that chip.
 
 On a modern Intel or AMD graphics chip, the unmodified game runs but looks flat: no proper lighting on walls
 and floors, no fog, no reflections, and grass that tears across the sky in streaks. This is not a broken
@@ -94,9 +95,50 @@ What it writes, per its published hook table:
 Its log file tells whether it worked: a line `hooks installed=28/28`, then
 `capability ati_fragment_shader=accepted`.
 
-How Relight plans to use it (M2): bundled **unmodified**, as the author's released binary, pinned by its
-SHA-256, with its licence and a pointer to its source. Loaded as a patch by the loader of chapter 4 (it
-needs loader version 0.7.2 or later). Relight will not rebuild or alter it.
+## How the fix starts and how it reports
+
+The fix is an ordinary DLL. From its source (Rust), read on 2026-12-12:
+
+```
+   loaded into the game ──► its entry function only starts a thread
+                                   │
+                                   ▼
+        every 5 ms, for at most 10 s: do all 28 sites hold their original bytes?
+        (on Steam they do not until the wrapper has unwrapped the code, chapter 3)
+                                   │
+                                   ▼
+        install each site on its own ──► log: hooks installed=28/28 waited=0.345
+                                   │
+                                   ▼
+        the game sets up its renderer and asks the capability question
+                                   │
+                                   ▼
+                                  log: capability ati_fragment_shader=accepted
+```
+
+| What | Detail |
+|------|--------|
+| Sites | Fixed addresses, one table for the Steam, GOG and CD builds of 1.03; each site's original bytes are checked |
+| If a site does not match | That site is skipped and named in the log (`hook 0x... holds ...`); the others still go in. `hooks nothing matched` means no site matched at all |
+| The second log line | Proves the fix was in place **before** the renderer started. Without it, the fix arrived too late for that run |
+| Log file | `logs\K1DriverCompat.log`, rewritten at each start |
+| Settings file | `K1DriverCompat.ini`, created on first run |
+| Where those two files go | Relative to the working directory, which is the game folder when the game is started from Steam. Relight's loader never changes the working directory |
+| Game settings | On first run the fix turns on Soft Shadows and Frame Buffer effects in the game's options, because they work again |
+
+`relight verify` and `relight status` read both log lines and show them (chapter 9).
+
+## How Relight ships it
+
+| Question | Answer |
+|----------|--------|
+| Which file | The **standalone** build of 2.0.1, `k1-modern-driver-compatibility.asi` (596,992 bytes), from the author's release page on Codeberg, downloaded 2026-12-12 |
+| Changed by us? | No. It is shipped byte for byte under MPL-2.0, with its licence, its third-party notices and a pointer to its source in `relight\LICENSES.txt` |
+| How it is pinned | SHA-256 `E6DB3BE49EACC0A0F9A60A3909F5E29B9B44618DEB6D221CF6BB02DC20DF1CB7`, recorded in `third_party/k1dc/MANIFEST.json` and compiled into the loader. The installer checks it before copying; the loader checks it again at every game start and loads nothing else |
+| How it is loaded | By Relight's loader (chapter 4). No ASI loader, no KOTOR Patch Manager: the file has no start-up function for an ASI loader to call, so loading it is all that is needed |
+| Next to Relight's crash guards | The guards' four sites share no byte and no 4 KB memory page with these 28 (unit-tested, chapter 5) |
+| A second copy | A player's own `k1-modern-driver-compatibility.asi` in the game folder is a conflict: `relight install` refuses until it is removed. Two copies must not run together |
+| Switching it off | `relight install --without-graphics-fix`, or `k1dc=0` in `relight\relight.cfg` |
 
 ## A side effect: hardware mipmaps
 
@@ -114,9 +156,10 @@ stored answer back to "the chip can do it", but only if the driver really lists 
 really does not list the ATI extension. KMRP reported the finding to Synchro and intends to remove the
 workaround when K1DC fixes it.
 
-For Relight: the workaround is planned as part of our own DLL (M3). M2 ships K1DC without it. How much the
-stall matters without KMRP's large art files is not established. The workaround itself is untested on Intel
-and AMD.
+For Relight: the workaround is planned as part of our own DLL (M3). M2 ships the fix without it. How much
+the stall matters without KMRP's large art files is not established: slow texture loads (hitches when a menu
+or an area opens) are the thing to watch for in the first test. The fix's own documentation does not mention
+this side effect. The workaround itself is untested on Intel and AMD.
 
 ## The config-only fallback
 
@@ -136,13 +179,15 @@ in place these settings can be turned on again.
 |----------|-------|
 | K1DC on an Intel Arc 140V | No report found anywhere. Synchro's Intel results come from testers' logs on other Intel chips. |
 | K1DC on Intel or AMD, tested by KMRP | "We have not tested AMD or Intel at all" (KMRP). KMRP ran it only on an NVIDIA RTX 3080 and did not compare the picture before and after. |
-| K1DC arriving late on Steam (chapter 3) | It must be in place before the game sets up its renderer. Whether it always is, on Steam, is not established. |
+| The fix under Relight's loader | Never run. The loader and the pinned file have each been inspected, not started together. |
+| K1DC arriving late on Steam (chapter 3) | It must be in place before the game sets up its renderer. Its guide says it works however the game is started; KMRP saw it take effect on Steam with an older version. Whether it always wins the race is not established. The `capability ... accepted` log line answers it for each run. |
 | The mipmap workaround on Intel | Untested upstream. |
 | K1DC with content mods | KMRP's maintainer reports crashes when loading some areas with certain mods, only with K1DC on (KMRP issue 15, open). Cause unmeasured. |
-| Anti-aliasing with a non-default brightness setting | A black screen was reported in this combination (K1DC interplay); details not established by us. |
+| Anti-aliasing with a non-default brightness setting | KMRP had a black screen in this combination and traced it to its own off-screen frame code, which Relight does not have. Not expected here; not tested. |
+| A scene hang on AMD | One upstream report (KMRP issue 78) suspects the fix's 2.0 changes. Unverified. |
 
-The first real test will be on the owner's laptop in M2. Until then, treat this chapter as a description of
-what should happen.
+The first real test is the owner's, with the v0.1.0 zip. Until then, treat this chapter as a description of
+what should happen. The fix's own issue tracker had no entries, open or closed, on 2026-12-12.
 
 ## How we know
 
@@ -156,14 +201,22 @@ what should happen.
 | 28 sites = 18 detours + 10 byte patches; the site addresses; 9 import slots | KMRP: `docs/third-party-driver-compat.md` (section 2), read from K1DC's `kotor1.hooks.toml` | No - from upstream docs |
 | Drops a `glFinish` that blocks more than 4 s on Intel Windows | Research archive (F3), from K1DC's release notes | No - from upstream docs |
 | Log lines `hooks installed=28/28`, `capability ati_fragment_shader=accepted` | Research archive (Part 3, step 1 facts); KMRP: `docs/third-party-driver-compat.md` (section 4) | No - from upstream docs |
-| Version 2.0.1 (2026-10-25), MPL-2.0, needs loader 0.7.2 or later | KMRP: `docs/third-party-driver-compat.md` ("How it is installed", section 9) | No - from upstream docs |
+| Version 2.0.1 (2026-10-25), MPL-2.0 | Its release page and `LICENSE`; KMRP: `docs/third-party-driver-compat.md` | No - from upstream docs |
+| The pinned file: 596,992 bytes, SHA-256 `E6DB3BE4...DF1CB7`, from the release zip (SHA-256 `A1B4F998...`) | Downloaded 2026-12-12; matches what we recorded on 2026-12-08; `third_party/k1dc/MANIFEST.json`; a test and the native build compare the file, the manifest and the loader's pin | Yes for the fingerprint. The file has never been loaded by us |
+| Start-up: thread from the entry function, 5 ms / 10 s wait, each site on its own, fixed addresses for three builds | Its source (`standalone.rs`, `hooks.rs`), read 2026-12-12 | No - code reading only |
+| No start-up function for an ASI loader; its exports and imports | `llvm-readobj` on the pinned file | Yes (file inspected, not run) |
+| Log and settings files are relative to the working directory | Its source (`logging.rs`) | No - code reading only |
+| Turns on Soft Shadows and Frame Buffer on first run | Its `INSTALLING-STANDALONE.md` | No - from upstream docs |
+| The fix's issue tracker was empty on 2026-12-12 | Codeberg | No - looked once |
 | Hardware-mipmap side effect, 0.9 s stalls, the workaround and its condition | KMRP: `docs/third-party-driver-compat.md` (section 5, "Hardware mipmaps") | No - from upstream docs (measured there on NVIDIA only) |
 | The workaround on Intel or AMD | same | No - upstream says untested |
 | `Grass=0` as the config-only cure; one report that it did not help | Research archive (Part 1, "Dantooine grass"; Steam discussions) | No - from upstream docs |
 | KMRP never tested AMD or Intel; only launched on an RTX 3080 | KMRP: `docs/third-party-driver-compat.md` (section 5, "Untested by us") | No - upstream says untested |
 | No Arc 140V report exists | Research archive (F3; "Not found" list in Part 1) | No - absence of evidence from our searches |
 | Issue 15: crashes with some mods only with K1DC on | KMRP: `docs/third-party-driver-compat.md` ("Reported mod interaction") | No - from upstream docs |
-| Relight bundles K1DC unmodified in M2; workaround in M3 | Relight plan | Not built yet |
+| Relight installs the fix unmodified and its loader loads only the pinned file | Our own source (`third_party/k1dc/`, `native/loader/loader.c`, `src/Relight.Core/Changes/`) | Installer tested on a fake game; loader built and inspected, not yet run inside a game |
+| The mipmap workaround comes in M3 | Relight plan | Not built yet |
+| AA + brightness black screen was KMRP's own off-screen frame; issue 78 | KMRP: `CHANGELOG.md`, `docs/windows-verification-1.6.md` | No - from upstream docs |
 
 Previous: [5. Hooks and byte patches](05-hooks-and-byte-patches.md) |
 Next: [7. Widescreen](07-widescreen.md)

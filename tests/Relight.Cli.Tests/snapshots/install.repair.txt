@@ -1,5 +1,6 @@
 INSTALL
   Game folder   {PC}/Steam/steamapps/common/swkotor
+  Data folder   {PC}/RelightData/games/{id}
 
 PLAN
    1 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,

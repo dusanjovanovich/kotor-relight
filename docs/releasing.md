@@ -36,7 +36,9 @@ obfuscated. Those are the things antivirus heuristics dislike most (ADR 0005).
 - [ ] `CHANGELOG.md`: move Unreleased under the new version and date.
 - [ ] `THIRD_PARTY_NOTICES.md` matches what ships.
 - [ ] Screenshots are current.
-- [ ] The owner has tried the zip from `eng/pack.ps1` on Windows.
+- [ ] The owner has run the self-test zip and then the first-run checklist in
+      [testing.md](testing.md#first-run-on-a-real-pc) on Windows, with the zip from `eng/pack.ps1`.
+- [ ] The loader's fingerprint in the zip is the one `eng/native.ps1` printed.
 
 ## After the workflow has made the draft
 

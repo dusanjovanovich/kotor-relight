@@ -32,7 +32,7 @@ if (Get-Command cc -ErrorAction SilentlyContinue) {
 
 $tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj'
 $missing = $tools | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
-if ($missing) { Write-Output "native: cross-build skipped (not installed: $($missing -join ', ')). Install with: brew install llvm lld"; exit 0 }
+if ($missing) { Write-Output "native: cross-build SKIPPED (not installed: $($missing -join ', ')). Install with: brew install llvm lld"; exit 0 }
 
 $out = Join-Path $RepoRoot 'native/build/x86-clang'
 Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue

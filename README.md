@@ -7,20 +7,33 @@ the game's exe on disk, and everything it does can be undone.
 
 ![The relight start screen](docs/screens/home.png)
 
-## Status: early, read-only
+## Status: early, not yet tried on a real game
 
-This is milestone M1 of five. Today the tool only **looks**: it finds the game, identifies its exe,
-spots other mods and runs health checks. It changes nothing on your PC. The fixes themselves arrive
-in the next milestones ([docs/plan.md](docs/plan.md)).
+This is milestone M2 of five ([docs/plan.md](docs/plan.md)). The tool can now install its first
+fixes: Synchro's graphics fix for modern drivers, and four crash guards, at the game's own 4:3
+sizes. Widescreen comes in M3 and M4.
 
-| Command | What it does |
-|---|---|
-| `relight` | Start screen and command list |
-| `relight status` | The game, its exe, other mods, current settings |
-| `relight doctor` | Health checks, with advice for each problem |
-| `relight about` | Credits and licences |
+**Everything has been built and tested on a pretend PC only.** The part that runs inside the game
+has not yet been run inside the game. The first real test is the owner's
+([docs/testing.md](docs/testing.md#first-run-on-a-real-pc)). Until that is done, treat it as
+untested.
 
-Options for every command: `--game-dir <folder>`, `--json`, `--no-color`, `--help`.
+| Command | What it does | Changes anything? |
+|---|---|---|
+| `relight` | Start screen and command list | no |
+| `relight status` | The game, its exe, other mods, settings, Relight's own state | no |
+| `relight doctor` | Health checks, with advice for each problem | no |
+| `relight install` | Shows a plan, asks, then installs. Also repairs and updates | yes |
+| `relight verify` | Checks an install and reads what happened the last time the game started | no |
+| `relight uninstall` | Puts back what install changed | yes |
+| `relight restore` | Uninstall, and the game's settings file back exactly as it was | yes |
+| `relight about` | Credits and licences | no |
+
+Options: `--game-dir <folder>`, `--dry-run`, `--yes`, `--no-input`, `--verbosity`, `--json`,
+`--no-color`, `--help`. What exactly is changed, and how it is undone, is in
+[chapter 9](docs/how-it-works/09-what-relight-changes-on-your-pc.md).
+
+![relight install showing its plan](docs/screens/install.png)
 
 ![relight doctor finding problems](docs/screens/doctor-problems.png)
 
@@ -31,6 +44,7 @@ Options for every command: `--game-dir <folder>`, `--json`, `--no-color`, `--hel
 - Ask for administrator rights, or touch anything outside the game folder, your own registry
   settings and its own data folder.
 - Change a game it cannot identify exactly.
+- Change anything before showing you the plan and getting a yes.
 
 The full list, and how each promise is enforced, is in [docs/safety.md](docs/safety.md).
 
@@ -41,11 +55,13 @@ short chapters with diagrams, from "what is an exe" to how this game was reverse
 
 ## Build it yourself
 
-You need the .NET 10 SDK and PowerShell 7. On macOS or Windows:
+You need the .NET 10 SDK and PowerShell 7, and LLVM (clang, lld) for the part that runs inside the
+game. On macOS or Windows:
 
 ```
 pwsh eng/check.ps1      # format, build, tests (fast)
 pwsh eng/verify.ps1     # everything, before a merge
+pwsh eng/native.ps1     # the 32-bit loader, its unit tests and inspection
 pwsh eng/pack.ps1       # the portable Windows zip in artifacts/release
 ```
 

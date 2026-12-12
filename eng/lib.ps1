@@ -13,7 +13,10 @@ function Step {
     try { $output = & $Action 2>&1 | Out-String } catch { $output = "$_`n$($_.ScriptStackTrace)"; $ok = $false }
     if ($LASTEXITCODE -ne 0) { $ok = $false }
     $seconds = [math]::Round($watch.Elapsed.TotalSeconds, 1)
-    if ($ok) {
+    if ($ok -and $output -match '(?m)^.*SKIPPED.*$') {
+        # A step that could not run says so here, so it is never mistaken for a pass.
+        Write-Host ("  skip  {0}: {1}" -f $Name, $Matches[0].Trim())
+    } elseif ($ok) {
         Write-Host ("  ok    {0} ({1}s)" -f $Name, $seconds)
     } else {
         Write-Host ("  FAIL  {0} ({1}s)" -f $Name, $seconds)

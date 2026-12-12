@@ -18,8 +18,13 @@ by its author, and removes large parts of it (the installer, the controller and 
 the art packs, audio changes, Linux and macOS support).
 
 What was changed relative to KMRP is recorded per milestone in `docs/history.md` and, for each reused
-source file, in a header in that file. As of milestone M1 no KMRP source code is in this repository
-yet; M1 contains only Relight's own command-line tool, written from KMRP's and others' published
-research.
+source file, in a header in that file. As of milestone M2 no KMRP source code is in this repository
+yet: the command-line tool and the loader are Relight's own, written from KMRP's and others'
+published research, and the loader deliberately does not follow KMRP's design (docs/adr/0009).
+
+Relight ships one third-party binary, unmodified: K1 Modern Driver Compatibility by Synchro, under
+the Mozilla Public License 2.0. Its source is at
+https://codeberg.org/Synchro/kotor-modern-driver-compatibility . The four crash guards applied by
+the loader are by VexFlint, from KotOR Patch Manager (MIT). See THIRD_PARTY_NOTICES.md.
 
 Everyone whose work Relight builds on is listed in CREDITS.md.

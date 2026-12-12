@@ -33,9 +33,11 @@ using var input = new StringReader("y\n");
 var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "0.1.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, Width: 100, ForceColor: !plain);
 var exit = await RelightApp.RunAsync(args[Math.Min(1, args.Length)..], host);
 
-foreach (var line in (output.ToString() + error).Replace(game.Environment.DataFolder, @"C:\Users\you\AppData\Local\Relight", StringComparison.Ordinal).Split('\n'))
+// Standard error (the question a changing command asks) is shown only when the command failed.
+const string DataFolder = @"C:\Users\you\AppData\Local\Relight";
+foreach (var line in (output.ToString() + (exit == 0 ? string.Empty : error.ToString())).Replace(game.Environment.DataFolder, DataFolder, StringComparison.Ordinal).Split('\n'))
 {
-    await Console.Out.WriteLineAsync(line.Contains(game.Root, StringComparison.Ordinal)
+    await Console.Out.WriteLineAsync(line.Contains(DataFolder, StringComparison.Ordinal) ? line.Replace('/', '\\') : line.Contains(game.Root, StringComparison.Ordinal)
         ? line.Replace(game.Root + "/Steam", @"C:\Program Files (x86)\Steam", StringComparison.Ordinal).Replace('/', '\\')
         : line);
 }

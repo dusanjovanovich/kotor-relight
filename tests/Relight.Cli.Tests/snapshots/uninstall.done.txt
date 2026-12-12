@@ -1,5 +1,6 @@
 UNINSTALL
   Game folder   {PC}/Steam/steamapps/common/swkotor
+  Data folder   {PC}/RelightData/games/{id}
 
 PLAN
    1 Put the game's own binkw32.dll back (first, in one step)

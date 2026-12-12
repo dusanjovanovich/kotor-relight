@@ -7,12 +7,13 @@ BUILT ON THE WORK OF
                                   Relight is derived from it: engine changes, hook tables, layout
                                   engine.
   Lane Dibello and contributors   KotOR Patch Manager (MIT)
-                                  The in-memory patch loader and its crash fixes.
-  VexFlint                        KotOR1 Engine Fixes (see project)
-                                  Original research behind several crash fixes.
+                                  The patch format and proxy idea the loader follows, and the home
+                                  of the crash guards.
+  VexFlint                        Texture Bucket Memory Safety and Grass Buffer Double Free (MIT)
+                                  The four crash guards the loader applies, byte for byte.
   Synchro                         K1 Modern Driver Compatibility (MPL-2.0)
                                   The graphics fix for modern Intel and AMD drivers, bundled
-                                  unmodified.
+                                  unmodified (2.0.1).
   ndix UR                         KotOR High Resolution Menus (GPL-3.0)
                                   The menu layout rules that widescreen menus derive from.
   D3M0                            High FPS Fixes (MIT)

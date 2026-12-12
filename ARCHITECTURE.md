@@ -7,10 +7,12 @@ the big choices are in [docs/adr](docs/adr/README.md).
 
 Two things that ship together:
 
-1. **`relight`**, a portable console tool (C#, .NET 10) that inspects the game install and, from
-   milestone M2, installs, verifies and removes the mod.
-2. **Native code** (C/C++, 32-bit) that runs inside the game and applies the fixes in memory. In M1
-   this is only a toolchain proof in `native/`.
+1. **`relight`**, a portable console tool (C#, .NET 10) that inspects the game install and
+   installs, verifies and removes the mod.
+2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory. Today
+   that is a small loader, `native/loader`, built as `binkw32.dll`; M3 adds the widescreen engine.
+
+The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
 
 ## Hard constraints
 
@@ -18,6 +20,9 @@ Two things that ship together:
 - No network code, no administrator rights, nothing written outside the game folder, the user's
   own registry hive and Relight's data folder.
 - Refuse on unknown state: an exe that is not a known build is never touched.
+- Nothing changes before the plan was shown and confirmed; every change is journalled and undoable.
+- At every instant the game can start: its video library is replaced last and put back first.
+- Inside the game: all or nothing, one pinned file, every outcome in a log.
 - Everything builds and tests on macOS; the game itself needs Windows.
 - No game files, and no real game bytes, in the repository.
 
@@ -36,13 +41,14 @@ Two things that ship together:
                          ┌────────────────────────────────────────────┐
                          │ Relight.Core     no OS, no console         │
                          │  Games/    profile, locator, inspector     │
+                         │  Changes/  journal, planner, engine, state │
                          │  Doctor/   health checks                   │
                          │  Ports/    what Core needs from outside    │
                          └───────────────▲────────────────────────────┘
                                          │ implement the ports
               ┌──────────────────────────┴───────────────┐
               │ Relight.Infrastructure                   │ Relight.Infrastructure.Windows
-              │  environment, log file, simulations      │  registry, process list
+              │  environment, log, payload, lock, sims   │  registry, process list
               └──────────────────────────────────────────┘
 ```
 
@@ -63,6 +69,24 @@ relight doctor
 
 Commands never read the disk themselves: they ask for a `GameState` and work from that.
 
+## How a change runs
+
+```
+relight install
+   │
+   ├─ GameInspector    ──►  GameState (now including what binkw32.dll is and Relight's own state)
+   ├─ InstallPlanner   refusals, or a Journal: every step with its before and after
+   ├─ ChangeFlow       show the plan ──► ask ──► lock ──► plan again (stop if anything moved)
+   └─ ChangeEngine     backups ──► journal on disk ──► steps (staged, flushed, read back, swapped)
+                       the loader over binkw32.dll LAST   ──►  journal "installed"
+
+then, each time the game starts:
+   Windows loads binkw32.dll (ours) ──► video calls are forwarded to relight_bink.dll
+        └─ one thread: check the game ──► read relight.cfg ──► load the pinned fix
+                       ──► wait for Steam to unwrap the code ──► four crash guards, all or none
+                       ──► relight\relight.log   (read back by status, doctor, verify)
+```
+
 ## Where do I put...?
 
 | Thing | Where | How |
@@ -72,14 +96,19 @@ Commands never read the disk themselves: they ask for a `GameState` and work fro
 | A new exe build or mod signature | `src/Relight.Core/Profiles/kotor1-steam.json` | data only; add a test |
 | Something that touches Windows | a port in `Core/Ports`, an adapter in `Infrastructure.Windows`, a fake in `tests/Relight.TestKit` | |
 | Colours, symbols | `src/Relight.Cli/Terminal/Theme.cs` only | |
-| Code that runs inside the game | `native/` | from M3 |
+| A command that changes something | as above, through `ChangeFlow` and `ChangeEngine`; new steps are `JournalOp`s | never write any other way |
+| Code that runs inside the game | `native/loader` (portable logic in its own file, with a unit test) | |
+| A file we ship but did not write | `third_party/<name>/` with a manifest | ADR 0011 |
 | A decision that is expensive to undo | `docs/adr/NNNN-title.md` | `write-adr` skill |
 
 ## Testing in one paragraph
 
 Core and the command line are tested in-process against `FakeGame`, a pretend PC in memory with a
 synthetic exe. `tests/Relight.E2E` runs the built program as a process against the same pretend PC
-written to a temp folder. Output is pinned by text snapshots. See [docs/testing.md](docs/testing.md).
+written to a temp folder. Output is pinned by text snapshots. Changes are tested by crashing the
+engine at every step and demanding a byte-identical PC after undo. The loader's logic is
+unit-tested on the build machine and the built DLL is inspected; running it needs Windows or Wine.
+See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true
 
