@@ -68,6 +68,17 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            if (!plan.Fresh)
+            {
+                // An update or repair of an existing install failed part-way. Tearing a working
+                // install down for that would be worse than the failure: leave it, and say so.
+                return new ChangeResult(ChangeOutcome.Incomplete, done,
+                [
+                    "The update failed: " + e.Message,
+                    "The earlier install was left in place. Run 'relight install' again to finish, or 'relight uninstall' to remove it.",
+                ]);
+            }
+
             var undo = Remove(journal, restoreSettingsFile: false);
             var problems = new List<string> { "The install failed: " + e.Message };
             problems.AddRange(undo.Problems);
@@ -111,7 +122,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 RestoreSettingsFile(journal, done, problems);
             }
 
-            RemoveRuntimeFiles(journal, done);
+            if (problems.Count == 0)
+            {
+                RemoveRuntimeFiles(journal, done);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -166,7 +180,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             }
         }
 
-        return new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, kept.Sha256 ?? string.Empty, null, ["logs"], ops);
+        // Without a record there is no telling which run-time files were the player's own: only the
+        // loader's log, inside Relight's folder, is removed.
+        string[] keep = [.. GameFiles.RuntimeFiles.Where(f => f != GameFiles.LoaderLog), "logs"];
+        return new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, kept.Sha256 ?? string.Empty, null, keep, ops);
     }
 
     /// <summary>What undoing one change means, in words.</summary>
@@ -267,6 +284,11 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
             case OpKind.IniKey:
                 var path = reader.InGame(game, op.Target);
+                if (!files.File.Exists(path) || files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+                {
+                    break; // a record carried over from an earlier install; the file cannot be edited now
+                }
+
                 var ini = IniEditor.Parse(files.File.ReadAllBytes(path));
                 if (ini.Set(op.Section!, op.Key!, op.After!))
                 {
@@ -336,7 +358,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     break;
                 }
 
-                if (state == OpState.Other)
+                if (state == OpState.Other && !reader.IsOurs(journal, op))
                 {
                     problems.Add($"{op.Target} was changed after install. It was left in place.");
                     break;
@@ -354,6 +376,12 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
             case OpKind.IniKey when state == OpState.After && op.Before != op.After:
                 var iniPath = reader.InGame(game, op.Target);
+                if (files.File.GetAttributes(iniPath).HasFlag(FileAttributes.ReadOnly))
+                {
+                    problems.Add($"{op.Target} is read-only, so {op.Key} was not put back to {op.Before ?? "(not set)"}.");
+                    break;
+                }
+
                 var ini = IniEditor.Parse(files.File.ReadAllBytes(iniPath));
                 _ = op.Before is null ? ini.Remove(op.Section!, op.Key!) : ini.Set(op.Section!, op.Key!, op.Before);
                 AtomicFile.Write(files, iniPath, ini.ToBytes());

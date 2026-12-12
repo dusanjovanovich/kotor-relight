@@ -70,11 +70,14 @@ done is read from the disk, so a run cut off at any instant can be finished or u
 ([ADR 0010](adr/0010-journal.md)). At every instant `binkw32.dll` is either the game's own file,
 or Relight's loader with the game's own file beside it, so the game can always start. Undo never
 guesses: a file is removed only if it is still exactly what Relight wrote, a setting is put back
-only if it still holds Relight's value.
+only if it still holds Relight's value. The journal itself is not trusted blindly: one that names
+another folder, or any file that is not one of Relight's own, is rejected.
 
 *Enforced by:* `ChangeTests.A_crash_at_any_moment_of_install_can_be_undone_exactly_and_the_game_can_always_start`
 (and the two tests beside it), `Install_then_uninstall_leaves_the_pc_byte_identical`,
-`A_setting_the_user_changed_after_install_is_left_alone`, `RealDiskTests`.
+`A_setting_the_user_changed_after_install_is_left_alone`,
+`A_crash_at_any_moment_of_an_update_can_still_be_undone_exactly`,
+`A_journal_that_names_anything_but_relights_own_files_is_not_believed`, `RealDiskTests`.
 
 ### 5. Least privilege
 

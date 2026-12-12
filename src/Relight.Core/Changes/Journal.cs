@@ -41,7 +41,11 @@ public enum OpKind
 /// <param name="After">State Relight sets.</param>
 /// <param name="Section">Ini section, for <see cref="OpKind.IniKey"/>.</param>
 /// <param name="Key">Ini key or registry token.</param>
-public sealed record JournalOp(OpKind Kind, string Target, string? Before, string? After, string? Section = null, string? Key = null);
+/// <param name="Prior">
+/// For a file an earlier install wrote with different content (an update or a changed option): that
+/// earlier fingerprint. A file in this state is still Relight's, so undo may remove it.
+/// </param>
+public sealed record JournalOp(OpKind Kind, string Target, string? Before, string? After, string? Section = null, string? Key = null, string? Prior = null);
 
 /// <summary>
 /// The record of one install: every change with its before and after. It is written in full before
@@ -102,14 +106,48 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment)
             return null;
         }
 
+        Journal journal;
         try
         {
-            return JsonSerializer.Deserialize(files.File.ReadAllText(path), JournalJsonContext.Default.Journal)
+            journal = JsonSerializer.Deserialize(files.File.ReadAllText(path), JournalJsonContext.Default.Journal)
                 ?? throw new InvalidDataException("The journal is empty.");
         }
         catch (JsonException e)
         {
             throw new InvalidDataException("The journal cannot be read: " + e.Message, e);
+        }
+
+        Validate(journal, gamePath);
+        return journal;
+    }
+
+    /// <summary>
+    /// A journal is a file on disk and could be damaged or edited. It is only believed if it is
+    /// about this game folder and names nothing but Relight's own files there.
+    /// </summary>
+    private void Validate(Journal journal, string gamePath)
+    {
+        static string Trim(string p) => p.TrimEnd('/', '\\');
+        var game = Trim(files.Path.GetFullPath(gamePath));
+        if (journal.GamePath is null || journal.Ops is null || journal.Preexisting is null
+            || !string.Equals(Trim(files.Path.GetFullPath(journal.GamePath)), game, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("The journal is not about this game folder.");
+        }
+
+        foreach (var op in journal.Ops)
+        {
+            var ok = op.Kind switch
+            {
+                OpKind.File => GameFiles.Installed.Contains(op.Target),
+                OpKind.IniKey => op.Target.Length > 0 && op.Target.IndexOfAny(['/', '\\', ':']) < 0 && op.Target != ".." && op.Section is not null && op.Key is not null,
+                OpKind.RegistryToken => op.Key is not null && string.Equals(Trim(files.Path.GetDirectoryName(op.Target) ?? string.Empty), game, StringComparison.OrdinalIgnoreCase),
+                _ => false,
+            };
+            if (!ok)
+            {
+                throw new InvalidDataException($"The journal names something that is not Relight's: {op.Target}.");
+            }
         }
     }
 

@@ -400,6 +400,123 @@ public class ChangeTests
         Assert.Equal("save", game.Files.File.ReadAllText(game.Files.Path.Combine(backup, "000001 - Game1", "SAVEGAME.sav")));
     }
 
+    [Fact]
+    public void A_crash_at_any_moment_of_an_update_can_still_be_undone_exactly()
+    {
+        void Update(Rig rig, FakeGame game)
+        {
+            game.Payload.Replace("loader", FakeDll.RelightLoader(seed: 2));
+            rig.Install(new InstallOptions(CrashFixes: false));
+        }
+
+        var count = 0;
+        var probeGame = FakeGame.Create();
+        var probe = probeGame.Rig();
+        probe.Install();
+        probe.Engine.Checkpoint = _ => count++;
+        Update(probe, probeGame);
+        Assert.True(count >= 5);
+
+        for (var crashAt = 0; crashAt < count; crashAt++)
+        {
+            var game = FakeGame.Create();
+            var before = game.Snapshot();
+            var rig = game.Rig();
+            rig.Install();
+            var seen = 0;
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
+            var crash = Assert.Throws<SimulatedCrash>(() => Update(rig, game));
+            AssertGameCanStart(game, crash.Message);
+
+            var fresh = game.Rig();
+            var result = fresh.Uninstall();
+
+            Assert.True(result.Outcome == ChangeOutcome.Done, $"crash at '{crash.Message}': {string.Join("; ", result.Problems)}");
+            Assert.Equal(before, game.Snapshot());
+        }
+    }
+
+    [Fact]
+    public void A_failed_update_leaves_the_working_install_in_place()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var installed = game.Snapshot();
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(CrashFixes: false), "t");
+        game.Payload.Replace("k1dc", "damaged"u8.ToArray());
+        game.Files.File.Delete(game.InGame("relight/k1-modern-driver-compatibility.asi"));
+        plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t") with { Journal = plan.Journal };
+
+        var result = rig.Engine.Install(plan);
+
+        Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
+        Assert.Contains(result.Problems, p => p.Contains("left in place", StringComparison.Ordinal));
+        Assert.Equal(FakeDll.RelightLoader(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.NotNull(rig.Journals.Read(game.GameFolder));
+        Assert.True(installed.Count > 0);
+    }
+
+    [Fact]
+    public void A_repair_while_the_settings_file_is_locked_keeps_the_record_of_what_install_changed()
+    {
+        var game = FakeGame.Create();
+        var ini = game.InGame("swkotor.ini");
+        game.Files.File.WriteAllText(ini, FakeGame.Ini.Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal));
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.SetAttributes(ini, FileAttributes.ReadOnly);
+        game.SteamVerify();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal("0", rig.Journals.Read(game.GameFolder)!.Ops.Single(o => o.Key == "V-Sync").Before);
+
+        game.Files.File.SetAttributes(ini, FileAttributes.Normal);
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Theory]
+    [InlineData("\"target\": \"relight/relight.cfg\"", "\"target\": \"../../outside.txt\"")]
+    [InlineData("\"target\": \"relight/relight.cfg\"", "\"target\": \"swkotor.exe\"")]
+    [InlineData("\"target\": \"swkotor.ini\"", "\"target\": \"../other.ini\"")]
+    [InlineData("\"gamePath\": \"", "\"gamePath\": \"/somewhere/else")]
+    public void A_journal_that_names_anything_but_relights_own_files_is_not_believed(string find, string replace)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var path = game.Files.AllFiles.Single(f => f.EndsWith("journal.json", StringComparison.Ordinal));
+        var text = game.Files.File.ReadAllText(path);
+        Assert.Contains(find, text, StringComparison.Ordinal);
+        game.Files.File.WriteAllText(path, text.Replace(find, replace, StringComparison.Ordinal));
+        var tampered = game.Snapshot();
+
+        Assert.Throws<InvalidDataException>(() => rig.Journals.Read(game.GameFolder));
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Damaged, state.Relight.Status);
+        Assert.NotEmpty(rig.Planner.Plan(state, new InstallOptions(), "t").Refusals);
+        Assert.Equal(tampered, game.Snapshot());
+    }
+
+    [Fact]
+    public void Removing_files_without_a_record_leaves_the_players_own_fix_settings_alone()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Add("K1DriverCompat.ini", "could be the player's own");
+        game.Add("relight/relight.log", "relight-loader 1\r\ndone\r\n");
+        game.Files.Directory.Delete(game.Environment.DataFolder, recursive: true);
+
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Remove(rig.Engine.ForOrphan(state, "t")!, false).Outcome);
+
+        Assert.True(game.Files.File.Exists(game.InGame("K1DriverCompat.ini")));
+        Assert.False(game.Files.Directory.Exists(game.InGame("relight")));
+    }
+
     public static TheoryData<string, FakeGameOptions, string> Refusals => new()
     {
         { "unknown exe", new FakeGameOptions { Exe = FakeExeChoice.Unknown }, "not Steam's own" },

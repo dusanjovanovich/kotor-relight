@@ -45,7 +45,7 @@ public class BehaviourTests
         using var json = JsonDocument.Parse(result.Out);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks");
         Assert.Equal(11, checks.GetArrayLength());
-        Assert.All(checks.EnumerateArray(), c => Assert.Contains(c.GetProperty("status").GetString(), new[] { "Pass", "Skip" }));
+        Assert.All(checks.EnumerateArray(), c => Assert.Equal(c.GetProperty("id").GetString() == "last-run" ? "Skip" : "Pass", c.GetProperty("status").GetString()));
         Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
     }
 
@@ -284,5 +284,29 @@ public class BehaviourTests
             var result = await CliRunner.Run(game, args);
             Assert.DoesNotContain(result.Out + result.Error, c => c > 127);
         }
+    }
+
+    [Fact]
+    public async Task Quiet_still_shows_the_plan_before_it_asks()
+    {
+        var game = FakeGame.Create();
+
+        var result = await CliRunner.Run(game, ["install", "--verbosity", "quiet"], typed: "y\n");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("PLAN", result.Out, StringComparison.Ordinal);
+        Assert.Contains("Replace binkw32.dll", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_log_the_game_still_holds_open_does_not_break_a_command()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        game.Add("relight/relight.log", "relight-loader 1\r\n");
+        await using var held = game.Files.FileStream.New(game.InGame("relight/relight.log"), FileMode.Open, FileAccess.Write, FileShare.Read);
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["status"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["doctor"])).ExitCode);
     }
 }

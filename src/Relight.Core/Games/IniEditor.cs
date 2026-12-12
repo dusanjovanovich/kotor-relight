@@ -9,31 +9,48 @@ namespace Relight.Core.Games;
 /// </summary>
 public sealed class IniEditor
 {
+    private const string Bom = "\u00EF\u00BB\u00BF"; // a UTF-8 byte-order mark, seen as three single-byte characters
     private static readonly Encoding Bytes = Encoding.Latin1;
     private readonly List<string> lines;
+    private readonly List<string> endings;
     private readonly string newline;
-    private readonly bool endsWithNewline;
+    private readonly string prefix;
 
-    private IniEditor(List<string> lines, string newline, bool endsWithNewline)
+    private IniEditor(List<string> lines, List<string> endings, string newline, string prefix)
     {
         this.lines = lines;
+        this.endings = endings;
         this.newline = newline;
-        this.endsWithNewline = endsWithNewline;
+        this.prefix = prefix;
     }
 
-    /// <summary>Reads a file's bytes.</summary>
+    /// <summary>Reads a file's bytes. Every line keeps its own line ending.</summary>
     public static IniEditor Parse(byte[] file)
     {
         var text = Bytes.GetString(file);
+        var prefix = text.StartsWith(Bom, StringComparison.Ordinal) ? Bom : string.Empty;
+        text = text[prefix.Length..];
         var newline = text.Contains("\r\n", StringComparison.Ordinal) || !text.Contains('\n', StringComparison.Ordinal) ? "\r\n" : "\n";
-        var endsWithNewline = text.EndsWith('\n');
-        var lines = text.Split('\n').Select(l => l.EndsWith('\r') ? l[..^1] : l).ToList();
-        if (endsWithNewline || text.Length == 0)
+        var lines = new List<string>();
+        var endings = new List<string>();
+        var start = 0;
+        while (start < text.Length)
         {
-            lines.RemoveAt(lines.Count - 1); // the empty piece after the last line break (or of an empty file)
+            var end = text.IndexOf('\n', start);
+            if (end < 0)
+            {
+                lines.Add(text[start..]);
+                endings.Add(string.Empty);
+                break;
+            }
+
+            var crlf = end > start && text[end - 1] == '\r';
+            lines.Add(text[start..(crlf ? end - 1 : end)]);
+            endings.Add(crlf ? "\r\n" : "\n");
+            start = end + 1;
         }
 
-        return new IniEditor(lines, newline, endsWithNewline || text.Length == 0);
+        return new IniEditor(lines, endings, newline, prefix);
     }
 
     /// <summary>The value of a key, or null. Names are matched without regard to case; the first match wins.</summary>
@@ -62,14 +79,14 @@ public sealed class IniEditor
         {
             if (lines.Count > 0 && lines[^1].Trim().Length > 0)
             {
-                lines.Add(string.Empty);
+                Insert(lines.Count, string.Empty);
             }
 
-            lines.Add($"[{section}]");
+            Insert(lines.Count, $"[{section}]");
             sectionEnd = lines.Count;
         }
 
-        lines.Insert(sectionEnd, $"{key}={value}");
+        Insert(sectionEnd, $"{key}={value}");
         return true;
     }
 
@@ -83,11 +100,24 @@ public sealed class IniEditor
         }
 
         lines.RemoveAt(index);
+        endings.RemoveAt(index);
         return true;
     }
 
     /// <summary>The file's bytes with the changes made.</summary>
-    public byte[] ToBytes() => Bytes.GetBytes(string.Join(newline, lines) + (endsWithNewline && lines.Count > 0 ? newline : string.Empty));
+    public byte[] ToBytes() => Bytes.GetBytes(prefix + string.Concat(lines.Select((line, i) => line + endings[i])));
+
+    /// <summary>Adds a line, ended like the rest of the file. A last line without an ending gets one first.</summary>
+    private void Insert(int index, string line)
+    {
+        if (index > 0 && endings[index - 1].Length == 0)
+        {
+            endings[index - 1] = newline;
+        }
+
+        lines.Insert(index, line);
+        endings.Insert(index, newline);
+    }
 
     /// <summary>Finds the line of a key. sectionEnd is where a new key of that section belongs (-1: no such section).</summary>
     private int Find(string section, string key, out int sectionEnd)
@@ -97,14 +127,16 @@ public sealed class IniEditor
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i].Trim();
-            if (line.Length > 1 && line[0] == '[' && line[^1] == ']')
+            var close = line.IndexOf(']', StringComparison.Ordinal);
+            if (line.Length > 1 && line[0] == '[' && close > 0)
             {
                 if (inside)
                 {
                     return -1; // the first section of that name has ended
                 }
 
-                inside = string.Equals(line[1..^1].Trim(), section, StringComparison.OrdinalIgnoreCase);
+                // Anything after the closing bracket (a comment, say) is not part of the name.
+                inside = string.Equals(line[1..close].Trim(), section, StringComparison.OrdinalIgnoreCase);
                 if (inside)
                 {
                     sectionEnd = i + 1;

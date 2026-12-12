@@ -24,8 +24,13 @@ a status that trusted its own record after Steam had put the game's files back.
 - Undo steps are independent. A file is removed only if it is still exactly what Relight wrote; a
   setting is put back only if it still has Relight's value; the compatibility word is removed only
   if Relight added it. What cannot be put back is listed, the journal is kept, and the exit code is 4.
-- Installing over an existing journal (repair, update) keeps the original "before" values and
-  never overwrites a backup.
+- Installing over an existing journal (repair, update) keeps the original "before" values, never
+  overwrites a backup, and records the fingerprint the earlier install wrote, so a file caught
+  between two versions is still known to be Relight's. A failed update leaves the earlier install
+  in place; only a failed first install is rolled back.
+- A journal is a file and may be damaged or edited. It is believed only if it is about this game
+  folder and names nothing but the five files Relight installs, the game's ini file and the exe's
+  compatibility value. Anything else makes the install "damaged" and nothing is touched.
 
 ## Consequences
 

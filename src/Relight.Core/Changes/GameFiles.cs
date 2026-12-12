@@ -51,6 +51,9 @@ public static class GameFiles
         "K1DriverCompat Troubleshooting.toml",
     ];
 
+    /// <summary>Every file an install writes in the game folder. A journal may name no other.</summary>
+    public static readonly IReadOnlyList<string> Installed = [Proxy, Original, Fix, Config, Licences];
+
     /// <summary>SHA-256 as upper-case hex.</summary>
     public static string Fingerprint(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 

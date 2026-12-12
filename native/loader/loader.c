@@ -296,7 +296,11 @@ static int write_code(u32 va, const u8 *bytes, u32 len)
         return 0;
     }
     rl_copy((u8 *)va, bytes, len);
-    VirtualProtect((void *)va, len, old, &ignored);
+    /* Put the page's protection back. Game code must stay executable whatever we were told it
+     * was before, so anything else, or a failed restore, becomes "read and execute". */
+    if ((old != PAGE_EXECUTE_READ && old != PAGE_EXECUTE_READWRITE) || !VirtualProtect((void *)va, len, old, &ignored)) {
+        VirtualProtect((void *)va, len, PAGE_EXECUTE_READ, &ignored);
+    }
     FlushInstructionCache(GetCurrentProcess(), (const void *)va, len);
     return rl_equal((const u8 *)va, bytes, len);
 }

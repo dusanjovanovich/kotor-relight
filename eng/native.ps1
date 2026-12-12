@@ -78,7 +78,7 @@ $allowed = 'CloseHandle', 'CreateFileW', 'CreateThread', 'FlushInstructionCache'
     'GetModuleFileNameW', 'GetModuleHandleW', 'LoadLibraryW', 'ReadFile', 'Sleep', 'VirtualAlloc', 'VirtualFree',
     'VirtualProtect', 'VirtualQuery', 'WriteFile'
 $importedDlls = @([regex]::Matches($imports, '(?m)^  Name: (.+)$') | ForEach-Object { $_.Groups[1].Value })
-$importedSymbols = @([regex]::Matches($imports, 'Symbol: (\w+)') | ForEach-Object { $_.Groups[1].Value })
+$importedSymbols = @([regex]::Matches($imports, 'Symbol: (\S+)') | ForEach-Object { $_.Groups[1].Value })
 $wanted = @(Get-Content "$loader/proxy.def" | ForEach-Object { if ($_ -match '^\s+(_Bink\S+) = (relight_bink\.\S+)\s*$') { "$($Matches[1]) -> $($Matches[2])" } })
 $got = @([regex]::Matches($exports, 'Name: (_Bink\S+)\s+ForwardedTo: (\S+)') | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" })
 $exportNames = @([regex]::Matches($exports, '(?m)^\s+Name: (\S+)') | ForEach-Object { $_.Groups[1].Value })

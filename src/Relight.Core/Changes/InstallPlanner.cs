@@ -117,7 +117,9 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
                 refusals.Add($"{target} already exists in the game folder and is not Relight's. Move it away first.");
             }
 
-            ops.Add(new JournalOp(OpKind.File, target, before?.Before, after));
+            // A file an earlier install wrote differently is still ours: remember that fingerprint.
+            var prior = before is null ? null : before.After != after ? before.After : before.Prior;
+            ops.Add(new JournalOp(OpKind.File, target, before?.Before, after, Prior: prior));
             text.Add(words);
         }
 
@@ -127,7 +129,8 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         AddFile(GameFiles.Original, original, $"Keep the game's own video library as {GameFiles.Original}");
         AddSettings(state, game, existing, ops, text, notes);
         AddCompatibilityFlag(state, game, existing, ops, text, notes);
-        ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original, loader.Sha256));
+        var earlierProxy = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Proxy);
+        ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original, loader.Sha256, Prior: earlierProxy is null ? null : earlierProxy.After != loader.Sha256 ? earlierProxy.After : earlierProxy.Prior));
         text.Add($"Replace {GameFiles.Proxy} with Relight's loader (last, in one step)");
         if (refusals.Count > 0)
         {
@@ -142,7 +145,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             steps.Add(new PlanStep($"Back up {GameFiles.Proxy}, {profiles.Profile.IniName} and your saves to Relight's data folder", false));
         }
 
-        steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After)));
+        steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || text[i].StartsWith("Keep the record", StringComparison.Ordinal))));
         return new InstallPlan(journal, steps, [], notes, content, existing is null);
     }
 
@@ -198,15 +201,20 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
     {
         var name = profiles.Profile.IniName;
         var path = reader.InGame(game, name);
-        if (!state.IniExists)
+        var blocked = !state.IniExists ? $"{name} does not exist yet, so V-Sync and the refresh rate are left alone. Start the game once, then run install again."
+            : files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly) ? $"{name} is read-only, so V-Sync and the refresh rate are left alone."
+            : null;
+        if (blocked is not null)
         {
-            notes.Add($"{name} does not exist yet, so V-Sync and the refresh rate are left alone. Start the game once, then run install again.");
-            return;
-        }
+            notes.Add(blocked);
 
-        if (files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
-        {
-            notes.Add($"{name} is read-only, so V-Sync and the refresh rate are left alone.");
+            // What an earlier install changed stays on record, so uninstall can still put it back.
+            foreach (var earlier in existing?.Ops.Where(o => o.Kind == OpKind.IniKey) ?? [])
+            {
+                ops.Add(earlier);
+                text.Add($"Keep the record of {earlier.Key} in {name}");
+            }
+
             return;
         }
 

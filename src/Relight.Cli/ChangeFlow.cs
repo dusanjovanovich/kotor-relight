@@ -74,7 +74,8 @@ internal static class ChangeFlow
             return Finish(ExitCode.Ok, "nothing-to-do", proposal.NothingToDo);
         }
 
-        if (!switches.Json && switches.Verbosity != Verbosity.Quiet)
+        // The plan is always shown before a question is asked: nobody says yes to something unseen.
+        if (!switches.Json && (switches.Verbosity != Verbosity.Quiet || (!switches.Yes && !switches.DryRun)))
         {
             ChangeView.Plan(screen, proposal);
         }

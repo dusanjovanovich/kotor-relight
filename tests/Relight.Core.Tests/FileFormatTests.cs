@@ -163,4 +163,33 @@ public class FileFormatTests
             Assert.Throws<InvalidDataException>(() => store.Read("loader"));
         }
     }
+
+    [Fact]
+    public void Ini_keeps_mixed_line_endings_a_byte_order_mark_and_a_comment_after_a_section_name()
+    {
+        var text = "\u00EF\u00BB\u00BF[Graphics Options] ; made by hand\r\nV-Sync=0\nWidth=800\r\n\n[Other]\nx=1";
+        var ini = IniEditor.Parse(Latin1.GetBytes(text));
+        Assert.Equal(Latin1.GetBytes(text), ini.ToBytes());
+
+        Assert.Equal("0", ini.Get("Graphics Options", "V-Sync"));
+        ini.Set("Graphics Options", "V-Sync", "1");
+        ini.Set("Other", "y", "2");
+
+        Assert.Equal(text.Replace("V-Sync=0", "V-Sync=1", StringComparison.Ordinal) + "\r\ny=2\r\n", Latin1.GetString(ini.ToBytes()));
+        ini.Set("Graphics Options", "V-Sync", "0");
+        ini.Remove("Other", "y");
+        Assert.Equal(text + "\r\n", Latin1.GetString(ini.ToBytes()));
+    }
+
+    [Fact]
+    public void The_native_unit_test_checks_against_the_same_28_sites_as_the_manifest()
+    {
+        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoPaths.Root, "third_party", "k1dc", "MANIFEST.json")));
+        var wanted = manifest.RootElement.GetProperty("sites").EnumerateArray().Select(s => $"{s[0].GetString()}:{s[1].GetInt32()}").ToList();
+        var source = File.ReadAllText(Path.Combine(RepoPaths.Root, "native", "tests", "host_tests.c"));
+        var got = System.Text.RegularExpressions.Regex.Matches(source, @"\{ (0x[0-9A-F]{8}), (\d+) \}").Select(m => $"{m.Groups[1].Value}:{m.Groups[2].Value}").ToList();
+
+        Assert.Equal(28, wanted.Count);
+        Assert.Equal(wanted, got);
+    }
 }

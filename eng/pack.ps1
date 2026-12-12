@@ -19,7 +19,10 @@ Step 'publish' {
     Remove-Item -Recurse -Force $Output -ErrorAction SilentlyContinue
     dotnet publish src/Relight.Cli -c Release -r $Runtime --self-contained true `
         -p:PublishSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=false `
-        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -p:RestorePackagesWithLockFile=false -o $stage --nologo -v q
+        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -o $stage --nologo -v q
+    if ($LASTEXITCODE -ne 0) { return }
+    # Publishing adds publish-only entries to the lock files; put them back to the build state.
+    dotnet restore Relight.slnx -v q --nologo | Out-Null
 }
 Step 'zip and checksums' {
     $exe = Join-Path $stage 'relight.exe'

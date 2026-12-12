@@ -66,6 +66,13 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         }
     }
 
+    /// <summary>True when a recorded file is on disk exactly as this or an earlier install wrote it.</summary>
+    public bool IsOurs(Journal journal, JournalOp op)
+    {
+        var hash = Fingerprint(InGame(journal.GamePath, op.Target));
+        return hash is not null && (hash == op.After || hash == op.Prior);
+    }
+
     /// <summary>True when a compatibility-flags value contains a word.</summary>
     public static bool HasToken(string? value, string token) =>
         (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(token, StringComparer.OrdinalIgnoreCase);
@@ -154,10 +161,18 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
             return [];
         }
 
-        // Logs are small; cap what is read in case something else is at that path.
-        using var stream = files.File.OpenRead(path);
-        var buffer = new byte[(int)Math.Min(stream.Length, 16384)];
-        stream.ReadExactly(buffer);
-        return [.. System.Text.Encoding.Latin1.GetString(buffer).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~')).Take(40)];
+        // Logs are small; cap what is read in case something else is at that path. The game may
+        // still have the file open for writing, so share it, and treat "cannot read now" as "no log".
+        try
+        {
+            using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[(int)Math.Min(stream.Length, 16384)];
+            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            return [.. System.Text.Encoding.Latin1.GetString(buffer, 0, read).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~')).Take(40)];
+        }
+        catch (IOException)
+        {
+            return [];
+        }
     }
 }
