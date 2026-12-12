@@ -1,0 +1,3 @@
+LIBRARY binkw32.dll
+EXPORTS
+    BinkGetError@0 == _BinkGetError@0

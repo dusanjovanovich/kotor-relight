@@ -1,6 +1,6 @@
-# The native (C/C++) side of Relight: 32-bit Windows DLLs that run inside the game.
-# In milestone M1 this only proves the toolchain with two tiny files. Used by CI with Microsoft's
-# compiler; on macOS eng/native.ps1 builds the same sources with clang and lld-link.
+# The native (C) side of Relight: the 32-bit loader that runs inside the game, and a stand-in
+# game for testing it. CI builds this with Microsoft's compiler; on macOS eng/native.ps1 builds
+# the same sources with clang and lld-link, runs the unit tests and inspects the results.
 cmake_minimum_required(VERSION 3.28)
 project(relight_native C)
 
@@ -9,12 +9,18 @@ if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
 endif()
 
 add_compile_options(/W4 /WX /GS- /Zl)
-add_link_options(/NODEFAULTLIB /DYNAMICBASE /NXCOMPAT /Brepro)
+add_link_options(/NODEFAULTLIB /NXCOMPAT /Brepro)
 
-add_library(hello-proxy SHARED proof/hello_proxy.c proof/hello_proxy.def)
-target_link_options(hello-proxy PRIVATE /ENTRY:DllEntry)
-target_link_libraries(hello-proxy PRIVATE kernel32)
+set(PORTABLE loader/sha256.c loader/cfg.c loader/memfix.c loader/crt.c)
 
-add_executable(fakegame proof/fakegame.c)
-target_link_options(fakegame PRIVATE /ENTRY:Entry /SUBSYSTEM:CONSOLE)
-target_link_libraries(fakegame PRIVATE hello-proxy kernel32)
+# The real thing: installed as binkw32.dll.
+add_library(binkw32 SHARED loader/loader.c ${PORTABLE} loader/proxy.def)
+target_link_options(binkw32 PRIVATE /ENTRY:DllEntry /DYNAMICBASE)
+target_link_libraries(binkw32 PRIVATE kernel32)
+
+# Stand-ins for tests (see testgame/fakegame.c).
+add_library(relight_bink SHARED testgame/fakebink.c testgame/fakebink.def)
+target_link_options(relight_bink PRIVATE /ENTRY:DllEntry)
+add_library(fakeasi SHARED testgame/fakeasi.c)
+target_link_options(fakeasi PRIVATE /ENTRY:DllEntry)
+target_link_libraries(fakeasi PRIVATE kernel32)

@@ -1,0 +1,3 @@
+LIBRARY relight_bink
+EXPORTS
+    _BinkGetError@0

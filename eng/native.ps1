@@ -1,43 +1,124 @@
 #!/usr/bin/env pwsh
-# Builds the native toolchain proof for 32-bit Windows with clang + lld-link (no Windows SDK, no C
-# runtime), then inspects the results. On a machine without LLVM it says so and succeeds: CI's
-# Windows job builds the same sources with Microsoft's compiler.
+# Builds and checks the native side:
+#   1. unit tests of the loader's portable parts, on this machine;
+#   2. the loader (binkw32.dll) for 32-bit Windows with clang + lld-link, no Windows SDK, no C runtime;
+#   3. a stand-in game, video library and graphics fix for testing the loader (eng/wine-test.ps1);
+#   4. inspection: exactly the exports and imports we wrote, and nothing else.
+# The finished loader is copied to artifacts/payload/, where the .NET build picks it up.
+# On a machine without LLVM steps 2-4 are skipped with a message; CI's Windows job builds the
+# same sources with Microsoft's compiler.
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 foreach ($prefix in '/opt/homebrew/opt/llvm/bin', '/opt/homebrew/opt/lld/bin', '/usr/local/opt/llvm/bin', '/usr/local/opt/lld/bin') {
     if (Test-Path $prefix) { $env:PATH = "$prefix$([IO.Path]::PathSeparator)$env:PATH" }
 }
+function Run { param([string]$Tool, [string[]]$Arguments) & $Tool @Arguments; if ($LASTEXITCODE -ne 0) { throw "$Tool failed ($LASTEXITCODE)" } }
+function Sha { param([string]$Path) (Get-FileHash $Path -Algorithm SHA256).Hash }
+
+$loader = Join-Path $RepoRoot 'native/loader'
+$testgame = Join-Path $RepoRoot 'native/testgame'
+$pinned = Join-Path $RepoRoot 'third_party/k1dc/k1-modern-driver-compatibility.asi'
+
+# 1. Unit tests on the build machine (address and undefined-behaviour checks on).
+if (Get-Command cc -ErrorAction SilentlyContinue) {
+    $hostOut = Join-Path $RepoRoot 'native/build/host'
+    New-Item -ItemType Directory -Force $hostOut | Out-Null
+    Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-fsanitize=address,undefined',
+        "$loader/sha256.c", "$loader/cfg.c", "$loader/memfix.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
+    Run "$hostOut/host_tests" @($pinned)
+} else {
+    Write-Output 'native: host tests skipped (no C compiler)'
+}
+
 $tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj'
 $missing = $tools | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
-if ($missing) { Write-Output "native: skipped (not installed: $($missing -join ', ')). Install with: brew install llvm lld"; exit 0 }
+if ($missing) { Write-Output "native: cross-build skipped (not installed: $($missing -join ', ')). Install with: brew install llvm lld"; exit 0 }
 
 $out = Join-Path $RepoRoot 'native/build/x86-clang'
 Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $out | Out-Null
-$src = Join-Path $RepoRoot 'native/proof'
 $cflags = '--target=i686-pc-windows-msvc', '-ffreestanding', '-fno-stack-protector', '-O2', '-Wall', '-Wextra', '-Werror', '-c'
+$dll = '/nologo', '/machine:x86', '/dll', '/nodefaultlib', '/entry:DllEntry', '/Brepro', '/nxcompat'
 
-function Run { param([string]$Tool, [string[]]$Arguments) & $Tool @Arguments; if ($LASTEXITCODE -ne 0) { throw "$Tool failed ($LASTEXITCODE)" } }
+function Compile { param([string]$Source, [string]$Object, [string[]]$Extra = @()) Run clang ($cflags + $Extra + @($Source, '-o', "$out/$Object")) }
+function LinkLoader { param([string]$Name, [string]$LoaderObject)
+    New-Item -ItemType Directory -Force (Split-Path "$out/$Name") | Out-Null
+    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/sha256.obj", "$out/cfg.obj", "$out/memfix.obj", "$out/crt.obj", "$out/kernel32.lib"))
+}
 
-Run llvm-dlltool @('-m', 'i386', '-k', '-d', "$src/kernel32.def", '-l', "$out/kernel32.lib")
-Run clang ($cflags + @("$src/hello_proxy.c", '-o', "$out/hello_proxy.obj"))
-Run clang ($cflags + @("$src/fakegame.c", '-o', "$out/fakegame.obj"))
-Run lld-link @('/nologo', '/machine:x86', '/dll', '/nodefaultlib', '/entry:DllEntry', '/Brepro', "/def:$src/hello_proxy.def", "/out:$out/hello-proxy.dll", "/implib:$out/hello-proxy.lib", "$out/hello_proxy.obj", "$out/kernel32.lib")
-Run lld-link @('/nologo', '/machine:x86', '/nodefaultlib', '/entry:Entry', '/subsystem:console', '/Brepro', "/out:$out/fakegame.exe", "$out/fakegame.obj", "$out/hello-proxy.lib", "$out/kernel32.lib")
+# 2. The loader.
+Run llvm-dlltool @('-m', 'i386', '-k', '-d', "$loader/kernel32.def", '-l', "$out/kernel32.lib")
+foreach ($unit in 'sha256', 'cfg', 'memfix', 'crt') { Compile "$loader/$unit.c" "$unit.obj" }
+Compile "$loader/loader.c" 'loader.obj'
+LinkLoader 'binkw32.dll' 'loader.obj'
+$first = Sha "$out/binkw32.dll"
+LinkLoader 'again/binkw32.dll' 'loader.obj'
 
-# Inspect: both must be 32-bit x86 Windows files with exactly the imports and exports we wrote.
-$dll = (llvm-readobj --file-headers --coff-exports "$out/hello-proxy.dll") -join "`n"
-$exe = (llvm-readobj --file-headers --coff-imports "$out/fakegame.exe") -join "`n"
+# 3. The stand-ins. The test loader is the same source, pinned to the stand-in fix instead of Synchro's.
+Compile "$testgame/fakeasi.c" 'fakeasi.obj'
+Run lld-link ($dll + @("/out:$out/fakeasi.dll", "$out/fakeasi.obj", "$out/kernel32.lib"))
+$fakePin = (Sha "$out/fakeasi.dll") -replace '(..)', '0x$1, '
+Set-Content "$out/test_pin.h" "static const unsigned char rl_k1dc_sha256[32] = { $fakePin };"
+Compile "$loader/loader.c" 'loader-test.obj' @('-DRELIGHT_TEST_PIN', "-I$out")
+LinkLoader 'binkw32-test.dll' 'loader-test.obj'
+Compile "$testgame/fakebink.c" 'fakebink.obj'
+Run lld-link ($dll + @("/def:$testgame/fakebink.def", "/out:$out/relight_bink.dll", "$out/fakebink.obj"))
+Run llvm-dlltool @('-m', 'i386', '-d', "$testgame/binkw32-import.def", '-l', "$out/binkw32-import.lib")
+Compile "$testgame/fakegame.c" 'fakegame.obj'
+Run lld-link @('/nologo', '/machine:x86', '/nodefaultlib', '/entry:Entry', '/subsystem:console', '/Brepro', '/fixed', '/base:0x400000', '/section:.game,ERW',
+    "/out:$out/fakegame.exe", "$out/fakegame.obj", "$out/memfix.obj", "$out/crt.obj", "$out/binkw32-import.lib", "$out/kernel32.lib")
+
+# 4. Inspect.
+$headers = (llvm-readobj --file-headers "$out/binkw32.dll") -join "`n"
+$imports = (llvm-readobj --coff-imports "$out/binkw32.dll") -join "`n"
+$exports = (llvm-readobj --coff-exports "$out/binkw32.dll") -join "`n"
+$game = (llvm-readobj --file-headers --sections --coff-imports "$out/fakegame.exe") -join "`n"
+
+$allowed = 'CloseHandle', 'CreateFileW', 'CreateThread', 'FlushInstructionCache', 'GetCurrentProcess', 'GetLastError',
+    'GetModuleFileNameW', 'GetModuleHandleW', 'LoadLibraryW', 'ReadFile', 'Sleep', 'VirtualAlloc', 'VirtualFree',
+    'VirtualProtect', 'VirtualQuery', 'WriteFile'
+$importedDlls = @([regex]::Matches($imports, '(?m)^  Name: (.+)$') | ForEach-Object { $_.Groups[1].Value })
+$importedSymbols = @([regex]::Matches($imports, 'Symbol: (\w+)') | ForEach-Object { $_.Groups[1].Value })
+$wanted = @(Get-Content "$loader/proxy.def" | ForEach-Object { if ($_ -match '^\s+(_Bink\S+) = (relight_bink\.\S+)\s*$') { "$($Matches[1]) -> $($Matches[2])" } })
+$got = @([regex]::Matches($exports, 'Name: (_Bink\S+)\s+ForwardedTo: (\S+)') | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" })
+$exportNames = @([regex]::Matches($exports, '(?m)^\s+Name: (\S+)') | ForEach-Object { $_.Groups[1].Value })
+$pinText = [BitConverter]::ToString([Convert]::FromHexString((Sha $pinned))) # bytes as they sit in the file
+$dllText = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32.dll"))
+$manifest = Get-Content (Join-Path $RepoRoot 'third_party/k1dc/MANIFEST.json') -Raw | ConvertFrom-Json
+
 $checks = [ordered]@{
-    'dll is 32-bit x86'             = $dll -match 'IMAGE_FILE_MACHINE_I386'
-    'dll exports RelightProofAnswer' = $dll -match 'Name: RelightProofAnswer'
-    'dll forwards RelightProofTick'  = $dll -match 'ForwardedTo: kernel32\.GetTickCount'
-    'exe is 32-bit x86'             = $exe -match 'IMAGE_FILE_MACHINE_I386'
-    'exe imports hello-proxy.dll'   = $exe -match 'Name: hello-proxy\.dll'
-    'exe imports only two DLLs'     = ([regex]::Matches($exe, '(?m)^Import \{')).Count -eq 2
+    'loader is a 32-bit x86 DLL'                         = $headers -match 'IMAGE_FILE_MACHINE_I386' -and $headers -match 'IMAGE_FILE_DLL'
+    'loader links the same twice (reproducible)'         = $first -eq (Sha "$out/again/binkw32.dll")
+    'loader imports kernel32.dll and nothing else'       = $importedDlls.Count -eq 1 -and $importedDlls[0] -eq 'kernel32.dll'
+    'loader imports only the listed functions'           = $importedSymbols.Count -gt 0 -and -not ($importedSymbols | Where-Object { $_ -notin $allowed })
+    'loader forwards exactly the 59 Bink names in proxy.def' = $wanted.Count -eq 59 -and -not (Compare-Object $wanted $got)
+    'every forward goes to the same name in relight_bink'  = -not ($got | Where-Object { $_ -notmatch '^(\S+) -> relight_bink\.\1$' -or $_ -notmatch '^(\S+) -> relight_bink\.' -or ($_ -split ' -> ')[1] -ne "relight_bink.$(($_ -split ' -> ')[0])" })
+    'loader exports nothing else but RelightLoader'      = $exportNames.Count -eq 60 -and 'RelightLoader' -in $exportNames
+    'loader carries the pinned fingerprint'              = $dllText.Contains($pinText)
+    'pin matches third_party/k1dc/MANIFEST.json'         = (Sha $pinned) -eq $manifest.sha256 -and (Get-Item $pinned).Length -eq $manifest.size
+    'test loader does not carry the real pin'            = -not [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32-test.dll")).Contains($pinText)
+    'fake game sits at 0x400000'                         = $game -match 'ImageBase: 0x400000'
+    'fake game has five sections, one named .bind'       = $game -match 'SectionCount: 5' -and $game -match 'Name: \.bind'
+    'fake game image size is 0x4C3000'                   = $game -match 'SizeOfImage: 4993024'
+    'fake game imports the decorated Bink name'          = $game -match 'Symbol: _BinkGetError@0'
 }
 $failed = $checks.GetEnumerator() | Where-Object { -not $_.Value }
 $checks.GetEnumerator() | ForEach-Object { Write-Output ("  {0} {1}" -f $(if ($_.Value) { 'ok  ' } else { 'FAIL' }), $_.Key) }
-if ($failed) { Write-Output $dll; Write-Output $exe; exit 1 }
-Write-Output "native: built and inspected in native/build/x86-clang"
+if ($failed) { Write-Output ($imports -split "`n" | Select-Object -First 40); Write-Output ($exports -split "`n" | Select-Object -First 30); exit 1 }
+
+# A ready-to-run test folder, laid out like an installed game.
+$self = Join-Path $RepoRoot 'native/build/selftest'
+Remove-Item -Recurse -Force $self -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force "$self/relight" | Out-Null
+Copy-Item "$out/fakegame.exe" $self
+Copy-Item "$out/binkw32-test.dll" "$self/binkw32.dll"
+Copy-Item "$out/relight_bink.dll" $self
+Copy-Item "$out/fakeasi.dll" "$self/relight/k1-modern-driver-compatibility.asi"
+Set-Content "$self/relight/relight.cfg" "enabled=1`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline
+
+# The payload for the .NET build.
+$payload = Join-Path $RepoRoot 'artifacts/payload'
+New-Item -ItemType Directory -Force $payload | Out-Null
+Copy-Item "$out/binkw32.dll" $payload -Force
+Write-Output "native: loader built and inspected ($first); payload in artifacts/payload, test folder in native/build/selftest"
 exit 0

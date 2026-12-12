@@ -1,0 +1,67 @@
+; Relight's binkw32.dll: every Bink function the game may ask for is passed straight on to the
+; game's own library, which install keeps next to it as relight_bink.dll. The list is the union
+; of the Bink exports of KOTOR 1 and 2 (from KotOR Patch Manager's proxy, MIT); a name the
+; original lacks is harmless, because a forward is only followed when the game asks for it.
+; RelightLoader is our marker: the installer recognises its own proxy by it.
+LIBRARY binkw32
+EXPORTS
+    RelightLoader
+    _BinkBufferBlit@12 = relight_bink._BinkBufferBlit@12
+    _BinkBufferCheckWinPos@12 = relight_bink._BinkBufferCheckWinPos@12
+    _BinkBufferClear@8 = relight_bink._BinkBufferClear@8
+    _BinkBufferClose@4 = relight_bink._BinkBufferClose@4
+    _BinkBufferGetDescription@4 = relight_bink._BinkBufferGetDescription@4
+    _BinkBufferGetError@0 = relight_bink._BinkBufferGetError@0
+    _BinkBufferLock@4 = relight_bink._BinkBufferLock@4
+    _BinkBufferOpen@16 = relight_bink._BinkBufferOpen@16
+    _BinkBufferSetDirectDraw@8 = relight_bink._BinkBufferSetDirectDraw@8
+    _BinkBufferSetHWND@8 = relight_bink._BinkBufferSetHWND@8
+    _BinkBufferSetOffset@12 = relight_bink._BinkBufferSetOffset@12
+    _BinkBufferSetResolution@12 = relight_bink._BinkBufferSetResolution@12
+    _BinkBufferSetScale@12 = relight_bink._BinkBufferSetScale@12
+    _BinkBufferUnlock@4 = relight_bink._BinkBufferUnlock@4
+    _BinkCheckCursor@20 = relight_bink._BinkCheckCursor@20
+    _BinkClose@4 = relight_bink._BinkClose@4
+    _BinkCloseTrack@4 = relight_bink._BinkCloseTrack@4
+    _BinkCopyToBuffer@28 = relight_bink._BinkCopyToBuffer@28
+    _BinkCopyToBufferRect@44 = relight_bink._BinkCopyToBufferRect@44
+    _BinkDDSurfaceType@4 = relight_bink._BinkDDSurfaceType@4
+    _BinkDoFrame@4 = relight_bink._BinkDoFrame@4
+    _BinkDX8SurfaceType@4 = relight_bink._BinkDX8SurfaceType@4
+    _BinkDX9SurfaceType@4 = relight_bink._BinkDX9SurfaceType@4
+    _BinkGetError@0 = relight_bink._BinkGetError@0
+    _BinkGetKeyFrame@12 = relight_bink._BinkGetKeyFrame@12
+    _BinkGetRealtime@12 = relight_bink._BinkGetRealtime@12
+    _BinkGetRects@8 = relight_bink._BinkGetRects@8
+    _BinkGetSummary@8 = relight_bink._BinkGetSummary@8
+    _BinkGetTrackData@8 = relight_bink._BinkGetTrackData@8
+    _BinkGetTrackID@8 = relight_bink._BinkGetTrackID@8
+    _BinkGetTrackMaxSize@8 = relight_bink._BinkGetTrackMaxSize@8
+    _BinkGetTrackType@8 = relight_bink._BinkGetTrackType@8
+    _BinkGoto@12 = relight_bink._BinkGoto@12
+    _BinkIsSoftwareCursor@8 = relight_bink._BinkIsSoftwareCursor@8
+    _BinkLogoAddress@0 = relight_bink._BinkLogoAddress@0
+    _BinkNextFrame@4 = relight_bink._BinkNextFrame@4
+    _BinkOpen@8 = relight_bink._BinkOpen@8
+    _BinkOpenDirectSound@4 = relight_bink._BinkOpenDirectSound@4
+    _BinkOpenMiles@4 = relight_bink._BinkOpenMiles@4
+    _BinkOpenTrack@8 = relight_bink._BinkOpenTrack@8
+    _BinkOpenWaveOut@4 = relight_bink._BinkOpenWaveOut@4
+    _BinkPause@8 = relight_bink._BinkPause@8
+    _BinkRestoreCursor@4 = relight_bink._BinkRestoreCursor@4
+    _BinkService@4 = relight_bink._BinkService@4
+    _BinkSetError@4 = relight_bink._BinkSetError@4
+    _BinkSetFrameRate@8 = relight_bink._BinkSetFrameRate@8
+    _BinkSetIO@4 = relight_bink._BinkSetIO@4
+    _BinkSetIOSize@4 = relight_bink._BinkSetIOSize@4
+    _BinkSetMemory@8 = relight_bink._BinkSetMemory@8
+    _BinkSetMixBins@16 = relight_bink._BinkSetMixBins@16
+    _BinkSetMixBinVolumes@20 = relight_bink._BinkSetMixBinVolumes@20
+    _BinkSetPan@12 = relight_bink._BinkSetPan@12
+    _BinkSetSimulate@4 = relight_bink._BinkSetSimulate@4
+    _BinkSetSoundOnOff@8 = relight_bink._BinkSetSoundOnOff@8
+    _BinkSetSoundSystem@8 = relight_bink._BinkSetSoundSystem@8
+    _BinkSetSoundTrack@8 = relight_bink._BinkSetSoundTrack@8
+    _BinkSetVideoOnOff@8 = relight_bink._BinkSetVideoOnOff@8
+    _BinkSetVolume@12 = relight_bink._BinkSetVolume@12
+    _BinkWait@4 = relight_bink._BinkWait@4
