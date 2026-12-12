@@ -27,6 +27,18 @@ What a pass looks like:
   done
   The stand-in graphics fix was loaded.
 
+Second test, for widescreen: double-click run-selftest-wide.cmd. It switches widescreen on for
+the stand-in game and checks the loader's start gate. A pass also ends with "fakegame: PASS" and
+exit code 0, and the log shows:
+
+  gate reached
+  applying
+  memfix applied 4/4 waited=... ms
+  wide applied 1920x1200
+  gate released held=... ms
+
+If the log says "gate missed" or "wide not applied", that is a finding: please send the log back.
+
 Nothing is installed and nothing outside this folder is read or written. Delete the folder when done.
 Windows SmartScreen or your antivirus may ask about fakegame.exe because it is unsigned and new.
 If your antivirus removes binkw32.dll from this folder, please tell us which product: that is

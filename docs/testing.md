@@ -161,7 +161,7 @@ Do the M2 steps first: M3 builds on them. Then, with Relight installed:
 
 | # | Do | What proves it worked |
 |---|---|---|
-| 11 | Run the self-test again from the M3 zip | `fakegame: PASS`; the log has `memfix applied 4/4` |
+| 11 | From the M3 self-test zip: `run-selftest.cmd`, then `run-selftest-wide.cmd` | Both end with `fakegame: PASS`. The second log has `gate reached`, `wide applied 1920x1200`, `gate released held=N ms` |
 | 12 | `relight status --json` | `exe.startCalls` lists at least one function (send the list back); `display.modes` lists your screen's modes |
 | 13 | On the laptop screen: `relight install --resolution native --dry-run`, then without `--dry-run` | The plan sets Width=1920, Height=1200 and a RefreshRate your screen offers; exit code 0 |
 | 14 | Start the game from Steam | It runs at 1920x1200. Menus and HUD are small and centred; the mouse lands where it points; the 3D view fills the screen |
