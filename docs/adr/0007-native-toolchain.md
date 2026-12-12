@@ -1,0 +1,15 @@
+# 0007: Native code is cross-compiled with clang on macOS and built with MSVC in CI
+
+Status: accepted (2026-12-12)
+
+## Context
+
+The code that runs inside the game must be 32-bit Windows C/C++. The owner develops on an Apple Silicon Mac and has no GitHub account yet, so the Mac must be able to produce test builds. KMRP builds with Microsoft's compiler only; its code has no inline assembly, but uses structured exception handling in three files.
+
+## Decision
+
+Use Homebrew's LLVM (clang, lld-link, llvm-dlltool) on macOS, targeting `i686-pc-windows-msvc`. CI builds the same sources with Microsoft's compiler through CMake. M1 proves the route with two tiny files built without any Windows SDK or C runtime (`eng/native.ps1`), and inspects the results.
+
+## Consequences
+
+Proven in M1: clang and lld-link produce correct 32-bit DLLs and exes, including a forwarded export. Not yet decided: where Windows headers and libraries come from for real code (docs/open-questions.md, 1). Two compilers means two sets of warnings to keep clean, which is a feature.

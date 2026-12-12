@@ -1,0 +1,102 @@
+# How it works: a learning series
+
+Status: written 2026-12-12, during milestone M1 (foundation). Relight is not finished. Only a read-only
+command-line tool exists (`relight`, `relight status`, `relight doctor`, `relight about`). Everything else in this
+series is either "how this kind of modding works" or "what Relight will do (planned for milestone Mx)".
+Nothing here has been run by us in the real game.
+
+This series is for a software developer who has never modded a game. After reading it you should understand
+how an old Windows game is changed without its source code, how this particular game (Star Wars: Knights of
+the Old Republic, 2003) was taken apart by the community, and why Relight has each of its safety rules.
+
+## Reading order
+
+Read the chapters in order the first time. Each one builds on the terms of the one before.
+
+| # | Chapter | What you learn | State |
+|---|---------|----------------|-------|
+| 1 | [How an old PC game is modded](01-how-an-old-pc-game-is-modded.md) | Files on disk vs the running game; the four kinds of mod | full |
+| 2 | [Inside swkotor.exe](02-inside-swkotor-exe.md) | What an exe file contains; addresses; the known builds and their fingerprints | full |
+| 3 | [Steam's wrapper](03-steams-wrapper.md) | Why the Steam exe cannot be edited on disk, and the timing problem that follows | full |
+| 4 | [Getting code into the game](04-getting-code-into-the-game.md) | The `binkw32.dll` proxy and the loader chain | full |
+| 5 | [Hooks and byte patches](05-hooks-and-byte-patches.md) | How running code is changed, and how that is made safe | full |
+| 6 | [Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md) | Missing lighting, fog, reflections, broken grass, and the fix | short; expanded in M2 |
+| 7 | [Widescreen](07-widescreen.md) | What the engine assumes about screen size and what must change | short; expanded in M3 and M4 |
+| 8 | [How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md) | Method, tools, what is proven and what is only inferred | full |
+| 9 | [What Relight changes on your PC](09-what-relight-changes-on-your-pc.md) | The exact inventory, and how undo works | full |
+
+If you only want to know whether the tool is safe to run, read chapter 9 first and come back.
+
+```
+   1 files and memory ──► 2 the exe ──► 3 Steam's wrapper ──► 4 getting code in ──► 5 changing code safely
+                                                                                          │
+                              ┌───────────────────────────────────────────────────────────┤
+                              ▼                                                           ▼
+                    6 the Intel graphics fix (M2)                               7 widescreen (M3, M4)
+                              │                                                           │
+                              └────────────────────────┬──────────────────────────────────┘
+                                                       ▼
+                             8 how all of this was found out ──► 9 what ends up on your PC
+```
+
+## Milestones named in the chapters
+
+| Milestone | Result | State on 2026-12-12 |
+|-----------|--------|---------------------|
+| M1 | Foundation: repository, docs, read-only `relight status` / `relight doctor` / `relight about` | in progress |
+| M2 | Safe install and uninstall, the loader, the Intel graphics fix, memory-safety patches | planned |
+| M3 | Our own native DLL with the widescreen engine changes | planned |
+| M4 | Menus, HUD and fonts at any size | planned |
+| M5 | Hardening and release | planned |
+
+## Glossary pointer
+
+There is no separate glossary. Every term is explained in plain words the first time it appears, in bold.
+The main ones and where they are defined: **exe**, **DLL**, **process**, **config file** and **data
+override** in chapter 1; **PE file**, **section**, **image base**, **address** (virtual address and file
+offset), **Large Address Aware** and **hash / fingerprint** in chapter 2; **DRM wrapper** and **SteamStub**
+in chapter 3; **import table**, **proxy DLL**, **ASI loader** and **injection** in chapter 4; **byte patch**,
+**hook**, **detour** and **stolen bytes** in chapter 5; **OpenGL extension** in chapter 6; **design space**,
+**GUI file** and **TXI** in chapter 7; **disassembler** and **decompiler** in chapter 8; **journal** in
+chapter 9.
+
+## The "How we know" tables
+
+Every chapter ends with a table called "How we know". It lists the chapter's key facts, where each one comes
+from, and whether we checked it ourselves. Most of what we know comes from reading other people's work, and
+this series says so each time.
+
+Sources are named in one of three ways:
+
+- `KMRP: <path>` - a file inside our read-only snapshot of the KMRP project (KOTOR Modern Restoration Patch,
+  by RaymanGT, GPL-3.0), the project Relight derives from. Example: `KMRP: docs/kpm-edition.md`.
+- A named external project or page, for example KOTOR Patch Manager (KPM, by Lane Dibello and contributors,
+  MIT) or K1 Modern Driver Compatibility (by Synchro, MPL-2.0).
+- "Relight plan" - a decision of our own that is written down but not built yet.
+
+### Legend for the "Checked by us?" column
+
+| Value | Meaning |
+|-------|---------|
+| No - from upstream docs | We read it in someone else's documentation or source. We did not measure it. It may be wrong. |
+| No - public platform documentation | A general fact about Windows or the exe file format. We did not test it on this game. |
+| No - upstream says untested | Upstream itself states it was never tested (in the game, on Intel, or at 4K). Doubly uncertain. |
+| Synthetic file only | We tested our own code against a made-up stand-in file with the documented bytes at the documented places. Never against a real game file. |
+| Not built yet | Our own design. It is planned for the milestone named and does not exist. |
+| Our own code, read; not yet run on a Windows PC | A statement about what the M1 tool does, taken from its source. Used in chapter 9 only. |
+| No - code reading only | We read upstream's source code ourselves and did not run it. |
+
+As of 2026-12-12 no row in this series says "Yes". We have not run the real game with any change, and we have
+not opened a real `swkotor.exe` in any tool. When a later milestone verifies a fact, its row is updated in
+the same commit.
+
+### How much weight to give upstream
+
+Two things are worth knowing before you read on:
+
+1. Much of KMRP's reverse-engineering documentation was produced with AI assistance, and most of it was
+   confirmed on one PC only (an NVIDIA RTX 3080 at 3440x1440). Chapter 8 explains what that means.
+2. Our exact targets are the least tested ones upstream: Intel graphics, and both of our screen shapes,
+   16:9 (1920x1080, 3840x2160) and 16:10 (1920x1200). Upstream calibrated its layouts on one 21:9 screen. Where upstream says "not tested", this series repeats it plainly.
+
+This is why Relight treats every address as a claim to be checked at run time, never as a fact (chapter 5).

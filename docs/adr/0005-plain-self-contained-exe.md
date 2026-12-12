@@ -1,0 +1,15 @@
+# 0005: Ship one plain self-contained exe in a zip; no installer
+
+Status: accepted (2026-12-12)
+
+## Context
+
+The owner wants a no-install tool and as few antivirus false positives as possible. There is no authoritative ranking of .NET publish modes by false-positive rate, but trimmed, compressed and self-extracting single-file programs, and unsigned ahead-of-time compiled ones, have documented detections.
+
+## Decision
+
+Publish self-contained, single-file, win-x64; not trimmed, not compressed, no self-extraction, no packer or obfuscation; with an asInvoker and long-path manifest. Release as a zip with licence files, SHA256SUMS, a bill of materials and a build-provenance attestation. Release builds come from GitHub's Windows machines; macOS can produce a test build without the icon and version resource. Signing is staged (docs/releasing.md).
+
+## Consequences
+
+The exe is large (the .NET runtime is inside) but needs nothing installed. If real-world scans show a different publish mode is flagged less, change it with a new ADR. An ahead-of-time compiled variant can be built in CI for comparison later.
