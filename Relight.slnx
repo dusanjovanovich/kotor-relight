@@ -9,6 +9,7 @@
     <Project Path="tests/Relight.Cli.Tests/Relight.Cli.Tests.csproj" />
     <Project Path="tests/Relight.Core.Tests/Relight.Core.Tests.csproj" />
     <Project Path="tests/Relight.E2E/Relight.E2E.csproj" />
+    <Project Path="tests/Relight.Screens/Relight.Screens.csproj" />
     <Project Path="tests/Relight.TestKit/Relight.TestKit.csproj" />
   </Folder>
 </Solution>
