@@ -80,6 +80,9 @@ public sealed class Faults
     /// </summary>
     public HashSet<string> Links { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Bytes read through streams opened for reading only (a report must not read a huge log whole).</summary>
+    public long BytesRead { get; internal set; }
+
     /// <summary>Every change made to a path inside one of <see cref="Links"/>: a change to the link's target.</summary>
     public List<string> ThroughLinks { get; } = [];
 
@@ -260,7 +263,7 @@ public sealed class FaultyFileSystem : IFileSystem
     }
 
     /// <summary>A stream that writes is watched too: each write is an operation (a crash there leaves the file cut short).</summary>
-    internal FileSystemStream Watch(FileSystemStream stream, string path) => stream.CanWrite ? new FaultyStream(stream, path, Faults) : stream;
+    internal FileSystemStream Watch(FileSystemStream stream, string path) => stream.CanWrite ? new FaultyStream(stream, path, Faults) : new CountingStream(stream, path, Faults);
 
     private bool IsReadOnly(string path) => inner.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly);
 
@@ -292,6 +295,41 @@ public sealed class FaultyRegistry(IRegistryStore inner, Faults faults) : IRegis
     {
         faults.Step("registry delete", "registry:" + keyPath + "|" + valueName);
         inner.DeleteValue(keyPath, valueName);
+    }
+}
+
+/// <summary>A reading stream that adds what is read to <see cref="Faults.BytesRead"/>.</summary>
+internal sealed class CountingStream : FileSystemStream
+{
+    private readonly FileSystemStream inner;
+    private readonly Faults faults;
+
+    public CountingStream(FileSystemStream inner, string path, Faults faults)
+        : base(inner, path, inner.IsAsync)
+    {
+        this.inner = inner;
+        this.faults = faults;
+    }
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        var read = inner.Read(buffer, offset, count);
+        faults.BytesRead += read;
+        return read;
+    }
+
+    public override int Read(Span<byte> buffer)
+    {
+        var read = inner.Read(buffer);
+        faults.BytesRead += read;
+        return read;
+    }
+
+    public override int ReadByte()
+    {
+        var read = inner.ReadByte();
+        faults.BytesRead += read < 0 ? 0 : 1;
+        return read;
     }
 }
 

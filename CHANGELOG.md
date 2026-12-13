@@ -45,6 +45,11 @@ their tags are never pushed.
 - A crash file is created new and never overwrites an earlier one written in the same second
   (the next is named `crash-<time>-2.txt`).
 
+### Fixed
+
+- `relight report` reads only the last 4 MB of a long log (a graphics fix log of hundreds of
+  megabytes could end it with exit 70, out of memory), and a cut file starts at a line.
+
 ### Changed
 
 - `doctor`'s `compat-mode` check also sees the 640x480 and reduced-colour modes (`640X480`,

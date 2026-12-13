@@ -386,6 +386,34 @@ public class RemovalTests
     }
 
     [Fact]
+    public void A_huge_log_is_read_from_its_end_only_and_cut_as_before()
+    {
+        // H-C36 (report read), M5e A4: a log of 50 MB must not be read whole into memory.
+        var game = FakeGame.Create();
+        var line = "k1dc: a line the graphics fix writes over and over again, forty-odd times a second\n";
+        var text = new System.Text.StringBuilder(50_000_000 + line.Length);
+        while (text.Length < 50_000_000)
+        {
+            text.Append(line);
+        }
+
+        text.Append("the last line\n");
+        game.Add("logs/K1DriverCompat.log", text.ToString());
+        var faults = new Faults();
+        var files = new FaultyFileSystem(game.Files, faults);
+        var rig = game.Rig();
+        var builder = new ReportBuilder(files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System, game.Crashes, game.Profiles);
+
+        var entry = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []).Single(e => e.Name == "game/K1DriverCompat.log");
+
+        Assert.True(faults.BytesRead < 5_000_000, $"read {faults.BytesRead} bytes");
+        Assert.StartsWith("[the beginning was cut: this file is long]\n", entry.Text, StringComparison.Ordinal);
+        Assert.EndsWith("the last line\n", entry.Text, StringComparison.Ordinal);
+        Assert.True(entry.Text.Length <= 1_000_000 + 64);
+        Assert.StartsWith("k1dc: a line", entry.Text.Split('\n')[1], StringComparison.Ordinal); // whole lines only
+    }
+
+    [Fact]
     public void A_report_on_a_pc_without_the_game_still_says_what_this_copy_is()
     {
         var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });

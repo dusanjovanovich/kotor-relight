@@ -109,6 +109,8 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
 {
     private const int MaxChars = 1_000_000;
 
+    private const int MaxBytes = 4 * MaxChars;
+
     /// <summary>The entries of a report for this game.</summary>
     /// <param name="state">The game as inspected.</param>
     /// <param name="toolVersion">This tool's version.</param>
@@ -188,11 +190,32 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
             }
 
             using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var cut = false;
+            if (stream.Length > MaxBytes)
+            {
+                // Only the end is read (a log of hundreds of megabytes must not fill the memory, H-C36), from the
+                // start of a line: UTF-8 takes at most four bytes a character, so this holds the last MaxChars.
+                stream.Seek(-MaxBytes, SeekOrigin.End);
+                int b;
+                while ((b = stream.ReadByte()) >= 0 && b != '\n')
+                {
+                }
+
+                cut = true;
+            }
+
             using var text = new StreamReader(stream, Encoding.UTF8);
             var content = text.ReadToEnd();
             if (content.Length > MaxChars)
             {
-                content = "[the beginning was cut: this file is long]\n" + content[^MaxChars..];
+                content = content[^MaxChars..];
+                content = content.IndexOf('\n', StringComparison.Ordinal) is var line and >= 0 ? content[(line + 1)..] : content; // from a line's start
+                cut = true;
+            }
+
+            if (cut)
+            {
+                content = "[the beginning was cut: this file is long]\n" + content;
             }
 
             entries.Add(new ReportEntry(name, redactor.Clean(content), what));
