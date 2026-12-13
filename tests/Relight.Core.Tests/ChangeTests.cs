@@ -273,6 +273,28 @@ public class ChangeTests
     }
 
     [Fact]
+    public void A_driver_switch_added_by_hand_survives_install_and_uninstall()
+    {
+        // H-K6: the troubleshooting advice for some drivers is a key added by hand to [Graphics Options].
+        var game = FakeGame.Create();
+        var ini = game.InGame("swkotor.ini");
+        var withSwitch = FakeGame.Ini.Replace("V-Sync=1", "V-Sync=1\nDisable Vertex Buffer Objects=1", StringComparison.Ordinal);
+        game.Files.File.WriteAllText(ini, withSwitch);
+        var rig = game.Rig();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200))).Outcome);
+        Assert.Equal(withSwitch.Replace("Width=1280", "Width=1920", StringComparison.Ordinal).Replace("Height=960", "Height=1200", StringComparison.Ordinal), game.Files.File.ReadAllText(ini));
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(withSwitch, game.Files.File.ReadAllText(ini));
+
+        // Added while Relight is installed: kept by uninstall too, while Relight's own values go.
+        rig.Install(new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200)));
+        game.Files.File.WriteAllText(ini, game.Files.File.ReadAllText(ini).Replace("Grass=0", "Grass=0\nDisable Vertex Buffer Objects=0", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(withSwitch.Replace("Grass=0", "Grass=0\nDisable Vertex Buffer Objects=0", StringComparison.Ordinal), game.Files.File.ReadAllText(ini));
+    }
+
+    [Fact]
     public void Restore_keeps_a_read_only_flag_the_player_set_on_the_settings_file()
     {
         var game = FakeGame.Create();
