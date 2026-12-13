@@ -34,7 +34,7 @@ if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
     New-Item -ItemType Directory -Force $hostOut | Out-Null
     Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-fsanitize=address,undefined',
         "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
-    Run "$hostOut/host_tests" @($pinned)
+    Run "$hostOut/host_tests" @($pinned, (Join-Path $RepoRoot 'tests/contract/cfg'))
 } else {
     Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run on the macOS job)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
 }

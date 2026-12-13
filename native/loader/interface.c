@@ -54,13 +54,13 @@ static int make_call_thunk(void)
 
 /* Is the game's settings file asking for the size the scaler was set up for? If the player has
  * picked another size since, the scaler stays out: its centring numbers and font sizes would be
- * wrong for every menu. Looks for the first "Width=" and "Height=" at the start of a line. */
+ * wrong for every menu. The file is read as the game reads it (rl_ini_size in cfg.c). */
 static int settings_match(void)
 {
     const WCHAR *path = path_to(L"swkotor.ini");
     HANDLE file;
     DWORD got = 0;
-    u32 i, width = 0, height = 0;
+    u32 width = 0, height = 0;
     if (path == 0) {
         return 0;
     }
@@ -72,27 +72,7 @@ static int settings_match(void)
         got = 0;
     }
     CloseHandle(file);
-    for (i = 0; i < got; i++) {
-        const u8 *p = read_buffer + i;
-        u32 *into = 0, n = 0, value = 0;
-        if (i != 0 && p[-1] != '\n') {
-            continue;
-        }
-        if (width == 0 && got - i > 6 && p[0] == 'W' && p[1] == 'i' && p[2] == 'd' && p[3] == 't' && p[4] == 'h' && p[5] == '=') {
-            into = &width;
-            n = 6;
-        } else if (height == 0 && got - i > 7 && p[0] == 'H' && p[1] == 'e' && p[2] == 'i' && p[3] == 'g' && p[4] == 'h' && p[5] == 't' && p[6] == '=') {
-            into = &height;
-            n = 7;
-        }
-        if (into != 0) {
-            while (i + n < got && p[n] >= '0' && p[n] <= '9' && value < 100000) {
-                value = value * 10 + (u32)(p[n] - '0');
-                n++;
-            }
-            *into = value;
-        }
-    }
+    rl_ini_size((const char *)read_buffer, got, &width, &height);
     return width == config.width && height == config.height;
 }
 

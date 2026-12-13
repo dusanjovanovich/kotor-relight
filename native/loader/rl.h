@@ -32,11 +32,16 @@ struct rl_cfg {
     u32 ui;         /* interface scale: 2 or 4; 0 = off. Only with a size that matches it */
     int uifonts;    /* scale font measurements with the interface */
     int uirows;     /* scale the row heights kept in the game's code */
+    u32 savefix;    /* the save-buffer fix: 0 = off, 1 = free the buffer, 2 = only observe */
 };
 
 /* The interface scale that goes with a screen size: 2 for 1920-wide, 4 for 3840-wide. */
 u32 rl_scale_for(u32 width, u32 height);
 void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out);
+
+/* Width and Height from the [Graphics Options] section of the game's swkotor.ini, read the way
+ * the game reads them; 0 for one that is not there. */
+void rl_ini_size(const char *text, u32 len, u32 *width, u32 *height);
 
 /* The sizes the loader will make the game accept. Until the interface is rescaled (M4) the list
  * is short on purpose: the game's own HUD file is known to fit these. */

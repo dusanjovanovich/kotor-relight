@@ -25,11 +25,14 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     /// <summary>Row heights are enlarged with the interface (only ever with a scale in effect).</summary>
     public bool Rows { get; init; }
 
+    /// <summary>The save fix: 0 off, 1 frees the forgotten buffer, 2 only observes (docs/adr/0016).</summary>
+    public int SaveFix { get; init; }
+
     /// <summary>The effective values in the form the contract files use (tests/contract/cfg/*.expect).</summary>
-    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} ui={InterfaceScale} uifonts={(Fonts ? 1 : 0)} uirows={(Rows ? 1 : 0)}");
+    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} ui={InterfaceScale} uifonts={(Fonts ? 1 : 0)} uirows={(Rows ? 1 : 0)} savefix={SaveFix}");
 
     private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "uifonts", "uirows"];
-    private static readonly string[] Numbers = ["width", "height", "ui"];
+    private static readonly string[] Numbers = ["width", "height", "ui", "savefix"];
 
     /// <summary>True when the file holds only settings the loader knows and will honour as written.</summary>
     public bool Sound => Ignored.Count == 0 && Unknown.Count == 0;
@@ -102,6 +105,13 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             ignored.Add("uifonts and uirows do nothing without ui");
         }
 
-        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown) { Fonts = scale != 0 && On("uifonts"), Rows = scale != 0 && On("uirows") };
+        var saveFix = number.GetValueOrDefault("savefix");
+        if (saveFix is not (0 or 1 or 2))
+        {
+            ignored.Add($"savefix={saveFix} is not a mode (1 = on, 2 = observe): the save fix stays off");
+            saveFix = 0;
+        }
+
+        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown) { Fonts = scale != 0 && On("uifonts"), Rows = scale != 0 && On("uirows"), SaveFix = saveFix };
     }
 }

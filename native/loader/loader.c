@@ -48,7 +48,7 @@ WCHAR game_dir[PATH_MAX_CHARS];
 u32 game_dir_len;
 WCHAR path_buffer[PATH_MAX_CHARS + 80];
 u8 read_buffer[65536];
-static char cfg_buffer[512];
+static char cfg_buffer[4096];
 struct rl_cfg config;
 int config_found;
 u32 code_start, code_end;
@@ -242,6 +242,13 @@ static DWORD WINAPI loader_thread(void *unused)
     strikes = guard_strikes;
     /* Kept open, and readable by others, for as long as the game runs. */
     log_file = CreateFileW(log_path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (log_file == INVALID_HANDLE_VALUE) {
+        /* No log (a folder that may not be written, an antivirus, a second copy of the game
+         * holding it): then nobody could tell afterwards what was done, and the crash guard
+         * would be blind on the next start. So nothing is done: the game runs as it is. */
+        release_gate();
+        return 0;
+    }
     log_text("relight-loader " RELIGHT_LOADER_VERSION " strikes=");
     log_number(strikes);
     log_text(guard_ui_off ? " ui=off\r\n" : " ui=on\r\n");

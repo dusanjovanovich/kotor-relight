@@ -768,11 +768,82 @@ static void test_layout_names(void)
     CHECK("an unreadable name is ignored", rl_ui_take(n, 2, 0) == 0);
 }
 
+static void test_ini_size(void)
+{
+    u32 w = 9, h = 9;
+#define INI(text) rl_ini_size(text, (u32)strlen(text), &w, &h)
+    INI("[Graphics Options]\r\nWidth=1920\r\nHeight=1200\r\n");
+    CHECK("ini: plain", w == 1920 && h == 1200);
+    INI("[Sound Options]\r\nWidth=1\r\n[graphics options]\r\nwidth = 3840\r\nHEIGHT\t=\t2160  \r\n[Other]\r\nWidth=5\r\n");
+    CHECK("ini: case, spaces around =, other sections ignored", w == 3840 && h == 2160);
+    INI("Width=640\nHeight=480\n");
+    CHECK("ini: keys outside the section do not count", w == 0 && h == 0);
+    INI("[Graphics Options]\nWidth=1920\nWidth=800\nHeight=1080\n");
+    CHECK("ini: the first line for a key counts, as in Windows", w == 1920 && h == 1080);
+    INI("[Graphics Options]\nWidth=1920\n[Graphics Options]\nHeight=1080\n");
+    CHECK("ini: only the first section of that name", w == 1920 && h == 0);
+    INI("\xEF\xBB\xBF[Graphics Options]\nWidth=1920\nHeight=1200");
+    CHECK("ini: byte-order mark, no final newline", w == 1920 && h == 1200);
+    INI("[Graphics Options]\nWidthX=1\nWidth=abc\nHeight=1234567\n");
+    CHECK("ini: junk values are no size", w == 0 && h == 0);
+    INI("");
+    CHECK("ini: empty", w == 0 && h == 0);
+    INI("[Graphics Options");
+    CHECK("ini: a cut-off file", w == 0 && h == 0);
+#undef INI
+}
+
+/* The agreement with the tool on how relight.cfg is read: every case in tests/contract/cfg
+ * (see the README there). The folder comes on the command line. */
+static void test_cfg_contract(const char *folder)
+{
+    static const char *const names[] = {
+        "01-plain", "02-wide", "03-ui", "04-lf-only", "05-bom", "06-off", "07-last-wins", "08-not-exactly-1",
+        "09-size-not-listed", "10-half-a-size", "11-ui-wrong-for-size", "12-junk-lines", "13-too-many-digits",
+        "14-long-file", "15-empty", "16-trailing-space", "17-no-final-newline", "18-savefix-on",
+        "19-savefix-observe", "20-savefix-other", "21-key-prefixes", "22-switch-off-later",
+    };
+    unsigned i;
+    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+        char path[1024], text[8192], expect[256], got[256];
+        struct rl_cfg c;
+        size_t n, m;
+        FILE *f;
+        snprintf(path, sizeof path, "%s/%s.cfg", folder, names[i]);
+        f = fopen(path, "rb");
+        if (f == NULL) {
+            printf("  FAIL contract case %s: no file %s\n", names[i], path);
+            failures++;
+            continue;
+        }
+        n = fread(text, 1, sizeof text, f);
+        fclose(f);
+        snprintf(path, sizeof path, "%s/%s.expect", folder, names[i]);
+        f = fopen(path, "rb");
+        m = f == NULL ? 0 : fread(expect, 1, sizeof expect - 1, f);
+        if (f != NULL) {
+            fclose(f);
+        }
+        while (m > 0 && (expect[m - 1] == '\n' || expect[m - 1] == '\r' || expect[m - 1] == ' ')) {
+            m--;
+        }
+        expect[m] = 0;
+        rl_cfg_parse(text, (u32)n, &c);
+        snprintf(got, sizeof got, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix);
+        if (strcmp(got, expect) != 0) {
+            printf("  FAIL contract case %s\n    expected %s\n    got      %s\n", names[i], expect, got);
+            failures++;
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_sha256();
     test_cfg();
     test_cfg_numbers();
+    test_ini_size();
     test_stubs();
     test_wide();
     test_imports();
@@ -789,6 +860,12 @@ int main(int argc, char **argv)
     test_disjoint();
     if (argc > 1) {
         test_sha256_of_file(argv[1]);
+    }
+    if (argc > 2) {
+        test_cfg_contract(argv[2]);
+    } else {
+        printf("  FAIL the contract folder was not given (second argument)\n");
+        failures++;
     }
     printf(failures == 0 ? "native host tests: all passed\n" : "native host tests: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;

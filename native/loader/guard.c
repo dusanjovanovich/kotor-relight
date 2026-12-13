@@ -1,6 +1,6 @@
 /* The crash guard.
  *
- * The loader's log starts with "relight-loader 2 strikes=N". Before it changes anything in the
+ * The loader's log starts with "relight-loader 3 strikes=N". Before it changes anything in the
  * game it writes "applying"; half a minute later, if the game is still running, "healthy"; and
  * when the game closes normally, "exit".
  *

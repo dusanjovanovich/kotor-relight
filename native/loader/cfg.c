@@ -7,58 +7,49 @@
  *     width=1920
  *     height=1200
  *
- * A switch is on only when its value is exactly "1". width and height are plain digits and only
- * count as a pair that is on the loader's list. Unknown keys, blank lines and lines starting
- * with '#' are ignored. A missing file never reaches this code: the loader treats it as "off". */
+ * One "key=value" to a line. A switch is on only when its value is exactly "1". Numbers are
+ * plain digits, at most five. The last line for a key counts. width and height only count as
+ * a pair that is on the loader's list. Lines with a key the loader does not know, or with no
+ * '=', are ignored; so are spaces, tabs and a carriage return at the end of a line, and a
+ * byte-order mark at the start of the file. A missing file never reaches this code.
+ *
+ * The tool reads this file too (src/Relight.Core/Changes/LoaderConfig.cs). The two must agree:
+ * the cases in tests/contract/cfg are run against both. */
 #include "rl.h"
 
-static int key_is(const char *line, u32 len, const char *key)
+/* Does the key of a line (the len bytes before its '=') equal this name exactly? */
+static int key_is(const char *key, u32 len, const char *name)
 {
     u32 i = 0;
-    while (key[i] != 0) {
-        if (i >= len || line[i] != key[i]) {
+    while (name[i] != 0) {
+        if (i >= len || key[i] != name[i]) {
             return 0;
         }
         i++;
     }
-    /* After the key: "=1" and then nothing but spaces or a carriage return. */
-    if (i + 1 >= len || line[i] != '=' || line[i + 1] != '1') {
-        return 0;
-    }
-    for (i += 2; i < len; i++) {
-        if (line[i] != ' ' && line[i] != '\r' && line[i] != '\t') {
-            return 0;
-        }
-    }
-    return 1;
+    return i == len;
 }
 
-/* key=<digits>, at most five of them, then nothing but spaces or a carriage return.
- * Returns the number, or 0 for anything else. */
-static u32 key_number(const char *line, u32 len, const char *key)
+/* A switch is on for exactly "1". */
+static int value_on(const char *value, u32 len)
 {
-    u32 i = 0, digits = 0, value = 0;
-    while (key[i] != 0) {
-        if (i >= len || line[i] != key[i]) {
-            return 0;
-        }
-        i++;
-    }
-    if (i >= len || line[i] != '=') {
+    return len == 1 && value[0] == '1';
+}
+
+/* Plain digits, at most five of them; anything else is 0. */
+static u32 value_number(const char *value, u32 len)
+{
+    u32 i, number = 0;
+    if (len == 0 || len > 5) {
         return 0;
     }
-    for (i++; i < len && line[i] >= '0' && line[i] <= '9'; i++) {
-        if (++digits > 5) {
+    for (i = 0; i < len; i++) {
+        if (value[i] < '0' || value[i] > '9') {
             return 0;
         }
-        value = value * 10 + (u32)(line[i] - '0');
+        number = number * 10 + (u32)(value[i] - '0');
     }
-    for (; i < len; i++) {
-        if (line[i] != ' ' && line[i] != '\r' && line[i] != '\t') {
-            return 0;
-        }
-    }
-    return digits == 0 ? 0 : value;
+    return number;
 }
 
 u32 rl_scale_for(u32 width, u32 height)
@@ -85,31 +76,59 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
     out->ui = 0;
     out->uifonts = 0;
     out->uirows = 0;
+    out->savefix = 0;
+    /* A byte-order mark that an editor may have put in front. */
+    if (len >= 3 && (u8)text[0] == 0xEF && (u8)text[1] == 0xBB && (u8)text[2] == 0xBF) {
+        start = 3;
+    }
     while (start < len) {
-        u32 end = start;
-        u32 n;
+        u32 end = start, stop, equals;
+        const char *key, *value;
+        u32 key_len, value_len;
         while (end < len && text[end] != '\n') {
             end++;
         }
-        n = end - start;
-        if (key_is(text + start, n, "enabled")) {
-            out->enabled = 1;
-        } else if (key_is(text + start, n, "k1dc")) {
-            out->k1dc = 1;
-        } else if (key_is(text + start, n, "memfix")) {
-            out->memfix = 1;
-        } else if (key_is(text + start, n, "uifonts")) {
-            out->uifonts = 1;
-        } else if (key_is(text + start, n, "uirows")) {
-            out->uirows = 1;
-        } else if (n > 3 && text[start] == 'u' && text[start + 1] == 'i' && text[start + 2] == '=') {
-            out->ui = key_number(text + start, n, "ui");
-        } else if (n > 6 && text[start] == 'w') {
-            out->width = key_number(text + start, n, "width");
-        } else if (n > 7 && text[start] == 'h') {
-            out->height = key_number(text + start, n, "height");
+        /* The line without what follows it: carriage return, spaces, tabs. */
+        stop = end;
+        while (stop > start && (text[stop - 1] == '\r' || text[stop - 1] == ' ' || text[stop - 1] == '\t')) {
+            stop--;
+        }
+        equals = start;
+        while (equals < stop && text[equals] != '=') {
+            equals++;
+        }
+        if (equals < stop) {
+            key = text + start;
+            key_len = equals - start;
+            value = text + equals + 1;
+            value_len = stop - equals - 1;
+            /* The last line for a key is the one that counts. A line whose key is not one of
+             * these, or that has no '=', is ignored. */
+            if (key_is(key, key_len, "enabled")) {
+                out->enabled = value_on(value, value_len);
+            } else if (key_is(key, key_len, "k1dc")) {
+                out->k1dc = value_on(value, value_len);
+            } else if (key_is(key, key_len, "memfix")) {
+                out->memfix = value_on(value, value_len);
+            } else if (key_is(key, key_len, "uifonts")) {
+                out->uifonts = value_on(value, value_len);
+            } else if (key_is(key, key_len, "uirows")) {
+                out->uirows = value_on(value, value_len);
+            } else if (key_is(key, key_len, "ui")) {
+                out->ui = value_number(value, value_len);
+            } else if (key_is(key, key_len, "width")) {
+                out->width = value_number(value, value_len);
+            } else if (key_is(key, key_len, "height")) {
+                out->height = value_number(value, value_len);
+            } else if (key_is(key, key_len, "savefix")) {
+                out->savefix = value_number(value, value_len);
+            }
         }
         start = end + 1;
+    }
+    /* The save fix has two modes and nothing else: 1 frees, 2 only observes. */
+    if (out->savefix != 1 && out->savefix != 2) {
+        out->savefix = 0;
     }
     /* Half a size, or a size that is not on the list, is no size. */
     if (!rl_size_allowed(out->width, out->height)) {
@@ -121,5 +140,96 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
         out->ui = 0;
         out->uifonts = 0;
         out->uirows = 0;
+    }
+}
+
+/* ---- The game's own settings file (swkotor.ini), as far as the loader needs it.
+ *
+ * Finds Width and Height in the [Graphics Options] section the way Windows' own ini reader
+ * (which the game uses) does: section and key names without regard to case, spaces or tabs
+ * allowed around the '=', the first section of that name and the first line for each key. */
+static int same_word(const char *text, u32 len, const char *lower)
+{
+    u32 i;
+    for (i = 0; lower[i] != 0; i++) {
+        char c;
+        if (i >= len) {
+            return 0;
+        }
+        c = text[i];
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c + ('a' - 'A'));
+        }
+        if (c != lower[i]) {
+            return 0;
+        }
+    }
+    return i == len;
+}
+
+void rl_ini_size(const char *text, u32 len, u32 *width, u32 *height)
+{
+    u32 start = 0;
+    int in_section = 0, seen_section = 0, have_width = 0, have_height = 0;
+    *width = 0;
+    *height = 0;
+    if (len >= 3 && (u8)text[0] == 0xEF && (u8)text[1] == 0xBB && (u8)text[2] == 0xBF) {
+        start = 3;
+    }
+    while (start < len) {
+        u32 end = start, a, b, e;
+        while (end < len && text[end] != '\n') {
+            end++;
+        }
+        a = start;
+        b = end;
+        while (a < b && (text[a] == ' ' || text[a] == '\t')) {
+            a++;
+        }
+        while (b > a && (text[b - 1] == '\r' || text[b - 1] == ' ' || text[b - 1] == '\t')) {
+            b--;
+        }
+        if (a < b && text[a] == '[') {
+            u32 close = a + 1;
+            while (close < b && text[close] != ']') {
+                close++;
+            }
+            if (in_section) {
+                return;     /* the section has ended: only the first one counts */
+            }
+            in_section = !seen_section && close < b && same_word(text + a + 1, close - a - 1, "graphics options");
+            seen_section |= in_section;
+        } else if (in_section) {
+            e = a;
+            while (e < b && text[e] != '=') {
+                e++;
+            }
+            if (e < b) {
+                u32 key_end = e, v = e + 1, digits = 0, value = 0;
+                u32 *into = 0;
+                while (key_end > a && (text[key_end - 1] == ' ' || text[key_end - 1] == '\t')) {
+                    key_end--;
+                }
+                if (!have_width && same_word(text + a, key_end - a, "width")) {
+                    into = width;
+                    have_width = 1;
+                } else if (!have_height && same_word(text + a, key_end - a, "height")) {
+                    into = height;
+                    have_height = 1;
+                }
+                if (into != 0) {
+                    while (v < b && (text[v] == ' ' || text[v] == '\t')) {
+                        v++;
+                    }
+                    while (v < b && text[v] >= '0' && text[v] <= '9' && digits < 6) {
+                        value = value * 10 + (u32)(text[v] - '0');
+                        v++;
+                        digits++;
+                    }
+                    *into = digits == 0 || digits > 5 ? 0 : value;
+                }
+            }
+        }
+        start = end + 1;
     }
 }
