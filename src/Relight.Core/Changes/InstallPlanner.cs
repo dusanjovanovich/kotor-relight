@@ -124,7 +124,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             refusals.Add("The game is in more than one Steam library. Say which one with --game-dir <folder>.");
         }
 
-        refusals.AddRange(new[] { reader.InGame(game, GameFiles.Folder), journals.FolderFor(game) }.Where(f => AtomicFile.IsLink(files, f)).Select(GameFiles.LinkRefusal));
+        refusals.AddRange(new[] { reader.InGame(game, GameFiles.Folder) }.Concat(journals.DeletedIn(game)).Where(f => AtomicFile.IsLink(files, f)).Select(GameFiles.LinkRefusal));
 
         var settings = reader.InGame(game, profiles.Profile.IniName);
         if (files.File.Exists(settings) && !IniEditor.IsPlainText(files.File.ReadAllBytes(settings)))

@@ -65,7 +65,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
         }
 
         // A junction where Relight's own folder should be would send its deletes somewhere else (M5e A3).
-        var links = new[] { files.Path.Combine(game, GameFiles.Folder), journals.FolderFor(game) }.Where(f => AtomicFile.IsLink(files, f)).ToList();
+        var links = new[] { files.Path.Combine(game, GameFiles.Folder) }.Concat(journals.DeletedIn(game)).Where(f => AtomicFile.IsLink(files, f)).ToList();
         if (links.Count > 0)
         {
             return new RemovalPlan(null, [], notes, [.. links.Select(GameFiles.LinkRefusal)], false, false, game);

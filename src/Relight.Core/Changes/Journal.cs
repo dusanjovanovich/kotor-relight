@@ -115,6 +115,15 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
     /// <summary>The folder that holds a game's backups: the file backups and the copies of the saves (<see cref="SavesCopies"/>).</summary>
     public string BackupsFolder(string gamePath) => files.Path.Combine(FolderFor(gamePath), "backups");
 
+    /// <summary>The folder of the tool's own daily logs and crash files.</summary>
+    public string LogsFolder => files.Path.Combine(environment.DataFolder, "logs");
+
+    /// <summary>
+    /// The folders in Relight's data that its commands delete in for one game: its folder, the backups and the logs.
+    /// Each must be a real folder, not a junction or link (M5e A3, audit M1).
+    /// </summary>
+    public IEnumerable<string> DeletedIn(string gamePath) => [FolderFor(gamePath), BackupsFolder(gamePath), LogsFolder];
+
     /// <summary>Where a backup for a game lives.</summary>
     public string BackupPath(string gamePath, string name) => files.Path.Combine(BackupsFolder(gamePath), name);
 
