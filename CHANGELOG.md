@@ -42,7 +42,10 @@ their tags are never pushed.
   with a line break, or when an entry is empty or has no target or value. Such a record could make
   undo write through the ini editor into another file (even `swkotor.exe`), and an empty entry
   ended every command with exit 70; now the record "cannot be read" and
-  `relight uninstall --forget-record` removes Relight's files (H-C4).
+  `relight uninstall --forget-record` removes Relight's files (H-C4). The same now holds for a
+  record with an empty game folder (it ended in exit 70), a phase that is no phase, or a
+  compatibility-flag change for any word but Relight's `HIGHDPIAWARE` or with a line break in it
+  (H-C36).
 - `restore` finishes after a first install made before the game had written `swkotor.ini`
   (the tool's own advice, "start the game once, then run install again", led there): the install
   that first changes the file now backs it up first, as a step of its plan (H-C3).

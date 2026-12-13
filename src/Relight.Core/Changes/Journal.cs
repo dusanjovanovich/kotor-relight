@@ -148,7 +148,14 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
     {
         static string Trim(string p) => p.TrimEnd('/', '\\');
         var game = Trim(files.Path.GetFullPath(gamePath));
-        if (journal.GamePath is null || journal.Ops is null || journal.Preexisting is null || journal.Tool is null || journal.ExeSha256 is null || journal.OriginalBinkSha256 is null
+
+        // An empty or malformed path would make GetFullPath throw ArgumentException, past every catch (H-C36).
+        if (string.IsNullOrWhiteSpace(journal.GamePath) || journal.GamePath.Contains('\0', StringComparison.Ordinal) || !Enum.IsDefined(journal.Phase))
+        {
+            throw new InvalidDataException("The journal is not about this game folder.");
+        }
+
+        if (journal.Ops is null || journal.Preexisting is null || journal.Tool is null || journal.ExeSha256 is null || journal.OriginalBinkSha256 is null
             || !string.Equals(Trim(files.Path.GetFullPath(journal.GamePath)), game, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("The journal is not about this game folder.");
@@ -183,7 +190,7 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             {
                 OpKind.File => GameFiles.Installed.Contains(op.Target) && Fingerprint(op.After) && (op.Before is null || Fingerprint(op.Before)) && (op.Prior is null || Fingerprint(op.Prior)),
                 OpKind.IniKey => string.Equals(op.Target, profiles.Profile.IniName, StringComparison.OrdinalIgnoreCase) && Plain(op.Section) && Plain(op.Key) && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior),
-                OpKind.RegistryToken => op.Key is not null && string.Equals(Trim(files.Path.GetDirectoryName(op.Target) ?? string.Empty), game, StringComparison.OrdinalIgnoreCase),
+                OpKind.RegistryToken => op.Key == GameFiles.DpiToken && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior) && string.Equals(Trim(files.Path.GetDirectoryName(op.Target) ?? string.Empty), game, StringComparison.OrdinalIgnoreCase),
                 _ => false,
             };
             if (!ok)
