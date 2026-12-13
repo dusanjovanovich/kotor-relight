@@ -334,14 +334,15 @@ public static partial class RelightApp
                 return Ended(ExitCode.Refused, "refused", refusal);
             }
 
-            // --resolution: the size alone, through install's own plan, question and lock; then the start.
+            // --resolution: install's own plan for that size, question and lock; then the start. The shortcut only
+            // when that plan has nothing to do: the record alone may say the size while the disk says another
+            // (final differential review F3); ChangeFlow ends a plan that turns out to be a no-op with exit 0.
             if (asked is var (choice, size))
             {
                 var planner = services.GetRequiredService<InstallPlanner>();
                 var options = new InstallOptions(Resolution: choice, Size: size);
                 var wantedPlan = planner.Plan(state, options, host.Version);
-                var keptPlan = planner.Plan(state, new InstallOptions(), host.Version);
-                if (wantedPlan.Refusals.Count == 0 && keptPlan.Refusals.Count == 0 && Signature(wantedPlan.Journal) == Signature(keptPlan.Journal))
+                if (wantedPlan.Refusals.Count == 0 && wantedPlan.NothingToDo)
                 {
                     var now = StateReader.WideOf(wantedPlan.Journal);
                     var same = now is null ? "Widescreen is already off: nothing to change." : $"Widescreen is already set up for {now}: nothing to change.";

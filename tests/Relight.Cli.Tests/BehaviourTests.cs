@@ -1008,6 +1008,31 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Run_with_the_size_already_recorded_still_puts_back_a_settings_file_changed_since()
+    {
+        // Installed at 1920x1200, then swkotor.ini changed back by hand (or by the game): the record says
+        // 1920x1200, the disk says 1280. The same size is not "nothing to change" (final differential review F3).
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--resolution", "1920x1200"])).ExitCode);
+        var ini = await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken);
+        Assert.Contains("Width=1920", ini, StringComparison.Ordinal);
+        await game.Files.File.WriteAllTextAsync(game.InGame("swkotor.ini"), ini.Replace("Width=1920", "Width=1280", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+
+        var result = await CliRunner.Run(game, ["run", "--resolution", "1920x1200", "--yes", "--no-wait"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.DoesNotContain("nothing to change", result.Out, StringComparison.Ordinal);
+        Assert.Equal(ini, await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken));
+        Assert.Single(game.Launcher.Started);
+
+        // Run once more: now nothing is to change, and the game starts again without a question.
+        var again = await CliRunner.Run(game, ["run", "--resolution", "1920x1200", "--no-wait"]);
+        Assert.Equal(0, again.ExitCode);
+        Assert.StartsWith("Widescreen is already set up for 1920x1200: nothing to change.\n", again.Out, StringComparison.Ordinal);
+        Assert.Equal(2, game.Launcher.Started.Count);
+    }
+
+    [Fact]
     public async Task Run_with_a_size_starts_nothing_when_it_is_refused_cancelled_or_not_understood()
     {
         var notInstalled = FakeGame.Create();
