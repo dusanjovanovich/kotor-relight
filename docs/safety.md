@@ -369,6 +369,18 @@ before the graphics fix is loaded" in `eng/loader-run.ps1` (not yet run);
 `BehaviourTests.Editing_the_settings_file_as_the_guide_says_is_not_damage_and_install_keeps_it`;
 `ContractTests` and `test_cfg_contract`.
 
+### 9a. The screen is asked before the game's size is written
+
+The game does not check what it is told. Given a size, colour depth and refresh rate that the
+screen does not offer together, it silently falls back to a small 4:3 size. So `relight install`
+reads the screen's modes: it refuses a widescreen size the screen lacks, and writes a refresh
+rate the screen offers at the size the game will ask for (60 when offered). `doctor` warns when
+the saved size is not a mode of the screen now connected.
+
+*Enforced by:* `WidescreenTests.A_size_that_is_not_on_the_list_or_not_offered_by_the_screen_is_refused`,
+`The_refresh_rate_written_is_one_the_screen_offers_at_that_size`,
+`Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to`.
+
 ### 9b. What Windows recorded is only read
 
 `verify` and `report` read, on Windows, the Application log (event 1000 of "Application Error"
@@ -392,18 +404,6 @@ older than 30 days are deleted when it next writes its log.
 *Enforced by:* `BehaviourTests.A_fault_in_relight_itself_writes_a_crash_file_without_names_and_exits_70`
 and `In_json_mode_an_error_is_an_object_too` (seen to fail with the handler removed),
 `A_crash_file_never_overwrites_an_earlier_one_from_the_same_second`.
-
-### 9a. The screen is asked before the game's size is written
-
-The game does not check what it is told. Given a size, colour depth and refresh rate that the
-screen does not offer together, it silently falls back to a small 4:3 size. So `relight install`
-reads the screen's modes: it refuses a widescreen size the screen lacks, and writes a refresh
-rate the screen offers at the size the game will ask for (60 when offered). `doctor` warns when
-the saved size is not a mode of the screen now connected.
-
-*Enforced by:* `WidescreenTests.A_size_that_is_not_on_the_list_or_not_offered_by_the_screen_is_refused`,
-`The_refresh_rate_written_is_one_the_screen_offers_at_that_size`,
-`Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to`.
 
 ### 10. Nothing of the game in the repository
 

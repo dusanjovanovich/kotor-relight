@@ -3,7 +3,7 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State on 2026-12-13 (version 1.0.0-rc.4): the .NET side is checked by unit tests on a simulated
+State on 2026-12-14 (M5e, after version 1.0.0-rc.5): the .NET side is checked by unit tests on a simulated
 PC; the native side is built, inspected and unit-tested in its portable parts, and has never
 been run. The Windows adapters (event logs, starting the game) have never run on Windows.
 
@@ -13,11 +13,12 @@ been run. The Windows adapters (event logs, starting the game) have never run on
 |---|---|---|
 | `src/Relight.Core` | Game profile, readers, locator, inspector, doctor checks, the planners and the change engine, the report builder, ports | packages only |
 | `src/Relight.Infrastructure` | Environment, log file, embedded payload, lock file, simulations for non-Windows | Core |
-| `src/Relight.Infrastructure.Windows` | Registry, process and screen-mode adapters | Core |
+| `src/Relight.Infrastructure.Windows` | Registry, process list, process token (elevation), screen modes, the event logs (read only), starting the game | Core |
 | `src/Relight.Cli` | Composition root, commands, drawing, JSON | all of the above |
 | `tests/Relight.TestKit` | `FakeGame`, `FakeExe`, fake ports, `FaultyFileSystem` | Core |
 | `tests/Relight.Core.Tests`, `Relight.Cli.Tests` | In-process tests | what they test + TestKit |
-| `tests/Relight.E2E` | Runs the built program as a process | TestKit |
+| `tests/Relight.E2E` | Runs the built program, and the E2E host, as processes | TestKit (both programs are built first, not referenced) |
+| `tests/Relight.E2E.Host` | The real command line with a test profile, run as a process on a real disk; never shipped | Cli, TestKit |
 | `tests/Relight.Screens` | Draws the real UI against a fake PC for screenshots | Cli, TestKit |
 | `native/` | 32-bit C: the loader, a stand-in game for testing it, unit tests; `LOADER.lock` | - |
 | `third_party/` | Pinned files that ship or are copied from; never edited | - |
@@ -101,7 +102,8 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 
 The steps of an install, in order: the graphics fix, the settings file, the licences, the game's
 own video library under its kept name, the ini keys (`V-Sync`, `RefreshRate`, and with widescreen
-`Width` and `Height`), one registry word, and last the loader over `binkw32.dll`. Undo runs them
+`Width` and `Height`), the registry words (each old compatibility mode taken off, then
+`HIGHDPIAWARE` added), and last the loader over `binkw32.dll`. Undo runs them
 backwards, so the game's file comes back first.
 
 **Widescreen.** `InstallOptions.Resolution` is `Keep` (not said: keep what an earlier install set
@@ -125,9 +127,10 @@ alone with a note; a missing kept original is repaired from the backup.
 **Removal.** `uninstall` and `restore` take `--purge` and, only with it,
 `--delete-saves-backup`. Without `--purge` the copy of the saves and Relight's logs stay in the
 data folder, and the plan's notes say where. With `--purge` alone only the saves copy stays. After a
-purge that was confirmed and carried out, `TidyDataFolder` deletes the tool's daily logs
-(`relight-*.log`, nothing else) and then each of its folders that is empty, unless another game
-still has a record. The command's own log line is then not written, so nothing is created after
+purge that was confirmed and carried out, `TidyDataFolder` deletes the tool's daily logs and crash
+files (`relight-*.log` and `crash-*.txt`, nothing else) and then each of its folders that is empty,
+unless another game still has a record; the data folder itself goes after the lock is let go
+(with Relight's mark, when `RELIGHT_HOME` named it). The command's own log line is then not written, so nothing is created after
 the tidy-up.
 
 Relight's states:
@@ -220,9 +223,11 @@ version and whether stdout is a terminal. `Program.cs` builds the real one; test
 
 Options are accepted only where they mean something. `--game-dir` and `--no-color` are
 recursive, so they work on every command, before or after its name. `--json` is on `status`,
-`doctor`, `verify`, `about` and the three changing commands. The options of a changing command
+`doctor`, `verify`, `about`, `run` and the three changing commands. An option that takes one of a
+few words (`CommandKit.OneOf`: `--graphics-fix`, `--crash-fixes`, `--ui-scale`, `--save-fix`,
+`--verbosity`) takes them in any case; any other word is a parse error. The options of a changing command
 (`install`, `uninstall`, `restore`) are `--json`, `--dry-run`, `--yes`/`-y`, `--no-input`,
-`--verbosity quiet|normal|detailed` (also `q`, `n`, `d`, `minimal`, `diagnostic`) and `-q`/`-v`;
+`--verbosity quiet|normal|detailed` (also `q`, `n`, `d`, `m`, `diag`, `minimal`, `diagnostic`) and `-q`/`-v`;
 `detailed` adds an "Exactly" block with every recorded
 change and its fingerprints. Anywhere else these options are a parse error. Parse errors go to
 stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`, and
@@ -231,7 +236,7 @@ stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`,
 | Code | Means |
 |---|---|
 | 0 | done, nothing to do, or a dry run |
-| 1 | a failed health check or verify; or an install that failed and was fully rolled back |
+| 1 | a failed health check or verify; an install that failed and was fully rolled back; or something on the PC blocked the command (below) |
 | 2 | the command line was not understood |
 | 3 | refused: unknown or unsafe state, or not confirmed |
 | 4 | something could not be put back; the output lists it and the journal is kept |

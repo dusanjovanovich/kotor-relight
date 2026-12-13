@@ -61,6 +61,12 @@ their tags are never pushed.
 
 ### Changed
 
+- `--graphics-fix`, `--crash-fixes`, `--save-fix` and `--verbosity` take their words in any case,
+  as `--ui-scale` did (`--graphics-fix ON`); a word they do not know is refused the same way for
+  all of them (exit 2). `--verbosity` names its short forms `m` and `diag` in its help.
+- The start screen says that `run --resolution` changes something too; `relight --help` says
+  that exit code 1 also means something on the PC blocked the command; `--ui-scale`'s help says
+  it needs a widescreen size and which screens stay small.
 - `doctor`'s `compat-mode` check also sees the 640x480 and reduced-colour modes (`640X480`,
   `256COLOR`, `16BITCOLOR`), and says that `install` takes a per-user mode off.
 

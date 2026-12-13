@@ -782,6 +782,20 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Every_choice_of_an_install_option_is_understood_in_any_case()
+    {
+        // M5e A5: --ui-scale took AUTO; --graphics-fix, --crash-fixes, --save-fix and --verbosity refused ON.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "ON", "--crash-fixes", "Off", "--save-fix", "Observe", "--verbosity", "Quiet"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nsavefix=2\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+
+        var wrong = await CliRunner.Run(game, ["install", "--yes", "--crash-fixes", "maybe"]);
+        Assert.Equal(2, wrong.ExitCode);
+        Assert.Contains("--crash-fixes", wrong.Error, StringComparison.Ordinal);
+        Assert.Contains("'on' or 'off'", wrong.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Verify_accepts_the_hand_edit_the_guide_describes()
     {
         var game = FakeGame.Create();

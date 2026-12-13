@@ -1,11 +1,11 @@
 # JSON output
 
 `--json` prints a command's result as one JSON document on stdout, for scripts. It is accepted
-by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and `run`. `report` has no
-`--json`: it writes a zip that contains the JSON of `status`, `doctor` and `verify`. `run` has
-`--json` too: see [run](#run).
+by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and `run` (see
+[run](#run)). `report` has no `--json`: it writes a zip that contains the JSON of `status`,
+`doctor` and `verify`.
 
-Status, 2026-12-13 (version 1.0.0-rc.4): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
+Status, 2026-12-14 (M5e, after version 1.0.0-rc.5): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
 and the types it serialises). The output is checked by tests on a simulated PC; it has not yet
 been produced on a real Windows PC.
 
@@ -239,7 +239,7 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 
 | `outcome` | Exit code | Meaning |
 |---|---|---|
-| `refused` | 3 | Not started: not Windows, the game not found or running, Relight not installed or not in order (`summary` says which) |
+| `refused` | 3 | Not started: not Windows, the game not found or running, the exe not Steam's own (at the first look, or when it is looked at again just before the start), Relight not installed or not in order (`summary` says which) |
 | `not-started` | 3, 130, 1 or 4 | The size change did not end `done` (see `resolution`): the game was not started. The exit code is the change's |
 | `start-failed` | 1 | Windows could not start the game |
 | `started` | 0 | `--no-wait`: the game was started |

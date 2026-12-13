@@ -46,7 +46,7 @@ internal static class HomeView
 
         screen.Console.Write(grid);
         screen.Line();
-        screen.Line(screen.Muted("Only install, uninstall and restore change anything, and each shows its plan and asks first."));
+        screen.Line(screen.Muted("Only install, uninstall, restore and run --resolution change anything, and only after a yes."));
     }
 
     /// <summary>
@@ -77,8 +77,8 @@ internal static class HomeView
 
         screen.Console.Write(grid);
         screen.Line();
-        screen.Line(indent + screen.Muted("Only install, uninstall and restore change anything."));
-        screen.Line(indent + screen.Muted("Each one shows its plan and asks first."));
+        screen.Line(indent + screen.Muted("Only install, uninstall, restore and run --resolution"));
+        screen.Line(indent + screen.Muted("change anything. Each one shows its plan and asks first."));
     }
 }
 

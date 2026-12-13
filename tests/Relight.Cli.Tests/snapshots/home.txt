@@ -7,6 +7,6 @@ GET STARTED
   $ .\relight install   Show the plan, ask, then install
   $ .\relight --help    Every command and option
 
-Only install, uninstall and restore change anything, and each shows its plan and asks first.
+Only install, uninstall, restore and run --resolution change anything, and only after a yes.
 
 --- exit 0

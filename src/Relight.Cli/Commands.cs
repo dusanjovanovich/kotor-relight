@@ -31,14 +31,15 @@ public static partial class RelightApp
 
         // Every part follows one rule: named = set it; not named = keep what is set up (on for a first install).
         var graphicsFix = new Option<string?>("--graphics-fix") { Description = "The graphics fix for current drivers: 'on' or 'off'. Not given: keep what is set up (on for a first install).", HelpName = "on|off" };
-        graphicsFix.AcceptOnlyFromAmong("on", "off");
+        CommandKit.OneOf(graphicsFix, "on", "off");
         var crashFixes = new Option<string?>("--crash-fixes") { Description = "The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).", HelpName = "on|off" };
-        crashFixes.AcceptOnlyFromAmong("on", "off");
+        CommandKit.OneOf(crashFixes, "on", "off");
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "The same as --graphics-fix off." };
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "The same as --crash-fixes off." };
-        var uiScale = new Option<string?>("--ui-scale") { Description = "EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by a whole number for the screen size (needs --resolution); other screens will look mismatched. 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
+        var uiScale = new Option<string?>("--ui-scale") { Description = "EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by the whole number that goes with the widescreen size (so it needs widescreen: --resolution now, or set up before); the HUD, popups and dialogue keep their size and look mismatched next to them. 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
+        CommandKit.OneOf(uiScale, "auto", "off");
         var saveFix = new Option<string?>("--save-fix") { Description = "EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.", HelpName = "observe|on|off" };
-        saveFix.AcceptOnlyFromAmong("observe", "on", "off");
+        CommandKit.OneOf(saveFix, "observe", "on", "off");
         var install = Changing(new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { graphicsFix, crashFixes, withoutGraphics, withoutCrashFixes, resolution, uiScale, saveFix });
         install.SetAction(parsed =>
         {
@@ -47,25 +48,18 @@ public static partial class RelightApp
                 return (int)ExitCode.Usage;
             }
 
-            var scaleWanted = parsed.GetValue(uiScale);
-            var interfaceChoice = scaleWanted is null ? InterfaceChoice.Keep
-                : string.Equals(scaleWanted, "auto", StringComparison.OrdinalIgnoreCase) ? InterfaceChoice.Auto
-                : string.Equals(scaleWanted, "off", StringComparison.OrdinalIgnoreCase) ? InterfaceChoice.Off
-                : (InterfaceChoice?)null;
-            if (interfaceChoice is null)
-            {
-                host.Error.WriteLine($"--ui-scale: '{scaleWanted}' is not 'auto' or 'off'.");
-                return (int)ExitCode.Usage;
-            }
-
+            // The words were checked by the parser (CommandKit.OneOf), in any case.
+            var interfaceChoice = CommandKit.Choice(parsed, uiScale) switch { "auto" => InterfaceChoice.Auto, "off" => InterfaceChoice.Off, _ => InterfaceChoice.Keep };
+            var graphicsWanted = CommandKit.Choice(parsed, graphicsFix);
+            var crashWanted = CommandKit.Choice(parsed, crashFixes);
             static bool? Switch(string? named, bool without) => without ? false : named is null ? null : named == "on";
-            if ((parsed.GetValue(withoutGraphics) && parsed.GetValue(graphicsFix) == "on") || (parsed.GetValue(withoutCrashFixes) && parsed.GetValue(crashFixes) == "on"))
+            if ((parsed.GetValue(withoutGraphics) && graphicsWanted == "on") || (parsed.GetValue(withoutCrashFixes) && crashWanted == "on"))
             {
                 host.Error.WriteLine("A part cannot be switched on and off in one command.");
                 return (int)ExitCode.Usage;
             }
 
-            var options = new InstallOptions(Switch(parsed.GetValue(graphicsFix), parsed.GetValue(withoutGraphics)), Switch(parsed.GetValue(crashFixes), parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice.Value, parsed.GetValue(saveFix) switch { "observe" => SaveFixChoice.Observe, "on" => SaveFixChoice.On, "off" => SaveFixChoice.Off, _ => SaveFixChoice.Keep });
+            var options = new InstallOptions(Switch(graphicsWanted, parsed.GetValue(withoutGraphics)), Switch(crashWanted, parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice, CommandKit.Choice(parsed, saveFix) switch { "observe" => SaveFixChoice.Observe, "on" => SaveFixChoice.On, "off" => SaveFixChoice.Off, _ => SaveFixChoice.Keep });
             InstallPlan? plan = null;
             Proposal Propose()
             {

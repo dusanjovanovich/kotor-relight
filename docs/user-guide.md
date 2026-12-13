@@ -100,11 +100,12 @@ It changes nothing. It runs fifteen checks and prints one line each:
 | `[warn]` | Not a refusal, but worth knowing; advice follows |
 | `[FAIL]` | Relight would refuse to change the game in this state; advice follows |
 
-"Everything looks good." at the end means you can go on. The checks: Windows, this copy of
-Relight (is the download whole), the game folder, the game exe (is it exactly Steam's build),
-the game is closed, other mods, the video library, Windows compatibility mode, Windows' Fault
-Tolerant Heap, the settings file, the folder location, Windows' VirtualStore, the screen,
-Relight's own state, and the last game start.
+"Everything looks good." at the end means you can go on. The checks: Windows, not run as
+administrator, this copy of Relight (is the download whole), the game folder, the game exe (is
+it exactly Steam's build), the game is closed, other mods, other mods' files (plugins, OpenGL
+wrappers, leftovers of an on-disk widescreen patch), Flawless Widescreen running, the video
+library, Windows compatibility mode, Windows' Fault Tolerant Heap, the settings file, the folder
+location, Windows' VirtualStore, the screen, Relight's own state, and the last game start.
 
 "Fault Tolerant Heap" warns when Windows has switched its Fault Tolerant Heap on for the game,
 which it does by itself after the game has crashed a few times. The game runs with it, but it
@@ -327,7 +328,7 @@ Relight only reads this record.
 | `--dry-run` | install, uninstall, restore | Show the plan, change nothing |
 | `--yes`, `-y` | install, uninstall, restore, run | Do not ask (for `run`: before changing the size) |
 | `--no-input` | install, uninstall, restore, run | Never ask; refuse instead |
-| `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d` and the names `minimal` and `diagnostic` are understood too |
+| `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d`, `m` and `diag` and the names `minimal` and `diagnostic` are understood too |
 | `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
 | `--graphics-fix on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off; not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
@@ -337,8 +338,11 @@ Relight only reads this record.
 | `--no-wait` | run | Start the game and return at once |
 | `--output <file>`, `-o` | report | Where to write the zip |
 | `--licenses` | about | Print the licence texts of what Relight installs |
+| `--version` | `relight` alone | Print Relight's version and stop |
+| `--help`, `-h`, `-?` | every command | What the command does and its options |
 
-An option used where it does not apply is an error (exit code 2).
+An option used where it does not apply is an error (exit code 2). The words an option takes
+(`on`, `off`, `auto`, `observe`, `native`, `quiet`, ...) are understood in any case.
 
 | Exit code | Means |
 |---|---|

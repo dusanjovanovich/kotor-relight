@@ -12,7 +12,7 @@ Options:
   --dry-run                            Show what would be done, then stop without changing anything.
   -y, --yes                            Do it without asking (needed when there is no terminal).
   --no-input                           Never ask a question; refuse instead.
-  --verbosity <quiet|normal|detailed>  How much to print: quiet, normal or detailed (every change with its fingerprints). The short forms q, n, d and the names minimal and diagnostic used by other tools are understood too. [default: normal]
+  --verbosity <quiet|normal|detailed>  How much to print: quiet, normal or detailed (every change with its fingerprints). The short forms q, n, d, m and diag, and the names minimal and diagnostic used by other tools, are understood too. [default: normal]
   -q, --quiet                          The same as --verbosity quiet.
   -v, --verbose                        The same as --verbosity detailed.
   -?, -h, --help                       Show help and usage information

@@ -17,7 +17,7 @@ internal sealed class CommandKit
     {
         Host = host;
         Services = services;
-        Verbosity.AcceptOnlyFromAmong("quiet", "normal", "detailed", "q", "n", "d", "m", "minimal", "diag", "diagnostic");
+        OneOf((Option)Verbosity, ["quiet", "normal", "detailed", "q", "n", "d", "m", "minimal", "diag", "diagnostic"]);
         Log = services.GetRequiredService<ILogger>();
         Inspector = services.GetRequiredService<GameInspector>();
         Journals = services.GetRequiredService<JournalStore>();
@@ -48,7 +48,7 @@ internal sealed class CommandKit
 
     public Option<bool> NoInput { get; } = new Option<bool>("--no-input") { Description = "Never ask a question; refuse instead." };
 
-    public Option<string> Verbosity { get; } = new Option<string>("--verbosity") { Description = "How much to print: quiet, normal or detailed (every change with its fingerprints). The short forms q, n, d and the names minimal and diagnostic used by other tools are understood too.", HelpName = "quiet|normal|detailed", DefaultValueFactory = _ => "normal" };
+    public Option<string> Verbosity { get; } = new Option<string>("--verbosity") { Description = "How much to print: quiet, normal or detailed (every change with its fingerprints). The short forms q, n, d, m and diag, and the names minimal and diagnostic used by other tools, are understood too.", HelpName = "quiet|normal|detailed", DefaultValueFactory = _ => "normal" };
 
     public Option<bool> Quiet { get; } = new Option<bool>("--quiet", "-q") { Description = "The same as --verbosity quiet." };
 
@@ -56,10 +56,33 @@ internal sealed class CommandKit
 
     public Option<string?> Resolution { get; } = new Option<string?>("--resolution") { Description = "Widescreen: one of 1920x1080, 1920x1200, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.", HelpName = "size" };
 
+    /// <summary>
+    /// Lets an option take only these words, in any case (M5e A5: every option's choices are read alike). A word that
+    /// is not one of them is a parse error: exit code 2 and the reason on stderr. Read the value with <see cref="Choice"/>.
+    /// </summary>
+    public static void OneOf(Option<string?> option, params string[] choices) => OneOf((Option)option, choices);
+
+    /// <summary>The value of an option made with <see cref="OneOf(Option{string?}, string[])"/>, in lower case; null when not given.</summary>
+    public static string? Choice(ParseResult parsed, Option<string?> option) => parsed.GetValue(option)?.ToLowerInvariant();
+
+    private static void OneOf(Option option, string[] choices)
+    {
+        option.CompletionSources.Add(choices);
+        option.Validators.Add(result =>
+        {
+            var value = result.Tokens.Count == 0 ? null : result.Tokens[^1].Value;
+            if (value is not null && !choices.Contains(value, StringComparer.OrdinalIgnoreCase))
+            {
+                var listed = choices.Length <= 3 ? string.Join(" or ", choices.Select(c => $"'{c}'")) : string.Join(", ", choices.Select(c => $"'{c}'"));
+                result.AddError($"{option.Name}: '{value}' is not {listed}.");
+            }
+        });
+    }
+
     /// <summary>How much to print, from --verbosity, --quiet and --verbose.</summary>
     public Verbosity Loudness(ParseResult parsed) => parsed.GetValue(Quiet) ? Cli.Verbosity.Quiet
         : parsed.GetValue(Verbose) ? Cli.Verbosity.Detailed
-        : parsed.GetValue(Verbosity) switch
+        : parsed.GetValue(Verbosity)?.ToLowerInvariant() switch
         {
             "quiet" or "q" or "m" or "minimal" => Cli.Verbosity.Quiet,
             "detailed" or "d" or "diag" or "diagnostic" => Cli.Verbosity.Detailed,

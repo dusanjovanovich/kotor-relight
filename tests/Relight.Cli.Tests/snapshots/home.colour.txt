@@ -30,7 +30,7 @@
     [38;2;92;99;112m$[0m .\relight install    [38;2;138;143;152mshow the plan, ask, then install[0m
     [38;2;92;99;112m$[0m .\relight --help     [38;2;138;143;152mevery command and option[0m
 
-  [38;2;138;143;152mOnly install, uninstall and restore change anything.[0m
-  [38;2;138;143;152mEach one shows its plan and asks first.[0m
+  [38;2;138;143;152mOnly install, uninstall, restore and run --resolution[0m
+  [38;2;138;143;152mchange anything. Each one shows its plan and asks first.[0m
 
 --- exit 0
