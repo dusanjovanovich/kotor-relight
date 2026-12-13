@@ -107,10 +107,11 @@ public sealed class RealDiskTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(gameFolder, "relight")));
     }
 
-    /// <summary>Every file under the pretend PC, by path and content.</summary>
+    /// <summary>Every file under the pretend PC, by path and content, and every folder (an empty one left behind counts).</summary>
     private string Tree() => string.Join('\n', Directory.GetFiles(Path.Combine(temp, "pc"), "*", SearchOption.AllDirectories)
-        .Order(StringComparer.Ordinal)
-        .Select(f => Path.GetRelativePath(temp, f) + " " + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))));
+        .Select(f => Path.GetRelativePath(temp, f) + " " + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f))))
+        .Concat(Directory.GetDirectories(Path.Combine(temp, "pc"), "*", SearchOption.AllDirectories).Select(d => Path.GetRelativePath(temp, d) + " dir"))
+        .Order(StringComparer.Ordinal));
 
     [Fact]
     public void The_lock_is_held_by_one_and_says_truthfully_when_the_folder_is_the_problem()

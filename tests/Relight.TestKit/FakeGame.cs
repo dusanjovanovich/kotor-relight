@@ -168,13 +168,21 @@ public sealed class FakeGame
     /// <summary>What Steam's "Verify integrity of game files" does: the game's own files come back, extra files stay.</summary>
     public void SteamVerify() => Files.File.WriteAllBytes(InGame("binkw32.dll"), FakeDll.Original());
 
-    /// <summary>Every file on the pretend disk outside Relight's data folder, with its bytes, plus the registry.</summary>
+    /// <summary>
+    /// Every file and folder on the pretend disk outside Relight's data folder, with each file's bytes and
+    /// read-only flag, plus the registry. Folders count: an empty folder left behind is a difference too.
+    /// </summary>
     public Dictionary<string, string> Snapshot()
     {
         var all = Files.AllFiles
-            .Where(f => !f.StartsWith(Environment.DataFolder, StringComparison.Ordinal))
+            .Where(f => !InDataFolder(f))
             .ToDictionary(f => f, f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Files.File.ReadAllBytes(f)))
                 + (Files.File.GetAttributes(f).HasFlag(FileAttributes.ReadOnly) ? " read-only" : string.Empty));
+        foreach (var folder in Files.AllDirectories.Where(d => !InDataFolder(d)))
+        {
+            all["dir:" + folder.TrimEnd('/', '\\')] = "dir";
+        }
+
         foreach (var (key, value) in Registry.All)
         {
             all["registry:" + key] = value;
@@ -182,6 +190,10 @@ public sealed class FakeGame
 
         return all;
     }
+
+    /// <summary>True for Relight's data folder and everything in it.</summary>
+    public bool InDataFolder(string path) =>
+        path.TrimEnd('/', '\\') == Environment.DataFolder || path.StartsWith(Environment.DataFolder + Files.Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
     /// <summary>The services wired to this fake PC.</summary>
     public Rig Rig() => new(this);

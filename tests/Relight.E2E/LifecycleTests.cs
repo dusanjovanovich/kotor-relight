@@ -79,10 +79,15 @@ public sealed class LifecycleTests : IDisposable
         return json.RootElement.GetProperty("result").GetProperty("relight").GetProperty("status").GetString()!;
     }
 
-    /// <summary>Every file under the pretend PC with its fingerprint and attributes, and the registry file's content.</summary>
+    /// <summary>Every file under the pretend PC with its fingerprint and attributes, every folder, and the registry file's content.</summary>
     private SortedDictionary<string, string> Tree()
     {
         var all = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var folder in Directory.EnumerateDirectories(pc, "*", SearchOption.AllDirectories))
+        {
+            all["dir:" + Path.GetRelativePath(pc, folder)] = "dir";
+        }
+
         foreach (var file in Directory.EnumerateFiles(pc, "*", SearchOption.AllDirectories))
         {
             var name = Path.GetRelativePath(pc, file);
