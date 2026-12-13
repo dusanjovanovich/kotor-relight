@@ -84,7 +84,7 @@ internal sealed partial class JournalJsonContext : JsonSerializerContext;
 /// Reads and writes journals and backups. They live in Relight's own data folder, one sub-folder per
 /// game folder, where Steam's "Verify integrity of game files" cannot touch them.
 /// </summary>
-public sealed class JournalStore(IFileSystem files, IEnvironment environment)
+public sealed class JournalStore(IFileSystem files, IEnvironment environment, IGameProfileProvider profiles)
 {
     /// <summary>Relight's folder for one game folder.</summary>
     public string FolderFor(string gamePath)
@@ -143,18 +143,34 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment)
     {
         static string Trim(string p) => p.TrimEnd('/', '\\');
         var game = Trim(files.Path.GetFullPath(gamePath));
-        if (journal.GamePath is null || journal.Ops is null || journal.Preexisting is null
+        if (journal.GamePath is null || journal.Ops is null || journal.Preexisting is null || journal.Tool is null || journal.ExeSha256 is null || journal.OriginalBinkSha256 is null
             || !string.Equals(Trim(files.Path.GetFullPath(journal.GamePath)), game, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("The journal is not about this game folder.");
         }
 
+        if (journal.Preexisting.Any(p => p is null))
+        {
+            throw new InvalidDataException("The journal holds an empty entry.");
+        }
+
+        // A null change, or one without a target or the value Relight set, cannot be undone safely: the record
+        // is damaged, and saying so leads to 'uninstall --forget-record' (finding H-C4).
         foreach (var op in journal.Ops)
         {
+            if (op is null || op.Target is null || op.After is null)
+            {
+                throw new InvalidDataException("The journal holds an empty or incomplete entry.");
+            }
+
+            // An ini change may name only the game's own settings file, and a section or key the ini editor
+            // reads back as written: nothing that ends a line, closes a section name or starts a value.
+            static bool Plain(string? name) => !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(['\r', '\n', ']', '=']) < 0;
+            static bool OneLine(string? value) => value is null || value.IndexOfAny(['\r', '\n']) < 0;
             var ok = op.Kind switch
             {
                 OpKind.File => GameFiles.Installed.Contains(op.Target),
-                OpKind.IniKey => op.Target.Length > 0 && op.Target.IndexOfAny(['/', '\\', ':']) < 0 && op.Target != ".." && op.Section is not null && op.Key is not null,
+                OpKind.IniKey => string.Equals(op.Target, profiles.Profile.IniName, StringComparison.OrdinalIgnoreCase) && Plain(op.Section) && Plain(op.Key) && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior),
                 OpKind.RegistryToken => op.Key is not null && string.Equals(Trim(files.Path.GetDirectoryName(op.Target) ?? string.Empty), game, StringComparison.OrdinalIgnoreCase),
                 _ => false,
             };

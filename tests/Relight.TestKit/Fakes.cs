@@ -196,7 +196,7 @@ public sealed class Rig
     public Rig(FakeGame game, IFileSystem files, IEnvironment environment, IRegistryStore registry)
     {
         Files = files;
-        Journals = new JournalStore(files, environment);
+        Journals = new JournalStore(files, environment, game.Profiles);
         Reader = new StateReader(files, registry, Journals);
         Inspector = new GameInspector(files, registry, game.Processes, game.Profiles, new GameLocator(files, registry, environment, game.Profiles), Reader, game.Display);
         Planner = new InstallPlanner(files, registry, game.Payload, Journals, Reader, game.Profiles);

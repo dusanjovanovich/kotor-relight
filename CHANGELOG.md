@@ -9,6 +9,15 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+### Fixed
+
+- A damaged or edited record (`journal.json`) is no longer believed when an ini change in it names
+  any file but `swkotor.ini`, a section or key that holds a line break, `]` or `=`, or a value
+  with a line break, or when an entry is empty or has no target or value. Such a record could make
+  undo write through the ini editor into another file (even `swkotor.exe`), and an empty entry
+  ended every command with exit 70; now the record "cannot be read" and
+  `relight uninstall --forget-record` removes Relight's files (H-C4).
+
 ## [1.0.0-rc.2] - 2026-12-13
 
 A second release candidate, made before the first test on a real PC: bugs found by hunting

@@ -153,6 +153,81 @@ public class WaysOutTests
         AssertGameCanStart(game, rig);
     }
 
+    /// <summary>Ways a record on disk can be damaged or edited so that, believed, it would make undo do harm (H-C4).</summary>
+    public static TheoryData<string> DamagedRecords => ["an ini change names the exe", "an ini change names another top-level file", "a section with a bracket", "a section with a line break", "a key with an equals sign", "a key with a line break", "a value with a line break", "a null change", "a change without a target", "a change without its value", "an ini change without a key"];
+
+    private static void Damage(System.Text.Json.Nodes.JsonObject journal, string how)
+    {
+        var ops = journal["ops"]!.AsArray();
+        var ini = ops.Select(o => o!.AsObject()).First(o => (string?)o["kind"] == "IniKey" && (string?)o["key"] == "V-Sync");
+        switch (how)
+        {
+            case "an ini change names the exe":
+                // Undo would rewrite swkotor.exe through the ini editor: "before" set, "after" absent.
+                ini["target"] = "swkotor.exe";
+                ini["before"] = "x";
+                ini["after"] = null;
+                break;
+            case "an ini change names another top-level file":
+                ini["target"] = "K1DriverCompat.ini";
+                break;
+            case "a section with a bracket":
+                ini["section"] = "Graphics Options]";
+                break;
+            case "a section with a line break":
+                ini["section"] = "Graphics Options\r\n[Other";
+                break;
+            case "a key with an equals sign":
+                ini["key"] = "V-Sync=0";
+                break;
+            case "a key with a line break":
+                ini["key"] = "V-Sync\nWidth";
+                break;
+            case "a value with a line break":
+                ini["before"] = "0\r\n[Graphics Options]\r\nWidth=99999";
+                break;
+            case "a null change":
+                ops.Insert(0, null);
+                break;
+            case "a change without a target":
+                ops.Select(o => o!.AsObject()).First(o => (string?)o["kind"] == "File")["target"] = null;
+                break;
+            case "a change without its value":
+                ini["after"] = null;
+                break;
+            default:
+                ini["key"] = null;
+                break;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(DamagedRecords))]
+    public void A_damaged_record_is_never_believed_and_forget_record_still_removes_everything(string how)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        var exe = game.Files.File.ReadAllBytes(game.InGame("swkotor.exe"));
+        rig.Install();
+        var path = JournalPath(game);
+        var journal = System.Text.Json.Nodes.JsonNode.Parse(game.Files.File.ReadAllText(path))!.AsObject();
+        Damage(journal, how);
+        game.Files.File.WriteAllText(path, journal.ToJsonString());
+
+        Assert.Throws<InvalidDataException>(() => rig.Journals.Read(game.GameFolder));
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Damaged, state.Relight.Status);
+        Assert.Contains(rig.Planner.Plan(state, new InstallOptions(), "t").Refusals, r => r.Contains("--forget-record", StringComparison.Ordinal));
+        Assert.Contains(rig.Removal.Plan(state, new RemovalOptions(false), "t").Refusals, r => r.Contains("--forget-record", StringComparison.Ordinal));
+
+        Assert.Equal(ChangeOutcome.Done, Uninstall(rig, new RemovalOptions(false, ForgetRecord: true)).Outcome);
+
+        Assert.Equal(exe, game.Files.File.ReadAllBytes(game.InGame("swkotor.exe")));
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.False(game.Files.Directory.Exists(game.InGame("relight")));
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+    }
+
     [Fact]
     public void Files_without_a_record_and_without_the_kept_original_are_not_reported_as_cleanly_removed()
     {
