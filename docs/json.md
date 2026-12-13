@@ -5,7 +5,7 @@ by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and 
 `--json`: it writes a zip that contains the JSON of `status`, `doctor` and `verify`. `run` has
 `--json` too: see [run](#run).
 
-Status, 2026-12-13 (version 1.0.0-rc.3): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
+Status, 2026-12-13 (version 1.0.0-rc.4): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
 and the types it serialises). The output is checked by tests on a simulated PC; it has not yet
 been produced on a real Windows PC.
 

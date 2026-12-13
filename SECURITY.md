@@ -14,7 +14,7 @@ patched.
 
 ## What has and has not been tested
 
-As of 2026-12-13 (version 1.0.0-rc.3): the tool is checked by unit tests on a simulated PC on
+As of 2026-12-13 (version 1.0.0-rc.4): the tool is checked by unit tests on a simulated PC on
 macOS. The loader, the part that runs inside the game, has never been executed anywhere.
 Starting the game (`relight run`) and reading Windows' crash record have never run on Windows. The
 promises below are enforced by the tests and build checks named; none has yet been observed on

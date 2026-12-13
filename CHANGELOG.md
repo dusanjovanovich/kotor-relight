@@ -9,6 +9,26 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+## [1.0.0-rc.4] - 2026-12-13
+
+The start screen in blue, a new emblem (M5d). Only what the screen looks like changed: no command,
+option, check, exit code or `--json` output is different.
+
+### Changed
+
+- `relight` alone shows a new emblem, the Star Forge (a blazing core caged by a ring and eight
+  radiating arms), in one blue at four brightness steps, in place of the amber lamp. The program's
+  icon is drawn from the same shape. A second emblem, a dense sun, is kept in the source as a backup
+  (one switch in `Views.cs`).
+- The start screen's text: `R E L I G H T` in bold blue, the new tagline "Knights of the Old
+  Republic, reforged for modern Windows.", the version line, `GET STARTED` with a thin rule, the
+  first three commands with short descriptions, and two lines on what changes anything. The narrow
+  and plain start screens and `--help` use the new tagline.
+- Headings and plan numbers are blue instead of yellow. Amber now means a warning only, and red a
+  failure only.
+- The screenshots in the README and the user guide are re-rendered in a framed window with a larger
+  font.
+
 ## [1.0.0-rc.3] - 2026-12-13
 
 ### Added
@@ -437,7 +457,8 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 <!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
      1.0.0-rc.2 and 1.0.0-rc.3 are local candidates whose tags are not pushed. OWNER is replaced by
      eng/set-owner.ps1. -->
-[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.3...HEAD
+[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.4...HEAD
+[1.0.0-rc.4]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.1

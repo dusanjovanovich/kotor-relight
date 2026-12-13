@@ -184,7 +184,7 @@ Windows.
 
 ## First run on a real PC
 
-This is the owner's walk for version 1.0.0-rc.3, on the laptop with the Intel Arc 140V (and,
+This is the owner's walk for version 1.0.0-rc.4, on the laptop with the Intel Arc 140V (and,
 for some steps, the 16:9 monitor). It is one list; do it in order. Each stage adds one layer, so
 the first line that is missing from a log names the layer that failed.
 
@@ -200,7 +200,7 @@ Do not go on to the next stage.
 | # | Do | What you should see |
 |---|---|---|
 | 1 | On the PC: Windows 11, the game installed from Steam with no other mods, started once and closed | The game's main menu appeared once, so `swkotor.ini` exists |
-| 2 | Copy to the PC: `relight-1.0.0-rc.3-win-x64.zip`, `relight-selftest-1.0.0-rc.3-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
+| 2 | Copy to the PC: `relight-1.0.0-rc.4-win-x64.zip`, `relight-selftest-1.0.0-rc.4-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
 | 3 | In that folder, right-click an empty place > "Open in Terminal". For each zip: `Get-FileHash .\<name>.zip -Algorithm SHA256` | Each number equals its line in `SHA256SUMS.txt` (capital or small letters make no difference) |
 | 4 | Unzip the two zips into two folders of their own, anywhere outside the game folder | A folder with `relight.exe` and `first-test.ps1`; a folder with `run-all.cmd` |
 
@@ -254,7 +254,7 @@ From here on Relight works on the Steam install itself. Open a terminal in the f
 
 | # | Do | What you should see |
 |---|---|---|
-| 11 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.3`. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
+| 11 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.4`. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
 | 12 | `.\relight doctor` | No `[FAIL]` lines; "This copy of Relight" says "Whole" |
 | 13 | `.\relight status --json > status-before.json` and keep the file | It contains `"kind": "Original"` under `bink`, and `bink.sha256` (needed again in step 51) |
 | 14 | `.\relight install --dry-run` | A nine-step plan; nothing changed (`.\relight verify` says not installed) |
