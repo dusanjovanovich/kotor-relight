@@ -33,14 +33,14 @@ foreach ($file in $files) {
     foreach ($m in [regex]::Matches($text, '\beng/([A-Za-z0-9-]+\.ps1)\b')) {
         if (-not (Test-Path (Join-Path $RepoRoot "eng/$($m.Groups[1].Value)"))) { $problems += "${name}: names eng/$($m.Groups[1].Value), which does not exist" }
     }
-    foreach ($m in [regex]::Matches($text, '\.claude/skills/([a-z0-9-]+)')) {
+    foreach ($m in [regex]::Matches($text, '(?<![~\w/])\.claude/skills/([a-z0-9-]+)')) {
         if (-not (Test-Path (Join-Path $RepoRoot ".claude/skills/$($m.Groups[1].Value)"))) { $problems += "${name}: names the skill $($m.Groups[1].Value), which does not exist" }
     }
     foreach ($m in [regex]::Matches($text, '(?i)`([a-z][a-z0-9-]+)`\s+skill\b|\bskill\s+`([a-z][a-z0-9-]+)`')) {
         $skill = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
         if ($skill -notin $skills) { $problems += "${name}: names the skill $skill, which does not exist" }
     }
-    foreach ($m in [regex]::Matches($text, '(?i)`([a-z][a-z0-9-]+)`\s+(sub)?agent\b|\.claude/agents/([a-z0-9-]+)\.md')) {
+    foreach ($m in [regex]::Matches($text, '(?i)`([a-z][a-z0-9-]+)`\s+(sub)?agent\b|(?<![~\w/])\.claude/agents/([a-z0-9-]+)\.md')) {
         $agent = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[3].Value }
         if ($agent -notin $agents) { $problems += "${name}: names the agent $agent, which does not exist" }
     }
