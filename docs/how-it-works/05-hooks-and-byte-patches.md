@@ -324,7 +324,8 @@ jumps to the game's own "append this line and go on" at `0x0045A785`, by absolut
           0045A5E6  89 4C 24 10        mov [esp+10],ecx
           0045A5EA  0F 84 44 02 00 00  je  0045A834         ; give up only at the string's start
 
-  STUB    4B                dec ebx
+  STUB    8B 46 14          mov eax,[esi+14]     ; the original's first instruction, unchanged
+          4B                dec ebx
           3B 5C 24 18       cmp ebx,[esp+18]     ; the LINE's start
           89 4C 24 10       mov [esp+10],ecx     ; what the original also did
           77 12             ja  (jump back)      ; progress: carry on as before at 0045A5F0
@@ -338,7 +339,9 @@ jumps to the game's own "append this line and go on" at `0x0045A785`, by absolut
 ```
 
 The cause and the cure are documented by KMRP (`tools/build_wrap_progress_fix.py`); the bytes are ours,
-decoded by hand and fixed in a unit test. KMRP also removes two earlier checks so that very short texts
+decoded by hand and fixed in a unit test. The stub starts with the original's own `mov eax,[esi+14]`, so EAX
+holds what the game's code expects on both ways out; KMRP's stub, and Relight's before M5c (finding H-N18),
+left it out, and with it EAX held whatever it held before the site. KMRP also removes two earlier checks so that very short texts
 still show in a too-narrow label; that is about looks, not the crash, and is not taken.
 
 ## The save fix (M5a): observe first, then free

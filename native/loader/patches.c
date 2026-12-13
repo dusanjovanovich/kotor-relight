@@ -158,8 +158,11 @@ const struct rl_group rl_uirows = { "uirows", uirows_sites, 16 };
  * game dies. It takes a label narrower than its text with no space to break at, which the
  * original fonts avoid by one pixel and enlarged fonts do not. So this goes in with enlarged
  * text. The cause and the cure are documented by KMRP (tools/build_wrap_progress_fix.py); the
- * bytes below are ours, laid out for our stub mechanism:
+ * bytes below are ours, laid out for our stub mechanism. They start with the original's own first
+ * instruction, unchanged, so EAX holds the string's start on both ways out, as the game left it
+ * (finding H-N18; KMRP's stub leaves it out too):
  *
+ *   8B 46 14           mov eax,[esi+14]     ; as the original: start of the STRING
  *   4B                 dec ebx
  *   3B 5C 24 18        cmp ebx,[esp+18]     ; the LINE's start
  *   89 4C 24 10        mov [esp+10],ecx     ; the original's side effect
@@ -177,6 +180,7 @@ const struct rl_group rl_uirows = { "uirows", uirows_sites, 16 };
  * about the crash, and is not taken. */
 static const u8 ow[] = { 0x8B, 0x46, 0x14, 0x4B, 0x3B, 0xD8, 0x89, 0x4C, 0x24, 0x10, 0x0F, 0x84, 0x44, 0x02, 0x00, 0x00 };
 static const u8 rw[] = {
+    0x8B, 0x46, 0x14,
     0x4B, 0x3B, 0x5C, 0x24, 0x18, 0x89, 0x4C, 0x24, 0x10, 0x77, 0x12,
     0x8B, 0x5C, 0x24, 0x18, 0x80, 0x3B, 0x00, 0x74, 0x03, 0x43, 0xEB, 0xF8,
     0x68, 0x85, 0xA7, 0x45, 0x00, 0xC3,

@@ -19,7 +19,7 @@ if (-not $IsWindows) { Write-Output 'loader-run: SKIPPED (this is not Windows; t
 
 $work = Join-Path $RepoRoot 'native/build/selftest-run'
 function Scenario {
-    param([string]$Name, [string]$Mode, [scriptblock]$Arrange, [string[]]$LogHas, [bool]$FixLoaded)
+    param([string]$Name, [string]$Mode, [scriptblock]$Arrange, [string[]]$LogHas, [bool]$FixLoaded, [string[]]$LogLacks = @())
     Step $Name {
         Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
         Copy-Item -Recurse $self $work
@@ -28,12 +28,16 @@ function Scenario {
         try {
             $output = & ./fakegame.exe @($Mode -split ' ') 2>&1
             $code = $LASTEXITCODE
-        } finally { Pop-Location }
+        } finally {
+            Pop-Location
+            if ($global:RelightHeld) { $global:RelightHeld.Dispose(); $global:RelightHeld = $null }   # a file a scenario kept open
+        }
         $global:LASTEXITCODE = 0
         $log = if (Test-Path "$work/relight/relight.log") { Get-Content "$work/relight/relight.log" -Raw } else { '' }
         Write-Output $output; Write-Output "--- relight.log"; Write-Output $log
         if ($code -ne 0) { throw "fakegame exit code $code" }
         foreach ($text in $LogHas) { if (-not $log.Contains($text)) { throw "relight.log lacks: $text" } }
+        foreach ($text in $LogLacks) { if ($log.Contains($text)) { throw "relight.log should not have: $text" } }
         if ((Test-Path "$work/fake-asi-loaded.txt") -ne $FixLoaded) { throw "stand-in fix loaded = $(-not $FixLoaded), expected $FixLoaded" }
     }
 }
@@ -59,6 +63,7 @@ Scenario 'a start that ended well clears the count' 'patched' { Set-Content "$wo
 # The interface scaler.
 $uiCfg = "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1920`r`nheight=1200`r`nui=2`r`nuifonts=1`r`nuirows=1`r`n"
 Scenario 'interface scaler on: panel scaled once, font doubled, credits font left, rows doubled' 'patched wide ui' { Set-Content $cfg $uiCfg -NoNewline } @('wide applied 1920x1200', 'applying ui', 'ui applied s=2', 'uifonts applied', 'uirows applied 16/16', 'uiwrap applied', 'uifonts applied', 'uinames applied', 'layout 0x', ' inventory', 'controls=3 scaled', 'font fnt_d16x16b scaled') $true
+Scenario 'the line-breaker place is one byte off: no guard, so no enlarged text' 'patched wide ui badwrap' { Set-Content $cfg $uiCfg -NoNewline } @('ui applied s=2', 'uiwrap not applied: these places do not hold the expected code', '0x0045A5E0 holds 8B 47 14', 'uifonts not applied: the line-breaker fix did not go in', 'uirows applied 16/16') $true -LogLacks @('uiwrap applied', 'uifonts applied')
 Scenario 'a scale that does not go with the size is ignored' 'patched wide' { Set-Content $cfg ($uiCfg -replace 'ui=2', 'ui=4') -NoNewline } @('wide applied 1920x1200', 'ui off') $true
 Scenario 'scaler asked for but the gate was missed: nothing of it applied' 'patched late' { Set-Content $cfg $uiCfg -NoNewline } @('gate missed', 'ui not applied: widescreen is not in') $true
 Scenario 'the settings file asks for another size: the scaler stays out' 'patched wide' { Set-Content $cfg $uiCfg -NoNewline; Set-Content "$work/swkotor.ini" "[Graphics Options]`r`nWidth=1024`r`nHeight=768`r`n" -NoNewline } @('wide applied 1920x1200', 'ui not applied: swkotor.ini does not ask for 1920x1200') $true
@@ -67,6 +72,8 @@ Scenario 'the game died with the scaler in: only the scaler stays off' 'patched 
 Scenario 'save fix observing: counts what it sees, frees nothing' 'patched observe' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nsavefix=2`r`n" -NoNewline } @('savefix code after the site 0x005DDE32', 'savefix function 0x006FB7B2 callers=60', 'savefix applied mode=observe', 'savefix observed saves=1 hits=3 distinct=3 repeats=0 changed=0 refused=0') $true
 Scenario 'save fix on: frees each buffer once, leaves what is not a buffer' 'patched savefix' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nsavefix=1`r`n" -NoNewline } @('savefix applied mode=on', 'savefix freed=3 saves=1 hits=5 refused=2 disarmed=0') $true
 Scenario 'save fix not asked for: the site is untouched' 'patched' { } @('savefix off') $true
+Scenario 'the save fix place is one byte off: the fix stays out, nothing freed' 'patched savefix badsave' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nsavefix=1`r`n" -NoNewline } @('savefix not applied: these places do not hold the expected code', '0x005DDE32 holds 8B 8A C0 00 00 00', 'memfix applied 4/4') $true -LogLacks @('savefix applied')
+Scenario 'the free function has 49 callers, not 50: the fix stays out' 'patched savefix fewcallers' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nsavefix=1`r`n" -NoNewline } @('savefix function 0x006FB7B2 callers=49', "savefix not applied: 0x006FB7B2 does not look like the game's free()") $true -LogLacks @('savefix applied')
 Scenario 'a save-fix value that is not a mode is ignored' 'patched' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nsavefix=7`r`n" -NoNewline } @('savefix off') $true
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 Complete 'loader-run'

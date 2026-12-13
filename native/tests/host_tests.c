@@ -953,20 +953,23 @@ static void test_uiwrap(void)
     u32 n;
 
     CHECK("uiwrap is one site at the line-breaker's back-step", rl_uiwrap.count == 1 && site->va == 0x0045A5E0 && site->orig_len == 16 && site->kind == RL_STUB);
-    CHECK("uiwrap: stub and its jump back fit", used == (u32)site->repl_len + 5 && site->repl_len == 29);
+    CHECK("uiwrap: stub and its jump back fit", used == (u32)site->repl_len + 5 && site->repl_len == 32);
     CHECK("uiwrap: the stub is the new code", memcmp(buf, code, site->repl_len) == 0);
     CHECK("uiwrap: then a jump back to just after the site (0x0045A5F0, where a line that progressed goes on)",
-        buf[29] == 0xE9 && rel32_target(buf + 29, page + 29) == 0x0045A5F0);
-    CHECK("uiwrap: steps back, compares with the LINE's start, keeps the original's store", code[0] == 0x4B
-        && code[1] == 0x3B && code[2] == 0x5C && code[3] == 0x24 && code[4] == 0x18
-        && code[5] == 0x89 && code[6] == 0x4C && code[7] == 0x24 && code[8] == 0x10);
-    CHECK("uiwrap: 'progressed' jumps to the jump back", code[9] == 0x77 && 11 + code[10] == site->repl_len);
-    CHECK("uiwrap: otherwise back to the line's start", code[11] == 0x8B && code[12] == 0x5C && code[13] == 0x24 && code[14] == 0x18);
-    CHECK("uiwrap: the scan compares one byte with zero", code[15] == 0x80 && code[16] == 0x3B && code[17] == 0x00);
-    CHECK("uiwrap: 'found the end' skips the step and the loop jump", code[18] == 0x74 && 20 + code[19] == 23 && code[23] == 0x68);
-    CHECK("uiwrap: the loop goes back to the compare", code[20] == 0x43 && code[21] == 0xEB && 23 + (signed char)code[22] == 15);
+        buf[32] == 0xE9 && rel32_target(buf + 32, page + 32) == 0x0045A5F0);
+    /* Finding H-N18: the original's first instruction loads EAX, which the code after the site
+     * may use; the stub runs it first, unchanged, on both ways out. */
+    CHECK("uiwrap: first the original's own mov eax,[esi+14], byte for byte", memcmp(code, site->orig, 3) == 0 && code[0] == 0x8B && code[1] == 0x46 && code[2] == 0x14);
+    CHECK("uiwrap: steps back, compares with the LINE's start, keeps the original's store", code[3] == 0x4B
+        && code[4] == 0x3B && code[5] == 0x5C && code[6] == 0x24 && code[7] == 0x18
+        && code[8] == 0x89 && code[9] == 0x4C && code[10] == 0x24 && code[11] == 0x10);
+    CHECK("uiwrap: 'progressed' jumps to the jump back", code[12] == 0x77 && 14 + code[13] == site->repl_len);
+    CHECK("uiwrap: otherwise back to the line's start", code[14] == 0x8B && code[15] == 0x5C && code[16] == 0x24 && code[17] == 0x18);
+    CHECK("uiwrap: the scan compares one byte with zero", code[18] == 0x80 && code[19] == 0x3B && code[20] == 0x00);
+    CHECK("uiwrap: 'found the end' skips the step and the loop jump", code[21] == 0x74 && 23 + code[22] == 26 && code[26] == 0x68);
+    CHECK("uiwrap: the loop goes back to the compare", code[23] == 0x43 && code[24] == 0xEB && 26 + (signed char)code[25] == 18);
     CHECK("uiwrap: leaves through the game's own end-of-line code at 0x0045A785",
-        code[23] == 0x68 && code[24] == 0x85 && code[25] == 0xA7 && code[26] == 0x45 && code[27] == 0x00 && code[28] == 0xC3);
+        code[26] == 0x68 && code[27] == 0x85 && code[28] == 0xA7 && code[29] == 0x45 && code[30] == 0x00 && code[31] == 0xC3);
     CHECK("uiwrap: the site becomes a jump to the stub and eleven no-ops", patches[0].len == 16 && patches[0].bytes[0] == 0xE9 && rel32_target(patches[0].bytes, site->va) == page);
     for (n = 5; n < 16; n++) {
         CHECK("uiwrap: no-op", patches[0].bytes[n] == 0x90);
