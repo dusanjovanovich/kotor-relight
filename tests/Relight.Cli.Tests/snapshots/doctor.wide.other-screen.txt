@@ -10,6 +10,7 @@ HEALTH CHECKS
   [ok]   Fault Tolerant Heap          Windows' Fault Tolerant Heap is not switched on for the game.
   [ok]   Settings file                swkotor.ini exists.
   [ok]   Folder location              Nothing unusual about the folder.
+  [ok]   VirtualStore                 No copies of the game's files in Windows' VirtualStore.
   [warn] Screen                       The game is set to 1920x1200, which this screen does not
                                       offer. It will fall back to a small 4:3 size.
                                       Connect the screen it was set up for, or set a size for this

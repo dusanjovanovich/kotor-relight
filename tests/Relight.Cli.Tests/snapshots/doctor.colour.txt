@@ -19,6 +19,7 @@
   [1;38;2;96;165;250m✓[0m Fault Tolerant Heap          Windows' Fault Tolerant Heap is not switched on for the game.
   [1;38;2;96;165;250m✓[0m Settings file                swkotor.ini exists.
   [1;38;2;96;165;250m✓[0m Folder location              Nothing unusual about the folder.
+  [1;38;2;96;165;250m✓[0m VirtualStore                 No copies of the game's files in Windows' VirtualStore.
   [1;38;2;96;165;250m✓[0m Screen                       1280x960 is offered by this screen.
   [1;38;2;96;165;250m✓[0m Relight                      Not installed.
   [1;38;2;138;143;152m–[0m Last game start              Relight is not installed.

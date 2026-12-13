@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "relightVersion": "0.0.0-test",
+  "command": "run",
+  "result": {
+    "outcome": "started",
+    "summary": "The game was started; not waiting for it.",
+    "resolution": {
+      "outcome": "done",
+      "summary": "The size is set. Now the game is started.",
+      "plan": [
+        {
+          "text": "Put Width back to 1280 in swkotor.ini  (widescreen off)",
+          "alreadyDone": false
+        },
+        {
+          "text": "Put Height back to 960 in swkotor.ini  (widescreen off)",
+          "alreadyDone": false
+        },
+        {
+          "text": "Add relight\\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1, unmodified)",
+          "alreadyDone": true
+        },
+        {
+          "text": "Add relight\\relight.cfg  (graphics fix on, crash fixes on, widescreen off, interface original size)",
+          "alreadyDone": false
+        },
+        {
+          "text": "Add relight\\LICENSES.txt",
+          "alreadyDone": true
+        },
+        {
+          "text": "Keep the game\u0027s own video library as relight_bink.dll",
+          "alreadyDone": true
+        },
+        {
+          "text": "Set V-Sync=1 in swkotor.ini",
+          "alreadyDone": true
+        },
+        {
+          "text": "Set RefreshRate=60 in swkotor.ini",
+          "alreadyDone": true
+        },
+        {
+          "text": "Add the per-user compatibility flag HIGHDPIAWARE for swkotor.exe",
+          "alreadyDone": true
+        },
+        {
+          "text": "Replace binkw32.dll with Relight\u0027s loader (last, in one step)",
+          "alreadyDone": true
+        }
+      ],
+      "notes": [],
+      "refusals": [],
+      "done": [
+        "Set Width back to 1280 in swkotor.ini",
+        "Set Height back to 960 in swkotor.ini",
+        "Wrote relight\\relight.cfg"
+      ],
+      "problems": []
+    },
+    "verify": null
+  }
+}
+
+--- exit 0
+--- stderr
+
+Asked Steam to start the game.
+Not waiting. Run 'relight verify' after you have closed the game.

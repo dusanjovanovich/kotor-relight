@@ -150,7 +150,7 @@ failure always carries advice (a test enforces it).
 
 Fourteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
 `game-found`, `exe-build`, `game-closed`, `other-mods`, `video-library`, `compat-mode`,
-`fault-tolerant-heap`, `settings-file`, `game-path`, `screen`, `relight`, `last-run`.
+`fault-tolerant-heap`, `settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`.
 
 | Id | Fails when | Warns when |
 |---|---|---|
@@ -164,6 +164,7 @@ Fourteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `fault-tolerant-heap` | - | Windows' Fault Tolerant Heap is on for the exe (`FaultTolerantHeap` under AppCompatFlags\Layers, for this user or, read only, for all users); `--save-fix on` is then refused |
 | `settings-file` | - | `swkotor.ini` does not exist yet |
 | `game-path` | - | very long path, non-ASCII path, or inside OneDrive/Documents |
+| `virtualstore` | - | Windows keeps a copy of `swkotor.ini`, `saves` or `relight` in `%LOCALAPPDATA%\VirtualStore\<game path without the drive>`, which the game reads instead (skipped where `LOCALAPPDATA` is not set: not Windows). It reads the disk through `IFileSystem`, not the snapshot |
 | `video-library` | `binkw32.dll` is missing, another mod's proxy, or not a 32-bit library | - |
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
 | `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
@@ -185,10 +186,15 @@ list.
 | `relight/journal.json` | The data folder for this game |
 | `windows-record.txt` | `ICrashLog`, the last seven days (only where it is available: Windows) |
 | `relight/relight-YYYYMMDD.log` | The tool's own logs, the last five |
+| `relight/crash-YYYYMMDD-HHMMSS.txt` | The tool's crash files (exit code 70), the newest three |
 
 `Redactor` replaces the user name, the home folder and the PC name (from the environment) by
-`<user>`, `<home>` and `<pc>`, and any other folder under `Users` or `home` by `<user>`, in
-every entry. A file over a million characters keeps its end. A file that cannot be read becomes
+`<user>`, `<home>` and `<pc>`, any other folder under `Users` or `home` by `<user>` (which also
+covers a user name of one or two letters, looked for only there), and the organisation in a work
+OneDrive folder (`OneDrive - <org>`), in every entry. Each name is also looked for in the
+spelling JSON gives it (`JsonEncodedText.Encode`: `'`, `&`, `+`, letters outside ASCII as
+`\uXXXX`). A file over a million characters keeps its end. The zip is written to a new
+`<name>.<random>.partial` beside the target and then moved to its name, never over a file. A file that cannot be read becomes
 `<name>.unreadable.txt` with the reason. Without `--output` the zip goes to the Desktop folder
 of the user profile if it exists, otherwise to the current folder, as
 `relight-report-<date>-<time>.zip`; an existing file is never overwritten (exit code 3).
@@ -205,7 +211,7 @@ version and whether stdout is a terminal. `Program.cs` builds the real one; test
 | `status`, `doctor`, `verify` | `--json` |
 | `install` | `--graphics-fix on\|off`, `--crash-fixes on\|off` (`--without-graphics-fix`, `--without-crash-fixes` as aliases), `--resolution native\|WxH\|off`, `--ui-scale auto\|off` (experimental; needs widescreen), `--save-fix observe\|on\|off` (experimental), and the options of a changing command |
 | `uninstall`, `restore` | `--purge`, `--delete-saves-backup` (only with `--purge`), `--forget-record`, and the options of a changing command |
-| `run` | `--no-wait`. Through `AppHost.Launcher` (`IGameLauncher`) and `AppHost.Delay`; waits up to 180 s for the game's exe path to appear, then until it ends; Ctrl+C (`AppHost.Cancel`) stops the waiting only |
+| `run` | `--no-wait`, `--resolution` (install's option and parser, `ReadResolution`), `--json`, `--yes`, `--no-input`. With `--resolution` it plans the size alone and a plan with no options; the same journal signature means the size is set up already (one line). Otherwise the size change goes through `ChangeFlow` and `ChangeEngine.Install` as install's does (`InstallProposal` is shared), and only a `done` starts the game. Through `AppHost.Launcher` (`IGameLauncher`) and `AppHost.Delay`; waits up to 180 s for the game's exe path to appear, then until it has been gone for ten polls in a row; Ctrl+C (`AppHost.Cancel`) stops the waiting only. With `--json`, people's lines go to stderr and one `RunReport` to stdout |
 | `report` | `--output <file>`, `-o` |
 | `about` | `--licenses`, `--json` |
 
@@ -337,6 +343,13 @@ notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 
 healthy                                 (30 s after start, if the game is still running)
 exit                                    (when the game closes normally; the save fix's counts first)
 ```
+
+`StateReader` reads a log of up to 2 MB whole; a longer one (an older loader, or something else
+at that path) as its first and last megabyte, leaving out the line cut at each seam, so the
+first line's `strikes=`, `exit` and the newest save-fix counts are always seen. `verify` reads
+`stopped: ... cannot be read (error N)` as its own reason (error 32: another program holds the
+file; 5: no access), says when the panel notes stopped at the size limit, and calls the save-fix
+counts missing when the size limit was reached and the game did not exit normally.
 
 **Call sites.** A site of kind `RL_CALL` is replaced by a jump to a wrapper built at run time:
 `pushfd, pushad, cld, push esp, mov eax,<our function>, call eax, add esp,4, popad, popfd`,

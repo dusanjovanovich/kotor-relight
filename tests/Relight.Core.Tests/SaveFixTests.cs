@@ -277,7 +277,7 @@ public class SaveFixTests
     }
 
     [Theory]
-    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "42 save buffer(s) looked at over 2 saves, none handed out again and none changed")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "42 save buffer(s) looked at over 2 saves; no free was seen (none handed out again, none changed)")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=1 hits=21 distinct=21 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "not enough to judge")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=3 hits=60 distinct=0 repeats=0 changed=0 refused=60\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "none of the pointers looked like a buffer")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=40 distinct=30 repeats=0 changed=0 refused=10\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "30 save buffer(s) looked at over 2 saves")]

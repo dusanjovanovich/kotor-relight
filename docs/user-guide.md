@@ -100,8 +100,8 @@ It changes nothing. It runs fourteen checks and prints one line each:
 "Everything looks good." at the end means you can go on. The checks: Windows, this copy of
 Relight (is the download whole), the game folder, the game exe (is it exactly Steam's build),
 the game is closed, other mods, the video library, Windows compatibility mode, Windows' Fault
-Tolerant Heap, the settings file, the folder location, the screen, Relight's own state, and the
-last game start.
+Tolerant Heap, the settings file, the folder location, Windows' VirtualStore, the screen,
+Relight's own state, and the last game start.
 
 "Fault Tolerant Heap" warns when Windows has switched its Fault Tolerant Heap on for the game,
 which it does by itself after the game has crashed a few times. The game runs with it, but it
@@ -176,6 +176,13 @@ three (2880x1800, for example), and then `native` is refused. The refusal names 
 screen does offer. Menus and HUD keep their original size: small and centred. If you move
 between a laptop panel and a monitor, run the command again on the screen you play on.
 
+**Switching screens.** `run` takes the same `--resolution`, so one command sets the size for the
+screen you are on and starts the game: `.\relight run --resolution 1920x1080` on the monitor,
+`.\relight run --resolution 1920x1200` on the laptop panel. When that size is already set up it
+says so in one line and starts the game; otherwise it shows the plan (the size alone: every other
+part stays as it is), asks, makes the change and then starts the game. Add `--yes` to skip the
+question.
+
 ### Interface scaler (optional, experimental)
 
 ```
@@ -211,7 +218,9 @@ The order is fixed on purpose:
 2. `--save-fix observe`, then play and save at least twice in one session, a minute or more
    apart (one save alone proves nothing), then quit normally.
 3. `.\relight verify`. The "Last game start" line says, for example, "save fix observing: 24 save
-   buffer(s) looked at over 2 saves, none handed out again and none changed". Then
+   buffer(s) looked at over 2 saves; no free was seen (none handed out again, none changed)".
+   That is not proof: Windows may leave freed memory as it was and reuse it much later, so a
+   clean count is evidence for the developer to weigh, not a green light. Then
    `.\relight report`, and send it. If verify says any were handed out again or changed, the
    game frees that memory itself: do **not** switch the fix on. If it says one save is not
    enough, or that nothing could be judged, do not switch it on either.
@@ -250,11 +259,21 @@ Or let Relight start the game and check afterwards:
 ```
 .\relight run              starts the game, waits until you close it, then shows what verify shows
 .\relight run --no-wait    starts the game and returns at once
+.\relight run --resolution 1920x1080    first switches the widescreen size, then starts the game
 ```
+
+With `--resolution` (the same sizes, `native` and `off` as `install`), `run` first compares the
+size with what is set up. The same size: one line, then the game starts. Another size: the plan
+of `install --resolution <size>` with nothing else in it, the question (or `--yes`), the change
+under the same lock as `install`, then the game starts. A refusal (a size the screen does not
+offer, the game running, the answer no) starts nothing and gives `install`'s reason and exit
+code. Without `--resolution`, `run` is as before.
 
 `run` asks Steam to start the game (`steam://rungameid/32370`) when the game is Steam's own
 install, and starts `swkotor.exe` directly for a copy named with `--game-dir`. It waits up to
-three minutes for the game to appear (a cold Steam is slow), then until you close it. Ctrl+C
+three minutes for the game to appear (a cold Steam is slow), then until you close it: the game
+counts as closed once it has been gone for ten seconds, because Steam may end the first process
+and start the game again a few seconds later. Ctrl+C
 stops the waiting, never the game. It recognises the game by the path of its exe, so another copy
 of the game that happens to run does not count. It refuses (exit code 3) when Relight is not
 installed or not in order, when the game is already running, and on anything but Windows. If
@@ -278,24 +297,27 @@ happened in and whose it is:
 | `ntdll.dll`, `kernelbase.dll`, `kernel32.dll` | Windows; the fault only surfaced there |
 
 A crash is a `[warn]` with advice. Code `c0000374` means Windows found its memory bookkeeping
-damaged; with the save fix on, verify says to switch it off now. Windows refusing the loader or
-the graphics fix is a `[FAIL]` (see "Windows blocks the loader" below). Relight only reads this record.
+damaged; with the save fix on, verify says to switch it off now, unless the crash came before
+the current install (the setting may have been different then; verify says "before the current
+install"). Windows refusing the loader or the graphics fix is a `[FAIL]` (see "Windows blocks the
+loader" below) until the loader has started after it; from then on it is named as over. Relight
+only reads this record.
 
 ## 7. The options
 
 | Option | Where | What it does |
 |---|---|---|
-| `--game-dir <folder>` | every command | Use this game folder instead of looking in Steam |
+| `--game-dir <folder>` | every command | Use this game folder instead of looking in Steam. A stray `"` around it (Windows PowerShell 5.1 leaves one after `"D:\Games\swkotor\"`) is ignored |
 | `--no-color` | every command | Plain text, no colour |
-| `--json` | status, doctor, verify, about, install, uninstall, restore | The result as JSON for scripts ([json.md](json.md)). A changing command then needs `--yes` |
+| `--json` | status, doctor, verify, about, install, uninstall, restore, run | The result as JSON for scripts ([json.md](json.md)). A changing command (and `run --resolution` with another size) then needs `--yes` |
 | `--dry-run` | install, uninstall, restore | Show the plan, change nothing |
-| `--yes`, `-y` | install, uninstall, restore | Do not ask |
-| `--no-input` | install, uninstall, restore | Never ask; refuse instead |
+| `--yes`, `-y` | install, uninstall, restore, run | Do not ask (for `run`: before changing the size) |
+| `--no-input` | install, uninstall, restore, run | Never ask; refuse instead |
 | `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d` and the names `minimal` and `diagnostic` are understood too |
 | `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
 | `--graphics-fix on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off; not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
-| `--resolution`, `--ui-scale`, `--save-fix` | install | See above |
+| `--resolution`, `--ui-scale`, `--save-fix` | install (`--resolution` also run) | See above |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
 | `--forget-record` | uninstall, restore | When Relight's record cannot be read; see troubleshooting |
 | `--no-wait` | run | Start the game and return at once |
@@ -482,10 +504,26 @@ That is the crash guard reporting. Before the loader changes anything it writes 
 | The second in a row | `[FAIL]` | Stays off until `relight install` is run | `.\relight report` first (it keeps the log), then `.\relight install` to try again; `--resolution off`, `--ui-scale off` or `uninstall` if it keeps happening |
 | A start died with the scaler in | `[warn]` | Only the scaler is switched off, at once; the rest keeps working | `.\relight install` switches it back on; `--ui-scale off` removes it |
 
+`verify` may also say "The loader stopped: relight\relight.cfg cannot be read". Then another
+program held that file when the game started (an editor, a backup or antivirus program), or
+Windows refused access to it; nothing was applied on that start. Close that program and start
+again; if it keeps happening, `.\relight install` writes the file again.
+
 When `install` resets the guard, it keeps the old log as `relight\relight.previous.log`, so the
 evidence survives the repair; `relight report` includes it. Limits: a crash after the first half
 minute (while saving, for example) is not noticed by the guard; verify's Windows crash record
 covers that case.
+
+### VirtualStore
+
+`doctor` warns "Windows keeps its own copies of ... in ...\VirtualStore\...". When the game once
+could not write to its own folder (a library under `C:\Program Files`, for example), Windows sent
+its writes to `%LOCALAPPDATA%\VirtualStore\<the game folder without its drive>`, and the game now
+reads those copies instead: its settings, its saves, even a `relight` folder that is not the one
+Relight installed. Do not delete that folder blindly: your newest saves may be there. Copy the
+saves you want to keep into the game's `saves` folder, move the VirtualStore folder somewhere
+else (do not delete it until the game runs as you expect), then start the game and run
+`.\relight doctor` again.
 
 ### Relight itself failed (exit code 70)
 
@@ -514,8 +552,10 @@ OneDrive holds it), otherwise to the current folder. It prints where, and lists 
 | `relight/journal.json` | Relight's record of what it changed |
 | `windows-record.txt` | What Windows recorded about crashes of the game in the last seven days (on Windows only) |
 | `relight/relight-<date>.log` | Relight's own logs, the last five days |
+| `relight/crash-<date>-<time>.txt` | Relight's crash files (after an exit code 70), the newest three |
 
-Your user name, home folder and PC name are replaced by `<user>`, `<home>` and `<pc>`. Nothing
+Your user name, home folder and PC name are replaced by `<user>`, `<home>` and `<pc>`, and the
+organisation in a work OneDrive folder ("OneDrive - Contoso") by `<org>`. Nothing
 is sent anywhere: open the zip, look, and attach it yourself to an issue
 ([SUPPORT.md](../SUPPORT.md)). Also useful: screenshots, your graphics chip and driver version,
 and what you did step by step. Never attach game files.

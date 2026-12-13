@@ -121,6 +121,7 @@ public static class RelightApp
         services.AddSingleton<IDoctorCheck, FaultTolerantHeapCheck>();
         services.AddSingleton<IDoctorCheck, SettingsFileCheck>();
         services.AddSingleton<IDoctorCheck, GamePathCheck>();
+        services.AddSingleton<IDoctorCheck, VirtualStoreCheck>();
         services.AddSingleton<IDoctorCheck, ScreenCheck>();
         services.AddSingleton<IDoctorCheck, RelightInstallCheck>();
         services.AddSingleton<IDoctorCheck, LastRunCheck>();
@@ -179,15 +180,8 @@ public static class RelightApp
         var install = Changing(new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { graphicsFix, crashFixes, withoutGraphics, withoutCrashFixes, resolution, uiScale, saveFix });
         install.SetAction(parsed =>
         {
-            var wanted = parsed.GetValue(resolution);
-            var size = ScreenSize.Parse(wanted);
-            var choice = wanted is null ? ResolutionChoice.Keep
-                : string.Equals(wanted, "off", StringComparison.OrdinalIgnoreCase) ? ResolutionChoice.Off
-                : string.Equals(wanted, "native", StringComparison.OrdinalIgnoreCase) ? ResolutionChoice.Native
-                : ResolutionChoice.Exact;
-            if (choice == ResolutionChoice.Exact && size is null)
+            if (ReadResolution(parsed.GetValue(resolution), host.Error) is not var (choice, size))
             {
-                host.Error.WriteLine($"--resolution: '{wanted}' is not 'native', 'off' or a size such as 1920x1200.");
                 return (int)ExitCode.Usage;
             }
 
@@ -215,18 +209,7 @@ public static class RelightApp
             {
                 var state = inspector.Inspect(parsed.GetValue(gameDir));
                 plan = services.GetRequiredService<InstallPlanner>().Plan(state, options, host.Version);
-                return new Proposal(
-                    "Install",
-                    state.Location.Path,
-                    state.Location.Path is null ? null : journals.FolderFor(state.Location.Path),
-                    plan.Steps,
-                    plan.Notes,
-                    plan.Refusals,
-                    plan.NothingToDo ? "Relight is already installed and up to date. Nothing to do." : null,
-                    "The game's exe is not touched. 'relight uninstall' undoes every step.",
-                    "Relight is installed. Start the game from Steam, then run 'relight verify'.",
-                    Signature(plan.Journal) + Whole(plan.Steps) + $"|fresh:{plan.Fresh}|guard:{plan.ClearGuard}|copy:{plan.CopySavesAs}|ini-backup:{plan.BackUpSettingsFile}|retired:{Signature(plan.Retired)}",
-                    Details(plan.Journal));
+                return InstallProposal("Install", state, plan, journals, "Relight is installed. Start the game from Steam, then run 'relight verify'.");
             }
 
             var switches = Switches(parsed);
@@ -382,10 +365,29 @@ public static class RelightApp
         });
 
         var noWait = new Option<bool>("--no-wait") { Description = "Start the game and return at once, without waiting for it to close." };
-        var run = new Command("run", "Start the game, wait until it is closed, then show what Relight did in that session (what 'verify' shows). Ctrl+C stops the waiting, never the game.") { noWait };
+        var run = new Command("run", "Start the game, wait until it is closed, then show what Relight did in that session (what 'verify' shows). Ctrl+C stops the waiting, never the game.") { noWait, resolution, json, yes, noInput };
         run.SetAction(async (parsed, _) =>
         {
-            var screen = Screen.For(host.Out, host, parsed.GetValue(noColor));
+            // With --json the one JSON document is the only thing on stdout; what people read goes to stderr.
+            var asJson = parsed.GetValue(json);
+            var screen = Screen.For(asJson ? host.Error : host.Out, host, parsed.GetValue(noColor));
+            ChangeReport? sized = null;
+            int Ended(ExitCode code, string outcome, string summary, DoctorReport? verified = null)
+            {
+                if (asJson)
+                {
+                    JsonOutput.Write(host.Out, host.Version, "run", new RunReport(outcome, summary, sized, verified));
+                }
+
+                return (int)code;
+            }
+
+            var asked = parsed.GetValue(resolution) is { } wanted ? ReadResolution(wanted, host.Error) : null;
+            if (parsed.GetValue(resolution) is not null && asked is null)
+            {
+                return (int)ExitCode.Usage;
+            }
+
             var launcher = host.Launcher ?? new SimulatedGameLauncher();
             var delay = host.Delay ?? Task.Delay;
             var state = inspector.Inspect(parsed.GetValue(gameDir));
@@ -401,7 +403,46 @@ public static class RelightApp
             if (refusal is not null)
             {
                 await host.Error.WriteLineAsync(refusal);
-                return (int)ExitCode.Refused;
+                return Ended(ExitCode.Refused, "refused", refusal);
+            }
+
+            // --resolution: the size alone, through install's own plan, question and lock; then the start.
+            if (asked is var (choice, size))
+            {
+                var planner = services.GetRequiredService<InstallPlanner>();
+                var options = new InstallOptions(Resolution: choice, Size: size);
+                var wantedPlan = planner.Plan(state, options, host.Version);
+                var keptPlan = planner.Plan(state, new InstallOptions(), host.Version);
+                if (wantedPlan.Refusals.Count == 0 && keptPlan.Refusals.Count == 0 && Signature(wantedPlan.Journal) == Signature(keptPlan.Journal))
+                {
+                    var now = StateReader.WideOf(wantedPlan.Journal);
+                    var same = now is null ? "Widescreen is already off: nothing to change." : $"Widescreen is already set up for {now}: nothing to change.";
+                    screen.Line(same);
+                    sized = new ChangeReport("nothing-to-do", same, [], [], [], [], []);
+                }
+                else
+                {
+                    InstallPlan? sizePlan = null;
+                    Proposal Propose()
+                    {
+                        var now = inspector.Inspect(parsed.GetValue(gameDir));
+                        sizePlan = planner.Plan(now, options, host.Version);
+                        return InstallProposal("New widescreen size, then the game", now, sizePlan, journals, "The size is set. Now the game is started.");
+                    }
+
+                    engine.Cancellation = host.Cancel;
+                    var switches = new ChangeSwitches(asJson, parsed.GetValue(noColor), DryRun: false, parsed.GetValue(yes), parsed.GetValue(noInput), Verbosity.Normal);
+                    var changed = ChangeFlow.Run(host, "run", switches, Propose, () => engine.Install(sizePlan!), host.Environment.DataFolder, report => sized = report);
+                    log.LogInformation("run: resolution exit={Code}", changed);
+                    if (changed != (int)ExitCode.Ok)
+                    {
+                        screen.Line("The game was not started.");
+                        return Ended((ExitCode)changed, "not-started", "The game was not started.");
+                    }
+
+                    screen.Line();
+                    state = inspector.Inspect(parsed.GetValue(gameDir));
+                }
             }
 
             // Through Steam when Steam knows this folder as the game's; directly for any other copy.
@@ -415,8 +456,9 @@ public static class RelightApp
             catch (Exception e) when (e is not OperationCanceledException)
 #pragma warning restore CA1031
             {
-                await host.Error.WriteLineAsync($"Windows could not start the game: {e.Message} " + (viaSteam ? "Is Steam installed? Start the game from Steam instead, then run 'relight verify'." : "Start it yourself, then run 'relight verify'."));
-                return (int)ExitCode.Failure;
+                var failed = $"Windows could not start the game: {e.Message} " + (viaSteam ? "Is Steam installed? Start the game from Steam instead, then run 'relight verify'." : "Start it yourself, then run 'relight verify'.");
+                await host.Error.WriteLineAsync(failed);
+                return Ended(ExitCode.Failure, "start-failed", failed);
             }
 
             log.LogInformation("run: started viaSteam={Steam}", viaSteam);
@@ -424,7 +466,7 @@ public static class RelightApp
             if (parsed.GetValue(noWait))
             {
                 screen.Line("Not waiting. Run 'relight verify' after you have closed the game.");
-                return (int)ExitCode.Ok;
+                return Ended(ExitCode.Ok, "started", "The game was started; not waiting for it.");
             }
 
             screen.Line("Waiting for the game to appear, then for you to close it. Ctrl+C stops the waiting, not the game.");
@@ -443,28 +485,40 @@ public static class RelightApp
 
                 if (!appeared)
                 {
-                    await host.Error.WriteLineAsync("The game did not appear within three minutes. If Steam showed a question, answer it and start the game there; then run 'relight verify'.");
-                    return (int)ExitCode.Failure;
+                    const string NotSeen = "The game did not appear within three minutes. If Steam showed a question, answer it and start the game there; then run 'relight verify'.";
+                    await host.Error.WriteLineAsync(NotSeen);
+                    return Ended(ExitCode.Failure, "not-seen", NotSeen);
                 }
 
-                while (host.Processes.IsRunningFrom(process, exePath))
+                // Closed means gone for ten looks in a row: Steam's wrapper may end the first process
+                // and start the game again a few seconds later (H-C33).
+                const int SteadyPolls = 10;
+                for (var gone = 0; gone < SteadyPolls;)
                 {
-                    await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                    gone = host.Processes.IsRunningFrom(process, exePath) ? 0 : gone + 1;
+                    if (gone < SteadyPolls)
+                    {
+                        await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                    }
                 }
             }
             catch (OperationCanceledException)
             {
                 screen.Line("Stopped waiting. The game was left alone. Run 'relight verify' after you have closed it.");
-                return (int)ExitCode.Cancelled;
+                return Ended(ExitCode.Cancelled, "stopped-waiting", "Stopped waiting; the game was left alone.");
             }
 
             screen.Line("The game has been closed.");
             screen.Line();
             var after = inspector.Inspect(parsed.GetValue(gameDir));
             var report = services.GetRequiredService<Verifier>().Verify(after);
-            DoctorView.Render(screen, report, "Verify", "The install is whole.", "{0} thing(s) worth a look; nothing is broken.", "{0} problem(s) found.");
+            if (!asJson)
+            {
+                DoctorView.Render(screen, report, "Verify", "The install is whole.", "{0} thing(s) worth a look; nothing is broken.", "{0} problem(s) found.");
+            }
+
             log.LogInformation("run: verify healthy={Healthy}", report.Healthy);
-            return (int)(report.Healthy ? ExitCode.Ok : ExitCode.Failure);
+            return Ended(report.Healthy ? ExitCode.Ok : ExitCode.Failure, "closed", "The game has been closed.", report);
         });
 
         var licenses = new Option<bool>("--licenses") { Description = "Print the licence texts of the files Relight installs." };
@@ -547,6 +601,37 @@ public static class RelightApp
         });
         return root;
     }
+
+    /// <summary>Reads --resolution as install and run both read it; null (with the reason written) when it is not understood.</summary>
+    private static (ResolutionChoice Choice, ScreenSize? Size)? ReadResolution(string? wanted, TextWriter error)
+    {
+        var size = ScreenSize.Parse(wanted);
+        var choice = wanted is null ? ResolutionChoice.Keep
+            : string.Equals(wanted, "off", StringComparison.OrdinalIgnoreCase) ? ResolutionChoice.Off
+            : string.Equals(wanted, "native", StringComparison.OrdinalIgnoreCase) ? ResolutionChoice.Native
+            : ResolutionChoice.Exact;
+        if (choice == ResolutionChoice.Exact && size is null)
+        {
+            error.WriteLine($"--resolution: '{wanted}' is not 'native', 'off' or a size such as 1920x1200.");
+            return null;
+        }
+
+        return (choice, size);
+    }
+
+    /// <summary>An install plan as the change flow shows it: install's own, and run's when it changes the size first.</summary>
+    private static Proposal InstallProposal(string title, GameState state, InstallPlan plan, JournalStore journals, string success) => new(
+        title,
+        state.Location.Path,
+        state.Location.Path is null ? null : journals.FolderFor(state.Location.Path),
+        plan.Steps,
+        plan.Notes,
+        plan.Refusals,
+        plan.NothingToDo ? "Relight is already installed and up to date. Nothing to do." : null,
+        "The game's exe is not touched. 'relight uninstall' undoes every step.",
+        success,
+        Signature(plan.Journal) + Whole(plan.Steps) + $"|fresh:{plan.Fresh}|guard:{plan.ClearGuard}|copy:{plan.CopySavesAs}|ini-backup:{plan.BackUpSettingsFile}|retired:{Signature(plan.Retired)}",
+        Details(plan.Journal));
 
     /// <summary>A short text that changes whenever the planned changes do.</summary>
     private static string Signature(Journal? journal) => Signature(journal?.Ops);

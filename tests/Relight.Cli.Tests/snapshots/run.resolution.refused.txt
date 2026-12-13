@@ -1,0 +1,8 @@
+REFUSED
+  [FAIL] This screen does not offer 3840x2160 at 32-bit colour. The game would fall back to a small
+         4:3 size.
+
+Nothing was changed.
+The game was not started.
+
+--- exit 3

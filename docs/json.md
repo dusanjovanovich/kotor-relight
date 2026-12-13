@@ -1,9 +1,9 @@
 # JSON output
 
 `--json` prints a command's result as one JSON document on stdout, for scripts. It is accepted
-by `status`, `doctor`, `verify`, `about`, `install`, `uninstall` and `restore`. `report` has no
+by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and `run`. `report` has no
 `--json`: it writes a zip that contains the JSON of `status`, `doctor` and `verify`. `run` has
-no `--json` either.
+`--json` too: see [run](#run).
 
 Status, 2026-12-13 (version 1.0.0-rc.2): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
 and the types it serialises). The output is checked by tests on a simulated PC; it has not yet
@@ -39,7 +39,7 @@ Every result is wrapped the same way:
 |---|---|---|
 | `schemaVersion` | number | The version of this format. It is `1` |
 | `relightVersion` | string | The tool's version |
-| `command` | string | `status`, `doctor`, `verify`, `about`, `install`, `uninstall` or `restore` |
+| `command` | string | `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` or `run` |
 | `result` | object | Depends on the command; see below |
 
 ### Versioning rule
@@ -187,14 +187,16 @@ Each check:
 
 The ids of `doctor`, in order: `platform`, `this-copy`, `game-found`, `exe-build`,
 `game-closed`, `other-mods`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
-`settings-file`, `game-path`, `screen`, `relight`, `last-run` (`fault-tolerant-heap` added in
-1.0.0-rc.3; an added check, so `schemaVersion` stays `1`).
+`settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`
+(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3; added checks, so `schemaVersion`
+stays `1`).
 
 The ids of `verify`, in order: `install`, then, only when an install record can be read,
 `files`, `payload`, `backups`, `exe`, `settings`, `last-run`, `windows-record`. The last one
 ("Windows crash record") is `Skip` when not on Windows, `Pass` when Windows recorded no crash of
 the game in seven days, `Warn` for a crash (naming the file and whose it is) and `Fail` when
-Windows refused to load Relight's loader or the graphics fix.
+Windows refused to load Relight's loader or the graphics fix. A refusal older than the loader's
+latest log is over (the loader has run since): it is named in a `Pass`.
 
 ## `install`, `uninstall`, `restore`
 
@@ -219,6 +221,29 @@ Windows refused to load Relight's loader or the graphics fix.
 | `cancelled` | 130 | The question was answered with no. Cannot happen with `--json`, which never asks |
 | `rolled-back` | 1 | A step failed and every change was undone |
 | `incomplete` | 4 | Something could not be put back; see `problems`. The record is kept, and the command can be run again |
+
+## `run`
+
+One document when `run` ends, whatever the outcome. What `run` prints for people (starting,
+waiting, the plan of a size change) goes to stderr. The game's start and the wait are as without
+`--json`; a size change needs `--yes`, as any change with `--json` does.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `outcome` | string | Below |
+| `summary` | string | One line for people |
+| `resolution` | object or null | With `--resolution`: the size change as [install](#install-uninstall-restore) reports it (`nothing-to-do` when that size was already set up); `null` without `--resolution` |
+| `verify` | object or null | After the game was closed: what [verify](#doctor-and-verify) found; `null` otherwise |
+
+| `outcome` | Exit code | Meaning |
+|---|---|---|
+| `refused` | 3 | Not started: not Windows, the game not found or running, Relight not installed or not in order (`summary` says which) |
+| `not-started` | 3, 130, 1 or 4 | The size change did not end `done` (see `resolution`): the game was not started. The exit code is the change's |
+| `start-failed` | 1 | Windows could not start the game |
+| `started` | 0 | `--no-wait`: the game was started |
+| `not-seen` | 1 | The game did not appear within three minutes |
+| `stopped-waiting` | 130 | Ctrl+C while waiting; the game was left alone |
+| `closed` | 0 or 1 | The game was closed; the exit code is verify's |
 
 ## `about`
 

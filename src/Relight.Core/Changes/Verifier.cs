@@ -55,14 +55,24 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         }
 
         var exe = profiles.Profile.ExeName;
-        var recent = crashes.Recent(exe, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7));
+        var all = crashes.Recent(exe, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7));
+
+        // A refusal is over once the loader has run after it: a refused start writes no log (H-C26).
+        var game = state.Location.Path;
+        var logTime = game is null ? null : LastWrite(reader.InGame(game, GameFiles.LoaderLog));
+        var installed = game is null ? null : LastWrite(files.Path.Combine(journals.FolderFor(game), "journal.json"));
+        var over = all.Where(r => r.Blocked && logTime > r.When).ToList();
+        var recent = all.Except(over).ToList();
+        static string When(CrashRecord record) => record.When.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         if (recent.Count == 0)
         {
-            return new CheckResult(id, title, CheckStatus.Pass, "Windows has recorded no crash of the game in the last seven days (as far as its log can be read).");
+            return new CheckResult(id, title, CheckStatus.Pass, over.Count == 0
+                ? "Windows has recorded no crash of the game in the last seven days (as far as its log can be read)."
+                : $"Windows has recorded no crash of the game in the last seven days. On {When(over[0])} it refused to load {over[0].Module}, but the loader has started since then, so that is over.");
         }
 
         var last = recent[0];
-        var when = last.When.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var when = When(last);
         var more = recent.Count > 1 ? $" ({recent.Count} records in seven days.)" : string.Empty;
         if (last.Blocked)
         {
@@ -79,12 +89,17 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
             : module is "ntdll.dll" or "kernelbase.dll" or "kernel32.dll" ? "Windows itself (the fault only surfaced there)"
             : "a file that is neither Relight's nor the game's";
         var heap = last.Code == "c0000374";
-        var detail = $"On {when} the game crashed in {last.Module} ({whose}), code {last.Code}{(heap ? ": Windows found its memory bookkeeping damaged" : string.Empty)}.{more}";
-        var advice = heap && state.Relight.SaveFix == 1
+        // The save fix as it was then: an install since the crash may have switched it (H-C26).
+        var before = installed is { } at && last.When < at;
+        var detail = $"On {when} the game crashed in {last.Module} ({whose}), code {last.Code}{(heap ? ": Windows found its memory bookkeeping damaged" : string.Empty)}{(before ? ", before the current install" : string.Empty)}.{more}";
+        var advice = heap && state.Relight.SaveFix == 1 && !before
             ? "The save fix is ON and this is the kind of damage a wrong save fix would do. Switch it off now ('relight install --save-fix off'), check your newest saves, and send 'relight report'."
             : "Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; " + (module == GameFiles.Proxy ? "this one is in Relight's loader." : "to compare, 'relight uninstall' and try the same place again.");
         return new CheckResult(id, title, CheckStatus.Warn, detail, advice);
     }
+
+    private DateTimeOffset? LastWrite(string path) =>
+        files.File.Exists(path) ? new DateTimeOffset(DateTime.SpecifyKind(files.File.GetLastWriteTimeUtc(path), DateTimeKind.Utc)) : null;
 
     private static CheckResult InstallState(GameState state)
     {
@@ -109,10 +124,29 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
     private CheckResult Files(Journal journal)
     {
         var ops = journal.Ops.Where(o => o.Kind == OpKind.File).ToList();
-        var wrong = ops.Where(o => reader.StateOf(journal, o) != OpState.After).Select(o => o.Target).ToList();
-        return wrong.Count == 0
-            ? new CheckResult("files", "Installed files", CheckStatus.Pass, $"All {ops.Count} files have the fingerprints recorded at install.")
-            : new CheckResult("files", "Installed files", CheckStatus.Fail, "Not as installed: " + string.Join(", ", wrong) + ".", "Run 'relight install' to repair.");
+        var config = reader.ReadConfig(journal.GamePath);
+        var edited = false;
+        var wrong = new List<string>();
+        foreach (var op in ops.Where(o => reader.StateOf(journal, o) != OpState.After))
+        {
+            // The settings file is meant to be edited (user guide, section 8): judged as StateReader.Read judges it.
+            if (op.Target == GameFiles.Config && config is { Sound: true })
+            {
+                edited = true;
+                continue;
+            }
+
+            wrong.Add(op.Target);
+        }
+
+        if (wrong.Count > 0)
+        {
+            return new CheckResult("files", "Installed files", CheckStatus.Fail, "Not as installed: " + string.Join(", ", wrong) + ".", "Run 'relight install' to repair.");
+        }
+
+        return new CheckResult("files", "Installed files", CheckStatus.Pass, edited
+            ? $"All {ops.Count} files are as installed; {GameFiles.Config.Replace('/', '\\')} was edited by hand, which is allowed."
+            : $"All {ops.Count} files have the fingerprints recorded at install.");
     }
 
     private CheckResult Payload(Journal journal)
@@ -179,6 +213,21 @@ public static class LastRun
         }
 
         var stopped = run.Lines.FirstOrDefault(l => l.StartsWith("stopped:", StringComparison.Ordinal));
+        const string unreadable = "stopped: relight\\relight.cfg cannot be read (error ";
+        if (stopped is not null && stopped.StartsWith(unreadable, StringComparison.Ordinal))
+        {
+            // Loader 5 opens the file sharing it for writing too; what is left is a program holding it shut, or no access.
+            var error = stopped[unreadable.Length..].TrimEnd(')');
+            var why = error switch
+            {
+                "32" or "33" => "another program has it open",
+                "5" => "Windows refused access to it",
+                _ => "Windows gave that error when the loader opened it",
+            };
+            return new CheckResult(id, title, CheckStatus.Warn, "The loader " + stopped + ": " + why + ". Nothing was applied on that start.",
+                "Close any editor, backup or antivirus program that may hold relight\\relight.cfg, then start the game again. If it keeps happening, 'relight install' writes the file again.");
+        }
+
         if (stopped is not null)
         {
             return stopped.Contains("did not finish", StringComparison.Ordinal)
@@ -194,6 +243,15 @@ public static class LastRun
         var ended = run.Lines.Contains("healthy") || run.Lines.Contains("exit");
         if (began && !ended && !state.GameRunning)
         {
+            // The loader judges the scaler on its own (guard.c, rl_guard_decide): a start that died after
+            // "applying ui" switches only the scaler off and is not counted against the rest.
+            if (run.Lines.Contains("applying ui"))
+            {
+                return new CheckResult(id, title, CheckStatus.Warn,
+                    "The last start did not finish after the interface scaler went in. Relight's crash guard has switched the interface scaler off; everything else stays on.",
+                    "The scaler stays off until you run 'relight install', which tries it again. To keep it off for good: 'relight install --ui-scale off'. 'relight report' collects the log.");
+            }
+
             var next = run.Strikes + 1;
             return new CheckResult(id, title, next >= 2 ? CheckStatus.Fail : CheckStatus.Warn,
                 "The last start did not finish: the game ended within half a minute of starting, without a normal exit.",
@@ -229,7 +287,8 @@ public static class LastRun
             if (ui.Scale != 0)
             {
                 var left = ui.PanelsLeft.Sum(p => p.Value);
-                parts.Add($"interface x{ui.Scale}{(ui.Fonts ? " with text" : ", text NOT scaled")}: {ui.PanelsScaled} menu(s) enlarged, {left} panel(s) left at original size");
+                var cut = run.Lines.Any(l => l.StartsWith("notes: limit reached", StringComparison.Ordinal)) ? " (the log stopped listing panels at its size limit, so there were more)" : string.Empty;
+                parts.Add($"interface x{ui.Scale}{(ui.Fonts ? " with text" : ", text NOT scaled")}: {ui.PanelsScaled} menu(s) enlarged, {left} panel(s) left at original size{cut}");
             }
             else if (ui.SwitchedOff)
             {
@@ -248,6 +307,14 @@ public static class LastRun
         var saveFixAsked = state.Relight.SaveFix;
         if (run.SaveFix is { } save)
         {
+            // Past the log's size limit the loader writes the counts only once more, at exit.
+            var stale = save.Mode is not null && !run.Lines.Contains("exit") && !state.GameRunning
+                && run.Lines.Any(l => l.StartsWith("savefix: log size limit reached", StringComparison.Ordinal));
+            if (stale)
+            {
+                worries.Add("the log reached its size limit and the game did not exit normally, so the save fix's newest counts are missing: judge nothing from this session");
+            }
+
             if (save.Mode is null)
             {
                 worries.Add(save.Problem ?? "the save fix did not go in");
@@ -276,7 +343,8 @@ public static class LastRun
                 }
                 else
                 {
-                    parts.Add($"save fix observing: {examined} save buffer(s) looked at over {save.Saves} saves, none handed out again and none changed, which is what a forgotten buffer looks like{(save.Refused > 0 ? $" ({save.Refused} pointer(s) did not look like a buffer and were not looked at)" : string.Empty)}. Send the report: the decision to switch it on is taken from it");
+                    // Weak evidence (H-N10): Windows' heap may leave a freed block untouched and reuse its place late.
+                    parts.Add($"save fix observing: {examined} save buffer(s) looked at over {save.Saves} saves; no free was seen (none handed out again, none changed){(save.Refused > 0 ? $" ({save.Refused} pointer(s) did not look like a buffer and were not looked at)" : string.Empty)}. That is not proof that the game never frees it: Windows may leave a freed buffer as it was and hand its place out much later. Send the report: the decision to switch it on is taken from it");
                 }
             }
             else if (save.Disarmed)

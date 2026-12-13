@@ -11,6 +11,16 @@ their tags are never pushed.
 
 ### Added
 
+- `relight run --resolution <size|native|off>` (the owner's addition for switching screens): the
+  same option and parser as `install`. The size already set up: one line, then the game starts.
+  Another size: the plan of `install --resolution <size>` alone (every other part stays as it
+  is), the question or `--yes`, the change under the lock, then the start. A refusal starts
+  nothing and gives install's reason and exit code. Without `--resolution`, `run` is unchanged.
+  `run` also takes `--json` (one document when it ends: outcome, the size change, verify),
+  `--yes` and `--no-input`.
+- `doctor` has a check "VirtualStore" (`virtualstore`): it warns, naming the folder, when Windows
+  keeps its own copy of `swkotor.ini`, the saves or the `relight` folder in
+  `%LOCALAPPDATA%\VirtualStore`, which the game then reads instead of the game folder (H-K2).
 - `doctor` has a check "Fault Tolerant Heap" (`fault-tolerant-heap`): a warning, with a plain
   explanation and how to clear it, when Windows has switched its Fault Tolerant Heap on for
   `swkotor.exe` (for the user, or for all users), which it does by itself after a few crashes and
@@ -22,6 +32,8 @@ their tags are never pushed.
   shows an observe run over two saves or more in which buffers were looked at and none was handed
   out again or changed, and Windows' Fault Tolerant Heap is off for `swkotor.exe` (the owner's
   decision after the M5c audit; H-C25, H-K1). Before, only a first install was refused.
+- A clean save-fix observe is worded as "no free was seen", with a plain note that this is not
+  proof (Windows may leave freed memory as it was) (H-N10).
 
 ### Fixed
 
@@ -93,6 +105,44 @@ their tags are never pushed.
   longer listed as done (H-C8).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
+- `verify` (and so `run`) no longer fails "Installed files" after a sound hand edit of
+  `relight\relight.cfg` such as the guide's `k1dc=0`: the file is judged by what the loader makes of
+  it, as `status` does; a line the loader ignores or does not know still fails (H-C27).
+- After a start that died once the interface scaler was in, `verify` says the crash guard
+  switched only the scaler off; it no longer says every change is kept out (H-C29).
+- `verify` reads loader 5's words: `stopped: relight\relight.cfg cannot be read (error N)` is its
+  own reason with advice; the log's size-limit lines are not read as trouble, a panel count cut
+  by the limit says so, and save-fix counts cut off by the limit of a start that did not exit
+  are called missing.
+- "Windows crash record": a refusal of the loader older than the loader's latest log no longer
+  fails `verify` for seven days (the loader has run since); a heap crash from before the current
+  install no longer gets the "switch the save fix off" advice from today's setting (H-C26).
+- A report no longer publishes a name that JSON escapes (`O'Brien`, `Tom & Jerry`, `Ann+Bo`):
+  each name is also looked for in the spelling the JSON files give it, and another account's
+  folder with such a name is taken out whole (H-C28). The organisation in a work OneDrive folder
+  ("OneDrive - Contoso") becomes `<org>`; a user name of one or two letters is taken out of
+  paths, as before, and left alone elsewhere (H-C12).
+- `report` includes Relight's newest three crash files (`crash-*.txt`, names taken out), so the
+  stack trace of an exit code 70 reaches the bug report (H-C34).
+- `report` writes the zip to a new temporary file beside the target and then moves it into
+  place: a write cut off half way leaves no partial zip, and a file that appears at that name
+  meanwhile is never replaced. `--output ""` is refused with a message (exit code 2) instead of
+  a crash (exit code 70) (H-C10).
+- `--game-dir` ignores a stray quote around the folder, which Windows PowerShell 5.1 leaves after
+  a path ending in `\"`; a value that is no path at all is "not found", not a crash (H-C16).
+- `run` counts the game as closed only after ten looks in a row (a second apart) without it, so
+  Steam ending the first process and starting the game again no longer ends the wait early
+  (H-C33).
+- `first-test.ps1` refuses a drive, the home folder, a folder that holds the game or the home
+  folder, and any folder it did not make itself (marker `relight-first-test.marker`) as `-Work`,
+  which it empties; prefixes are compared with a trailing separator (H-C18). A difference in
+  `swkotor.ini` after `restore` counts as Relight's (H-C24). `verify` must exit 0, the loader's
+  log must hold the lines of a good start, and `Finish` counts the results of every stage, so a
+  stage that failed or was skipped no longer ends in `RESULT: PASS` (H-C31). `before.json`
+  records whether Fault Tolerant Heap is on for the game's exe (H-K1). Its pure parts are tested
+  by `eng/first-test-test.ps1`, a step of `check`.
+- A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
+  counts at its end are no longer lost (H-C11).
 
 ## [1.0.0-rc.2] - 2026-12-13
 

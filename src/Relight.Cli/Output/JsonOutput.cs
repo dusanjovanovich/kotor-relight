@@ -25,6 +25,13 @@ internal sealed record AboutInfo(string Version, bool DeveloperBuild, IReadOnlyL
     public string Commit { get; init; } = string.Empty;
 }
 
+/// <summary>What `relight run --json` prints.</summary>
+/// <param name="Outcome">refused, not-started, start-failed, started, not-seen, stopped-waiting or closed.</param>
+/// <param name="Summary">One line for people.</param>
+/// <param name="Resolution">With --resolution: what came of switching the size first (as install reports it); null without.</param>
+/// <param name="Verify">After the game was closed: what verify found; null otherwise.</param>
+internal sealed record RunReport(string Outcome, string Summary, ChangeReport? Resolution, DoctorReport? Verify);
+
 [JsonSourceGenerationOptions(
     WriteIndented = true,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -34,6 +41,7 @@ internal sealed record AboutInfo(string Version, bool DeveloperBuild, IReadOnlyL
 [JsonSerializable(typeof(JsonEnvelope<DoctorReport>))]
 [JsonSerializable(typeof(JsonEnvelope<ChangeReport>))]
 [JsonSerializable(typeof(JsonEnvelope<AboutInfo>))]
+[JsonSerializable(typeof(JsonEnvelope<RunReport>))]
 [JsonSerializable(typeof(JsonError))]
 internal sealed partial class OutputJsonContext : JsonSerializerContext;
 
@@ -53,6 +61,9 @@ internal static class JsonOutput
 
     public static void Write(TextWriter writer, string version, string command, AboutInfo about) =>
         writer.WriteLine(JsonSerializer.Serialize(new JsonEnvelope<AboutInfo>(SchemaVersion, version, command, about), OutputJsonContext.Default.JsonEnvelopeAboutInfo));
+
+    public static void Write(TextWriter writer, string version, string command, RunReport run) =>
+        writer.WriteLine(JsonSerializer.Serialize(new JsonEnvelope<RunReport>(SchemaVersion, version, command, run), OutputJsonContext.Default.JsonEnvelopeRunReport));
 
     public static void WriteError(TextWriter writer, string version, ErrorInfo error) =>
         writer.WriteLine(JsonSerializer.Serialize(new JsonError(SchemaVersion, version, error), OutputJsonContext.Default.JsonError));

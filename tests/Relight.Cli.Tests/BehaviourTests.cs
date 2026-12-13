@@ -44,7 +44,7 @@ public class BehaviourTests
 
         using var json = JsonDocument.Parse(result.Out);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks");
-        Assert.Equal(14, checks.GetArrayLength());
+        Assert.Equal(15, checks.GetArrayLength());
         Assert.All(checks.EnumerateArray(), c => Assert.Equal(c.GetProperty("id").GetString() == "last-run" ? "Skip" : "Pass", c.GetProperty("status").GetString()));
         Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
     }
@@ -649,9 +649,6 @@ public class BehaviourTests
     [Fact]
     public async Task Verify_accepts_the_hand_edit_the_guide_describes()
     {
-        // Known failing until H-C27 is fixed (verify fails relight.cfg on any byte change): exit 1 with
-        // "Not as installed: relight/relight.cfg". The fix removes this line and sees the test fail first.
-        Assert.SkipUnless(Environment.GetEnvironmentVariable("RELIGHT_RUN_KNOWN_FAILING") == "1", "Known failing until H-C27 is fixed.");
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
         Assert.Equal(0, (await CliRunner.Run(game, ["verify"])).ExitCode); // a fresh install that was never started passes
@@ -661,6 +658,10 @@ public class BehaviourTests
 
         Assert.Equal(0, verify.ExitCode);
         Assert.DoesNotContain("Not as installed", verify.Out, StringComparison.Ordinal);
+        using var json = JsonDocument.Parse((await CliRunner.Run(game, ["verify", "--json"])).Out);
+        var files = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "files");
+        Assert.Equal("Pass", files.GetProperty("status").GetString());
+        Assert.Equal(@"All 5 files are as installed; relight\relight.cfg was edited by hand, which is allowed.", files.GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -676,6 +677,12 @@ public class BehaviourTests
         Assert.Contains("width=2560 and height=1440 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
         Assert.Contains("ui=4 needs a widescreen size", verify.Out, StringComparison.Ordinal);
         Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
+        using (var json = JsonDocument.Parse(verify.Out))
+        {
+            var files = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "files");
+            Assert.Equal("Not as installed: relight/relight.cfg.", files.GetProperty("detail").GetString()); // an unsound file is not a hand edit
+        }
+
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode); // repair
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
     }
@@ -706,6 +713,7 @@ public class BehaviourTests
         game.Rig().Install();
         game.Add("relight/relight.log", "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n\r\nexit\r\n");
         game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddDays(-1)); // the session before the records below
 
         var none = await CliRunner.Run(game, ["verify", "--json"]); // JSON throughout: the text view wraps long lines
         Assert.Equal(0, none.ExitCode);
@@ -729,12 +737,97 @@ public class BehaviourTests
         Assert.Contains("no crash of the game", (await CliRunner.Run(game, ["verify", "--json"])).Out, StringComparison.Ordinal); // too old to matter
     }
 
+    private static void InstalledAt(FakeGame game, DateTime when) =>
+        game.Files.File.SetLastWriteTimeUtc(game.Files.Directory.EnumerateFiles(game.Files.Path.Combine(game.Environment.DataFolder, "games"), "journal.json", SearchOption.AllDirectories).Single(), when);
+
+    [Fact]
+    public async Task A_report_cut_off_while_writing_leaves_no_partial_zip_and_an_empty_output_is_refused()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var empty = await CliRunner.Run(game, ["report", "--output", ""]);
+        Assert.Equal(2, empty.ExitCode);
+        Assert.Equal("--output needs the name of a file or a folder for the zip, for example --output report.zip.\n", empty.Error);
+        Assert.DoesNotContain(game.Files.AllFiles, f => game.Files.Path.GetFileName(f).StartsWith("crash-", StringComparison.Ordinal));
+
+        var folder = game.Files.Path.Combine(game.Root, "Reports");
+        game.Files.Directory.CreateDirectory(folder);
+        var target = game.Files.Path.Combine(folder, "report.zip");
+        var faults = new Faults { Mode = FaultMode.IOError };
+        var writes = 0;
+        faults.Watcher = (number, text) =>
+        {
+            if (faults.Fired is not null)
+            {
+                faults.Heal(); // the disk was full for one write; tidying up afterwards works
+            }
+            else if (text.Contains(folder, StringComparison.Ordinal) && text.Contains(" write ", StringComparison.Ordinal) && ++writes == 2)
+            {
+                faults.At = number; // the zip is already begun
+            }
+        };
+
+        var cut = await CliRunner.Run(game, ["report", "--output", target], files: new FaultyFileSystem(game.Files, faults));
+
+        Assert.NotNull(faults.Fired);
+        Assert.Equal(1, cut.ExitCode);
+        Assert.StartsWith($"The report could not be written to {target}: Simulated: ", cut.Error.Replace("{PC}", game.Root, StringComparison.Ordinal).Replace('/', game.Files.Path.DirectorySeparatorChar), StringComparison.Ordinal);
+        Assert.Empty(game.Files.Directory.EnumerateFileSystemEntries(folder)); // no partial zip, no temporary file
+
+        var whole = await CliRunner.Run(game, ["report", "--output", target]);
+        Assert.Equal(0, whole.ExitCode);
+        Assert.Equal([target], game.Files.Directory.EnumerateFileSystemEntries(folder));
+    }
+
+    [Fact]
+    public async Task A_refusal_by_windows_from_before_the_loader_last_ran_is_over()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        InstalledAt(game, DateTime.UtcNow.AddDays(-3));
+        game.Add("relight/relight.log", GoodLog);
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddHours(-1));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "binkw32.dll", string.Empty));
+
+        var over = await CliRunner.Run(game, ["verify", "--json"]);
+
+        Assert.Equal(0, over.ExitCode);
+        using (var json = JsonDocument.Parse(over.Out))
+        {
+            var record = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "windows-record");
+            Assert.Equal("Pass", record.GetProperty("status").GetString());
+            Assert.StartsWith("Windows has recorded no crash of the game in the last seven days. On ", record.GetProperty("detail").GetString(), StringComparison.Ordinal);
+            Assert.EndsWith(" it refused to load binkw32.dll, but the loader has started since then, so that is over.", record.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        }
+
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), true, "binkw32.dll", string.Empty));
+        Assert.Equal(1, (await CliRunner.Run(game, ["verify", "--json"])).ExitCode); // refused after the loader last ran: still in force
+    }
+
+    [Fact]
+    public async Task The_heap_advice_follows_the_save_fix_as_it_was_when_the_game_crashed()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
+        InstalledAt(game, DateTime.UtcNow.AddMinutes(-1)); // installed (the fix switched on) after the crash below
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-5), false, "ntdll.dll", "c0000374"));
+
+        var result = await CliRunner.Run(game, ["verify", "--json"]);
+
+        Assert.Contains("memory bookkeeping damaged", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("--save-fix off", result.Out, StringComparison.Ordinal);
+        Assert.Contains("before the current install", result.Out, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice()
     {
         var game = FakeGame.Create();
         game.Rig().Install();
         await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
+        InstalledAt(game, DateTime.UtcNow.AddHours(-1)); // the crash below came after the install
         game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), false, "ntdll.dll", "c0000374"));
 
         var result = await CliRunner.Run(game, ["verify", "--json"]);
@@ -775,7 +868,42 @@ public class BehaviourTests
         Assert.Contains("Asked Steam to start the game", result.Out, StringComparison.Ordinal);
         Assert.Contains("The game has been closed", result.Out, StringComparison.Ordinal);
         Assert.Contains("crash guards applied", result.Out, StringComparison.Ordinal);
-        Assert.Equal(8, waits);
+        Assert.Equal(8 + 9, waits); // seen gone at the eighth look, then nine more looks to be sure (H-C33)
+    }
+
+    [Fact]
+    public async Task Run_is_not_fooled_by_the_game_vanishing_for_a_moment_while_steam_starts_it_again()
+    {
+        // Started directly, Steam's wrapper may end the first process and start the game again (H-C33).
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        game.Rig().Install(gameDir: game.GameFolder);
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            waits++;
+            if (waits == 2)
+            {
+                game.Processes.Running.Clear();                              // the wrapper ends...
+            }
+            else if (waits == 6)
+            {
+                game.Processes.Running.Add("swkotor");                       // ...and the game is back five seconds later
+            }
+            else if (waits == 9)
+            {
+                game.Add("relight/relight.log", GoodLog);                    // it ran, and was closed
+                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Processes.Running.Clear();
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run", "--game-dir", game.GameFolder]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(9 + 9, waits); // closed only after ten looks in a row without it
+        Assert.Single(game.Launcher.Started);
+        Assert.Contains("crash guards applied", result.Out, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -790,7 +918,74 @@ public class BehaviourTests
         var started = Assert.Single(game.Launcher.Started);
         Assert.Null(started.SteamAppId);
         Assert.Equal(game.GameFolder, started.GamePath);
-        Assert.Contains("Not waiting", result.Out, StringComparison.Ordinal);
+        Assert.Equal($"Started {game.GameFolder.Replace(game.Root, "{PC}", StringComparison.Ordinal).Replace('\\', '/')}/swkotor.exe.\nNot waiting. Run 'relight verify' after you have closed the game.\n", result.Out); // without --resolution, no word about the size
+    }
+
+    [Fact]
+    public async Task Run_with_a_new_size_changes_the_size_and_nothing_else_then_starts_the_game()
+    {
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--resolution", "1920x1200", "--graphics-fix", "off", "--save-fix", "observe"])).ExitCode);
+        var planned = await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--dry-run", "--json"]);
+        var cfg = await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken);
+        var ini = await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken);
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["run", "--resolution", "1920x1080", "--yes", "--no-wait", "--json"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(game.Launcher.Started);
+        using var json = JsonDocument.Parse(result.Out);
+        using var install = JsonDocument.Parse(planned.Out);
+        var run = json.RootElement.GetProperty("result");
+        Assert.Equal("started", run.GetProperty("outcome").GetString());
+        Assert.Equal("done", run.GetProperty("resolution").GetProperty("outcome").GetString());
+        // The same plan install would make for the size alone: nothing else of what is set up moves.
+        static string[] Steps(JsonElement plan) => [.. plan.EnumerateArray().Select(s => s.GetProperty("text").GetString() + (s.GetProperty("alreadyDone").GetBoolean() ? "  (already so)" : string.Empty))];
+        Assert.Equal(Steps(install.RootElement.GetProperty("result").GetProperty("plan")), Steps(run.GetProperty("resolution").GetProperty("plan")));
+        Assert.Equal(cfg.Replace("height=1200", "height=1080", StringComparison.Ordinal), await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal(ini.Replace("Height=1200", "Height=1080", StringComparison.Ordinal), await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken));
+        var after = game.Snapshot();
+        Assert.Equal([game.InGame("relight/relight.cfg"), game.InGame("swkotor.ini")], after.Keys.Where(k => !before.TryGetValue(k, out var then) || then != after[k]).Order(StringComparer.Ordinal));
+        Assert.Equal(before.Keys.Order(StringComparer.Ordinal), after.Keys.Order(StringComparer.Ordinal)); // no file, folder or registry value came or went
+    }
+
+    [Fact]
+    public async Task Run_with_a_size_starts_nothing_when_it_is_refused_cancelled_or_not_understood()
+    {
+        var notInstalled = FakeGame.Create();
+        var first = await CliRunner.Run(notInstalled, ["run", "--resolution", "1920x1080", "--yes"]);
+        Assert.Equal(3, first.ExitCode);
+        Assert.Equal("Relight is not installed in this game. Run 'relight install' first (or start the game from Steam as usual).\n", first.Error);
+        Assert.Empty(notInstalled.Launcher.Started);
+
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--resolution", "1920x1200"])).ExitCode);
+        var before = game.Snapshot();
+
+        var notAsked = await CliRunner.Run(game, ["run", "--resolution", "1920x1080", "--no-wait", "--json"]); // --json never asks
+        Assert.Equal(3, notAsked.ExitCode);
+        Assert.Equal("Not confirmed. Run this in a terminal and answer the question, or add --yes.\nThe game was not started.\n", notAsked.Error); // with --json, words for people go to stderr
+        using (var json = JsonDocument.Parse(notAsked.Out))
+        {
+            Assert.Equal("not-started", json.RootElement.GetProperty("result").GetProperty("outcome").GetString());
+            Assert.Equal("refused", json.RootElement.GetProperty("result").GetProperty("resolution").GetProperty("outcome").GetString());
+        }
+
+        var no = await CliRunner.Run(game, ["run", "--resolution", "1920x1080", "--no-wait"], typed: "n\n");
+        Assert.Equal(130, no.ExitCode);
+        Assert.EndsWith("Cancelled. Nothing was changed.\nThe game was not started.\n", no.Out, StringComparison.Ordinal);
+
+        game.Processes.Running.Add("swkotor");
+        Assert.Equal(3, (await CliRunner.Run(game, ["run", "--resolution", "1920x1080", "--yes"])).ExitCode);
+        game.Processes.Running.Clear();
+
+        var garbled = await CliRunner.Run(game, ["run", "--resolution", "wide", "--yes"]);
+        Assert.Equal(2, garbled.ExitCode);
+        Assert.Equal("--resolution: 'wide' is not 'native', 'off' or a size such as 1920x1200.\n", garbled.Error);
+
+        Assert.Empty(game.Launcher.Started);
+        Assert.Equal(before, game.Snapshot());
     }
 
     [Fact]
