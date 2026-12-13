@@ -1,11 +1,17 @@
 # Runs on every push to main and every pull request: the same gate a developer runs locally
-# (eng/verify.ps1), on Windows and macOS, plus a compile of the loader with Microsoft's compiler.
+# (eng/verify.ps1), on Windows and macOS, a compile of the loader with Microsoft's compiler, and
+# the workflows' own lint (actionlint, zizmor). gitleaks reads the whole history inside the
+# Windows verify (its "secret scan" step).
 #
-# This workflow has never run. It was written before the repository was on GitHub
-# (docs/publishing.md). Its first run is also the first time the loader runs on Windows at all.
+# This workflow has never run. It was written before the repository was on GitHub. Its first run
+# is also the first time the loader runs on Windows at all.
 #
-# The job names below are the required status checks named in docs/publishing.md. Rename a job
-# and the ruleset for main must change with it.
+# The main ruleset requires one check only, "ci passed" (eng/setup-repo.ps1). It needs every
+# other job, so a job can be added or renamed here without touching the ruleset.
+#
+# Every tool downloaded here is pinned and refused unless its SHA-256 is the one in eng/tools.ps1.
+# Every job starts with Harden-Runner in audit mode: it records what the job reached on the network
+# and blocks nothing.
 name: ci
 
 on:
@@ -28,40 +34,46 @@ jobs:
   # loader must come out byte for byte as recorded in native/LOADER.lock, and the loader must
   # really run in the stand-in game (eng/loader-run.ps1).
   verify-windows:
+    name: verify-windows
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
       contents: read
     env:
-      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock; a step below checks
+      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock and the pin in eng/tools.ps1; a step below checks
       RELIGHT_REQUIRE_NATIVE: '1' # a skipped native build or loader run is a failure, not a skip
+      RELIGHT_REQUIRE_TOOLS: gitleaks # a missing gitleaks fails the secret scan instead of skipping it
     steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # the version comes from git tags (MinVer)
+          fetch-depth: 0 # the version comes from git tags (MinVer); gitleaks reads the whole history
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Install LLVM (pinned)
-        run: |
-          choco install llvm --version=$env:LLVM_VERSION --allow-downgrade -y --no-progress
-          if ($LASTEXITCODE -ne 0) { throw "choco failed ($LASTEXITCODE)" }
-          $bin = 'C:\Program Files\LLVM\bin'
-          if (-not (Test-Path "$bin\clang.exe")) { throw "No clang.exe in $bin" }
-          "RELIGHT_LLVM_BIN=$bin" >> $env:GITHUB_ENV
-          $bin >> $env:GITHUB_PATH
+      # LLVM from its own release, checked by SHA-256 and unpacked under artifacts/tools (the copy
+      # the runner image has stays, behind it on PATH); gitleaks the same way.
+      - name: LLVM and gitleaks (pinned, checksum checked)
+        run: ./eng/tools.ps1 -Name llvm,gitleaks
       - name: Check the LLVM version
         run: |
           $lock = (Select-String -Path native/LOADER.lock -Pattern '^llvm=(.+)$').Matches[0].Groups[1].Value.Trim()
-          if ($lock -ne $env:LLVM_VERSION) { throw "native/LOADER.lock says llvm=$lock, this workflow installs $env:LLVM_VERSION." }
+          if ($lock -ne $env:LLVM_VERSION) { throw "native/LOADER.lock says llvm=$lock, this workflow expects $env:LLVM_VERSION." }
           $wanted = '(?<![0-9.])' + [regex]::Escape($env:LLVM_VERSION) + '(?![0-9.])'
           foreach ($tool in 'clang', 'lld-link') {
-            $text = (& $tool --version | Out-String).Trim()
-            Write-Host "$tool ($((Get-Command $tool).Source)):`n$text"
+            $path = Join-Path $env:RELIGHT_LLVM_BIN "$tool.exe"
+            $text = (& $path --version | Out-String).Trim()
+            Write-Host "$tool ($path):`n$text"
             if ($text -notmatch $wanted) { throw "$tool is not version $env:LLVM_VERSION." }
+            if ((Get-Command $tool).Source -ne $path) { throw "$tool on PATH is $((Get-Command $tool).Source), not the pinned one." }
           }
-          foreach ($tool in 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump') { Get-Command $tool | Out-Null }
+          foreach ($tool in 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump') {
+            if (-not (Test-Path (Join-Path $env:RELIGHT_LLVM_BIN "$tool.exe"))) { throw "No $tool in $env:RELIGHT_LLVM_BIN." }
+          }
       - name: Restore (locked)
         run: dotnet restore Relight.slnx --locked-mode
       - name: Verify
@@ -95,13 +107,19 @@ jobs:
   # RELIGHT_REQUIRE_NATIVE is deliberately NOT set here: the loader's fingerprint is enforced on
   # Windows, where the version is pinned. When Homebrew's LLVM happens to be the version in
   # native/LOADER.lock, eng/native.ps1 compares the fingerprint anyway. There is no Wine on this
-  # machine, so the loader is built and inspected here but not run.
+  # machine, so the loader is built and inspected here but not run. Homebrew checks each bottle
+  # against the SHA-256 in its formula.
   verify-macos:
+    name: verify-macos
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: read
     steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -124,12 +142,16 @@ jobs:
   # or tested; the loader in a release is always the clang build above (docs/adr/0012).
   # No generator is named, so CMake picks whatever Visual Studio the image has.
   msvc-compiles:
+    name: msvc-compiles
     runs-on: windows-2025
     timeout-minutes: 15
-    continue-on-error: false
     permissions:
       contents: read
     steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -137,3 +159,48 @@ jobs:
         run: cmake -S native -B native/build/msvc -A Win32
       - name: Build
         run: cmake --build native/build/msvc --config Release
+
+  # The workflows themselves: actionlint (syntax, expressions, permissions) and zizmor (injection,
+  # credentials left in the checkout, unpinned actions, dangerous triggers), with zizmor's online
+  # audits (known-vulnerable actions, impostor commits) through this job's read-only token.
+  workflows:
+    name: workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      RELIGHT_REQUIRE_TOOLS: actionlint,zizmor # a missing tool fails instead of skipping
+    steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint and zizmor (pinned, checksum checked)
+        run: ./eng/tools.ps1 -Name actionlint,zizmor
+      - name: Lint the workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./eng/supply-chain.ps1 -Check workflows
+
+  # The one check the main ruleset requires.
+  passed:
+    name: ci passed
+    if: ${{ always() }}
+    needs: [verify-windows, verify-macos, msvc-compiles, workflows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: A job failed, was cancelled or was skipped
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        run: exit 1
+      - name: Every job passed
+        run: Write-Output 'Every job passed.'

@@ -1,24 +1,24 @@
 # Weekly update proposals. Minor and patch updates of one kind arrive as one pull request;
 # a major update arrives on its own. Never used yet: the repository is not on GitHub.
-# Each waits 3 days after a release, as eng/supply-chain.ps1 (package age) requires; without the
-# cooldown every proposal would fail that gate by design.
+# Each waits 7 days after a release: more than the 3 days eng/supply-chain.ps1 (package age)
+# requires, and the week zizmor asks for, so a hijacked release has time to be noticed and pulled.
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
     schedule: { interval: weekly }
-    cooldown: { default-days: 3 }
+    cooldown: { default-days: 7 }
     groups:
       nuget-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
-    cooldown: { default-days: 3 }
+    cooldown: { default-days: 7 }
     groups:
       actions-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule: { interval: weekly }
-    cooldown: { default-days: 3 }
+    cooldown: { default-days: 7 }
