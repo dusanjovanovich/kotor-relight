@@ -14,23 +14,48 @@ var game = FakeGame.Create(scene switch
     "none" => new FakeGameOptions { NoSteam = true },
     _ => new FakeGameOptions(),
 });
+const string Log = "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=345 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit\r\n";
+const string FixLog = "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n";
 if (scene is "installed" or "reverted")
 {
+    game.Add("saves/000001 - Game1/savenfo.res", "a save");
     game.Rig().Install();
-    game.Add("relight/relight.log", "relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n");
-    game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+    game.Add("relight/relight.log", Log);
+    game.Add("logs/K1DriverCompat.log", FixLog);
     if (scene == "reverted")
     {
         game.SteamVerify();
     }
 }
 
+// "relight run": the pretend game appears after a moment, runs, writes the loader's log and is closed.
+var waits = 0;
+game.OnWait = () =>
+{
+    waits++;
+    if (waits == 2)
+    {
+        game.Processes.Running.Add("swkotor");
+    }
+    else if (waits == 5)
+    {
+        game.Add("relight/relight.log", Log);
+        game.Processes.Running.Clear();
+    }
+};
 
 using var output = new StringWriter();
 using var error = new StringWriter();
 var plain = args.Contains("--no-color");
 using var input = new StringReader("y\n");
-var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "0.1.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, game.Display, Width: 100, ForceColor: !plain);
+game.Environment.Variables["USERPROFILE"] = game.Files.Path.Combine(game.Root, "Users", "you");
+game.Files.Directory.CreateDirectory(game.Files.Path.Combine(game.Root, "Users", "you", "Desktop"));
+var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "1.0.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, game.Display, Width: 100, ForceColor: !plain,
+    Crashes: game.Crashes, Launcher: game.Launcher, Delay: (_, _) =>
+    {
+        game.OnWait?.Invoke();
+        return Task.CompletedTask;
+    }, Commit: "0a1b2c3d4e5f");
 var exit = await RelightApp.RunAsync(args[Math.Min(1, args.Length)..], host);
 
 // Standard error (the question a changing command asks) is shown only when the command failed.
@@ -38,7 +63,7 @@ const string DataFolder = @"C:\Users\you\AppData\Local\Relight";
 foreach (var line in (output.ToString() + (exit == 0 ? string.Empty : error.ToString())).Replace(game.Environment.DataFolder, DataFolder, StringComparison.Ordinal).Split('\n'))
 {
     await Console.Out.WriteLineAsync(line.Contains(DataFolder, StringComparison.Ordinal) ? line.Replace('/', '\\') : line.Contains(game.Root, StringComparison.Ordinal)
-        ? line.Replace(game.Root + "/Steam", @"C:\Program Files (x86)\Steam", StringComparison.Ordinal).Replace('/', '\\')
+        ? line.Replace(game.Root + "/Steam", @"C:\Program Files (x86)\Steam", StringComparison.Ordinal).Replace(game.Root + "/Users", @"C:\Users", StringComparison.Ordinal).Replace('/', '\\')
         : line);
 }
 

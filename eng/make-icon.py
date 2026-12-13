@@ -3,6 +3,7 @@
 
 Original artwork, made by this script and nothing else: no fonts, no images from elsewhere.
 Run it again only to change the icon:  python3 eng/make-icon.py
+The start screen's emblem is the same lamp in characters:  python3 eng/make-icon.py --ascii 46
 """
 import math
 import struct
@@ -68,7 +69,53 @@ def render(size: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b"")
 
 
+RAMP = " -=+*#%@"  # dark to bright, the usual character-art scale
+
+
+def brightness_at(x: float, y: float) -> float:
+    """How bright the lamp is at a point of the unit square, 0 to 1 (the tile itself is dark)."""
+    distance = math.hypot(x - 0.5, y - 0.5)
+    if distance < 0.16:
+        return 1.0 - 0.25 * (distance / 0.16)           # the core: brightest in the middle
+    glow = max(0.0, 1.0 - (distance - 0.16) / 0.17)
+    value = 0.62 * glow * glow
+    angle = math.atan2(y - 0.5, x - 0.5)
+    if 0.27 < distance < 0.47 and abs(math.sin(angle * 4.0)) < 0.20:
+        value = max(value, 0.55 - 0.9 * (distance - 0.27))  # eight rays, fading outwards
+    return value
+
+
+def emblem(columns: int) -> list[str]:
+    """The lamp as rows of characters. A terminal cell is about twice as tall as it is wide."""
+    rows = columns // 2
+    lines = []
+    for row in range(rows):
+        line = ""
+        for column in range(columns):
+            total = 0.0
+            for sy in range(SAMPLES):
+                for sx in range(SAMPLES):
+                    total += brightness_at((column + (sx + 0.5) / SAMPLES) / columns, (row + (sy + 0.5) / SAMPLES) / rows)
+            value = total / (SAMPLES * SAMPLES)
+            line += RAMP[min(len(RAMP) - 1, int(value * len(RAMP)))]
+        lines.append(line.rstrip())
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    return lines
+
+
 def main() -> None:
+    import sys
+
+    if "--ascii" in sys.argv:
+        columns = int(sys.argv[sys.argv.index("--ascii") + 1])
+        target = Path(__file__).resolve().parent.parent / "src" / "Relight.Cli" / "Terminal" / "emblem.txt"
+        lines = emblem(columns)
+        target.write_text("\n".join(lines) + "\n", encoding="ascii")
+        print(f"wrote {target.name}: {len(lines)} rows of up to {max(len(line) for line in lines)} characters")
+        return
     images = [render(size) for size in SIZES]
     out = bytearray(struct.pack("<HHH", 0, 1, len(images)))
     offset = 6 + 16 * len(images)

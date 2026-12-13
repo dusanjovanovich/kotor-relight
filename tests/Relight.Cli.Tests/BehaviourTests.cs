@@ -90,12 +90,16 @@ public class BehaviourTests
         var home = await CliRunner.Run(FakeGame.Create(), []);
         var commands = home.Out.Split('\n')
             .Select(line => line.Trim())
-            .Where(line => line.StartsWith("relight ", StringComparison.Ordinal))
-            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1])
+            .Where(line => line.StartsWith("$ ", StringComparison.Ordinal) && line.Contains("relight ", StringComparison.Ordinal))
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[2])
             .Distinct()
             .ToList();
 
-        Assert.NotEmpty(commands);
+        Assert.Equal(["doctor", "install", "--help"], commands);
+        Assert.Contains("$ .\\relight doctor", home.Out, StringComparison.Ordinal); // on Windows, the form PowerShell needs
+        var elsewhere = FakeGame.Create();
+        elsewhere.Environment.IsWindows = false;
+        Assert.Contains("$ relight doctor", (await CliRunner.Run(elsewhere, [])).Out, StringComparison.Ordinal);
         foreach (var command in commands)
         {
             Assert.NotEqual(2, (await CliRunner.Run(FakeGame.Create(), [command])).ExitCode);
@@ -844,5 +848,18 @@ public class BehaviourTests
         Assert.False(game.Files.File.Exists(oldCrash));
         Assert.True(game.Files.File.Exists(recent));
         Assert.True(game.Files.File.Exists(theirs));
+    }
+
+    [Fact]
+    public async Task The_emblem_is_shown_only_on_a_colour_terminal_wide_enough_for_it()
+    {
+        var rich = await CliRunner.Run(FakeGame.Create(), [], forceColor: true);
+        Assert.Contains("@@@@@@", rich.Out, StringComparison.Ordinal);
+        Assert.Contains("GET STARTED", rich.Out, StringComparison.Ordinal);
+
+        var plain = await CliRunner.Run(FakeGame.Create(), []);
+        Assert.DoesNotContain("@@@@", plain.Out, StringComparison.Ordinal);
+        Assert.StartsWith("RELIGHT", plain.Out, StringComparison.Ordinal);
+        Assert.Contains("GET STARTED", plain.Out, StringComparison.Ordinal);
     }
 }

@@ -1,34 +1,11 @@
 RELIGHT
 
-Relight 0.0.0-test  Knights of the Old Republic on modern hardware
+Relight 0.0.0-test  Knights of the Old Republic on modern Windows PCs
 
 GET STARTED
-  relight doctor   Check the game and this PC before anything else
-
-COMMANDS
-  relight status                        Show the game, its exe, other mods and current settings
-  relight doctor                        Run health checks and say what to fix
-  relight install                       Install, repair or update Relight in the game (shows the
-                                        plan and asks first)
-  relight install --resolution native   The same, and run the game at the screen's own size
-    ... --ui-scale auto                 and enlarge its menus and text (experimental)
-  relight verify                        Check an install and what happened the last time the game
-                                        started
-  relight uninstall                     Remove Relight and put back what it changed
-  relight restore                       Uninstall, and put the game's settings file back exactly as
-                                        it was
-    ... --purge                         and remove Relight's own record and logs as well
-  relight report                        Collect logs into one zip for a bug report (nothing is sent)
-  relight about                         Version, what is bundled, credits and licences
-
-OPTIONS
-  --game-dir <folder>   Use this game folder instead of looking in Steam
-  --json                Print the result as JSON (for scripts)
-  --dry-run             Show what a changing command would do, then stop
-  --yes, --no-input     Do it without asking; never ask (for scripts)
-  --verbosity <level>   quiet, normal or detailed (changing commands)
-  --no-color            Plain text, no colour
-  --help, --version     Help for any command; the version
+  $ .\relight doctor    Check the game and this PC; changes nothing
+  $ .\relight install   Show the plan, ask, then install
+  $ .\relight --help    Every command and option
 
 Only install, uninstall and restore change anything, and each shows its plan and asks first.
 

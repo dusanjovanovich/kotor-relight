@@ -7,94 +7,96 @@ using Spectre.Console;
 
 namespace Relight.Cli.Terminal;
 
-/// <summary>The start screen: banner, version, how to begin, the commands.</summary>
+/// <summary>
+/// The start screen: an emblem, what this is, and how to begin. The full list of commands is in
+/// --help; here are only the first three things to type.
+/// </summary>
 internal static class HomeView
 {
-    public static void Render(Screen screen, string version)
+    private const int WideEnough = 70;
+
+    public static void Render(Screen screen, string version, bool windows)
     {
-        Banner.Render(screen);
-        screen.Line($"{screen.Strong("Relight")} {screen.Muted(version)}  {screen.Muted("Knights of the Old Republic on modern hardware")}");
+        // In PowerShell a program in the current folder is started with ".\" in front.
+        var relight = windows ? ".\\relight" : "relight";
+        if (screen.Rich && screen.Console.Profile.Width >= WideEnough)
+        {
+            Emblem.Render(screen);
+            screen.Line($"{Theme.Bold(Theme.Accent, "RELIGHT")}  Knights of the Old Republic on modern Windows PCs.");
+            screen.Line(screen.Muted($"Version {version}. Every change it makes can be undone."));
+        }
+        else
+        {
+            screen.Line("RELIGHT");
+            screen.Line();
+            screen.Line($"{screen.Strong("Relight")} {screen.Muted(version)}  {screen.Muted("Knights of the Old Republic on modern Windows PCs")}");
+        }
+
         screen.Line();
         screen.Heading("Get started");
-        Rows(screen, [("relight doctor", "Check the game and this PC before anything else")]);
-        screen.Line();
-        screen.Heading("Commands");
-        Rows(screen,
-        [
-            ("relight status", "Show the game, its exe, other mods and current settings"),
-            ("relight doctor", "Run health checks and say what to fix"),
-            ("relight install", "Install, repair or update Relight in the game (shows the plan and asks first)"),
-            ("relight install --resolution native", "The same, and run the game at the screen's own size"),
-            ("  ... --ui-scale auto", "and enlarge its menus and text (experimental)"),
-            ("relight verify", "Check an install and what happened the last time the game started"),
-            ("relight uninstall", "Remove Relight and put back what it changed"),
-            ("relight restore", "Uninstall, and put the game's settings file back exactly as it was"),
-            ("  ... --purge", "and remove Relight's own record and logs as well"),
-            ("relight report", "Collect logs into one zip for a bug report (nothing is sent)"),
-            ("relight about", "Version, what is bundled, credits and licences"),
-        ]);
-        screen.Line();
-        screen.Heading("Options");
-        Rows(screen,
-        [
-            ("--game-dir <folder>", "Use this game folder instead of looking in Steam"),
-            ("--json", "Print the result as JSON (for scripts)"),
-            ("--dry-run", "Show what a changing command would do, then stop"),
-            ("--yes, --no-input", "Do it without asking; never ask (for scripts)"),
-            ("--verbosity <level>", "quiet, normal or detailed (changing commands)"),
-            ("--no-color", "Plain text, no colour"),
-            ("--help, --version", "Help for any command; the version"),
-        ]);
-        screen.Line();
-        screen.Line(screen.Muted("Only install, uninstall and restore change anything, and each shows its plan and asks first."));
-    }
-
-    private static void Rows(Screen screen, IEnumerable<(string Left, string Right)> rows)
-    {
         var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
-        foreach (var (left, right) in rows)
+        foreach (var (command, what) in new[]
         {
-            grid.AddRow(screen.Strong(left), Markup.Escape(right));
+            ("doctor", "Check the game and this PC; changes nothing"),
+            ("install", "Show the plan, ask, then install"),
+            ("--help", "Every command and option"),
+        })
+        {
+            grid.AddRow(screen.Muted("$") + " " + screen.Strong($"{relight} {command}"), Markup.Escape(what));
         }
 
         screen.Console.Write(grid);
+        screen.Line();
+        screen.Line(screen.Muted("Only install, uninstall and restore change anything, and each shows its plan and asks first."));
     }
 }
 
-/// <summary>The RELIGHT lettering. Our own block letters; plain terminals get one line of text.</summary>
-internal static class Banner
+/// <summary>
+/// The emblem: a lit lamp drawn in characters, darker ones for dim light and denser ones for
+/// bright (eng/make-icon.py draws it from the same shape as the program's icon). Our own artwork.
+/// </summary>
+internal static class Emblem
 {
+    private const string Ramp = "-=+*#%@";
+    private static readonly Color[] Light =
+    [
+        new(120, 86, 34), new(168, 122, 44), new(212, 160, 62), new(242, 193, 78), new(250, 214, 122), new(255, 232, 172), new(255, 246, 222),
+    ];
+
     private static readonly Lazy<string[]> Lines = new(Load);
 
     public static void Render(Screen screen)
     {
-        if (!screen.Rich)
-        {
-            screen.Line("RELIGHT");
-            screen.Line();
-            return;
-        }
-
         screen.Line();
-        var lines = Lines.Value;
-        for (var i = 0; i < lines.Length; i++)
+        foreach (var line in Lines.Value)
         {
-            // Fade from the panel blue to gold, top to bottom.
-            var t = lines.Length == 1 ? 0 : (double)i / (lines.Length - 1);
-            var color = new Color(Mix(Theme.Primary.R, Theme.Accent.R, t), Mix(Theme.Primary.G, Theme.Accent.G, t), Mix(Theme.Primary.B, Theme.Accent.B, t));
-            screen.Line("  " + Theme.Paint(color, lines[i]));
+            // One colour for each run of the same character.
+            var markup = new System.Text.StringBuilder("  ");
+            for (var i = 0; i < line.Length;)
+            {
+                var end = i;
+                while (end < line.Length && line[end] == line[i])
+                {
+                    end++;
+                }
+
+                var shade = Ramp.IndexOf(line[i], StringComparison.Ordinal);
+                var run = line[i..end];
+                markup.Append(shade < 0 ? run : shade == Ramp.Length - 1 ? Theme.Bold(Light[shade], run) : Theme.Paint(Light[shade], run));
+                i = end;
+            }
+
+            screen.Line(markup.ToString());
         }
 
         screen.Line();
     }
 
-    private static byte Mix(byte from, byte to, double t) => (byte)Math.Round(from + ((to - from) * t));
-
     private static string[] Load()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("banner.txt")!;
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("emblem.txt")!;
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return [.. reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r', ' ')).Where(l => l.Length > 0)];
     }
 }
 

@@ -508,7 +508,7 @@ public static class RelightApp
         };
         root.SetAction(parsed =>
         {
-            HomeView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), host.Version);
+            HomeView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), host.Version, host.Environment.IsWindows);
             if (host.OwnWindow)
             {
                 // Started by a double-click: the window would close before anything could be read.

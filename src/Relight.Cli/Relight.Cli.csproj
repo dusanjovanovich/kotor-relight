@@ -17,7 +17,7 @@
     <PackageReference Include="System.CommandLine" />
     <PackageReference Include="Spectre.Console" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <EmbeddedResource Include="Terminal/banner.txt" LogicalName="banner.txt" />
+    <EmbeddedResource Include="Terminal/emblem.txt" LogicalName="emblem.txt" />
     <InternalsVisibleTo Include="Relight.Cli.Tests" />
   </ItemGroup>
 </Project>
