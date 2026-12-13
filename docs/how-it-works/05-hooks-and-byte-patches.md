@@ -402,8 +402,8 @@ logs the core of the same evidence; a gate check makes sure the shipped loader d
 A patch that makes the game die at start could make it unstartable. The loader guards against that with
 its own log, and nothing else: no extra file, no extra Windows function.
 
-The log (`relight\relight.log`) starts with `relight-loader 4 strikes=N ui=on|off` (the number is the log
-format, 4 since M5a), and three lines matter:
+The log (`relight\relight.log`) starts with `relight-loader 5 strikes=N ui=on|off` (the number is the log
+format: 4 since M5a, 5 since M5c), and three lines matter:
 
 | Line | Written when |
 |------|--------------|

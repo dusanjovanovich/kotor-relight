@@ -124,7 +124,7 @@ Written later, when the game runs, not by the tool:
 
 | File | Written by | On uninstall |
 |------|-----------|--------------|
-| `relight\relight.log` | Relight's loader, at every game start. It is "version 4": it starts with `relight-loader 4 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the save fix's counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | removed |
+| `relight\relight.log` | Relight's loader, at every game start. It is "version 5": it starts with `relight-loader 5 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the save fix's counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | removed |
 | `relight\relight.previous.log` | not the loader: `relight install` renames `relight.log` to this when it resets the crash guard, so the log of the start that went wrong survives the repair (one generation; the loader never reads it) | removed |
 | `logs\K1DriverCompat.log`, `K1DriverCompat.ini` (and `.toml` files of the same name, if any) | the graphics fix | removed, unless the file was already there before install |
 

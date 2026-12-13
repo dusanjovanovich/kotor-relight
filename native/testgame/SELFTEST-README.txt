@@ -45,9 +45,9 @@ What a pass looks like inside the result files
 Each ends with "fakegame: PASS" and "fakegame exit code: 0", followed by the loader's log.
 
 Test 1, the log:
-  relight-loader 4 strikes=0 ui=on
-  k1dc loaded
+  relight-loader 5 strikes=0 ui=on
   applying
+  k1dc loaded
   memfix applied 4/4 waited=... ms
   done
 
