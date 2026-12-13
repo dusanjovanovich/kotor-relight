@@ -3,16 +3,17 @@
 Relight is a small command-line tool for Windows 11 that prepares the Steam version of *Star Wars:
 Knights of the Old Republic* (2003) for modern PCs. It installs a graphics fix for current
 drivers (Synchro's K1 Modern Driver Compatibility 2.0.1), four crash guards and, if you ask for
-it, widescreen at your screen's size. It is one portable exe: no installer, no network use, no
+them, widescreen and an experimental fix for the memory the game loses every time it saves. It is one portable exe: no installer, no network use, no
 administrator rights, no change to the game's exe on disk, and one command undoes everything.
 
 ![The relight start screen](docs/screens/home.png)
 
 ## Status: release candidate, not yet run on a real PC
 
-> **Version 1.0.0-rc.1 (2026-12-13) is built, and has never been run on a real PC.**
+> **Version 1.0.0-rc.2 (2026-12-13) is built, and has never been run on a real PC.**
 >
-> - The tool (`relight.exe`) is checked by unit tests on a simulated PC, on macOS only.
+> - The tool (`relight.exe`) is checked by unit tests on a simulated PC, and whole install and
+>   uninstall cycles run as real processes on a real disk, on macOS only.
 > - The part that runs inside the game (the loader) has never been executed anywhere: not in
 >   the game, not on Windows, not in automated builds.
 > - Nothing is published yet. The first test on a real PC is the project owner's
@@ -29,10 +30,11 @@ This box stays until the first test on a real PC is done (milestone M6, [docs/pl
 
 | Part | What it is for | When |
 |---|---|---|
-| Graphics fix | Lighting, fog, reflections and grass on modern Intel and AMD drivers. Synchro's fix, shipped unmodified | Always, unless `--without-graphics-fix` |
-| Crash guards | Four guards against known crashes in the game's memory handling | Always, unless `--without-crash-fixes` |
-| Widescreen | The game at 1920x1080, 1920x1200 or 3840x2160 | Only with `relight install --resolution native` |
-| Interface scaler | The game's full-screen menus and text enlarged by two or four. **Experimental** | Only with `--ui-scale auto` |
+| Graphics fix | Lighting, fog, reflections and grass on modern Intel and AMD drivers. Synchro's fix, shipped unmodified | On, unless `--graphics-fix off` |
+| Crash guards | Four guards against known crashes in the game's memory handling | On, unless `--crash-fixes off` |
+| Widescreen | The game at 1920x1080, 1920x1200 or 3840x2160 | Only with `--resolution` |
+| Interface scaler | The game's full-screen menus and text enlarged by two or four, with a guard against the text loop that enlarged text can cause. **Experimental** | Only with `--ui-scale auto` |
+| Save fix | The game forgets a little memory every time it saves; in long sessions, mostly at 3840x2160, that can end in a crash while saving. `observe` only watches what the game does there; `on` frees that memory. **Experimental: if it is wrong for this game it can damage saves** ([why, and how it is tried](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix observe` or `--save-fix on` |
 
 ## Known limits
 
@@ -46,6 +48,9 @@ This box stays until the first test on a real PC is done (milestone M6, [docs/pl
 - While widescreen or the scaler is on, do not change the screen size in the game's own options.
   Use `relight install --resolution <size>` instead.
 - The Steam version only. No GOG or disc copies, no Knights of the Old Republic II.
+- Known problems of the game itself that Relight does not fix (the mouse leaving the game on a
+  second monitor, input lost after the intro movies, Alt-Tab reloading everything):
+  [docs/known-issues.md](docs/known-issues.md). Other mods: [docs/compatibility.md](docs/compatibility.md).
 - The tool speaks English only.
 
 ## Requirements
@@ -72,18 +77,41 @@ GitHub's command-line tool:
 gh attestation verify relight-<version>-win-x64.zip -R OWNER/kotor-relight
 ```
 
-## First start
+## How to use
 
-1. Unzip anywhere, for example into a folder in Documents. There is nothing to install.
-2. Open a terminal in that folder: in File Explorer, right-click an empty place in the folder
-   and choose "Open in Terminal".
-3. Look first; this changes nothing: `.\relight doctor`
-4. Install; it shows its plan and asks before it changes anything: `.\relight install`
-5. Start the game from Steam, quit, then: `.\relight verify`
+**1. Unzip, and open a terminal there.** Unzip anywhere, for example into a folder in Documents;
+there is nothing to install. In File Explorer, right-click an empty place in that folder and
+choose "Open in Terminal". Typing `.\relight` shows the start screen above. (Double-clicking
+`relight.exe` only shows that screen and how to open a terminal.)
 
-Double-clicking `relight.exe` only shows the start screen and how to open a terminal.
-The full walk-through, with every option and what to do when something looks wrong, is the
-[user guide](docs/user-guide.md).
+**2. Look first.** `.\relight doctor` checks the game and this PC and changes nothing.
+
+![relight doctor: every check passes](docs/screens/doctor.png)
+
+**3. Install.** `.\relight install` shows exactly what it will change, asks, and only then does
+it. Add `--resolution 1920x1200` (or `native`, or another of the three sizes) for widescreen.
+
+![relight install: the plan, then what was done](docs/screens/install.png)
+
+**4. Play.** Start the game from Steam as always, or let Relight do it and report afterwards:
+`.\relight run` starts the game, waits until you have closed it, and then shows what Relight did
+in that session. `.\relight verify` shows the same at any time.
+
+![relight run: the game was started, closed, and every check passed](docs/screens/run.png)
+
+**5. If something is wrong, collect a report.** `.\relight report` writes one zip with the logs
+and the state of the game, with your user name and PC name taken out. Nothing is sent anywhere:
+you look inside, then attach it to a bug report.
+
+![relight report: what went into the zip](docs/screens/report.png)
+
+**6. Undo.** `.\relight uninstall` puts everything back. With `--purge --delete-saves-backup`
+nothing of Relight is left on the PC, not even its logs or its copy of your saves.
+
+![relight uninstall --purge: everything put back and removed](docs/screens/uninstall-purge.png)
+
+The full walk-through, with every option, the experimental parts and what to do when something
+looks wrong, is the [user guide](docs/user-guide.md).
 
 ### What Windows may show
 
@@ -101,28 +129,31 @@ Why version 1 is unsigned, and what is planned: [ADR 0015](docs/adr/0015-signing
 
 | Command | What it does | Changes anything? |
 |---|---|---|
-| `relight` | Start screen and command list | no |
+| `relight` | Start screen | no |
 | `relight status` | The game, its exe, other mods, settings, Relight's own state | no |
 | `relight doctor` | Thirteen health checks, with advice for each problem | no |
 | `relight install` | Shows a plan, asks, then installs. Also repairs and updates | yes |
 | `relight install --resolution native` | The same, with the game at the screen's size (or name a size, such as `1920x1200`; `off` switches it back) | yes |
 | `relight install --resolution native --ui-scale auto` | And the full-screen menus enlarged (experimental; `--ui-scale off` switches it back) | yes |
-| `relight verify` | Checks an install and reads what happened the last time the game started | no |
+| `relight install --save-fix observe` | Watches what the game does with the memory it loses when saving; changes nothing about saving (`on` frees it, experimental, refused on a first install; `off` switches it off) | yes |
+| `relight run` | Starts the game, waits until it is closed, then shows what `verify` shows | no (starts the game) |
+| `relight verify` | Checks an install, reads what happened the last time the game started, and what Windows recorded if the game crashed | no |
 | `relight uninstall` | Puts back what install changed | yes |
 | `relight restore` | Uninstall, and the game's settings file back exactly as it was | yes |
 | `relight report` | Collects logs into one zip for a bug report; sends nothing | writes that zip only |
 | `relight about` | Version, bundled files with their fingerprints, credits; `--licenses` prints licence texts | no |
 
 Options: `--game-dir <folder>` and `--no-color` everywhere; `--json` for scripts
-([docs/json.md](docs/json.md)); `--dry-run`, `--yes`, `--no-input` and `--verbosity` on the
-three commands that change things. `relight --help` lists the exit codes.
+([docs/json.md](docs/json.md)); `--dry-run`, `--yes`, `--no-input`, `--verbosity` (or `-q`, `-v`)
+on the three commands that change things. `relight --help` lists the exit codes.
 
 ## Undo
 
 - `relight uninstall` removes Relight and puts back what it changed. Settings you changed
   yourself since install stay as they are.
 - `relight restore` does the same and also puts `swkotor.ini` back byte for byte.
-- Both keep a copy of your saves (made before install) and Relight's logs in
+- Both keep the copies of your saves Relight made (before install, and before the save fix was
+  switched on) and Relight's logs in
   `%LOCALAPPDATA%\Relight`, and say where. `--purge` also removes Relight's record of the game;
   `--purge --delete-saves-backup` removes that copy of the saves too, and then nothing of
   Relight is left on the PC. Your saves in the game folder are never touched.
