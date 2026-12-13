@@ -66,6 +66,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `compatibilityFlags` | string or null | The per-user compatibility value for the exe, as stored in the registry |
 | `gameRunning` | boolean | The game is running now |
 | `simulated` | boolean | True when not on Windows: registry and process list are stand-ins (development only) |
+| `elevated` | boolean | True when Relight runs elevated (as administrator); the changing commands then refuse. Added in 1.0.0-rc.6 |
 | `bink` | object | The file `binkw32.dll`, below |
 | `relight` | object | Relight's own state, below |
 | `display` | object | The main screen, below |
@@ -185,11 +186,11 @@ Each check:
 | `detail` | string | What was found |
 | `advice` | string or null | What to do. Always present for `Warn` and `Fail` |
 
-The ids of `doctor`, in order: `platform`, `this-copy`, `game-found`, `exe-build`,
+The ids of `doctor`, in order: `platform`, `not-elevated`, `this-copy`, `game-found`, `exe-build`,
 `game-closed`, `other-mods`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
 `settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`
-(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3; added checks, so `schemaVersion`
-stays `1`).
+(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated` in 1.0.0-rc.6; added
+checks, so `schemaVersion` stays `1`).
 
 The ids of `verify`, in order: `install`, then, only when an install record can be read,
 `files`, `payload`, `backups`, `exe`, `settings`, `last-run`, `windows-record`. The last one

@@ -15,6 +15,7 @@ IProcessInspector processes;
 IDisplayModes display;
 ICrashLog crashes;
 IGameLauncher launcher;
+IProcessToken token;
 var ownWindow = false;
 if (OperatingSystem.IsWindows())
 {
@@ -24,6 +25,7 @@ if (OperatingSystem.IsWindows())
     display = new WindowsDisplayModes();
     crashes = new WindowsCrashLog();
     launcher = new WindowsGameLauncher();
+    token = new WindowsProcessToken();
 }
 else
 {
@@ -32,6 +34,7 @@ else
     display = new SimulatedDisplayModes();
     crashes = new SimulatedCrashLog();
     launcher = new SimulatedGameLauncher();
+    token = new SimulatedProcessToken();
 }
 
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
@@ -72,6 +75,7 @@ var host = new AppHost(
     Cancel: cancel.Token,
     Crashes: crashes,
     Launcher: launcher,
+    Token: token,
     Commit: commit.Length > 12 ? commit[..12] : commit);
 
 

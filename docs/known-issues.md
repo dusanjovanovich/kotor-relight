@@ -150,6 +150,16 @@ says so when Windows recorded it. There is no way around it that Relight offers;
 uninstall` puts the game back as it was. Why Relight is unsigned:
 [ADR 0015](adr/0015-signing.md).
 
+### Run as administrator: refused
+
+Relight never needs administrator rights, and it refuses to install, uninstall, restore or change
+the size with `run --resolution` when it runs elevated (a terminal opened with "Run as
+administrator"). On Windows 11 with Administrator protection switched on (Microsoft's 2026 security
+baselines switch it on), an elevated program runs under a separate hidden account
+with its own profile, so `%LOCALAPPDATA%\Relight`, where Relight keeps its record and backups,
+would be that account's folder. A later normal `relight uninstall` would not find the record.
+Close the elevated terminal and open a normal one. `relight doctor` says when it runs elevated.
+
 ### The interface scaler is experimental
 
 It enlarges only the game's full-screen 640x480 menus. The main menu, the in-game HUD, popups,

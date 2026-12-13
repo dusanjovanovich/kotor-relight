@@ -85,6 +85,9 @@ public sealed class FakeGame
 
     public FakeLauncher Launcher { get; } = new();
 
+    /// <summary>Whether Relight runs elevated (as administrator) on this pretend PC.</summary>
+    public FakeProcessToken Token { get; } = new();
+
     /// <summary>What "waiting a moment" does in a test: nothing by default; a test may advance its pretend game here.</summary>
     public Action? OnWait { get; set; }
 

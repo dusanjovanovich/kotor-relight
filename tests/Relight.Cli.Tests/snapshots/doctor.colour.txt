@@ -1,5 +1,6 @@
 [1;38;2;79;168;245mHEALTH CHECKS[0m
   [1;38;2;96;165;250m✓[0m Windows                      Running on Windows.
+  [1;38;2;96;165;250m✓[0m Not run as administrator     Relight runs as a normal user.
   [1;38;2;96;165;250m✓[0m This copy of Relight         Whole. Loader 90370577...A3230ECD, graphics fix 2.0.1.
   [1;38;2;96;165;250m✓[0m Game folder                  {PC}/Steam/steamapps/common/swkotor
   [1;38;2;229;72;77m✗[0m Game exe                     The exe is not a build Relight knows (it may have been patched).

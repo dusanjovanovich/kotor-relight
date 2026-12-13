@@ -146,6 +146,17 @@ The data folder is `%LOCALAPPDATA%\Relight`. The environment variable `RELIGHT_H
 the user's home folder is refused as `RELIGHT_HOME`: purge and tidy delete Relight's files and
 empty folders in the data folder, so it must be a folder of Relight's own.
 
+Relight refuses to change anything when it runs elevated ("Run as administrator", an elevated
+terminal): `install`, `uninstall`, `restore` and `run --resolution` stop with exit code 3 and the
+advice to run it from a normal terminal, and `doctor` fails its `not-elevated` check. An elevated
+run may belong to another profile (Windows 11's Administrator protection gives elevated programs
+an account of their own), so its record and backups would land in another `%LOCALAPPDATA%`, where
+a later normal `uninstall` cannot find them. Whether the run is elevated is read from the process
+token (on Windows only; elsewhere it is never elevated).
+
+*Enforced by:* `ElevationTests` and `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice`
+(against a stand-in; the reading of the real token has not run on Windows).
+
 One exception, asked for by name: `relight report` writes its zip to the Desktop folder, or
 to the place given with `--output`. It never overwrites a file that is already there.
 

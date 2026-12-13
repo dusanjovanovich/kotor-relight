@@ -108,6 +108,11 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
     {
         var refusals = new List<string>();
         var notes = new List<string>();
+        if (state.Elevated)
+        {
+            return Refused([GameFiles.ElevatedRefusal]); // its record would land in another profile (M5e A1)
+        }
+
         if (!state.Location.Found || state.Location.Path is null)
         {
             return Refused([state.Location.Detail + " Install the game from Steam, or point at it with --game-dir."]);

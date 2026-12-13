@@ -44,9 +44,30 @@ public class BehaviourTests
 
         using var json = JsonDocument.Parse(result.Out);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks");
-        Assert.Equal(15, checks.GetArrayLength());
+        Assert.Equal(16, checks.GetArrayLength());
         Assert.All(checks.EnumerateArray(), c => Assert.Equal(c.GetProperty("id").GetString() == "last-run" ? "Skip" : "Pass", c.GetProperty("status").GetString()));
         Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("install", "--yes")]
+    [InlineData("uninstall", "--yes")]
+    [InlineData("restore", "--yes")]
+    [InlineData("run", "--resolution", "1920x1200", "--yes")]
+    public async Task An_elevated_run_is_refused_with_exit_3_and_plain_advice(params string[] args)
+    {
+        // M5e A1: an elevated run may write its record to another profile (Windows 11 Administrator protection).
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        var before = game.Snapshot();
+        game.Token.IsElevated = true;
+
+        var result = await CliRunner.Run(game, args);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("not-as-administrator terminal", result.Out + result.Error, StringComparison.Ordinal);
+        Assert.Equal(before, game.Snapshot());
+        Assert.Empty(game.Launcher.Started);
     }
 
     [Fact]

@@ -44,6 +44,13 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
         var orphan = false;
         var recordSetAside = false;
         var game = state.Location.Path;
+        if (state.Elevated)
+        {
+            // Its data folder may be another profile's: the record would not be found, and nothing would be
+            // put back that the install changed (M5e A1).
+            return new RemovalPlan(null, [], notes, [GameFiles.ElevatedRefusal], false, false, game);
+        }
+
         if (!state.Location.Found || game is null)
         {
             refusals.Add(state.Location.Detail + " Point at the game with --game-dir.");

@@ -1,5 +1,6 @@
 HEALTH CHECKS
   [ok]   Windows                      Running on Windows.
+  [ok]   Not run as administrator     Relight runs as a normal user.
   [ok]   This copy of Relight         Whole. Loader 90370577...A3230ECD, graphics fix 2.0.1.
   [ok]   Game folder                  {PC}/Steam/steamapps/common/swkotor
   [FAIL] Game exe                     The exe is not a build Relight knows (it may have been

@@ -17,6 +17,20 @@ public sealed class PlatformCheck : IDoctorCheck
         : new CheckResult(Id, Title, CheckStatus.Pass, "Running on Windows.");
 }
 
+/// <summary>Is Relight run as a normal user? An elevated run is refused by the changing commands (M5e A1).</summary>
+public sealed class ElevationCheck : IDoctorCheck
+{
+    public string Id => "not-elevated";
+
+    public string Title => "Not run as administrator";
+
+    public bool NeedsGame => false;
+
+    public CheckResult Run(GameState state) => state.Elevated
+        ? new CheckResult(Id, Title, CheckStatus.Fail, "Relight is running as administrator (an elevated terminal). install, uninstall, restore and run --resolution refuse to work that way.", GameFiles.ElevatedAdvice)
+        : new CheckResult(Id, Title, CheckStatus.Pass, "Relight runs as a normal user.");
+}
+
 /// <summary>Is this copy of Relight whole: does it carry the loader it would install?</summary>
 public sealed class ThisCopyCheck(Ports.IPayloadStore payload) : IDoctorCheck
 {

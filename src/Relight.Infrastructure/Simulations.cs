@@ -64,3 +64,10 @@ public sealed class SimulatedGameLauncher : IGameLauncher
     {
     }
 }
+
+/// <summary>Stand-in for Relight's own process rights on other systems: never elevated in the Windows sense.</summary>
+public sealed class SimulatedProcessToken : IProcessToken
+{
+    /// <inheritdoc />
+    public bool IsElevated => false;
+}

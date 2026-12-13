@@ -49,6 +49,26 @@ public sealed class WindowsRegistryStore : IRegistryStore
     }
 }
 
+/// <summary>Relight's own process: is it elevated? Read from the process token (TokenElevation) by .NET.</summary>
+public sealed class WindowsProcessToken : IProcessToken
+{
+    /// <inheritdoc />
+    public bool IsElevated
+    {
+        get
+        {
+            try
+            {
+                return Environment.IsPrivilegedProcess;
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                return false; // the token cannot be read: nothing to refuse on
+            }
+        }
+    }
+}
+
 /// <summary>The real process list.</summary>
 public sealed class WindowsProcessInspector : IProcessInspector
 {

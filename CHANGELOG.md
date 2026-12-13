@@ -9,6 +9,14 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+### Added
+
+- `install`, `uninstall`, `restore` and `run --resolution` refuse to work when Relight runs
+  elevated (as administrator), with exit code 3 and the advice to use a normal terminal: an
+  elevated run may keep its record in another profile (Windows 11's Administrator protection),
+  where a later uninstall cannot find it. `doctor` has a new check, `not-elevated`, and
+  `status --json` a field `elevated`.
+
 ## [1.0.0-rc.5] - 2026-12-13
 
 A test build for the second PC test: the two blockers the first PC test found.

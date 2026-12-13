@@ -39,6 +39,12 @@ public sealed class FakeProcesses : IProcessInspector
     public bool IsRunning(string processName) => Running.Contains(processName);
 }
 
+/// <summary>Relight's own process rights, as the test says: not elevated unless told.</summary>
+public sealed class FakeProcessToken : IProcessToken
+{
+    public bool IsElevated { get; set; }
+}
+
 /// <summary>An environment with only the variables the test sets.</summary>
 public sealed class FakeEnvironment(string dataFolder) : IEnvironment
 {
@@ -216,7 +222,7 @@ public sealed class Rig
         Files = files;
         Journals = new JournalStore(files, environment, game.Profiles);
         Reader = new StateReader(files, registry, Journals);
-        Inspector = new GameInspector(files, registry, game.Processes, game.Profiles, new GameLocator(files, registry, environment, game.Profiles), Reader, game.Display);
+        Inspector = new GameInspector(files, registry, game.Processes, game.Profiles, new GameLocator(files, registry, environment, game.Profiles), Reader, game.Display, game.Token);
         Planner = new InstallPlanner(files, registry, game.Payload, Journals, Reader, game.Profiles);
         Engine = new ChangeEngine(files, registry, game.Payload, Journals, Reader, game.Profiles, game.Clock);
         Removal = new RemovalPlanner(files, Journals, Engine, game.Profiles);

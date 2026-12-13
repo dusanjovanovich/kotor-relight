@@ -148,13 +148,14 @@ Each check is a small class implementing `IDoctorCheck` and registered in
 the game; if it does and the game was not found, the runner reports it as skipped. A warning or
 failure always carries advice (a test enforces it).
 
-Fifteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
+Sixteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `not-elevated`, `this-copy`,
 `game-found`, `exe-build`, `game-closed`, `other-mods`, `video-library`, `compat-mode`,
 `fault-tolerant-heap`, `settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`.
 
 | Id | Fails when | Warns when |
 |---|---|---|
 | `platform` | - | not on Windows (simulation) |
+| `not-elevated` | Relight runs elevated (as administrator); the changing commands then refuse (`IProcessToken`) | - |
 | `this-copy` | this is a developer build without the loader, or a bundled file does not match its fingerprint | - |
 | `game-found` | the game was not found | - |
 | `exe-build` | exe unknown or missing | a known build that is not Steam's |

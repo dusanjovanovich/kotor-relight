@@ -201,4 +201,8 @@ public sealed record GameState(
     bool Simulated,
     BinkInfo Bink,
     RelightInfo Relight,
-    DisplayInfo Display);
+    DisplayInfo Display)
+{
+    /// <summary>True when Relight itself runs elevated (as administrator): the changing commands refuse then.</summary>
+    public bool Elevated { get; init; }
+}

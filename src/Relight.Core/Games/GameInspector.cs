@@ -15,7 +15,8 @@ public sealed class GameInspector(
     IGameProfileProvider profiles,
     GameLocator locator,
     StateReader relight,
-    IDisplayModes display)
+    IDisplayModes display,
+    IProcessToken token)
 {
     private const string LayersKey = GameFiles.LayersKey;
 
@@ -39,7 +40,8 @@ public sealed class GameInspector(
                 registry.IsSimulated,
                 new BinkInfo(BinkKind.Missing, null, 0, []),
                 new RelightInfo(RelightStatus.NotInstalled, "Not installed.", [], new LoaderRun(false, false, false, null, false, []), null),
-                new DisplayInfo(display.Current, display.Modes));
+                new DisplayInfo(display.Current, display.Modes))
+            { Elevated = token.IsElevated };
         }
 
         var folder = location.Path;
@@ -67,7 +69,8 @@ public sealed class GameInspector(
             registry.IsSimulated,
             bink,
             info,
-            new DisplayInfo(display.Current, display.Modes));
+            new DisplayInfo(display.Current, display.Modes))
+        { Elevated = token.IsElevated };
     }
 
     private ExeInfo ReadExe(string exePath, GameProfile profile)

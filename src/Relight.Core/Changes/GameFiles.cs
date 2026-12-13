@@ -38,6 +38,12 @@ public static class GameFiles
     /// <summary>The export by which Relight recognises its own loader.</summary>
     public const string MarkerExport = "RelightLoader";
 
+    /// <summary>Why a changing command refuses an elevated run, and what to do (M5e A1). Shared by the planners and doctor.</summary>
+    public const string ElevatedAdvice = "Close this terminal and run Relight from a normal, not-as-administrator terminal. An elevated run keeps its record in another profile, where a later uninstall cannot find it.";
+
+    /// <summary>The refusal of an elevated run.</summary>
+    public const string ElevatedRefusal = "Relight is running as administrator (an elevated terminal), and changes nothing that way. " + ElevatedAdvice;
+
     /// <summary>The compatibility flag that stops Windows from scaling the game a second time.</summary>
     public const string DpiToken = "HIGHDPIAWARE";
 

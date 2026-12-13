@@ -46,7 +46,10 @@ nothing of Relight is left on the PC.
 
 You need Windows 11 (64-bit) and *Star Wars: Knights of the Old Republic* installed from Steam.
 Start the game once from Steam before using Relight, so that its settings file exists, then
-close it. You do not need administrator rights, .NET or an internet connection.
+close it. You do not need administrator rights, .NET or an internet connection. Run Relight
+from a normal terminal, not one opened as administrator: an elevated run keeps its record in
+another profile, where a later uninstall cannot find it, so Relight refuses to change anything
+that way.
 
 What Relight will and will not do is on one page: [safety.md](safety.md). The short version:
 it never edits the game's exe, never uses the network, shows a plan and asks before every

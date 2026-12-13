@@ -99,6 +99,7 @@ public static partial class RelightApp
         services.AddSingleton(host.Lock);
         services.AddSingleton(host.Display);
         services.AddSingleton(host.Crashes ?? new SimulatedCrashLog());
+        services.AddSingleton(host.Token ?? new SimulatedProcessToken());
         services.AddSingleton<GameLocator>();
         services.AddSingleton<JournalStore>();
         services.AddSingleton<StateReader>();
@@ -111,6 +112,7 @@ public static partial class RelightApp
 
         // Doctor checks run in this order. Add new ones here (see the add-check skill).
         services.AddSingleton<IDoctorCheck, PlatformCheck>();
+        services.AddSingleton<IDoctorCheck, ElevationCheck>();
         services.AddSingleton<IDoctorCheck, ThisCopyCheck>();
         services.AddSingleton<IDoctorCheck, GameFoundCheck>();
         services.AddSingleton<IDoctorCheck, ExeBuildCheck>();

@@ -90,6 +90,7 @@ var host = new AppHost(
     Console.In,
     InIsTerminal: false,
     template.Display,
+    Token: new SimulatedProcessToken(),
     Cancel: cancel.Token);
 
 return await RelightApp.RunAsync(args, host, cancel.Token);

@@ -30,4 +30,5 @@ public sealed record AppHost(
     IGameLauncher? Launcher = null,
     string Commit = "",
     Func<TimeSpan, CancellationToken, Task>? Delay = null,
+    IProcessToken? Token = null,
     CancellationToken Cancel = default);

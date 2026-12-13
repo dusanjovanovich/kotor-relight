@@ -37,6 +37,7 @@ public static partial class CliRunner
             Cancel: game.Stop,
             Crashes: game.Crashes,
             Launcher: game.Launcher,
+            Token: game.Token,
             Delay: (_, stop) =>
             {
                 stop.ThrowIfCancellationRequested();
