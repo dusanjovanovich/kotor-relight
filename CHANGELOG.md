@@ -43,6 +43,9 @@ their tags are never pushed.
   or a record without the fingerprint (made before this version), naming `relight uninstall`. It
   no longer clears a read-only flag the user set on `swkotor.ini`, and it no longer undoes the
   ini settings one by one first (the whole file comes back) (H-C17).
+- `install` over an empty or unreadable `relight\relight.cfg` switches the graphics fix and the
+  crash fixes back on, as a first install would; it used to repair the file with both off. A
+  switch the file names (a deliberate `k1dc=0`) is still kept (H-C5).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

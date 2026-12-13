@@ -80,6 +80,24 @@ public class ChangeTests
         Assert.Equal(after, game.Snapshot());
     }
 
+    [Theory]
+    [InlineData("", "enabled=1\r\nk1dc=1\r\nmemfix=1\r\n")]
+    [InlineData("\0\0garbage\xFF", "enabled=1\r\nk1dc=1\r\nmemfix=1\r\n")]
+    [InlineData("enabled=1\r\nk1dc=0\r\n", "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n")]
+    [InlineData("memfix=0", "enabled=1\r\nk1dc=1\r\nmemfix=0\r\n")]
+    public void Repairing_the_settings_file_switches_on_only_what_it_does_not_mention(string cfg, string repaired)
+    {
+        // H-C5: an empty or unreadable relight.cfg is repaired to the defaults; a switch set by hand stays.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllBytes(game.InGame("relight/relight.cfg"), System.Text.Encoding.Latin1.GetBytes(cfg));
+
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+
+        Assert.Equal(repaired, game.Files.File.ReadAllText(game.InGame("relight/relight.cfg")));
+    }
+
     [Fact]
     public void A_crash_at_any_moment_of_install_can_be_undone_exactly_and_the_game_can_always_start()
     {

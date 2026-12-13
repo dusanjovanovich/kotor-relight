@@ -28,6 +28,12 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     /// <summary>The save fix: 0 off, 1 frees the forgotten buffer, 2 only observes (docs/adr/0016).</summary>
     public int SaveFix { get; init; }
 
+    /// <summary>
+    /// The settings the file gives a value for (a known key followed by '='), whatever the value. A setting it
+    /// does not mention takes the loader's default; `install` repairs only those (finding H-C5).
+    /// </summary>
+    public IReadOnlySet<string> Present { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>The effective values in the form the contract files use (tests/contract/cfg/*.expect).</summary>
     public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} ui={InterfaceScale} uifonts={(Fonts ? 1 : 0)} uirows={(Rows ? 1 : 0)} savefix={SaveFix}");
 
@@ -139,6 +145,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             saveFix = 0;
         }
 
-        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown) { Fonts = scale != 0 && On("uifonts"), Rows = scale != 0 && On("uirows"), SaveFix = saveFix };
+        var present = new HashSet<string>(on.Keys.Concat(number.Keys), StringComparer.Ordinal);
+        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown) { Fonts = scale != 0 && On("uifonts"), Rows = scale != 0 && On("uirows"), SaveFix = saveFix, Present = present };
     }
 }

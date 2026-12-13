@@ -190,8 +190,10 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         // A switch that was not named keeps its present value, hand-set or not: running a plain
         // 'relight install' (the advice after a crash-guard stop) must not switch a part back on.
         var present = existing is null ? null : reader.ReadConfig(game);
-        var graphicsFix = options.GraphicsFix ?? present?.GraphicsFix ?? true;
-        var crashFixes = options.CrashFixes ?? present?.CrashFixes ?? true;
+        // A switch the file does not mention (an empty or unreadable file) is repaired to its default, on;
+        // one it mentions keeps its value, a deliberate k1dc=0 included (H-C5).
+        var graphicsFix = options.GraphicsFix ?? (present?.Present.Contains("k1dc") == true ? present.GraphicsFix : true);
+        var crashFixes = options.CrashFixes ?? (present?.Present.Contains("memfix") == true ? present.CrashFixes : true);
         if (present is { Enabled: false })
         {
             notes.Add("Relight was switched off in its settings file (enabled was not 1). This install switches it on again.");
