@@ -76,8 +76,9 @@ public sealed class EndToEndTests : IDisposable
     [Fact]
     public async Task Piped_output_has_no_colour_codes()
     {
-        var (_, output, _) = await Run("doctor");
+        var (exit, output, _) = await Run("doctor");
 
+        Assert.Equal(1, exit); // the exe is unknown (see Doctor_fails_on_an_exe_it_cannot_identify)
         Assert.DoesNotContain('\u001b', output);
     }
 
@@ -86,9 +87,11 @@ public sealed class EndToEndTests : IDisposable
     {
         var before = TreeHash();
 
-        foreach (var args in new string[][] { [], ["status"], ["status", "--json"], ["doctor"], ["doctor", "--json"], ["about"], ["--help"], ["--version"], ["status", "--game-dir", gameFolder] })
+        // Each with its exit code: a crash (70) must not pass as "changed nothing". Doctor fails on the unknown exe.
+        foreach (var (args, expected) in new (string[] Args, int Exit)[] { ([], 0), (["status"], 0), (["status", "--json"], 0), (["doctor"], 1), (["doctor", "--json"], 1), (["about"], 0), (["--help"], 0), (["--version"], 0), (["status", "--game-dir", gameFolder], 0) })
         {
-            await Run(args);
+            var (exit, _, error) = await Run(args);
+            Assert.True(exit == expected, $"relight {string.Join(' ', args)}: exit {exit}, expected {expected}: {error}");
         }
 
         Assert.Equal(before, TreeHash());

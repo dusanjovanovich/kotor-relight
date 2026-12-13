@@ -21,6 +21,11 @@ public sealed class LifecycleTests : IDisposable
 
     public void Dispose()
     {
+        if (!Directory.Exists(temp))
+        {
+            return; // a test skipped before it arranged anything
+        }
+
         foreach (var file in Directory.EnumerateFiles(temp, "*", SearchOption.AllDirectories))
         {
             File.SetAttributes(file, FileAttributes.Normal);
@@ -46,7 +51,10 @@ public sealed class LifecycleTests : IDisposable
         return path;
     }
 
-    private Process Start(params string[] args)
+    private Process Start(params string[] args) => Start(args, null);
+
+    /// <summary>Starts the host with extra environment variables (RELIGHT_E2E_TRACE, _FAIL_AT, _HOLD_AT: see its Program.cs).</summary>
+    private Process Start(string[] args, Dictionary<string, string>? environment)
     {
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false };
         start.ArgumentList.Add(HostPath());
@@ -58,12 +66,19 @@ public sealed class LifecycleTests : IDisposable
         start.Environment["RELIGHT_HOME"] = home;
         start.Environment["RELIGHT_E2E_PC"] = pc;
         start.Environment["NO_COLOR"] = "1";
+        foreach (var (name, value) in environment ?? [])
+        {
+            start.Environment[name] = value;
+        }
+
         return Process.Start(start)!;
     }
 
-    private async Task<(int Exit, string Out, string Error)> Run(params string[] args)
+    private Task<(int Exit, string Out, string Error)> Run(params string[] args) => Run(args, null);
+
+    private async Task<(int Exit, string Out, string Error)> Run(string[] args, Dictionary<string, string>? environment)
     {
-        using var process = Start(args);
+        using var process = Start(args, environment);
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
@@ -123,15 +138,15 @@ public sealed class LifecycleTests : IDisposable
         Assert.Equal(0, (await Run("install", "--yes")).Exit);
         Assert.Equal("Installed", await Status());
         Assert.True(File.Exists(Path.Combine(game, "relight_bink.dll")));
-        Assert.Contains("HIGHDPIAWARE", Tree().Single(e => e.Key.StartsWith("registry:", StringComparison.Ordinal) && e.Key.EndsWith("swkotor.exe", StringComparison.Ordinal)).Value, StringComparison.Ordinal);
+        Assert.Equal("~ HIGHDPIAWARE", Tree().Single(e => e.Key.StartsWith("registry:", StringComparison.Ordinal) && e.Key.EndsWith("swkotor.exe", StringComparison.Ordinal)).Value);
         Assert.Equal(0, (await Run("install", "--yes")).Exit);              // again: nothing to do
 
         // Change options in two steps, as a user would.
         Assert.Equal(0, (await Run("install", "--yes", "--resolution", "1920x1200", "--crash-fixes", "off")).Exit);
-        Assert.Contains("Width=1920", await File.ReadAllTextAsync(Path.Combine(game, "swkotor.ini"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(FakeGame.Ini.Replace("Width=1280", "Width=1920", StringComparison.Ordinal).Replace("Height=960", "Height=1200", StringComparison.Ordinal), await File.ReadAllTextAsync(Path.Combine(game, "swkotor.ini"), TestContext.Current.CancellationToken));
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken));
         Assert.Equal(0, (await Run("install", "--yes", "--ui-scale", "auto")).Exit);
-        Assert.Contains("ui=2", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken));
 
         // The game is started (the loader would write its log), then Steam's file check puts its own file back.
         await File.WriteAllTextAsync(Path.Combine(game, "relight", "relight.log"), "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix off\r\nwide applied 1920x1200\r\ndone\r\nhealthy\r\n\r\nexit\r\n", TestContext.Current.CancellationToken);
@@ -140,13 +155,20 @@ public sealed class LifecycleTests : IDisposable
         Assert.Equal(1, (await Run("verify")).Exit);
         Assert.Equal(0, (await Run("install", "--yes")).Exit);              // repair
         Assert.Equal("Installed", await Status());
-        Assert.Contains("memfix=0", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal); // the repair kept the choice
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken)); // the repair kept the choices
 
         // A report on the way: it changes nothing in the game folder.
         var installed = Tree();
         var report = Path.Combine(temp, "report.zip");
         Assert.Equal(0, (await Run("report", "--output", report)).Exit);
-        Assert.True(new FileInfo(report).Length > 200);
+        await using (var zip = await System.IO.Compression.ZipFile.OpenReadAsync(report, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(
+                ["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.cfg", "relight/journal.json"], // no windows-record.txt: the host has no crash record
+                zip.Entries.Select(e => e.FullName).Where(n => !n.StartsWith("relight/relight-", StringComparison.Ordinal)));
+            Assert.Single(zip.Entries, e => e.FullName.StartsWith("relight/relight-", StringComparison.Ordinal)); // today's log of the tool
+        }
+
         Assert.Equal(installed, Tree());
 
         // The game is running: nothing may be changed.
@@ -165,27 +187,22 @@ public sealed class LifecycleTests : IDisposable
     public async Task Ctrl_c_during_the_saves_copy_stops_with_130_and_leaves_the_game_folder_untouched()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Sending Ctrl+C to another process needs a console of its own on Windows; covered there by the in-process test.");
-        Arrange(prepare: g =>
-        {
-            for (var i = 0; i < 6000; i++)
-            {
-                g.Add($"saves/{i / 100:D3}/{i:D5}.res", "save " + i);
-            }
-        });
+        Arrange(prepare: AddSaves);
         var before = Tree();
 
-        using var process = Start("install", "--yes");
+        // The host stops at the first file of the copy and waits there for the signal: no race with a fast disk.
+        using var process = Start(["install", "--yes"], new() { ["RELIGHT_E2E_HOLD_AT"] = "copy " });
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        var seen = false;
+        var held = false;
         string? line;
         var errors = new List<string>();
         while ((line = await process.StandardError.ReadLineAsync(TestContext.Current.CancellationToken)) is not null)
         {
             errors.Add(line);
-            if (!seen && line.Contains("copying your saves", StringComparison.Ordinal))
+            if (!held && line.StartsWith("relight-e2e: held at", StringComparison.Ordinal))
             {
-                seen = true;
+                held = true;
                 using var kill = Process.Start("kill", ["-INT", process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
                 await kill.WaitForExitAsync(TestContext.Current.CancellationToken);
             }
@@ -193,7 +210,7 @@ public sealed class LifecycleTests : IDisposable
 
         await process.WaitForExitAsync(TestContext.Current.CancellationToken);
 
-        Assert.True(seen, "The copy never reported progress: " + string.Join(" | ", errors));
+        Assert.True(held, "The copy of the saves was never reached: " + string.Join(" | ", errors));
         Assert.Equal(130, process.ExitCode);
         Assert.Contains("Nothing in the game folder was changed", await output, StringComparison.Ordinal);
         Assert.Equal(before, Tree());
@@ -202,6 +219,46 @@ public sealed class LifecycleTests : IDisposable
         Assert.Equal(0, (await Run("install", "--yes")).Exit); // and the next try goes through
         Assert.Equal(0, (await Run("restore", "--purge", "--delete-saves-backup", "--yes")).Exit);
         Assert.Equal(before, Tree());
+    }
+
+    [Theory]
+    [InlineData("copy ", "the first file of the saves copy, before the record or the game folder")]
+    [InlineData("binkw32.dll.relight-new -> ", "the swap of binkw32.dll, the last change in the game folder")]
+    public async Task A_process_killed_at_a_write_is_finished_by_running_it_again(string at, string moment)
+    {
+        Arrange(prepare: AddSaves);
+        var before = Tree();
+
+        // Number the writes of a clean install, then put the PC back as it was.
+        var trace = Path.Combine(temp, "trace.txt");
+        Assert.Equal(0, (await Run(["install", "--yes"], new() { ["RELIGHT_E2E_TRACE"] = trace })).Exit);
+        Assert.Equal(0, (await Run("restore", "--purge", "--delete-saves-backup", "--yes")).Exit);
+        Assert.Equal(before, Tree());
+        var operation = (await File.ReadAllLinesAsync(trace, TestContext.Current.CancellationToken)).First(l => l.Contains(at, StringComparison.Ordinal));
+        var kill = operation[..operation.IndexOf(' ', StringComparison.Ordinal)];
+
+        // The same install, killed just before that write: the process dies there and then.
+        var killed = await Run(["install", "--yes"], new() { ["RELIGHT_E2E_FAIL_AT"] = kill });
+        Assert.NotEqual(0, killed.Exit);
+        Assert.Contains($"relight-e2e: killed at {kill} {operation.Split(' ')[1]} ", killed.Error, StringComparison.Ordinal); // the paths hold the time
+        var bink = await File.ReadAllBytesAsync(Path.Combine(game, "binkw32.dll"), TestContext.Current.CancellationToken);
+        var kept = Path.Combine(game, "relight_bink.dll");
+        var keptBytes = File.Exists(kept) ? await File.ReadAllBytesAsync(kept, TestContext.Current.CancellationToken) : [];
+        Assert.True(bink.AsSpan().SequenceEqual(FakeDll.Original()) || keptBytes.AsSpan().SequenceEqual(FakeDll.Original()), $"killed at {moment}: the game could not start");
+
+        // A second run finishes it, and the way out still leads back to the start.
+        Assert.Equal(0, (await Run("install", "--yes")).Exit);
+        Assert.Equal("Installed", await Status());
+        Assert.Equal(0, (await Run("restore", "--purge", "--delete-saves-backup", "--yes")).Exit);
+        Assert.Equal(before, Tree());
+    }
+
+    private static void AddSaves(FakeGame fake)
+    {
+        for (var i = 2; i <= 5; i++)
+        {
+            fake.Add($"saves/00000{i} - Game{i}/SAVEGAME.sav", "save " + i);
+        }
     }
 
     [Fact]
@@ -231,7 +288,7 @@ public sealed class LifecycleTests : IDisposable
 
         Assert.Equal(0, (await Run("install", "--yes", "--resolution", "1920x1080")).Exit);
         Assert.Equal("Installed", await Status());
-        Assert.Equal(0, (await Run("doctor")).Exit is 0 or 1 ? 0 : 1);
+        Assert.Equal(0, (await Run("doctor")).Exit);
         Assert.Equal(0, (await Run("restore", "--purge", "--delete-saves-backup", "--yes")).Exit);
         Assert.Equal(before, Tree());
     }
@@ -255,41 +312,31 @@ public sealed class LifecycleTests : IDisposable
     [Fact]
     public async Task Two_at_once_the_second_is_refused_and_the_first_finishes()
     {
-        Arrange(prepare: g =>
-        {
-            for (var i = 0; i < 4000; i++)
-            {
-                g.Add($"saves/{i / 100:D3}/{i:D5}.res", "save " + i);
-            }
-        });
+        Arrange(prepare: AddSaves);
 
-        using var first = Start("install", "--yes");
+        // The first install stops at the copy of the saves, holding the lock, until it is let go.
+        using var first = Start(["install", "--yes"], new() { ["RELIGHT_E2E_HOLD_AT"] = "copy " });
         first.StandardInput.Close();
         var firstOut = first.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        var firstErr = first.StandardError;
         string? line;
-        (int Exit, string Out, string Error) second = default;
-        var tried = false;
-        while ((line = await firstErr.ReadLineAsync(TestContext.Current.CancellationToken)) is not null)
+        (int Exit, string Out, string Error)? second = null;
+        while ((line = await first.StandardError.ReadLineAsync(TestContext.Current.CancellationToken)) is not null)
         {
-            if (!tried && line.Contains("copying your saves", StringComparison.Ordinal))
+            if (second is null && line.StartsWith("relight-e2e: held at", StringComparison.Ordinal))
             {
-                tried = true;
-                second = await Run("uninstall", "--yes");
+                second = await Run("install", "--yes"); // a change, so it needs the lock ("nothing to do" never asks for it)
+                await File.WriteAllTextAsync(Path.Combine(pc, "release"), string.Empty, TestContext.Current.CancellationToken);
             }
         }
 
         await first.WaitForExitAsync(TestContext.Current.CancellationToken);
         await firstOut;
+        File.Delete(Path.Combine(pc, "release"));
 
+        Assert.NotNull(second);
+        Assert.Equal(3, second.Value.Exit);
+        Assert.Contains("Another Relight is working", second.Value.Error, StringComparison.Ordinal);
         Assert.Equal(0, first.ExitCode);
-        Assert.True(tried, "The first install finished before the second could start.");
-        // The second either met the lock (refused, 3) or came after the first had finished its copy and found nothing to undo yet / an install to undo.
-        Assert.True(second.Exit is 3 or 0, $"second exit {second.Exit}: {second.Error}");
-        if (second.Exit == 3)
-        {
-            Assert.Contains("Another Relight is working", second.Error, StringComparison.Ordinal);
-            Assert.Equal("Installed", await Status());
-        }
+        Assert.Equal("Installed", await Status());
     }
 }

@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Unit | `tests/Relight.Core.Tests` | Parsers, locator, inspector, each doctor check, the layering rules; the change engine (`ChangeTests`), also on a real folder (`RealDiskTests`); the ini editor and the DLL reader (`FileFormatTests`); a way out of every state (`WaysOutTests`); undo on 300 random PCs (`UndoPropertyTests`); the shared reading of `relight.cfg` (`ContractTests`) | `check` |
 | Command line | `tests/Relight.Cli.Tests` | Real argument parsing and real drawing, in-process, against a fake PC; output pinned by snapshots | `check` |
-| End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once) | `verify` |
+| End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a process killed at a write and finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once) | `verify` |
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input, the crash guard's rule, the interface handlers and the save-fix handler against made-up memory, the cdecl call thunk, no shared page with the graphics fix | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock` | `verify` |
 | Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: twenty-three scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
@@ -35,11 +35,16 @@ contains no byte of the real game. `FakeGame` teaches a test profile its fingerp
 program cannot be taught, so in `EndToEndTests` the fake exe is, correctly, "Unknown".
 `tests/Relight.E2E.Host` is a small separate program that runs the real command line with a test
 profile, so that `LifecycleTests` can install and remove as real processes; it is never shipped.
+Three test-only variables put the test kit's `FaultyFileSystem` around its real disk:
+`RELIGHT_E2E_TRACE` lists every write, `RELIGHT_E2E_FAIL_AT=N` kills the process with
+`Environment.FailFast` just before write N (two kill points, each finished by a second run), and
+`RELIGHT_E2E_HOLD_AT` stops it at a chosen write until Ctrl+C arrives or a release file appears
+(the Ctrl+C and "two at once" tests signal or race at that point instead of against the clock).
 
 `FakeDll` builds small 32-bit DLLs with a real export table: the game's video library, Relight's
 loader, another mod's proxy. `FakePayloadStore` is the bundled payload with real fingerprints.
 `game.Rig()` wires Core's services to the fake PC the way `RelightApp` wires them to the real
-one; `game.Snapshot()` is every file's fingerprint plus the registry, for "nothing changed" and
+one; `game.Snapshot()` is every file's fingerprint and read-only flag, every folder, plus the registry, for "nothing changed" and
 "byte-identical after undo"; `game.SteamVerify()` does what Steam's file check does.
 
 ## Testing changes

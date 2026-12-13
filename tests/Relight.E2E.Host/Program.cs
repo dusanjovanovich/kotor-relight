@@ -17,6 +17,13 @@ using Relight.TestKit;
 //   - the registry is a JSON file in the pretend PC's folder, so it lasts from one process to the next;
 //   - "the game is running" is a marker file.
 // Environment: RELIGHT_HOME = Relight's data folder; RELIGHT_E2E_PC = the pretend PC's folder.
+// For the tests of a process that dies or waits half-way (test-only, never in the shipped tool), every
+// change to the disk and the registry is counted by the test kit's FaultyFileSystem when one of these is set:
+//   RELIGHT_E2E_TRACE   = a file: each operation is appended to it, one line each ("number what path");
+//   RELIGHT_E2E_FAIL_AT = N: Environment.FailFast just before operation N (a killed process, a power cut);
+//   RELIGHT_E2E_HOLD_AT = text: at the first operation whose line contains the text, "relight-e2e: held at
+//                         <line>" goes to stderr and the process waits until Ctrl+C arrives or the file
+//                         <pc>/release exists (a deterministic point to signal or race at).
 Console.OutputEncoding = Encoding.UTF8;
 var pc = Environment.GetEnvironmentVariable("RELIGHT_E2E_PC") ?? throw new InvalidOperationException("RELIGHT_E2E_PC is not set.");
 var template = FakeGame.Create();
@@ -29,11 +36,49 @@ Console.CancelKeyPress += (_, e) =>
     cancel.Cancel();
 };
 
+IFileSystem files = new FileSystem();
+IRegistryStore settings = registry;
+var trace = Environment.GetEnvironmentVariable("RELIGHT_E2E_TRACE");
+var failAt = int.TryParse(Environment.GetEnvironmentVariable("RELIGHT_E2E_FAIL_AT"), out var number) ? number : (int?)null;
+var holdAt = Environment.GetEnvironmentVariable("RELIGHT_E2E_HOLD_AT");
+if (trace is not null || failAt is not null || holdAt is not null)
+{
+    var held = false;
+    var faults = new Faults { WindowsRules = false }; // the real disk decides, as it does without this
+    faults.Watcher = (operation, line) =>
+    {
+        if (trace is not null)
+        {
+            File.AppendAllText(trace, line + "\n");
+        }
+
+        if (operation == failAt)
+        {
+            Environment.FailFast("relight-e2e: killed at " + line);
+        }
+
+        if (!held && holdAt is not null && line.Contains(holdAt, StringComparison.Ordinal))
+        {
+            held = true;
+            Console.Error.WriteLine("relight-e2e: held at " + line);
+            Console.Error.Flush();
+            var release = Path.Combine(pc, "release");
+            var until = DateTime.UtcNow.AddMinutes(1);
+            while (!cancel.IsCancellationRequested && !File.Exists(release) && DateTime.UtcNow < until)
+            {
+                cancel.Token.WaitHandle.WaitOne(20);
+            }
+        }
+    };
+    files = new FaultyFileSystem(files, faults);
+    settings = new FaultyRegistry(registry, faults);
+}
+
 var host = new AppHost(
     Console.Out,
     Console.Error,
-    new FileSystem(),
-    registry,
+    files,
+    settings,
     new MarkerProcesses(Path.Combine(pc, "game-running")),
     new SystemEnvironment(),
     template.Profiles,
