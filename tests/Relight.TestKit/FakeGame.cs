@@ -66,6 +66,7 @@ public sealed class FakeGame
         Root = root;
         SteamRoot = Files.Path.Combine(root, "Steam");
         Environment = new FakeEnvironment(Files.Path.Combine(root, "RelightData"));
+        Environment.Variables["LOCALAPPDATA"] = Files.Path.Combine(root, "LocalAppData");
     }
 
     public MockFileSystem Files { get; } = new();

@@ -9,6 +9,12 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+### Added
+
+- `doctor` has a check "VirtualStore" (`virtualstore`): it warns, naming the folder, when Windows
+  keeps its own copy of `swkotor.ini`, the saves or the `relight` folder in
+  `%LOCALAPPDATA%\VirtualStore`, which the game then reads instead of the game folder (H-K2).
+
 ### Fixed
 
 - `verify` (and so `run`) no longer fails "Installed files" after a sound hand edit of

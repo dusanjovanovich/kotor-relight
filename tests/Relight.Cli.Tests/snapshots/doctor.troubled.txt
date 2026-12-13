@@ -21,6 +21,7 @@ HEALTH CHECKS
                                       modern fixes.
   [ok]   Settings file                swkotor.ini exists.
   [ok]   Folder location              Nothing unusual about the folder.
+  [ok]   VirtualStore                 No copies of the game's files in Windows' VirtualStore.
   [ok]   Screen                       1280x960 is offered by this screen.
   [ok]   Relight                      Not installed.
   [skip] Last game start              Relight is not installed.

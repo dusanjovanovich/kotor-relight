@@ -9,6 +9,7 @@ HEALTH CHECKS
   [ok]   Windows compatibility mode   No old-Windows compatibility mode is set.
   [ok]   Settings file                swkotor.ini exists.
   [ok]   Folder location              Nothing unusual about the folder.
+  [ok]   VirtualStore                 No copies of the game's files in Windows' VirtualStore.
   [warn] Screen                       The game is set to 1920x1200, which this screen does not
                                       offer. It will fall back to a small 4:3 size.
                                       Connect the screen it was set up for, or set a size for this

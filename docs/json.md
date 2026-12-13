@@ -187,7 +187,7 @@ Each check:
 
 The ids of `doctor`, in order: `platform`, `this-copy`, `game-found`, `exe-build`,
 `game-closed`, `other-mods`, `video-library`, `compat-mode`, `settings-file`, `game-path`,
-`screen`, `relight`, `last-run`.
+`virtualstore`, `screen`, `relight`, `last-run`.
 
 The ids of `verify`, in order: `install`, then, only when an install record can be read,
 `files`, `payload`, `backups`, `exe`, `settings`, `last-run`, `windows-record`. The last one

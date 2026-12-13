@@ -148,9 +148,9 @@ Each check is a small class implementing `IDoctorCheck` and registered in
 the game; if it does and the game was not found, the runner reports it as skipped. A warning or
 failure always carries advice (a test enforces it).
 
-Thirteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
+Fourteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
 `game-found`, `exe-build`, `game-closed`, `other-mods`, `video-library`, `compat-mode`,
-`settings-file`, `game-path`, `screen`, `relight`, `last-run`.
+`settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`.
 
 | Id | Fails when | Warns when |
 |---|---|---|
@@ -163,6 +163,7 @@ Thirteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `compat-mode` | - | an old-Windows compatibility mode is set on the exe |
 | `settings-file` | - | `swkotor.ini` does not exist yet |
 | `game-path` | - | very long path, non-ASCII path, or inside OneDrive/Documents |
+| `virtualstore` | - | Windows keeps a copy of `swkotor.ini`, `saves` or `relight` in `%LOCALAPPDATA%\VirtualStore\<game path without the drive>`, which the game reads instead (skipped where `LOCALAPPDATA` is not set: not Windows). It reads the disk through `IFileSystem`, not the snapshot |
 | `video-library` | `binkw32.dll` is missing, another mod's proxy, or not a 32-bit library | - |
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
 | `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |

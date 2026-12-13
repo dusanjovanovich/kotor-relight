@@ -120,6 +120,7 @@ public static class RelightApp
         services.AddSingleton<IDoctorCheck, CompatibilityModeCheck>();
         services.AddSingleton<IDoctorCheck, SettingsFileCheck>();
         services.AddSingleton<IDoctorCheck, GamePathCheck>();
+        services.AddSingleton<IDoctorCheck, VirtualStoreCheck>();
         services.AddSingleton<IDoctorCheck, ScreenCheck>();
         services.AddSingleton<IDoctorCheck, RelightInstallCheck>();
         services.AddSingleton<IDoctorCheck, LastRunCheck>();

@@ -89,7 +89,7 @@ button; Relight then cannot be used on that PC and offers no workaround.
 .\relight doctor
 ```
 
-It changes nothing. It runs thirteen checks and prints one line each:
+It changes nothing. It runs fourteen checks and prints one line each:
 
 | Mark | Means |
 |---|---|
@@ -100,7 +100,8 @@ It changes nothing. It runs thirteen checks and prints one line each:
 "Everything looks good." at the end means you can go on. The checks: Windows, this copy of
 Relight (is the download whole), the game folder, the game exe (is it exactly Steam's build),
 the game is closed, other mods, the video library, Windows compatibility mode, the settings
-file, the folder location, the screen, Relight's own state, and the last game start.
+file, the folder location, Windows' VirtualStore, the screen, Relight's own state, and the last
+game start.
 
 If the game is not found, point at it: `.\relight doctor --game-dir "D:\Games\swkotor"`.
 `.\relight status` shows the same facts as a summary.
@@ -486,6 +487,17 @@ When `install` resets the guard, it keeps the old log as `relight\relight.previo
 evidence survives the repair; `relight report` includes it. Limits: a crash after the first half
 minute (while saving, for example) is not noticed by the guard; verify's Windows crash record
 covers that case.
+
+### VirtualStore
+
+`doctor` warns "Windows keeps its own copies of ... in ...\VirtualStore\...". When the game once
+could not write to its own folder (a library under `C:\Program Files`, for example), Windows sent
+its writes to `%LOCALAPPDATA%\VirtualStore\<the game folder without its drive>`, and the game now
+reads those copies instead: its settings, its saves, even a `relight` folder that is not the one
+Relight installed. Do not delete that folder blindly: your newest saves may be there. Copy the
+saves you want to keep into the game's `saves` folder, move the VirtualStore folder somewhere
+else (do not delete it until the game runs as you expect), then start the game and run
+`.\relight doctor` again.
 
 ### Relight itself failed (exit code 70)
 
