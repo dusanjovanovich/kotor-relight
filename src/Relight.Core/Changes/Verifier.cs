@@ -109,10 +109,29 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
     private CheckResult Files(Journal journal)
     {
         var ops = journal.Ops.Where(o => o.Kind == OpKind.File).ToList();
-        var wrong = ops.Where(o => reader.StateOf(journal, o) != OpState.After).Select(o => o.Target).ToList();
-        return wrong.Count == 0
-            ? new CheckResult("files", "Installed files", CheckStatus.Pass, $"All {ops.Count} files have the fingerprints recorded at install.")
-            : new CheckResult("files", "Installed files", CheckStatus.Fail, "Not as installed: " + string.Join(", ", wrong) + ".", "Run 'relight install' to repair.");
+        var config = reader.ReadConfig(journal.GamePath);
+        var edited = false;
+        var wrong = new List<string>();
+        foreach (var op in ops.Where(o => reader.StateOf(journal, o) != OpState.After))
+        {
+            // The settings file is meant to be edited (user guide, section 8): judged as StateReader.Read judges it.
+            if (op.Target == GameFiles.Config && config is { Sound: true })
+            {
+                edited = true;
+                continue;
+            }
+
+            wrong.Add(op.Target);
+        }
+
+        if (wrong.Count > 0)
+        {
+            return new CheckResult("files", "Installed files", CheckStatus.Fail, "Not as installed: " + string.Join(", ", wrong) + ".", "Run 'relight install' to repair.");
+        }
+
+        return new CheckResult("files", "Installed files", CheckStatus.Pass, edited
+            ? $"All {ops.Count} files are as installed; {GameFiles.Config.Replace('/', '\\')} was edited by hand, which is allowed."
+            : $"All {ops.Count} files have the fingerprints recorded at install.");
     }
 
     private CheckResult Payload(Journal journal)

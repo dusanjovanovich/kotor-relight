@@ -624,9 +624,6 @@ public class BehaviourTests
     [Fact]
     public async Task Verify_accepts_the_hand_edit_the_guide_describes()
     {
-        // Known failing until H-C27 is fixed (verify fails relight.cfg on any byte change): exit 1 with
-        // "Not as installed: relight/relight.cfg". The fix removes this line and sees the test fail first.
-        Assert.SkipUnless(Environment.GetEnvironmentVariable("RELIGHT_RUN_KNOWN_FAILING") == "1", "Known failing until H-C27 is fixed.");
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
         Assert.Equal(0, (await CliRunner.Run(game, ["verify"])).ExitCode); // a fresh install that was never started passes
@@ -636,6 +633,10 @@ public class BehaviourTests
 
         Assert.Equal(0, verify.ExitCode);
         Assert.DoesNotContain("Not as installed", verify.Out, StringComparison.Ordinal);
+        using var json = JsonDocument.Parse((await CliRunner.Run(game, ["verify", "--json"])).Out);
+        var files = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "files");
+        Assert.Equal("Pass", files.GetProperty("status").GetString());
+        Assert.Equal(@"All 5 files are as installed; relight\relight.cfg was edited by hand, which is allowed.", files.GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -651,6 +652,12 @@ public class BehaviourTests
         Assert.Contains("width=2560 and height=1440 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
         Assert.Contains("ui=4 needs a widescreen size", verify.Out, StringComparison.Ordinal);
         Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
+        using (var json = JsonDocument.Parse(verify.Out))
+        {
+            var files = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "files");
+            Assert.Equal("Not as installed: relight/relight.cfg.", files.GetProperty("detail").GetString()); // an unsound file is not a hand edit
+        }
+
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode); // repair
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
     }

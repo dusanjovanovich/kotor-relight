@@ -9,6 +9,12 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+### Fixed
+
+- `verify` (and so `run`) no longer fails "Installed files" after a sound hand edit of
+  `relight\relight.cfg` such as the guide's `k1dc=0`: the file is judged by what the loader makes of
+  it, as `status` does; a line the loader ignores or does not know still fails (H-C27).
+
 ## [1.0.0-rc.2] - 2026-12-13
 
 A second release candidate, made before the first test on a real PC: bugs found by hunting
