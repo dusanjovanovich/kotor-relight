@@ -16,10 +16,10 @@ option, check, exit code or `--json` output is different.
 
 ### Changed
 
-- `relight` alone shows a new emblem, the Star Forge (a blazing core caged by a ring and eight
-  radiating arms), in one blue at four brightness steps, in place of the amber lamp. The program's
-  icon is drawn from the same shape. A second emblem, a dense sun, is kept in the source as a backup
-  (one switch in `Views.cs`).
+- `relight` alone shows a new emblem, the Star Forge (a white-hot core in an open cage: an inner
+  ring and eight separate arms fading outwards), in one blue at four brightness steps, in place of
+  the amber lamp. The program's icon is drawn from the same shape. A second emblem, a dense
+  diamond-shaped sun, is kept in the source as a backup (one switch in `Views.cs`).
 - The start screen's text: `R E L I G H T` in bold blue, the new tagline "Knights of the Old
   Republic, reforged for modern Windows.", the version line, `GET STARTED` with a thin rule, the
   first three commands with short descriptions, and two lines on what changes anything. The narrow

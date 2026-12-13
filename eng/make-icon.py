@@ -3,8 +3,10 @@
 
 Two shapes, each one brightness function and the only source of that shape:
 - forge (the default): the Star Forge (the ancient factory at the end of the game, drawn as a generic shape), a
-  blazing core caged by a ring and eight radiating arms, with a soft halo. The icon is drawn from it.
-- sun (kept as a backup): a dense diamond-shaped glow with a white-hot core and eight rays, the long ones level.
+  white-hot core inside an open cage: a crisp inner ring and eight separate arms with dark space between them,
+  their tips fading outwards, and a soft halo at the ring. The icon is drawn from it.
+- sun (kept as a backup): a dense diamond-shaped star, a white-hot core in a filled furnace and ring, eight beams,
+  the long ones level and upright.
 The icon colours the default shape in blue on a dark tile; --ascii turns a shape into characters for the start
 screen. Which emblem the start screen shows is one constant in src/Relight.Cli/Terminal/Views.cs
 (Emblem.Shown); to make the icon from the sun instead, change ICON_SHAPE below.
@@ -26,71 +28,73 @@ TILE = (10, 14, 24)
 BLUES = ((27, 53, 86), (47, 109, 179), (79, 168, 245), (223, 243, 255))
 
 ARMS = 8
-CORE_RADIUS = 0.20
-CAGE_RADIUS = 0.52
-CAGE_WIDTH = 0.07
-ARM_START, ARM_END = 0.10, 0.95
-ARM_WIDTH_ROOT, ARM_WIDTH_TIP = 0.10, 0.055
-HALO_REACH = 0.90
+REACH = 0.95  # how far the longest arms reach; the character grid is scaled so their tips touch its edges
 
 
-def forge(x: float, y: float) -> float:
-    """How bright the Star Forge is at a point, 0 to 1. The centre is (0, 0); the arms reach about 0.95."""
+def _arm_coordinates(x: float, y: float) -> tuple[float, float, float]:
+    """Distance from the centre, distance from the nearest of the eight arms' middle lines, and distance along it."""
     distance = math.hypot(x, y)
     angle = math.atan2(y, x)
     step = 2 * math.pi / ARMS
-    off_axis = angle - round(angle / step) * step       # angle to the nearest arm
-    across = abs(distance * math.sin(off_axis))           # distance from that arm's middle line
-    along = distance * math.cos(off_axis)                 # distance along it from the centre
+    off_axis = angle - round(angle / step) * step
+    return distance, abs(distance * math.sin(off_axis)), distance * math.cos(off_axis)
+
+
+def forge(x: float, y: float) -> float:
+    """How bright the Star Forge is at a point, 0 to 1. The centre is (0, 0); the arms reach about 0.97."""
+    distance, across, along = _arm_coordinates(x, y)
+    cage = 0.54
     value = 0.0
-    # The core: white-hot in the middle.
-    if distance < CORE_RADIUS:
-        value = 0.70 + 0.30 * (1.0 - distance / CORE_RADIUS) ** 0.7
-    # The furnace inside the cage: a mid-tone fill that dims towards the ring, so the centre carries weight.
-    if distance < CAGE_RADIUS:
-        value = max(value, 0.62 - 0.36 * (distance / CAGE_RADIUS) ** 1.4)
-    # The cage: a ring brighter than the fill on either side of it.
-    ring = 1.0 - abs(distance - CAGE_RADIUS) / CAGE_WIDTH
+    # The core: white-hot only in the very middle.
+    if distance < 0.20:
+        value = 0.66 + 0.34 * (1.0 - distance / 0.20) ** 1.0
+    # Inside the cage a dim glow, so the core sits in light but the cage stays open.
+    if distance < cage:
+        value = max(value, 0.22 * (1.0 - 0.3 * distance / cage))
+    # The inner ring: thin and crisp.
+    ring = 1.0 - abs(distance - cage) / 0.045
     if ring > 0:
-        value = max(value, 0.60 * min(1.0, ring * 1.8))
-    # Eight arms: beams with crisp edges and a brighter spine, narrowing and dimming outwards.
-    if ARM_START < along < ARM_END:
-        t = (along - ARM_START) / (ARM_END - ARM_START)
-        width = ARM_WIDTH_ROOT + (ARM_WIDTH_TIP - ARM_WIDTH_ROOT) * t
+        value = max(value, 0.66 * min(1.0, ring * 1.6))
+    # Eight separate arms: beams with a brighter spine, narrowing and fading towards their tips.
+    if 0.28 < along < 0.97:
+        t = (along - 0.28) / (0.97 - 0.28)
+        width = 0.065 - 0.025 * t
         if across < width:
             spine = min(1.0, 2.0 * (1.0 - across / width))
-            value = max(value, (0.84 - 0.36 * t) * (0.70 + 0.30 * spine))
-    # A soft halo outside the cage, so it reads as lit.
-    if distance < HALO_REACH:
-        fade = 1.0 - max(0.0, distance - 0.74) / (HALO_REACH - 0.74)
-        value = max(value, 0.40 * math.exp(-max(0.0, distance - CAGE_RADIUS) / 0.34) * fade)
+            fade_in = min(1.0, (along - 0.28) / 0.12)  # the arms grow out of the dark around the core
+            value = max(value, (0.80 - 0.42 * t) * (0.68 + 0.32 * spine) * (0.5 + 0.5 * fade_in))
+    # A soft halo just outside the ring, gone before the arms' middles: the space between the arms stays dark.
+    if distance > cage:
+        value = max(value, 0.22 * math.exp(-(distance - cage) / 0.10))
     return value
 
 
 def sun(x: float, y: float) -> float:
-    """How bright the sun is at a point, 0 to 1. The centre is (0, 0); the level and upright rays reach 0.97."""
-    distance = math.hypot(x, y)
-    angle = math.atan2(y, x)
-    step = 2 * math.pi / 8
-    off_axis = angle - round(angle / step) * step
-    across = abs(distance * math.sin(off_axis))
-    along = distance * math.cos(off_axis)
-    diagonal = 0.4 < abs(math.sin(angle)) < 0.9
+    """How bright the sun is at a point, 0 to 1. The centre is (0, 0); the beams reach about 0.95."""
+    distance, across, along = _arm_coordinates(x, y)
+    core, furnace, ring_width = 0.20, 0.52, 0.07
     value = 0.0
     # The core: white-hot in the middle.
-    if distance < 0.28:
-        value = 0.62 + 0.38 * (1.0 - distance / 0.28) ** 0.9
-    # The glow: half round, half diamond, so the body reads as a diamond-shaped star.
-    diamond = 0.55 * distance + 0.45 * (abs(x) + abs(y)) / 1.2
-    value = max(value, 0.66 * max(0.0, 1.0 - diamond) ** 1.3)
-    # Eight rays with crisp edges and a brighter spine: the level and upright ones long, the slanted ones shorter.
-    end = 0.80 if diagonal else 0.97
-    if 0.15 < along < end:
-        t = (along - 0.15) / (end - 0.15)
-        width = 0.07 - 0.035 * t
+    if distance < core:
+        value = 0.70 + 0.30 * (1.0 - distance / core) ** 0.7
+    # A filled furnace that dims towards the ring, so the centre carries weight.
+    if distance < furnace:
+        value = max(value, 0.62 - 0.36 * (distance / furnace) ** 1.4)
+    # A ring brighter than the fill on either side of it.
+    ring = 1.0 - abs(distance - furnace) / ring_width
+    if ring > 0:
+        value = max(value, 0.60 * min(1.0, ring * 1.8))
+    # Eight beams with crisp edges and a brighter spine, narrowing and dimming outwards.
+    if 0.10 < along < REACH:
+        t = (along - 0.10) / (REACH - 0.10)
+        width = 0.10 - 0.045 * t
         if across < width:
             spine = min(1.0, 2.0 * (1.0 - across / width))
-            value = max(value, (0.80 - 0.38 * t) * (0.72 + 0.28 * spine))
+            value = max(value, (0.84 - 0.36 * t) * (0.70 + 0.30 * spine))
+    # A broad halo that fills the diamond between the beams.
+    if distance < 0.90:
+        fade = 1.0 - max(0.0, distance - 0.74) / (0.90 - 0.74)
+        value = max(value, 0.40 * math.exp(-max(0.0, distance - furnace) / 0.34) * fade)
     return value
 
 
@@ -161,8 +165,8 @@ def emblem(columns: int, rows: int, shape=forge) -> list[str]:
             total = 0.0
             for sy in range(SAMPLES):
                 for sx in range(SAMPLES):
-                    x = (2.0 * (column + (sx + 0.5) / SAMPLES) / columns - 1.0) * ARM_END
-                    y = (2.0 * (row + (sy + 0.5) / SAMPLES) / rows - 1.0) * ARM_END
+                    x = (2.0 * (column + (sx + 0.5) / SAMPLES) / columns - 1.0) * REACH
+                    y = (2.0 * (row + (sy + 0.5) / SAMPLES) / rows - 1.0) * REACH
                     total += shape(x, y)
             value = total / (SAMPLES * SAMPLES)
             line.append(RAMP[min(len(RAMP) - 1, int(value * len(RAMP)))])

@@ -85,10 +85,10 @@ internal static class HomeView
 /// <summary>The emblems the start screen can show; both are made by eng/make-icon.py.</summary>
 internal enum EmblemArt
 {
-    /// <summary>The Star Forge: a blazing core caged by a ring and eight radiating arms (emblem-forge.txt).</summary>
+    /// <summary>The Star Forge: a white-hot core in an open cage, an inner ring and eight separate arms (emblem-forge.txt).</summary>
     StarForge,
 
-    /// <summary>The backup: a dense diamond-shaped sun with eight rays (emblem-sun.txt).</summary>
+    /// <summary>The backup: a dense diamond-shaped sun, a filled furnace and eight beams (emblem-sun.txt).</summary>
     Sun,
 }
 
