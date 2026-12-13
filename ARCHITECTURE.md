@@ -3,7 +3,7 @@
 The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); the reasons behind
 the big choices are in [docs/adr](docs/adr/README.md).
 
-State on 2026-12-13 (version 1.0.0-rc.2): everything on this page is built. The tool is checked
+State on 2026-12-13 (version 1.0.0-rc.3): everything on this page is built. The tool is checked
 by unit tests on a simulated PC; the native code has never been run; the Windows adapters
 (registry, screen modes, event logs, starting the game) have never run on Windows.
 

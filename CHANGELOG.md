@@ -9,12 +9,14 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-12-13
+
 ### Added
 
 - `relight run --resolution <size|native|off>` (the owner's addition for switching screens): the
-  same option and parser as `install`. The size already set up: one line, then the game starts.
-  Another size: the plan of `install --resolution <size>` alone (every other part stays as it
-  is), the question or `--yes`, the change under the lock, then the start. A refusal starts
+  same option and parser as `install`. Nothing to change: one line, then the game starts.
+  Otherwise: install's plan for that size (usually the size alone; a repair install would make is
+  in it too), the question or `--yes`, the change under the lock, then the start. A refusal starts
   nothing and gives install's reason and exit code. Without `--resolution`, `run` is unchanged.
   `run` also takes `--json` (one document when it ends: outcome, the size change, verify),
   `--yes` and `--no-input`.
@@ -29,9 +31,10 @@ their tags are never pushed.
 ### Changed
 
 - `relight install --save-fix on` is refused, naming what is missing, unless the last start's log
-  shows an observe run over two saves or more in which buffers were looked at and none was handed
-  out again or changed, and Windows' Fault Tolerant Heap is off for `swkotor.exe` (the owner's
-  decision after the M5c audit; H-C25, H-K1). Before, only a first install was refused.
+  shows an observe run over two saves or more, ended with a normal exit, in which buffers were
+  looked at and none was handed out again or changed, and Windows' Fault Tolerant Heap is off for
+  `swkotor.exe` (the owner's decision after the M5c audit; H-C25, H-K1, H-C41). Before, only a
+  first install was refused. A `savefix=1` already written by hand is the one exception.
 - A clean save-fix observe is worded as "no free was seen", with a plain note that this is not
   proof (Windows may leave freed memory as it was) (H-N10).
 
@@ -154,6 +157,24 @@ their tags are never pushed.
 - The Fault Tolerant Heap advice (`doctor`, the user guide) gives Microsoft's command as written
   in its documentation, `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from an elevated command
   prompt, with Microsoft's caution that it clears the list for every program.
+- `install --save-fix on` no longer trusts save-fix counts that may be old: an observe session
+  that did not end with `exit` (a crash, or counts frozen at the log's size limit) is refused
+  (H-C41).
+- An install cut off between backing up `swkotor.ini` and writing its record no longer leaves a
+  backup that `restore` refuses for good: the next install takes it again (H-C42).
+- `run --resolution` with the size already recorded no longer starts the game at another size when
+  `swkotor.ini` was changed back since: it goes through install's plan and puts the size back
+  (H-C43).
+- With the save fix already on, the plan names the newest copy made before it, by time and number,
+  also after a name clash (H-C44).
+- "Windows crash record": a refusal of the graphics fix is over only once a newer loader log says
+  `k1dc loaded`; before, any newer log ended it, though the loader writes one on that very start
+  (H-C45).
+- `first-test.ps1` compares the work folder as Windows resolves it (`..`, `.`, repeated and
+  trailing separators, trailing dots), so `C:\RelightTest\..` is refused as the drive (H-C46).
+- The Fault Tolerant Heap advice goes on: if `doctor` still warns after Microsoft's reset, remove
+  the word `FaultTolerantHeap` from the game's value under AppCompatFlags\Layers (HKCU without
+  administrator, or HKLM) (H-K8).
 - For building from source: a Release build stops without the loader in `artifacts/payload/`; a
   clone under a folder called `src` no longer turns the tests into shipped code;
   `RELIGHT_LLVM_BIN` wins over Homebrew's LLVM, and `native.ps1 -UpdateLock` refuses a clang and
@@ -172,6 +193,11 @@ their tags are never pushed.
 - `docs/user-guide.md` §9: the game's own driver switches in `swkotor.ini`
   (`Disable Vertex Buffer Objects`, `Frame Buffer`), unrelated to Relight; a movie when a start
   died; `relight report` before the next start (H-K6, H-K4).
+- Citations as their sources say them: Steam Cloud stops syncing once the saves exceed the
+  game's 10 MB (Steam community, 25 October 2024); the GOG thread on the driver switch named in
+  full; `Disable Movies=1` marked unconfirmed for KOTOR 1 (H-K8).
+- `docs/deferred.md`: every M5c finding not fully fixed, with the scenario, a fix sketch and the
+  test that would prove it.
 
 ## [1.0.0-rc.2] - 2026-12-13
 
@@ -408,8 +434,10 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Finds the Steam game, identifies its exe by fingerprint, recognises other mods, reads settings.
 - Eight health checks with advice.
 
-<!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1 and
-     1.0.0-rc.2 are local candidates whose tags are not pushed. OWNER is replaced by eng/set-owner.ps1. -->
-[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.2...HEAD
+<!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
+     1.0.0-rc.2 and 1.0.0-rc.3 are local candidates whose tags are not pushed. OWNER is replaced by
+     eng/set-owner.ps1. -->
+[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.3...HEAD
+[1.0.0-rc.3]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.1

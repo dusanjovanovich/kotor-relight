@@ -3,7 +3,7 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State on 2026-12-13 (version 1.0.0-rc.2): the .NET side is checked by unit tests on a simulated
+State on 2026-12-13 (version 1.0.0-rc.3): the .NET side is checked by unit tests on a simulated
 PC; the native side is built, inspected and unit-tested in its portable parts, and has never
 been run. The Windows adapters (event logs, starting the game) have never run on Windows.
 

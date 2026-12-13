@@ -2,7 +2,7 @@
 
 Relight changes how another program runs on someone's daily PC. This page says what could go
 wrong, what the design does about it, and what enforces each rule. Every rule on this page is
-built. One thing no rule can replace: as of 2026-12-13 (version 1.0.0-rc.2) the part that runs
+built. One thing no rule can replace: as of 2026-12-13 (version 1.0.0-rc.3) the part that runs
 inside the game has never been run, inside the game or anywhere else, and the tool has only
 been tested against a simulated PC. `relight run` has never started a real game, and the
 reading of Windows' crash record has never run on Windows. See [testing.md](testing.md).
