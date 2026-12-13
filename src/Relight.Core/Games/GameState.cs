@@ -116,6 +116,13 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
 
     /// <summary>What the loader said about the save fix; null when the log has nothing on it.</summary>
     public SaveFixRun? SaveFix { get; init; }
+
+    /// <summary>
+    /// The start this log describes began changing the game ("applying") and never reported a good end
+    /// ("healthy" or "exit"): the crash guard's strike. The one copy of that rule in the tool; the install
+    /// plan resets the guard on it and verify reports it. A method, so it is not part of status --json.
+    /// </summary>
+    public bool DiedAfterApplying() => Lines.Contains("applying") && !Lines.Contains("healthy") && !Lines.Contains("exit");
 }
 
 /// <summary>The save fix at the last start of the game (docs/adr/0016).</summary>

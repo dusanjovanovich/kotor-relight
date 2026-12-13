@@ -240,8 +240,7 @@ public static class LastRun
         // The start that this very log describes began changing the game and never reported a good
         // end. (A game still running is not judged: it may simply be younger than half a minute.)
         var began = run.Lines.Contains("applying");
-        var ended = run.Lines.Contains("healthy") || run.Lines.Contains("exit");
-        if (began && !ended && !state.GameRunning)
+        if (run.DiedAfterApplying() && !state.GameRunning)
         {
             // The loader judges the scaler on its own (guard.c, rl_guard_decide): a start that died after
             // "applying ui" switches only the scaler off and is not counted against the rest.

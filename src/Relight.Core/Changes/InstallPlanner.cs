@@ -303,7 +303,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         steps.AddRange(retired.Select(op => new PlanStep(op.Before is null ? $"Remove {op.Key} from {name}  (widescreen off)" : $"Put {op.Key} back to {op.Before} in {name}  (widescreen off)", false)));
         var lines = state.Relight.LastRun.Lines;
         var clearGuard = state.Relight.LastRun.Interface is { SwitchedOff: true } || lines.Any(l => l.StartsWith("stopped:", StringComparison.Ordinal) && l.Contains("did not finish", StringComparison.Ordinal))
-            || (lines.Contains("applying") && !lines.Contains("healthy") && !lines.Contains("exit"));
+            || state.Relight.LastRun.DiedAfterApplying();
         if (clearGuard)
         {
             steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)", false));
