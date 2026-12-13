@@ -146,18 +146,43 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             if (!plan.Fresh)
             {
                 // An update or repair of an existing install failed part-way. Tearing a working
-                // install down for that would be worse than the failure: leave it, and say so.
-                return new ChangeResult(ChangeOutcome.Incomplete, done,
-                [
-                    "The update failed: " + e.Message,
-                    "The earlier install was left in place. Run 'relight install' again to finish, or 'relight uninstall' to remove it.",
-                ]);
+                // install down for that would be worse than the failure: leave it, and say so. Unless
+                // the loader is left without the game's own file beside it (a repair of that file
+                // failed): then the game could not start, so the game's own file goes back (H-C2).
+                return new ChangeResult(ChangeOutcome.Incomplete, done, ["The update failed: " + e.Message, AfterFailedUpdate(journal)]);
             }
 
             var undo = Remove(journal, restoreSettingsFile: false);
             var problems = new List<string> { "The install failed: " + e.Message };
             problems.AddRange(undo.Problems);
             return new ChangeResult(undo.Outcome == ChangeOutcome.Done ? ChangeOutcome.RolledBack : ChangeOutcome.Incomplete, [], problems);
+        }
+    }
+
+    /// <summary>
+    /// After a failed update: if binkw32.dll is missing, or Relight's loader without the game's own file
+    /// beside it, puts the game's own file back. Returns what the user is told to do next.
+    /// </summary>
+    private string AfterFailedUpdate(Journal journal)
+    {
+        var proxy = reader.InGame(journal.GamePath, GameFiles.Proxy);
+        var bink = reader.Describe(proxy);
+        var kept = reader.Describe(reader.InGame(journal.GamePath, GameFiles.Original));
+        var stranded = bink.Kind == BinkKind.Missing
+            || (bink.Kind == BinkKind.RelightProxy && !(kept.Kind == BinkKind.Original && kept.Sha256 == journal.OriginalBinkSha256));
+        if (!stranded)
+        {
+            return "The earlier install was left in place. Run 'relight install' again to finish, or 'relight uninstall' to remove it.";
+        }
+
+        try
+        {
+            AtomicFile.Write(files, proxy, OriginalBink(journal));
+            return $"Relight's loader was left without the game's own {GameFiles.Original}, so the game's own {GameFiles.Proxy} was put back: the game starts, without Relight. Run 'relight uninstall' to remove the rest, or 'relight install' again once the cause is gone.";
+        }
+        catch (Exception again) when (again is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return $"{GameFiles.Proxy} is Relight's loader without the game's own file beside it, and the game's own could not be put back ({again.Message}). Run 'relight uninstall', or use Steam's \"Verify integrity of game files\".";
         }
     }
 

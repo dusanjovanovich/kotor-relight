@@ -117,7 +117,9 @@ backup are deleted only after that holds.
 | Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`: it removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder (never deleted). `restore` refuses with it: without the record the settings file cannot be restored |
 | The game in two Steam libraries and no `--game-dir` | Refused; neither copy is touched |
 
-`install` repairs a missing `relight_bink.dll` from the backup taken at install. A
+`install` repairs a missing `relight_bink.dll` from the backup taken at install; if that repair
+(or any update) fails while the loader has no game's file beside it, the game's own `binkw32.dll`
+is put back and `uninstall` is named. A
 `swkotor.ini` saved as UTF-16 is refused, not rewritten. A high-DPI setting the user chose
 (`DPIUNAWARE`, `GDIDPISCALING`) is left alone and no flag is added next to it.
 

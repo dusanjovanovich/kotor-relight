@@ -34,6 +34,10 @@ their tags are never pushed.
   while Relight's loader sits in the game folder under another name (another mod's proxy that
   renamed it): uninstall leaves it, `relight_bink.dll` and the backup alone and names the way on
   (H-C23).
+- An update or repair that fails while Relight's loader is left without the game's own
+  `relight_bink.dll` (or with `binkw32.dll` missing) puts the game's own `binkw32.dll` back, so the
+  game starts, and names `relight uninstall`; before, it said the earlier install was in place
+  (H-C2).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

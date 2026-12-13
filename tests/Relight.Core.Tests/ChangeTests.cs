@@ -467,6 +467,42 @@ public class ChangeTests
     }
 
     [Fact]
+    public void A_failed_repair_of_the_kept_original_puts_the_games_own_library_back()
+    {
+        // H-C2: relight_bink.dll is gone (an antivirus, a cleaner); the repair that writes it again fails. The
+        // loader must not stay without the file it passes every call on to: the game could not start.
+        using var noPauses = AtomicFile.WithoutRetryPauses();
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        game.Files.File.Delete(game.InGame("relight_bink.dll"));
+        var faults = new Faults { Mode = FaultMode.IOError };
+        faults.Watcher = (number, what) =>
+        {
+            if (faults.At is null && what.Contains("relight_bink.dll", StringComparison.Ordinal))
+            {
+                faults.At = number; // the file is held by another program from now on
+            }
+        };
+        var rig = game.Rig(faults);
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Empty(plan.Refusals);
+
+        var result = rig.Engine.Install(plan);
+
+        Assert.NotNull(faults.Fired);
+        Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.Contains(result.Problems, p => p.Contains("relight uninstall", StringComparison.Ordinal) && p.Contains("game's own", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Problems, p => p.Contains("left in place", StringComparison.Ordinal));
+        Assert.NotNull(game.Rig().Journals.Read(game.GameFolder));
+
+        faults.Heal();
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Uninstall().Outcome);
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.False(game.Files.File.Exists(game.InGame("relight_bink.dll")));
+    }
+
+    [Fact]
     public void A_repair_while_the_settings_file_is_locked_keeps_the_record_of_what_install_changed()
     {
         var game = FakeGame.Create();
