@@ -117,6 +117,22 @@ public class SaveFixTests
     }
 
     [Fact]
+    public void Switching_on_the_official_way_after_a_hand_set_save_fix_still_makes_the_copy()
+    {
+        var game = WithSaves();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n");
+
+        var plan = Plan(rig, SaveFixChoice.On);
+        Assert.Contains(plan.Steps, s => s.Text.Contains("Copy your saves as they are now", StringComparison.Ordinal));
+        rig.Engine.Install(plan);
+        Assert.Single(rig.Removal.SavesBackups(game.GameFolder), c => c.EndsWith("-before-save-fix", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(Plan(rig, SaveFixChoice.On).Steps, s => s.Text.Contains("Copy your saves", StringComparison.Ordinal)); // only once
+    }
+
+    [Fact]
     public void A_save_fix_written_into_the_settings_by_hand_is_said_so()
     {
         var game = WithSaves();
@@ -133,12 +149,15 @@ public class SaveFixTests
     }
 
     [Theory]
-    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "42 save buffer(s) seen, none handed out again and none changed")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "42 save buffer(s) looked at over 2 saves, none handed out again and none changed")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=1 hits=21 distinct=21 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "not enough to judge")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=3 hits=60 distinct=0 repeats=0 changed=0 refused=60\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "none of the pointers looked like a buffer")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=40 distinct=30 repeats=0 changed=0 refused=10\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "30 save buffer(s) looked at over 2 saves")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "has not saved in that session")]
-    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed hits=10 distinct=10 repeats=0 changed=0 refused=0\r\nsavefix observed hits=42 distinct=30 repeats=12 changed=3 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "do NOT switch the save fix on")]
-    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 hits=42 refused=0 disarmed=0\r\n\r\nexit\r\n", 1, CheckStatus.Pass, "save fix ON: 42 buffer(s) given back")]
-    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=0 hits=3 refused=0 disarmed=1 (the function did not behave like free(); nothing more is freed)\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "stopped itself")]
-    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 hits=42 refused=0 disarmed=0\r\n", 1, CheckStatus.Warn, "did not end normally with the save fix on")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=1 hits=10 distinct=10 repeats=0 changed=0 refused=0\r\nsavefix observed saves=2 hits=42 distinct=30 repeats=12 changed=3 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "do NOT switch the save fix on")]
+    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 saves=2 hits=42 refused=0 disarmed=0\r\n\r\nexit\r\n", 1, CheckStatus.Pass, "save fix ON: 42 buffer(s) given back")]
+    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=0 saves=1 hits=3 refused=0 disarmed=1 (the function did not behave like free(); nothing more is freed)\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "stopped itself")]
+    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 saves=2 hits=42 refused=0 disarmed=0\r\n", 1, CheckStatus.Warn, "did not end normally with the save fix on")]
     [InlineData("savefix not applied: 0x006FB7B2 does not look like the game's free()\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "does not look like the game's free()")]
     [InlineData("savefix off\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "was set up but the loader did not report it")]
     public void What_the_loader_wrote_about_the_save_fix_is_read_and_judged(string rest, int mode, CheckStatus status, string says)

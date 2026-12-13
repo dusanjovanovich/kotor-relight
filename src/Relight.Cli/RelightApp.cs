@@ -396,7 +396,19 @@ public static class RelightApp
 
             // Through Steam when Steam knows this folder as the game's; directly for any other copy.
             var viaSteam = state.Location.Source == LocationSource.Steam;
-            launcher.Start(state.Location.Path!, exe, viaSteam ? host.Profiles.Profile.SteamAppId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
+            var exePath = host.Files.Path.Combine(state.Location.Path!, exe);
+            try
+            {
+                launcher.Start(state.Location.Path!, exe, viaSteam ? host.Profiles.Profile.SteamAppId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
+            }
+#pragma warning disable CA1031 // Whatever Windows answers, it is "could not start", not a fault in Relight.
+            catch (Exception e) when (e is not OperationCanceledException)
+#pragma warning restore CA1031
+            {
+                await host.Error.WriteLineAsync($"Windows could not start the game: {e.Message} " + (viaSteam ? "Is Steam installed? Start the game from Steam instead, then run 'relight verify'." : "Start it yourself, then run 'relight verify'."));
+                return (int)ExitCode.Failure;
+            }
+
             log.LogInformation("run: started viaSteam={Steam}", viaSteam);
             screen.Line(viaSteam ? "Asked Steam to start the game." : "Started " + Spectre.Console.Markup.Escape(host.Files.Path.Combine(state.Location.Path!, exe)) + ".");
             if (parsed.GetValue(noWait))
@@ -412,7 +424,7 @@ public static class RelightApp
                 var appeared = false;
                 for (var waited = 0; waited < 180 && !appeared; waited++)
                 {
-                    appeared = host.Processes.IsRunning(process);
+                    appeared = host.Processes.IsRunningFrom(process, exePath);
                     if (!appeared)
                     {
                         await delay(TimeSpan.FromSeconds(1), host.Cancel);
@@ -425,7 +437,7 @@ public static class RelightApp
                     return (int)ExitCode.Failure;
                 }
 
-                while (host.Processes.IsRunning(process))
+                while (host.Processes.IsRunningFrom(process, exePath))
                 {
                     await delay(TimeSpan.FromSeconds(1), host.Cancel);
                 }

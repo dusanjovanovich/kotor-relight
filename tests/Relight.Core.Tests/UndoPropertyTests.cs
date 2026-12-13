@@ -68,7 +68,8 @@ public class UndoPropertyTests
             _ => (ResolutionChoice.Exact, new ScreenSize(1920, 1200)),
         };
         var ui = random.Next(3) switch { 0 => InterfaceChoice.Keep, 1 => InterfaceChoice.Off, _ => InterfaceChoice.Auto };
-        return new InstallOptions(Part(), Part(), resolution, size, ui);
+        var save = random.Next(4) switch { 0 => SaveFixChoice.Keep, 1 => SaveFixChoice.Off, 2 => SaveFixChoice.Observe, _ => SaveFixChoice.On };
+        return new InstallOptions(Part(), Part(), resolution, size, ui, save);
     }
 
     private static FakeGame RandomPc(Random random)

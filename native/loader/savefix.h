@@ -18,6 +18,9 @@ struct rl_save_config {
 /* What has happened so far. All counts only ever grow. */
 struct rl_save_counts {
     u32 hits;       /* times the game came by */
+    u32 saves;      /* separate saves: a hit more than two seconds after the previous one starts a new one.
+                       A buffer the game keeps and frees when a save is over only shows as "changed"
+                       at the next save, so one save alone proves nothing */
     u32 distinct;   /* observe: different pointers seen (as far as the memory of 64 reaches) */
     u32 repeats;    /* observe: a pointer seen again. A buffer that is truly forgotten can never
                        be handed out again, so this means the game frees it somewhere itself */
@@ -44,5 +47,6 @@ int rl_save_readable(u32 address, u32 len);     /* may that memory be read? */
 /* Calls function(pointer) as a plain C function and returns how many bytes it left on the
  * stack: 4 for a function that behaves like free(). */
 int rl_save_free(u32 function, u32 pointer);
+u32 rl_save_now(void);                          /* a millisecond clock */
 
 #endif

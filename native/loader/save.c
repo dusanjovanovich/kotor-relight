@@ -31,6 +31,11 @@ int rl_save_free(u32 function, u32 pointer)
     return left;
 }
 
+u32 rl_save_now(void)
+{
+    return GetTickCount();
+}
+
 static int make_free_thunk(void)
 {
     u8 *page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -169,13 +174,17 @@ void flush_savefix(void)
     if (config.savefix == RL_SAVE_ON) {
         log_text("savefix freed=");
         log_number(n.freed);
+        log_text(" saves=");
+        log_number(n.saves);
         log_text(" hits=");
         log_number(n.hits);
         log_text(" refused=");
         log_number(n.refused);
         log_text(n.disarmed ? " disarmed=1 (the function did not behave like free(); nothing more is freed)\r\n" : " disarmed=0\r\n");
     } else {
-        log_text("savefix observed hits=");
+        log_text("savefix observed saves=");
+        log_number(n.saves);
+        log_text(" hits=");
         log_number(n.hits);
         log_text(" distinct=");
         log_number(n.distinct);

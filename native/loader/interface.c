@@ -182,12 +182,14 @@ void apply_interface(void)
 
     if (!config.uifonts) {
         log_text("uifonts off\r\n");
-    } else if (apply_group(&rl_uifonts, &values)) {
-        log_text("uifonts applied\r\n");
+    } else if (!apply_group(&rl_uiwrap, 0)) {
         /* Larger text in a label that kept its size is what sends the game's line-breaker into
-         * an endless loop (patches.c, "uiwrap"). The cure goes in with the cause. */
-        if (apply_group(&rl_uiwrap, 0)) {
-            log_text("uiwrap applied\r\n");
+         * an endless loop (patches.c, "uiwrap"). The cure goes in first; without it, no cause. */
+        log_text("uifonts not applied: the line-breaker fix did not go in\r\n");
+    } else {
+        log_text("uiwrap applied\r\n");
+        if (apply_group(&rl_uifonts, &values)) {
+            log_text("uifonts applied\r\n");
         }
     }
     if (!config.uirows) {

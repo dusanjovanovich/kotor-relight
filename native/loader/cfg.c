@@ -197,7 +197,16 @@ void rl_ini_size(const char *text, u32 len, u32 *width, u32 *height)
             if (in_section) {
                 return;     /* the section has ended: only the first one counts */
             }
-            in_section = !seen_section && close < b && same_word(text + a + 1, close - a - 1, "graphics options");
+            {
+                u32 n0 = a + 1, n1 = close;
+                while (n0 < n1 && (text[n0] == ' ' || text[n0] == '\t')) {
+                    n0++;
+                }
+                while (n1 > n0 && (text[n1 - 1] == ' ' || text[n1 - 1] == '\t')) {
+                    n1--;
+                }
+                in_section = !seen_section && close < b && same_word(text + n0, n1 - n0, "graphics options");
+            }
             seen_section |= in_section;
         } else if (in_section) {
             e = a;

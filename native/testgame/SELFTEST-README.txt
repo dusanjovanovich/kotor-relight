@@ -65,6 +65,6 @@ Test 3 adds:
 
 Test 4 adds:
   savefix applied mode=on
-  savefix freed=3 hits=5 refused=2 disarmed=0
+  savefix freed=3 saves=1 hits=5 refused=2 disarmed=0
 
 "gate missed", "not applied" or a missing line is a finding.

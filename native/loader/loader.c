@@ -48,7 +48,7 @@ WCHAR game_dir[PATH_MAX_CHARS];
 u32 game_dir_len;
 WCHAR path_buffer[PATH_MAX_CHARS + 80];
 u8 read_buffer[65536];
-static char cfg_buffer[4096];
+static char cfg_buffer[RL_CFG_MAX];
 struct rl_cfg config;
 int config_found;
 u32 code_start, code_end;
@@ -445,7 +445,9 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
     } else if (reason == DLL_PROCESS_DETACH && log_file != INVALID_HANDLE_VALUE) {
         /* The game is closing in an orderly way: the crash guard reads this line next time. */
         /* On a line of its own even if the thread was stopped in the middle of writing one. */
-        log_text("\r\nexit\r\n");
+        log_text("\r\n");
+        flush_savefix();        /* the counts of a save made in the last few seconds */
+        log_text("exit\r\n");
     }
     return 1;
 }

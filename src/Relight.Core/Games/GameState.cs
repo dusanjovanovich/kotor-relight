@@ -127,7 +127,11 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
 /// <param name="Changed">observe: earlier buffers that no longer held what they held.</param>
 /// <param name="Refused">Pointers that did not look like a buffer.</param>
 /// <param name="Disarmed">on: the game's function did not behave like free(); the fix stopped itself.</param>
-public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Freed, int Repeats, int Changed, int Refused, bool Disarmed);
+public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Freed, int Repeats, int Changed, int Refused, bool Disarmed)
+{
+    /// <summary>Separate saves in that session (a pause of more than two seconds starts a new one).</summary>
+    public int Saves { get; init; }
+}
 
 /// <summary>The interface scaler at the last start of the game.</summary>
 /// <param name="Scale">The scale that went in (2 or 4), or 0 if it did not.</param>

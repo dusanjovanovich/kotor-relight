@@ -263,7 +263,7 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
 
         // The loader writes its counts again whenever they have grown: the last line is the newest.
         var last = lines.LastOrDefault(l => l.StartsWith("savefix observed ", StringComparison.Ordinal) || l.StartsWith("savefix freed=", StringComparison.Ordinal)) ?? string.Empty;
-        return new SaveFixRun(went?[applied.Length..], problem, Number(last, "hits"), Number(" " + last, "freed"), Number(last, "repeats"), Number(last, "changed"), Number(last, "refused"), last.Contains(" disarmed=1", StringComparison.Ordinal));
+        return new SaveFixRun(went?[applied.Length..], problem, Number(last, "hits"), Number(" " + last, "freed"), Number(last, "repeats"), Number(last, "changed"), Number(last, "refused"), last.Contains(" disarmed=1", StringComparison.Ordinal)) { Saves = Number(last, "saves") };
     }
 
     private static InterfaceRun? ReadInterface(string header, List<string> lines)

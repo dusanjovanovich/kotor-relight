@@ -209,7 +209,11 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         if (saveFix == 1)
         {
             notes.Add("THE SAVE FIX IS EXPERIMENTAL. It changes how the game writes saves. If it is wrong for this build of the game it can damage the save being written, including an older save that is being overwritten. 'relight install --save-fix off' switches it off.");
-            if (present?.SaveFix != 1)
+            // A copy from before the save fix, unless there is one already (also when the fix was
+            // switched on by hand in the settings file, which made no copy).
+            var backups = files.Path.GetDirectoryName(journals.BackupPath(game, "x"))!;
+            var copied = files.Directory.Exists(backups) && files.Directory.EnumerateDirectories(backups, "saves-*-before-save-fix").Any();
+            if (!copied)
             {
                 copySavesAs = "before-save-fix";
                 notes.Add("A copy of your saves as they are now is made first. Only those are copied: saves made later, and copies in Steam Cloud, are not protected.");

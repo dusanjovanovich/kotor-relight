@@ -19,7 +19,7 @@ public interface ICrashLog
 
     /// <summary>The newest records about a program from the last few days, newest first.</summary>
     /// <param name="exeName">The program's file name, for example "swkotor.exe".</param>
-    /// <param name="loaderName">A file whose refusal by Windows is of interest, for example "binkw32.dll".</param>
+    /// <param name="loaderName">A file whose refusal by Windows is of interest, for example "binkw32.dll" (the graphics fix it loads is looked for too).</param>
     /// <param name="since">Nothing older than this.</param>
     IReadOnlyList<CrashRecord> Recent(string exeName, string loaderName, DateTimeOffset since);
 }

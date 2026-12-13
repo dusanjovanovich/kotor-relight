@@ -84,8 +84,15 @@ function Get-LayersValue {
 
 function Find-SteamGame {
     if ($SteamGame) { return $SteamGame }
-    # Ask Relight itself where Steam has the game (this only reads).
-    $json = & $relight status --json | Out-String
+    # Ask Relight itself where Steam has the game (this only reads). Its own log of that question
+    # goes to a scratch folder, not into the work folder, which must not exist yet.
+    $keep = $env:RELIGHT_HOME
+    $env:RELIGHT_HOME = Join-Path ([IO.Path]::GetTempPath()) ('relight-first-test-' + [Guid]::NewGuid().ToString('N'))
+    try { $json = & $relight status --json | Out-String }
+    finally {
+        Remove-Item -LiteralPath $env:RELIGHT_HOME -Recurse -Force -ErrorAction SilentlyContinue
+        $env:RELIGHT_HOME = $keep
+    }
     try { $state = $json | ConvertFrom-Json } catch { return '' }
     if ($state.result.location.found) { return [string]$state.result.location.path }
     return ''
@@ -102,6 +109,7 @@ if ($Stage -eq 'Prepare') {
     $source = (Resolve-Path -LiteralPath $source).Path.TrimEnd('\')
     if ($Work.TrimEnd('\').ToLowerInvariant().StartsWith($source.ToLowerInvariant())) { throw "The work folder ($Work) must not be inside the game folder." }
     if (Get-Process -Name swkotor -ErrorAction SilentlyContinue) { throw 'The game is running. Close it first.' }
+    if ($Work.StartsWith('\\') -or -not [IO.Path]::IsPathRooted($Work) -or [IO.Path]::GetPathRoot($Work).Length -lt 2) { throw "Give a folder on a local drive with -Work, for example 'D:\RelightTest' (not a network path)." }
     $size = (Get-ChildItem -LiteralPath $source -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum
     $drive = Get-PSDrive -Name ([IO.Path]::GetPathRoot($Work).Substring(0, 1))
     Say ("The game:      $source  (" + [math]::Round($size / 1GB, 1) + ' GB)')

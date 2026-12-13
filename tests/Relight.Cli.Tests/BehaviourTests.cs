@@ -862,4 +862,19 @@ public class BehaviourTests
         Assert.StartsWith("RELIGHT", plain.Out, StringComparison.Ordinal);
         Assert.Contains("GET STARTED", plain.Out, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task When_windows_cannot_start_the_game_run_says_so_with_exit_1_not_70()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        game.Launcher.Fault = new System.ComponentModel.Win32Exception("The system cannot find the file specified.");
+
+        var result = await CliRunner.Run(game, ["run"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Windows could not start the game", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Is Steam installed?", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(game.Files.AllFiles, f => game.Files.Path.GetFileName(f).StartsWith("crash-", StringComparison.Ordinal));
+    }
 }

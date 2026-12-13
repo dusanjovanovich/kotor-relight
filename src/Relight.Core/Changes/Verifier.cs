@@ -254,14 +254,29 @@ public static class LastRun
             }
             else if (save.Mode == "observe")
             {
-                parts.Add(save.Hits == 0
-                    ? "save fix observing: the game has not saved in that session yet"
-                    : save.Repeats == 0 && save.Changed == 0
-                        ? $"save fix observing: {save.Hits} save buffer(s) seen, none handed out again and none changed, which is what a forgotten buffer looks like"
-                        : $"save fix observing: {save.Hits} save buffer(s) seen, {save.Repeats} handed out again and {save.Changed} changed");
-                if (save.Repeats != 0 || save.Changed != 0)
+                // Only pointers that were really looked at count; and a buffer the game keeps until
+                // a save is over only shows itself at the next save. So: two saves, something seen.
+                var examined = save.Hits - save.Refused;
+                if (save.Hits == 0)
                 {
+                    parts.Add("save fix observing: the game has not saved in that session yet");
+                }
+                else if (save.Repeats != 0 || save.Changed != 0)
+                {
+                    parts.Add($"save fix observing: {examined} save buffer(s) looked at, {save.Repeats} handed out again and {save.Changed} changed");
                     worries.Add("the game seems to free that buffer itself: do NOT switch the save fix on; send the report");
+                }
+                else if (examined == 0)
+                {
+                    worries.Add($"save fix observing: the game came by {save.Hits} time(s), but none of the pointers looked like a buffer, so nothing could be judged. Do NOT switch the save fix on; send the report");
+                }
+                else if (save.Saves < 2)
+                {
+                    worries.Add($"save fix observing: {examined} save buffer(s) looked at in a single save. That is not enough to judge: save at least twice in one session (a minute apart), then look again. Do not switch the save fix on before");
+                }
+                else
+                {
+                    parts.Add($"save fix observing: {examined} save buffer(s) looked at over {save.Saves} saves, none handed out again and none changed, which is what a forgotten buffer looks like{(save.Refused > 0 ? $" ({save.Refused} pointer(s) did not look like a buffer and were not looked at)" : string.Empty)}. Send the report: the decision to switch it on is taken from it");
                 }
             }
             else if (save.Disarmed)

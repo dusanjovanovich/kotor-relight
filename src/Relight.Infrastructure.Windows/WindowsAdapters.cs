@@ -53,6 +53,39 @@ public sealed class WindowsRegistryStore : IRegistryStore
 public sealed class WindowsProcessInspector : IProcessInspector
 {
     /// <inheritdoc />
+    public bool IsRunningFrom(string processName, string exePath)
+    {
+        var processes = Process.GetProcessesByName(processName);
+        try
+        {
+            foreach (var process in processes)
+            {
+                try
+                {
+                    var path = process.MainModule?.FileName;
+                    if (path is null || string.Equals(Path.GetFullPath(path), Path.GetFullPath(exePath), StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                    return true; // cannot be asked: assume it is this one
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            foreach (var process in processes)
+            {
+                process.Dispose();
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public bool IsRunning(string processName)
     {
         var processes = Process.GetProcessesByName(processName);

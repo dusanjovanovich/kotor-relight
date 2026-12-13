@@ -38,6 +38,8 @@ struct rl_cfg {
 /* The interface scale that goes with a screen size: 2 for 1920-wide, 4 for 3840-wide. */
 u32 rl_scale_for(u32 width, u32 height);
 void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out);
+/* The loader reads this much of relight.cfg and no more (the tool's LoaderConfig does the same). */
+#define RL_CFG_MAX 4096
 
 /* Width and Height from the [Graphics Options] section of the game's swkotor.ini, read the way
  * the game reads them; 0 for one that is not there. */

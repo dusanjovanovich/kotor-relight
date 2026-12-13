@@ -34,6 +34,9 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "uifonts", "uirows"];
     private static readonly string[] Numbers = ["width", "height", "ui", "savefix"];
 
+    /// <summary>How much of the file the loader reads.</summary>
+    public const int MaxBytes = 4096;
+
     /// <summary>True when the file holds only settings the loader knows and will honour as written.</summary>
     public bool Sound => Ignored.Count == 0 && Unknown.Count == 0;
 
@@ -52,6 +55,12 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         const string DecodedMark = "\uFEFF";
         const string ByteWiseMark = "\u00EF\u00BB\u00BF";
         text = text.StartsWith(DecodedMark, StringComparison.Ordinal) ? text[1..] : text.StartsWith(ByteWiseMark, StringComparison.Ordinal) ? text[3..] : text;
+        // The loader reads the first 4096 bytes and no more (RL_CFG_MAX in native/loader/rl.h).
+        if (text.Length > MaxBytes)
+        {
+            text = text[..MaxBytes];
+        }
+
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.TrimEnd('\r', ' ', '\t');
@@ -61,8 +70,19 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             }
 
             var equals = line.IndexOf('=', StringComparison.Ordinal);
-            var key = equals < 0 ? line : line[..equals];
-            var value = equals < 0 ? string.Empty : line[(equals + 1)..];
+            if (equals < 0)
+            {
+                // The loader ignores a line without '='; so does this.
+                if (!Switches.Contains(line, StringComparer.Ordinal) && !Numbers.Contains(line, StringComparer.Ordinal))
+                {
+                    unknown.Add(line.Length > 40 ? line[..40] + "..." : line);
+                }
+
+                continue;
+            }
+
+            var key = line[..equals];
+            var value = line[(equals + 1)..];
             if (Switches.Contains(key, StringComparer.Ordinal))
             {
                 on[key] = value == "1"; // exactly "1" is on; anything else is off

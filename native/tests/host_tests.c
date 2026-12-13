@@ -806,11 +806,12 @@ static void test_uiwrap(void)
 }
 
 /* ---- The save fix. A pretend heap inside the pretend memory; "free" is recorded, not done. */
-static u32 freed[8], free_calls, free_function_seen;
+static u32 freed[8], free_calls, free_function_seen, clock_now;
 static int free_leaves = 4;
 
 u8 *rl_save_at(u32 address) { return mem + (address - MEM_BASE); }
 int rl_save_readable(u32 address, u32 len) { return rl_ui_readable(address, len); }
+u32 rl_save_now(void) { return clock_now; }
 int rl_save_free(u32 function, u32 pointer)
 {
     free_function_seen = function;
@@ -828,6 +829,7 @@ static void save_hit(u32 pointer)
     memset(&f, 0, sizeof f);
     f.esi = pointer;
     f.esp_unused = 0x0012F000;   /* a stack far from the heap */
+    clock_now += 10;             /* resources of one save follow each other closely */
     rl_save_buffer_written(&f);
 }
 
@@ -841,6 +843,7 @@ static void save_start(u32 mode)
     free_calls = 0;
     free_leaves = 4;
     free_function_seen = 0;
+    clock_now = 1000;
     unreadable_from = unreadable_to = 0;
     memset(mem, 0xAB, sizeof mem);
     rl_save_start(&c);
@@ -883,6 +886,19 @@ static void test_savefix(void)
     save_hit(HEAP + 0xB00);
     rl_save_counts_now(&n);
     CHECK("observe: an earlier buffer that is gone counts as changed", n.changed == 2 && free_calls == 0);
+
+    /* Separate saves are told apart by a pause between them; a buffer freed after the first
+     * save shows as changed at the second. */
+    save_start(RL_SAVE_OBSERVE);
+    save_hit(HEAP + 0x100);
+    save_hit(HEAP + 0x200);
+    rl_save_counts_now(&n);
+    CHECK("observe: two resources of one save are one save", n.saves == 1 && n.hits == 2);
+    unreadable_from = HEAP + 0x200; unreadable_to = HEAP + 0x210;     /* the game frees it after the save */
+    clock_now += 60000;                                               /* a minute later, the next save */
+    save_hit(HEAP + 0x300);
+    rl_save_counts_now(&n);
+    CHECK("observe: the next save is counted and shows the earlier buffer as changed", n.saves == 2 && n.changed == 1);
 
     /* Observe keeps going past its memory of 64 without harm. */
     save_start(RL_SAVE_OBSERVE);
@@ -961,6 +977,8 @@ static void test_ini_size(void)
     CHECK("ini: junk values are no size", w == 0 && h == 0);
     INI("");
     CHECK("ini: empty", w == 0 && h == 0);
+    INI("[ Graphics Options ]\nWidth=1920\nHeight=1200\n");
+    CHECK("ini: spaces inside the brackets", w == 1920 && h == 1200);
     INI("[Graphics Options");
     CHECK("ini: a cut-off file", w == 0 && h == 0);
 #undef INI
@@ -974,7 +992,8 @@ static void test_cfg_contract(const char *folder)
         "01-plain", "02-wide", "03-ui", "04-lf-only", "05-bom", "06-off", "07-last-wins", "08-not-exactly-1",
         "09-size-not-listed", "10-half-a-size", "11-ui-wrong-for-size", "12-junk-lines", "13-too-many-digits",
         "14-long-file", "15-empty", "16-trailing-space", "17-no-final-newline", "18-savefix-on",
-        "19-savefix-observe", "20-savefix-other", "21-key-prefixes", "22-switch-off-later",
+        "19-savefix-observe", "20-savefix-other", "21-key-prefixes", "22-switch-off-later", "23-bare-key",
+        "24-past-4096-bytes",
     };
     unsigned i;
     for (i = 0; i < sizeof names / sizeof names[0]; i++) {
@@ -1001,7 +1020,7 @@ static void test_cfg_contract(const char *folder)
             m--;
         }
         expect[m] = 0;
-        rl_cfg_parse(text, (u32)n, &c);
+        rl_cfg_parse(text, (u32)(n > RL_CFG_MAX ? RL_CFG_MAX : n), &c);   /* the loader reads no more */
         snprintf(got, sizeof got, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u",
             c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix);
         if (strcmp(got, expect) != 0) {

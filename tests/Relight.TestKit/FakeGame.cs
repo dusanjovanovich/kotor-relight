@@ -173,7 +173,8 @@ public sealed class FakeGame
     {
         var all = Files.AllFiles
             .Where(f => !f.StartsWith(Environment.DataFolder, StringComparison.Ordinal))
-            .ToDictionary(f => f, f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Files.File.ReadAllBytes(f))));
+            .ToDictionary(f => f, f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Files.File.ReadAllBytes(f)))
+                + (Files.File.GetAttributes(f).HasFlag(FileAttributes.ReadOnly) ? " read-only" : string.Empty));
         foreach (var (key, value) in Registry.All)
         {
             all["registry:" + key] = value;

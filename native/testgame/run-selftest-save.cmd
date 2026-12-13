@@ -15,7 +15,7 @@ echo.
 echo --- relight\relight.log
 type relight\relight.log
 echo.
-echo Expected in the log: savefix applied mode=on, then savefix freed=3 hits=5 refused=2 disarmed=0
+echo Expected in the log: savefix applied mode=on, then savefix freed=3 saves=1 hits=5 refused=2 disarmed=0
 copy /y relight\relight.cfg.keep relight\relight.cfg >nul
 del relight\relight.cfg.keep
 echo.

@@ -137,8 +137,16 @@ public sealed class FakeLauncher : IGameLauncher
     /// <summary>Run when the game is started (for example: mark it as running, write the loader's log).</summary>
     public Action? OnStart { get; set; }
 
+    /// <summary>Set to make starting fail the way Windows does when there is no handler for steam://.</summary>
+    public Exception? Fault { get; set; }
+
     public void Start(string gamePath, string exeName, string? steamAppId)
     {
+        if (Fault is not null)
+        {
+            throw Fault;
+        }
+
         Started.Add((gamePath, steamAppId));
         OnStart?.Invoke();
     }

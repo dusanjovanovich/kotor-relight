@@ -23,12 +23,15 @@ static struct {
     u8 counted;     /* already counted as "changed" */
 } seen[SEEN];
 static u32 seen_next;
+static u32 last_hit_at;
+#define NEW_SAVE_MS 2000
 
 void rl_save_start(const struct rl_save_config *config)
 {
     u32 i, j;
     settings = *config;
-    counts.hits = counts.distinct = counts.repeats = counts.changed = 0;
+    counts.hits = counts.saves = counts.distinct = counts.repeats = counts.changed = 0;
+    last_hit_at = 0;
     counts.freed = counts.refused = counts.disarmed = 0;
     for (i = 0; i < SEEN; i++) {
         seen[i].pointer = 0;
@@ -115,6 +118,13 @@ void __cdecl rl_save_buffer_written(struct rl_frame *frame)
     u32 pointer;
     if (!ready) {
         return;
+    }
+    {
+        u32 now = rl_save_now();
+        if (counts.hits == 0 || now - last_hit_at > NEW_SAVE_MS) {
+            counts.saves++;
+        }
+        last_hit_at = now;
     }
     counts.hits++;
     pointer = frame->esi;

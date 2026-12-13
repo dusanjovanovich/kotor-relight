@@ -14,6 +14,7 @@ namespace Relight.Infrastructure.Windows;
 public sealed class WindowsCrashLog : ICrashLog
 {
     private const int Most = 5;
+    private const string GraphicsFix = "k1-modern-driver-compatibility.asi";
 
     /// <inheritdoc />
     public bool Available => true;
@@ -40,9 +41,19 @@ public sealed class WindowsCrashLog : ICrashLog
         Read("Microsoft-Windows-CodeIntegrity/Operational", $"*[System[(EventID=3033 or EventID=3077) and {recent}]]", record =>
         {
             var text = string.Join(' ', record.Properties.Select(p => p.Value?.ToString() ?? string.Empty));
-            if (text.Contains(loaderName, StringComparison.OrdinalIgnoreCase) && text.Contains(System.IO.Path.GetFileNameWithoutExtension(exeName), StringComparison.OrdinalIgnoreCase))
+            if (!text.Contains(System.IO.Path.GetFileNameWithoutExtension(exeName), StringComparison.OrdinalIgnoreCase))
             {
-                found.Add(new CrashRecord(When(record), true, loaderName, string.Empty));
+                return;
+            }
+
+            // Relight's loader, or the unsigned graphics fix it loads.
+            foreach (var file in new[] { loaderName, GraphicsFix })
+            {
+                if (text.Contains(file, StringComparison.OrdinalIgnoreCase))
+                {
+                    found.Add(new CrashRecord(When(record), true, file, string.Empty));
+                    break;
+                }
             }
         });
 
