@@ -172,13 +172,7 @@ public class RemovalTests
 
         var text = redactor.Clean("path C:\\Users\\Jane Doe\\AppData\\Local\\Relight and \"C:\\\\Users\\\\Jane Doe\\\\x\" by jane doe on JANES-PC; also D:\\Users\\Other Person\\Saved Games and /home/someone/.steam");
 
-        Assert.DoesNotContain("Jane", text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("JANES-PC", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Other Person", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("someone", text, StringComparison.Ordinal);
-        Assert.Contains(@"<home>\AppData\Local\Relight", text, StringComparison.Ordinal);
-        Assert.Contains(@"D:\Users\<user>\Saved Games", text, StringComparison.Ordinal);
-        Assert.Contains("on <pc>", text, StringComparison.Ordinal);
+        Assert.Equal(@"path <home>\AppData\Local\Relight and ""<home>\\x"" by <user> on <pc>; also D:\Users\<user>\Saved Games and /home/<user>/.steam", text);
     }
 
     [Theory]

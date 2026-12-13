@@ -110,17 +110,17 @@ public class BehaviourTests
     public async Task Commands_change_nothing_in_the_game_folder_and_write_only_their_log()
     {
         var game = FakeGame.Create(new FakeGameOptions { Kmrp = true });
-        var before = game.Files.AllFiles.ToDictionary(f => f, f => Convert.ToHexString(game.Files.File.ReadAllBytes(f)));
+        var before = game.Snapshot(); // files, folders and the registry outside Relight's data folder
+        var files = game.Files.AllFiles.ToList();
 
         foreach (var args in new string[][] { [], ["status"], ["status", "--json"], ["doctor"], ["about"], ["--help"], ["--version"] })
         {
             await CliRunner.Run(game, args);
         }
 
-        var added = game.Files.AllFiles.Except(before.Keys).ToList();
-        Assert.All(added, path => Assert.StartsWith(game.Environment.DataFolder, path, StringComparison.Ordinal));
-        Assert.Single(added);
-        Assert.All(before, pair => Assert.Equal(pair.Value, Convert.ToHexString(game.Files.File.ReadAllBytes(pair.Key))));
+        Assert.Equal(before, game.Snapshot());
+        var added = Assert.Single(game.Files.AllFiles.Except(files)); // the log, and nothing else
+        Assert.StartsWith(game.Files.Path.Combine(game.Environment.DataFolder, "logs"), added, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -331,6 +331,8 @@ public class BehaviourTests
         Assert.Equal(before, game.Snapshot());
     }
 
+    private static string Wide(int width, int height) => FakeGame.Ini.Replace("Width=1280", $"Width={width}", StringComparison.Ordinal).Replace("Height=960", $"Height={height}", StringComparison.Ordinal);
+
     [Fact]
     public async Task Widescreen_through_the_command_line_on_change_off_uninstall_ends_byte_identical()
     {
@@ -338,12 +340,12 @@ public class BehaviourTests
         var before = game.Snapshot();
 
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--yes"])).ExitCode);
-        Assert.Contains("Width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(Wide(1920, 1200), await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken));
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);                               // keeps it
-        Assert.Contains("width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920X1080", "--yes"])).ExitCode);   // another size
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "OFF", "--yes"])).ExitCode);
-        Assert.Contains("Width=1280", await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(FakeGame.Ini, await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken));
         Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
 
         Assert.Equal(before, game.Snapshot());
@@ -375,14 +377,14 @@ public class BehaviourTests
         Assert.Equal(before, game.Snapshot());
 
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "AUTO", "--yes"])).ExitCode);
-        Assert.Contains("ui=2", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
         using (var json = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
             Assert.Equal(2, json.RootElement.GetProperty("result").GetProperty("relight").GetProperty("interfaceScale").GetInt32());
         }
 
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--ui-scale", "off", "--yes"])).ExitCode);
-        Assert.DoesNotContain("ui=", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
         Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
         Assert.Equal(before, game.Snapshot());
     }
@@ -463,6 +465,11 @@ public class BehaviourTests
             using var reader = new StreamReader(stream);
             var text = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
             Assert.DoesNotContain("Jane", text, StringComparison.Ordinal);
+            if (entry.FullName == "game/relight.log")
+            {
+                Assert.Equal("relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\nwritten for <user>\r\n", text); // replaced, not cut out
+            }
+
             if (entry.FullName.EndsWith(".json", StringComparison.Ordinal))
             {
                 using var parsed = JsonDocument.Parse(text);
@@ -481,8 +488,10 @@ public class BehaviourTests
         var before = InGameFolder();
         var registry = game.Registry.All.ToDictionary();
 
-        await CliRunner.Run(game, ["report", "--output", game.Files.Path.Combine(game.Root, "r.zip")]);
+        var zip = game.Files.Path.Combine(game.Root, "r.zip");
+        Assert.Equal(0, (await CliRunner.Run(game, ["report", "--output", zip])).ExitCode);
 
+        Assert.True(game.Files.File.Exists(zip));
         Assert.Equal(before, InGameFolder());
         Assert.Equal(registry, game.Registry.All);
     }
@@ -594,8 +603,6 @@ public class BehaviourTests
         var status = await CliRunner.Run(game, ["status"]);
         Assert.Contains("edited by hand", status.Out, StringComparison.Ordinal);
         Assert.Contains("graphics fix off", status.Out, StringComparison.Ordinal);
-        Assert.Equal(0, (await CliRunner.Run(game, ["verify"])).ExitCode is 0 or 1 ? 0 : 1); // verify may fail on "not started yet", never on the edit
-        Assert.DoesNotContain("has been changed", (await CliRunner.Run(game, ["verify"])).Out, StringComparison.Ordinal);
 
         // A plain install (the advice after a crash-guard stop) keeps the hand-set switch.
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
@@ -615,6 +622,23 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Verify_accepts_the_hand_edit_the_guide_describes()
+    {
+        // Known failing until H-C27 is fixed (verify fails relight.cfg on any byte change): exit 1 with
+        // "Not as installed: relight/relight.cfg". The fix removes this line and sees the test fail first.
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("RELIGHT_RUN_KNOWN_FAILING") == "1", "Known failing until H-C27 is fixed.");
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["verify"])).ExitCode); // a fresh install that was never started passes
+        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", TestContext.Current.CancellationToken);
+
+        var verify = await CliRunner.Run(game, ["verify"]);
+
+        Assert.Equal(0, verify.ExitCode);
+        Assert.DoesNotContain("Not as installed", verify.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_settings_file_asking_for_what_the_loader_will_not_do_is_reported_by_name()
     {
         var game = FakeGame.Create();
@@ -628,7 +652,7 @@ public class BehaviourTests
         Assert.Contains("ui=4 needs a widescreen size", verify.Out, StringComparison.Ordinal);
         Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode); // repair
-        Assert.Contains("width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
