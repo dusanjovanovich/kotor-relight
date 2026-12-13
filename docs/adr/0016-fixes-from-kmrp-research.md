@@ -62,16 +62,24 @@ Rules for the installer:
 
 - `--save-fix on` is refused on a first install: the leak is to be measured first.
 - (M5c, 2026-12-13, the owner's decision.) `--save-fix on` is refused unless the last start's log
-  shows an observe run over two saves or more that ended with `exit` (past the log's size limit the
-  counts are written only at exit, so without it the newest may be missing) with buffers looked at, none handed out again
-  (`repeats=0`) and none changed (`changed=0`), and Windows' Fault Tolerant Heap is not on for
+  shows an observe run over two saves or more that ended with `exit` (past the log's size limit
+  the counts are written only at exit, so without it the newest may be missing) with buffers
+  looked at, none handed out again (`repeats=0`) and none changed (`changed=0`), and Windows' Fault Tolerant Heap is not on for
   `swkotor.exe` (`FaultTolerantHeap` under AppCompatFlags\Layers, for the user or for all users).
   The Fault Tolerant Heap works around heap faults, so an observe run made under it says nothing:
   `on` is never judged from such a session. Windows switches it on by itself after a few heap
   crashes, and it stays on after an uninstall; clearing it is
   `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from an elevated command prompt, which clears it
   for every program ([Microsoft Learn, "Fault Tolerant Heap"](https://learn.microsoft.com/en-us/previous-versions/windows/win32/win7appqual/fault-tolerant-heap)).
+  No source says that reset removes the game's own entry in AppCompatFlags\Layers, which is what
+  `doctor` and this rule read; Raymond Chen (The Old New Thing, 2012-01-25) places it there and says
+  to delete it, for the user (HKCU, no administrator needed) and for all users (HKLM). So the advice
+  goes on: if `doctor` still warns, remove the word `FaultTolerantHeap` from that value. The M6 walk
+  records the value before and after the reset.
   `first-test.ps1` records it in `before.json`. The refusal names what is missing; `doctor` warns.
+- The one exception to that refusal: when `relight.cfg` already says `savefix=1` (a hand edit),
+  `on` switches nothing on, so it is not refused; it shows the warning the hand edit skipped and
+  makes a copy of the saves unless one made before the save fix is there.
 - Switching it on makes a fresh copy of the saves every time it goes from not on to on, named
   `saves-<time>-before-save-fix`; an older copy does not count (M5c, H-C19). While it stays on,
   the plan names the copy that protects the saves and when it was made.

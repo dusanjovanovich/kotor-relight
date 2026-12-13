@@ -122,7 +122,9 @@ public class DoctorTests
             Assert.Contains("save fix", result.Advice, StringComparison.Ordinal);
             // Microsoft's own words (learn.microsoft.com, "Fault Tolerant Heap", Win7 app quality): the command,
             // from an elevated command prompt, clears every program from the list, so others may crash again.
-            Assert.EndsWith("To clear it, run Rundll32.exe fthsvc.dll,FthSysprepSpecialize from an elevated command prompt (a terminal opened as administrator). This clears Windows' list for every program, so another program it was protecting may begin to crash again. Then start the game again.", result.Advice, StringComparison.Ordinal);
+            // Nothing says that reset removes the game's own entry; Raymond Chen (The Old New Thing, 2012-01-25)
+            // puts it in AppCompatFlags\Layers and says to delete it there (final safety review #3).
+            Assert.EndsWith("To clear it, run Rundll32.exe fthsvc.dll,FthSysprepSpecialize from an elevated command prompt (a terminal opened as administrator). This clears Windows' list for every program, so another program it was protecting may begin to crash again. Then start the game again. If 'relight doctor' still warns, open the Registry Editor and remove the word FaultTolerantHeap from the value named after swkotor.exe's full path, under HKEY_CURRENT_USER\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers (no administrator needed) or the same key under HKEY_LOCAL_MACHINE (as administrator); keep the value's other words.", result.Advice, StringComparison.Ordinal);
         }
     }
 

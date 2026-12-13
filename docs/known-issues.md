@@ -28,9 +28,10 @@ can crash in the middle of writing it. A report from 2018 describes exactly that
 
 ### Steam Cloud is not a full backup
 
-Steam Cloud keeps the game's `saves` folder only in part: players report that only the latest
-playthrough survives a new PC (a Steam community discussion of the game, thread
-4695658043402201794), and SteamDB lists the cloud folder as `swkotor/Saves` with a size limit
+Steam Cloud keeps the game's `saves` folder only in part: the game's cloud space is 10 MB, and
+once the saves are bigger than that, syncing stops
+([Steam community, "PSA: Steam Cloud will stop working at some point in the game"](https://steamcommunity.com/app/32370/discussions/0/4695658043402201794/),
+25 October 2024), and SteamDB lists the cloud folder as `swkotor/Saves` with a size limit
 ([steamdb.info/app/32370/ufs](https://steamdb.info/app/32370/ufs/)). If a save folder in the
 game's list has no `SAVEGAME.sav`, the game may freeze when loading it; KMRP's notes trace this to
 Steam Cloud not holding that file, with no mod at all. None of this is something Relight does or
@@ -48,8 +49,10 @@ the first half minute, so with Relight installed such a crash counts against Rel
 guard (below), and two in a row switch Relight off.
 
 - **How to tell:** turn the movies off once, as the FAQ advises: in `swkotor.ini`, under
-  `[Game Options]`, set `Disable Movies=1` (the key KMRP's notes on the game's start-up code name;
-  it skips the start-up movies). "If you disable movies and you're still crashing, the fullscreen
+  `[Game Options]`, set `Disable Movies=1`. The key is real (it is in the `swkotor.ini` files
+  players post, as `Disable Movies=0` under `[Game Options]`, and KMRP's notes on the game's
+  start-up code name it), but that `=1` skips the movies in KOTOR 1 is not confirmed by any other
+  source; a KOTOR 2 player reported that it did not. If the movies still play, it proves nothing. "If you disable movies and you're still crashing, the fullscreen
   bug isn't the problem" (FAQ). Set it back to `0` afterwards. Relight keeps a key you set by
   hand, through install and uninstall.
 - When you report a start that died, say whether a movie was playing.
@@ -64,7 +67,13 @@ it, run `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from an elevated command 
 terminal opened as administrator). Microsoft's caution: this clears Windows' list for every
 program, so another program it was protecting may begin to crash again
 ([Microsoft Learn, "Fault Tolerant Heap"](https://learn.microsoft.com/en-us/previous-versions/windows/win32/win7appqual/fault-tolerant-heap),
-written for Windows 7; not yet tried on Windows 11).
+written for Windows 7; not yet tried on Windows 11). No source says that this removes the game's
+own entry, which is what `doctor` reads: if `doctor` still warns, open the Registry Editor and
+remove the word `FaultTolerantHeap` from the value named after `swkotor.exe`'s full path under
+`HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers` (no
+administrator needed) or the same key under `HKEY_LOCAL_MACHINE` (as administrator), keeping the
+value's other words (Raymond Chen, The Old New Thing, 2012-01-25, places the entry there and says to
+delete it).
 
 ### A stale copy in Windows' VirtualStore wins
 

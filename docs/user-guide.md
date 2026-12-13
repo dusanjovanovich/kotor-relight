@@ -110,7 +110,11 @@ it is on. To clear it, run `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from a
 command prompt (a terminal opened as administrator). Microsoft's caution: this clears Windows'
 list for every program, so another program it was protecting may begin to crash again
 ([Microsoft Learn, "Fault Tolerant Heap"](https://learn.microsoft.com/en-us/previous-versions/windows/win32/win7appqual/fault-tolerant-heap),
-written for Windows 7; not yet tried on Windows 11).
+written for Windows 7; not yet tried on Windows 11). If `doctor` still warns after that, open the
+Registry Editor and remove the word `FaultTolerantHeap` from the value named after `swkotor.exe`'s
+full path under `HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`
+(no administrator needed) or the same key under `HKEY_LOCAL_MACHINE` (as administrator), keeping
+the value's other words (Raymond Chen, The Old New Thing, 2012-01-25).
 
 If the game is not found, point at it: `.\relight doctor --game-dir "D:\Games\swkotor"`.
 `.\relight status` shows the same facts as a summary.
@@ -182,8 +186,9 @@ between a laptop panel and a monitor, run the command again on the screen you pl
 **Switching screens.** `run` takes the same `--resolution`, so one command sets the size for the
 screen you are on and starts the game: `.\relight run --resolution 1920x1080` on the monitor,
 `.\relight run --resolution 1920x1200` on the laptop panel. When that size is already set up it
-says so in one line and starts the game; otherwise it shows the plan (the size alone: every other
-part stays as it is), asks, makes the change and then starts the game. Add `--yes` to skip the
+says so in one line and starts the game; otherwise it shows install's whole plan for that size
+(usually only the size changes, but a repair install would make, such as a crash-guard reset,
+is in it too), asks, makes the change and then starts the game. Add `--yes` to skip the
 question.
 
 ### Interface scaler (optional, experimental)
@@ -229,11 +234,13 @@ The order is fixed on purpose:
    enough, or that nothing could be judged, do not switch it on either.
 4. Only after that log has been read: `--save-fix on`. Relight refuses it, and says what is
    missing, unless the last start's log shows an observe run over two saves or more, ended by
-   quitting the game normally, in which buffers were looked at and none was handed out again or changed, and Windows' Fault Tolerant
-   Heap is off for the game (`doctor` checks that). The plan then shows the warning in full,
-   and before anything else Relight copies your saves as they are now to its data folder, as
-   `saves-<date>-<time>-before-save-fix`. Only those saves are copied: saves made later, and
-   copies in Steam Cloud, are not protected.
+   quitting the game normally, in which buffers were looked at and none was handed out again or
+   changed, and Windows' Fault Tolerant Heap is off for the game (`doctor` checks that). (Only if
+   you already wrote `savefix=1` into `relight.cfg` by hand is `on` not refused: it is on already;
+   the plan then shows the warning and copies the saves unless a copy from before the save fix is
+   there.) The plan then shows the warning in full, and before anything else Relight copies your
+   saves as they are now to its data folder, as `saves-<date>-<time>-before-save-fix`. Only those
+   saves are copied: saves made later, and copies in Steam Cloud, are not protected.
 
 `relight status` shows the mode: "Save fix: off", "observing (changes nothing)" or "ON
 (experimental; it can damage saves if it is wrong for this game)". With the fix on, verify warns
@@ -532,7 +539,7 @@ at all. Under `[Graphics Options]` in `swkotor.ini`:
 
 | Line | What it does | Source |
 |---|---|---|
-| `Disable Vertex Buffer Objects=1` | The game stops using a newer OpenGL way of sending models to the driver | [VOGONS](https://www.vogons.org/viewtopic.php?p=769103); a GOG forum thread on crashes when loading |
+| `Disable Vertex Buffer Objects=1` | The game stops using a newer OpenGL way of sending models to the driver | [VOGONS](https://www.vogons.org/viewtopic.php?p=769103) (not re-read in M5c: the page refused an automated read); [GOG forum, "Crash on loading"](https://www.gog.com/forum/star_wars_knights_of_the_old_republic_series/crash_on_loading), 30 January 2015, which says only "try disabling Vertex Buffer in swkotor.ini" (no exact key, no game named) |
 | `Frame Buffer=0` | Frame buffer effects off (also Options > Graphics in the game) | the KOTOR FAQ, as a fix for lag ([kotor.neocities.org/faq/k1](https://kotor.neocities.org/faq/k1)) |
 
 Relight never writes these lines, and keeps a line you added by hand through install and

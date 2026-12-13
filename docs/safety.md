@@ -241,7 +241,9 @@ written, including an older save being overwritten. So ([ADR 0016](adr/0016-fixe
   more that ended with a normal exit (no stale counts: past the log's size limit they are written
   only at exit) with buffers looked at, none handed out again and none changed, and Windows' Fault
   Tolerant Heap is off for the exe (it can hide the very fault observe looks for; `doctor` warns
-  about it). Switching it on makes a
+  about it). The one exception: `relight.cfg` already says `savefix=1` (a hand edit), so `on`
+  switches nothing on and is not refused; it shows the warning the hand edit skipped and makes a
+  copy of the saves unless one made before the save fix is there. Switching it on makes a
   fresh copy of the saves, `saves-<time>-before-save-fix`, and the plan shows the warning in
   plain words, including that saves made later and Steam Cloud copies are not protected.
 - In **on**, a pointer is freed only if it is not null, 8-aligned, outside the game's own image,

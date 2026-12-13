@@ -208,7 +208,7 @@ public sealed class FaultTolerantHeapCheck(Ports.IRegistryStore registry, Ports.
         return where.Count == 0
             ? new CheckResult(Id, Title, CheckStatus.Pass, "Windows' Fault Tolerant Heap is not switched on for the game.")
             : new CheckResult(Id, Title, CheckStatus.Warn, $"Windows' Fault Tolerant Heap is switched on for {profiles.Profile.ExeName} ({string.Join(" and ", where)}). Windows does this by itself after the game has crashed a few times: it quietly works around some memory faults instead of letting the game crash.",
-                "The game runs with it, but the save fix's observe run cannot be judged while it is on, so 'relight install --save-fix on' is refused. To clear it, run Rundll32.exe fthsvc.dll,FthSysprepSpecialize from an elevated command prompt (a terminal opened as administrator). This clears Windows' list for every program, so another program it was protecting may begin to crash again. Then start the game again.");
+                "The game runs with it, but the save fix's observe run cannot be judged while it is on, so 'relight install --save-fix on' is refused. To clear it, run Rundll32.exe fthsvc.dll,FthSysprepSpecialize from an elevated command prompt (a terminal opened as administrator). This clears Windows' list for every program, so another program it was protecting may begin to crash again. Then start the game again. If 'relight doctor' still warns, open the Registry Editor and remove the word FaultTolerantHeap from the value named after " + profiles.Profile.ExeName + "'s full path, under HKEY_CURRENT_USER\\" + GameFiles.LayersKey + " (no administrator needed) or the same key under HKEY_LOCAL_MACHINE (as administrator); keep the value's other words.");
     }
 }
 
