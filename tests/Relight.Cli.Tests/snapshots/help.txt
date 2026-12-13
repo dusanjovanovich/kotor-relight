@@ -19,6 +19,7 @@ Commands:
   verify     Check an install: files, backups, settings, and what happened the last time the game started. Changes nothing.
   uninstall  Remove Relight from the game and put back what it changed.
   restore    Like uninstall, and also puts the game's settings file back exactly as it was before install.
+  run        Start the game, wait until it is closed, then show what Relight did in that session (what 'verify' shows). Ctrl+C stops the waiting, never the game.
   report     Collect the logs and the state of the game into one zip for a bug report. Names of the user and the PC are replaced. Nothing is sent anywhere.
   about      Version, what is bundled, credits and licences.
 

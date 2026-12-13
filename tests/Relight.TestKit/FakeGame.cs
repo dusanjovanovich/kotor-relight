@@ -82,6 +82,11 @@ public sealed class FakeGame
 
     public FakeCrashLog Crashes { get; } = new();
 
+    public FakeLauncher Launcher { get; } = new();
+
+    /// <summary>What "waiting a moment" does in a test: nothing by default; a test may advance its pretend game here.</summary>
+    public Action? OnWait { get; set; }
+
     /// <summary>The user's Ctrl+C, for tests that press it.</summary>
     public CancellationToken Stop { get; set; }
 

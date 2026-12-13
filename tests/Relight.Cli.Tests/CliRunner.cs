@@ -35,7 +35,14 @@ public static partial class CliRunner
             ForceColor: forceColor,
             OwnWindow: ownWindow,
             Cancel: game.Stop,
-            Crashes: game.Crashes);
+            Crashes: game.Crashes,
+            Launcher: game.Launcher,
+            Delay: (_, stop) =>
+            {
+                stop.ThrowIfCancellationRequested();
+                game.OnWait?.Invoke();
+                return Task.CompletedTask;
+            });
 
         var exit = await RelightApp.RunAsync(args, host, TestContext.Current.CancellationToken);
         return new CliResult(exit, Clean(output.ToString(), game), Clean(error.ToString(), game));

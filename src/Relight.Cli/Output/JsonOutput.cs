@@ -19,7 +19,11 @@ internal sealed record ErrorInfo(string Kind, int ExitCode, string Message, stri
 internal sealed record JsonError(int SchemaVersion, string RelightVersion, ErrorInfo Error);
 
 /// <summary>What `relight about --json` prints.</summary>
-internal sealed record AboutInfo(string Version, bool DeveloperBuild, IReadOnlyList<Relight.Core.Ports.PayloadItem> Bundled, IReadOnlyList<Relight.Core.About.Credit> Credits);
+internal sealed record AboutInfo(string Version, bool DeveloperBuild, IReadOnlyList<Relight.Core.Ports.PayloadItem> Bundled, IReadOnlyList<Relight.Core.About.Credit> Credits)
+{
+    /// <summary>The source commit this exe was built from (its first twelve characters); empty when unknown.</summary>
+    public string Commit { get; init; } = string.Empty;
+}
 
 [JsonSourceGenerationOptions(
     WriteIndented = true,

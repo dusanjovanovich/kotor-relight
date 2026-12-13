@@ -19,7 +19,7 @@ internal static class CrashFile
             var folder = host.Files.Path.Combine(host.Environment.DataFolder, "logs");
             var path = host.Files.Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"crash-{now:yyyyMMdd-HHmmss}.txt"));
             var text = new StringBuilder();
-            text.AppendLine(CultureInfo.InvariantCulture, $"Relight {host.Version} failed unexpectedly on {now:yyyy-MM-dd HH:mm:ss}.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"Relight {host.Version}{(host.Commit.Length == 0 ? string.Empty : " (commit " + host.Commit + ")")} failed unexpectedly on {now:yyyy-MM-dd HH:mm:ss}.");
             text.AppendLine(CultureInfo.InvariantCulture, $"Command: relight {string.Join(' ', args)}");
             text.AppendLine(CultureInfo.InvariantCulture, $"Windows: {(host.Environment.IsWindows ? "yes" : "no (simulated)")}");
             text.AppendLine();

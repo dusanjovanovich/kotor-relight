@@ -14,6 +14,7 @@ IRegistryStore registry;
 IProcessInspector processes;
 IDisplayModes display;
 ICrashLog crashes;
+IGameLauncher launcher;
 var ownWindow = false;
 if (OperatingSystem.IsWindows())
 {
@@ -22,6 +23,7 @@ if (OperatingSystem.IsWindows())
     processes = new WindowsProcessInspector();
     display = new WindowsDisplayModes();
     crashes = new WindowsCrashLog();
+    launcher = new WindowsGameLauncher();
 }
 else
 {
@@ -29,12 +31,16 @@ else
     processes = new SimulatedProcessInspector();
     display = new SimulatedDisplayModes();
     crashes = new SimulatedCrashLog();
+    launcher = new SimulatedGameLauncher();
 }
 
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
+// "1.0.0+<commit>": the version for people, and the commit this exe was built from for reports.
+var commit = string.Empty;
 var plus = version.IndexOf('+', StringComparison.Ordinal);
 if (plus > 0)
 {
+    commit = version[(plus + 1)..];
     version = version[..plus];
 }
 
@@ -64,7 +70,9 @@ var host = new AppHost(
     display,
     OwnWindow: ownWindow,
     Cancel: cancel.Token,
-    Crashes: crashes);
+    Crashes: crashes,
+    Launcher: launcher,
+    Commit: commit.Length > 12 ? commit[..12] : commit);
 
 
 return await RelightApp.RunAsync(args, host, cancel.Token);

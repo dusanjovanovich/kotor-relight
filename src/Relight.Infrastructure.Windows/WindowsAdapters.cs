@@ -69,3 +69,23 @@ public sealed class WindowsProcessInspector : IProcessInspector
         }
     }
 }
+
+/// <summary>
+/// Starts the game through Windows' shell: through Steam's own link when the game is in Steam's
+/// library (so Steam does what it always does), directly otherwise. Starting Steam is Steam's
+/// business, including its use of the network; Relight itself still has no network code.
+/// </summary>
+public sealed class WindowsGameLauncher : IGameLauncher
+{
+    /// <inheritdoc />
+    public bool Available => true;
+
+    /// <inheritdoc />
+    public void Start(string gamePath, string exeName, string? steamAppId)
+    {
+        var start = steamAppId is not null
+            ? new System.Diagnostics.ProcessStartInfo("steam://rungameid/" + steamAppId) { UseShellExecute = true }
+            : new System.Diagnostics.ProcessStartInfo(Path.Combine(gamePath, exeName)) { UseShellExecute = true, WorkingDirectory = gamePath };
+        using var process = System.Diagnostics.Process.Start(start);
+    }
+}

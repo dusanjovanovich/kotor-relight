@@ -297,7 +297,7 @@ internal static class AboutView
 {
     public static void Render(Screen screen, Output.AboutInfo info)
     {
-        screen.Line($"{screen.Strong("Relight")} {screen.Muted(info.Version)}");
+        screen.Line($"{screen.Strong("Relight")} {screen.Muted(info.Version)}{(info.Commit.Length == 0 ? string.Empty : screen.Muted("  commit " + info.Commit))}");
         screen.Line("Fixes for the Steam version of Star Wars: Knights of the Old Republic on modern Windows PCs:");
         screen.Line("a graphics fix for current drivers, crash guards, widescreen. Every change can be undone.");
         screen.Line("Free software under the GNU General Public License, version 3. There is no warranty.");

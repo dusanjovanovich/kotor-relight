@@ -136,16 +136,26 @@ public static class RelightApp
         var dryRun = new Option<bool>("--dry-run") { Description = "Show what would be done, then stop without changing anything." };
         var yes = new Option<bool>("--yes", "-y") { Description = "Do it without asking (needed when there is no terminal)." };
         var noInput = new Option<bool>("--no-input") { Description = "Never ask a question; refuse instead." };
-        var verbosity = new Option<string>("--verbosity") { Description = "How much to print: quiet, normal or detailed (every change with its fingerprints).", HelpName = "quiet|normal|detailed", DefaultValueFactory = _ => "normal" };
-        verbosity.AcceptOnlyFromAmong("quiet", "normal", "detailed");
+        var verbosity = new Option<string>("--verbosity") { Description = "How much to print: quiet, normal or detailed (every change with its fingerprints). The short forms q, n, d and the names minimal and diagnostic used by other tools are understood too.", HelpName = "quiet|normal|detailed", DefaultValueFactory = _ => "normal" };
+        verbosity.AcceptOnlyFromAmong("quiet", "normal", "detailed", "q", "n", "d", "m", "minimal", "diag", "diagnostic");
+        var quiet = new Option<bool>("--quiet", "-q") { Description = "The same as --verbosity quiet." };
+        var verbose = new Option<bool>("--verbose", "-v") { Description = "The same as --verbosity detailed." };
+        Verbosity Loudness(ParseResult parsed) => parsed.GetValue(quiet) ? Verbosity.Quiet
+            : parsed.GetValue(verbose) ? Verbosity.Detailed
+            : parsed.GetValue(verbosity) switch
+            {
+                "quiet" or "q" or "m" or "minimal" => Verbosity.Quiet,
+                "detailed" or "d" or "diag" or "diagnostic" => Verbosity.Detailed,
+                _ => Verbosity.Normal,
+            };
         var log = services.GetRequiredService<ILogger>();
         var inspector = services.GetRequiredService<GameInspector>();
         var journals = services.GetRequiredService<JournalStore>();
         var engine = services.GetRequiredService<ChangeEngine>();
-        ChangeSwitches Switches(ParseResult parsed) => new(parsed.GetValue(json), parsed.GetValue(noColor), parsed.GetValue(dryRun), parsed.GetValue(yes), parsed.GetValue(noInput), Enum.Parse<Verbosity>(parsed.GetValue(verbosity)!, ignoreCase: true));
+        ChangeSwitches Switches(ParseResult parsed) => new(parsed.GetValue(json), parsed.GetValue(noColor), parsed.GetValue(dryRun), parsed.GetValue(yes), parsed.GetValue(noInput), Loudness(parsed));
         Command Changing(Command command)
         {
-            foreach (var option in new Option[] { json, dryRun, yes, noInput, verbosity })
+            foreach (var option in new Option[] { json, dryRun, yes, noInput, verbosity, quiet, verbose })
             {
                 command.Options.Add(option);
             }
@@ -161,7 +171,7 @@ public static class RelightApp
         crashFixes.AcceptOnlyFromAmong("on", "off");
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "The same as --graphics-fix off." };
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "The same as --crash-fixes off." };
-        var resolution = new Option<string?>("--resolution") { Description = "Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.", HelpName = "size" };
+        var resolution = new Option<string?>("--resolution") { Description = "Widescreen: one of 1920x1080, 1920x1200, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.", HelpName = "size" };
         var uiScale = new Option<string?>("--ui-scale") { Description = "EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by a whole number for the screen size (needs --resolution); other screens will look mismatched. 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
         var saveFix = new Option<string?>("--save-fix") { Description = "EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.", HelpName = "observe|on|off" };
         saveFix.AcceptOnlyFromAmong("observe", "on", "off");
@@ -361,11 +371,85 @@ public static class RelightApp
             return (int)(report.Healthy ? ExitCode.Ok : ExitCode.Failure);
         });
 
+        var noWait = new Option<bool>("--no-wait") { Description = "Start the game and return at once, without waiting for it to close." };
+        var run = new Command("run", "Start the game, wait until it is closed, then show what Relight did in that session (what 'verify' shows). Ctrl+C stops the waiting, never the game.") { noWait };
+        run.SetAction(async (parsed, _) =>
+        {
+            var screen = Screen.For(host.Out, host, parsed.GetValue(noColor));
+            var launcher = host.Launcher ?? new SimulatedGameLauncher();
+            var delay = host.Delay ?? Task.Delay;
+            var state = inspector.Inspect(parsed.GetValue(gameDir));
+            var exe = host.Profiles.Profile.ExeName;
+            var process = host.Profiles.Profile.ProcessName;
+            string? refusal = !launcher.Available ? "The game can only be started on Windows."
+                : !state.Location.Found ? state.Location.Detail + " Point at the game with --game-dir."
+                : state.Location.Ambiguous ? "The game is in more than one Steam library. Say which one with --game-dir <folder>."
+                : state.GameRunning ? "The game is already running."
+                : state.Relight.Status == RelightStatus.NotInstalled ? "Relight is not installed in this game. Run 'relight install' first (or start the game from Steam as usual)."
+                : state.Relight.Status != RelightStatus.Installed ? "Relight's install is not in order: " + state.Relight.Summary + " Run 'relight verify' to see what to do."
+                : null;
+            if (refusal is not null)
+            {
+                await host.Error.WriteLineAsync(refusal);
+                return (int)ExitCode.Refused;
+            }
+
+            // Through Steam when Steam knows this folder as the game's; directly for any other copy.
+            var viaSteam = state.Location.Source == LocationSource.Steam;
+            launcher.Start(state.Location.Path!, exe, viaSteam ? host.Profiles.Profile.SteamAppId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
+            log.LogInformation("run: started viaSteam={Steam}", viaSteam);
+            screen.Line(viaSteam ? "Asked Steam to start the game." : "Started " + Spectre.Console.Markup.Escape(host.Files.Path.Combine(state.Location.Path!, exe)) + ".");
+            if (parsed.GetValue(noWait))
+            {
+                screen.Line("Not waiting. Run 'relight verify' after you have closed the game.");
+                return (int)ExitCode.Ok;
+            }
+
+            screen.Line("Waiting for the game to appear, then for you to close it. Ctrl+C stops the waiting, not the game.");
+            try
+            {
+                // A cold Steam takes its time, and may first show a window of its own.
+                var appeared = false;
+                for (var waited = 0; waited < 180 && !appeared; waited++)
+                {
+                    appeared = host.Processes.IsRunning(process);
+                    if (!appeared)
+                    {
+                        await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                    }
+                }
+
+                if (!appeared)
+                {
+                    await host.Error.WriteLineAsync("The game did not appear within three minutes. If Steam showed a question, answer it and start the game there; then run 'relight verify'.");
+                    return (int)ExitCode.Failure;
+                }
+
+                while (host.Processes.IsRunning(process))
+                {
+                    await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                screen.Line("Stopped waiting. The game was left alone. Run 'relight verify' after you have closed it.");
+                return (int)ExitCode.Cancelled;
+            }
+
+            screen.Line("The game has been closed.");
+            screen.Line();
+            var after = inspector.Inspect(parsed.GetValue(gameDir));
+            var report = services.GetRequiredService<Verifier>().Verify(after);
+            DoctorView.Render(screen, report, "Verify", "The install is whole.", "{0} thing(s) worth a look; nothing is broken.", "{0} problem(s) found.");
+            log.LogInformation("run: verify healthy={Healthy}", report.Healthy);
+            return (int)(report.Healthy ? ExitCode.Ok : ExitCode.Failure);
+        });
+
         var licenses = new Option<bool>("--licenses") { Description = "Print the licence texts of the files Relight installs." };
         var about = new Command("about", "Version, what is bundled, credits and licences.") { json, licenses };
         about.SetAction(parsed =>
         {
-            var info = new AboutInfo(host.Version, !host.Payload.Complete, host.Payload.Items, Relight.Core.About.Credits.All);
+            var info = new AboutInfo(host.Version, !host.Payload.Complete, host.Payload.Items, Relight.Core.About.Credits.All) { Commit = host.Commit };
             if (parsed.GetValue(json))
             {
                 JsonOutput.Write(host.Out, host.Version, "about", info);
@@ -396,7 +480,7 @@ public static class RelightApp
             JsonOutput.Write(statusJson, host.Version, "status", state);
             JsonOutput.Write(doctorJson, host.Version, "doctor", services.GetRequiredService<DoctorRunner>().Run(state));
             JsonOutput.Write(verifyJson, host.Version, "verify", services.GetRequiredService<Verifier>().Verify(state));
-            var entries = services.GetRequiredService<ReportBuilder>().Build(state, host.Version,
+            var entries = services.GetRequiredService<ReportBuilder>().Build(state, host.Commit.Length == 0 ? host.Version : $"{host.Version} (commit {host.Commit})",
             [
                 new ReportEntry("status.json", statusJson.ToString(), "what 'relight status' shows"),
                 new ReportEntry("doctor.json", doctorJson.ToString(), "what 'relight doctor' shows"),
@@ -418,6 +502,7 @@ public static class RelightApp
             verify,
             uninstall,
             restoreCommand,
+            run,
             report,
             about,
         };

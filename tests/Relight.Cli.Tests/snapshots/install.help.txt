@@ -9,14 +9,16 @@ Options:
   --crash-fixes <on|off>               The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).
   --without-graphics-fix               The same as --graphics-fix off.
   --without-crash-fixes                The same as --crash-fixes off.
-  --resolution <size>                  Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.
+  --resolution <size>                  Widescreen: one of 1920x1080, 1920x1200, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.
   --ui-scale <auto|off>                EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by a whole number for the screen size (needs --resolution); other screens will look mismatched. 'off' keeps the original size. Not given: keep what is set up.
   --save-fix <observe|on|off>          EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.
   --json                               Print the result as JSON (for scripts; see docs/json.md).
   --dry-run                            Show what would be done, then stop without changing anything.
   -y, --yes                            Do it without asking (needed when there is no terminal).
   --no-input                           Never ask a question; refuse instead.
-  --verbosity <quiet|normal|detailed>  How much to print: quiet, normal or detailed (every change with its fingerprints). [default: normal]
+  --verbosity <quiet|normal|detailed>  How much to print: quiet, normal or detailed (every change with its fingerprints). The short forms q, n, d and the names minimal and diagnostic used by other tools are understood too. [default: normal]
+  -q, --quiet                          The same as --verbosity quiet.
+  -v, --verbose                        The same as --verbosity detailed.
   -?, -h, --help                       Show help and usage information
   --game-dir <folder>                  Use this game folder instead of looking in Steam.
   --no-color                           Plain text, no colour.

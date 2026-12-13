@@ -126,6 +126,24 @@ public sealed class FakeLock : IInstanceLock
     }
 }
 
+/// <summary>A pretend "start the game": remembers how it was asked, and lets a test say what the game then does.</summary>
+public sealed class FakeLauncher : IGameLauncher
+{
+    public bool Available { get; set; } = true;
+
+    /// <summary>Every start asked for: the folder and, when through Steam, Steam's number for the game.</summary>
+    public List<(string GamePath, string? SteamAppId)> Started { get; } = [];
+
+    /// <summary>Run when the game is started (for example: mark it as running, write the loader's log).</summary>
+    public Action? OnStart { get; set; }
+
+    public void Start(string gamePath, string exeName, string? steamAppId)
+    {
+        Started.Add((gamePath, steamAppId));
+        OnStart?.Invoke();
+    }
+}
+
 /// <summary>A pretend Windows crash record.</summary>
 public sealed class FakeCrashLog : ICrashLog
 {

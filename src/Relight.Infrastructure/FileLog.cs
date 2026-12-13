@@ -11,7 +11,9 @@ namespace Relight.Infrastructure;
 /// </summary>
 public sealed class FileLog(IFileSystem files, IEnvironment environment, TimeProvider clock) : ILogger
 {
+    private const int KeepDays = 30;
     private readonly Lock gate = new();
+    private bool tidied;
 
     /// <inheritdoc />
     public IDisposable? BeginScope<TState>(TState state)
@@ -41,6 +43,21 @@ public sealed class FileLog(IFileSystem files, IEnvironment environment, TimePro
             lock (gate)
             {
                 files.Directory.CreateDirectory(folder);
+                if (!tidied)
+                {
+                    // Once per run: Relight's own old logs and crash files go after a month.
+                    tidied = true;
+                    foreach (var old in files.Directory.EnumerateFiles(folder).Where(f =>
+                    {
+                        var name = files.Path.GetFileName(f);
+                        return ((name.StartsWith("relight-", StringComparison.Ordinal) && name.EndsWith(".log", StringComparison.Ordinal)) || (name.StartsWith("crash-", StringComparison.Ordinal) && name.EndsWith(".txt", StringComparison.Ordinal)))
+                            && files.File.GetLastWriteTimeUtc(f) < now.UtcDateTime.AddDays(-KeepDays);
+                    }).ToList())
+                    {
+                        files.File.Delete(old);
+                    }
+                }
+
                 files.File.AppendAllText(files.Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"relight-{now:yyyyMMdd}.log")), line + "\n");
             }
         }

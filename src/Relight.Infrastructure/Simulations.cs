@@ -52,3 +52,15 @@ public sealed class SimulatedCrashLog : ICrashLog
     /// <inheritdoc />
     public IReadOnlyList<CrashRecord> Recent(string exeName, string loaderName, DateTimeOffset since) => [];
 }
+
+/// <summary>Stand-in for starting the game on systems where it cannot run.</summary>
+public sealed class SimulatedGameLauncher : IGameLauncher
+{
+    /// <inheritdoc />
+    public bool Available => false;
+
+    /// <inheritdoc />
+    public void Start(string gamePath, string exeName, string? steamAppId)
+    {
+    }
+}

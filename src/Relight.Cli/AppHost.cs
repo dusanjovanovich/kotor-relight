@@ -27,4 +27,7 @@ public sealed record AppHost(
     bool ForceColor = false,
     bool OwnWindow = false,
     ICrashLog? Crashes = null,
+    IGameLauncher? Launcher = null,
+    string Commit = "",
+    Func<TimeSpan, CancellationToken, Task>? Delay = null,
     CancellationToken Cancel = default);

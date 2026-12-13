@@ -689,4 +689,160 @@ public class BehaviourTests
         Assert.Contains("memory bookkeeping damaged", result.Out, StringComparison.Ordinal);
         Assert.Contains("--save-fix off", result.Out, StringComparison.Ordinal);
     }
+
+    private const string GoodLog = "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit\r\n";
+
+    [Fact]
+    public async Task Run_starts_the_game_through_steam_waits_until_it_is_closed_and_shows_what_happened()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var waits = 0;
+        game.Launcher.OnStart = () => { }; // Steam takes a moment: the game is not there at once
+        game.OnWait = () =>
+        {
+            waits++;
+            if (waits == 3)
+            {
+                game.Processes.Running.Add("swkotor");                       // the game appears
+            }
+            else if (waits == 8)
+            {
+                game.Add("relight/relight.log", GoodLog);                    // it ran, and was closed
+                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Processes.Running.Clear();
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run"]);
+
+        Assert.Equal(0, result.ExitCode);
+        var started = Assert.Single(game.Launcher.Started);
+        Assert.Equal("32370", started.SteamAppId);
+        Assert.Contains("Asked Steam to start the game", result.Out, StringComparison.Ordinal);
+        Assert.Contains("The game has been closed", result.Out, StringComparison.Ordinal);
+        Assert.Contains("crash guards applied", result.Out, StringComparison.Ordinal);
+        Assert.Equal(8, waits);
+    }
+
+    [Fact]
+    public async Task Run_starts_a_copy_given_with_game_dir_directly_and_no_wait_returns_at_once()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--game-dir", game.GameFolder])).ExitCode);
+
+        var result = await CliRunner.Run(game, ["run", "--no-wait", "--game-dir", game.GameFolder]);
+
+        Assert.Equal(0, result.ExitCode);
+        var started = Assert.Single(game.Launcher.Started);
+        Assert.Null(started.SteamAppId);
+        Assert.Equal(game.GameFolder, started.GamePath);
+        Assert.Contains("Not waiting", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_refuses_what_makes_no_sense_and_starts_nothing()
+    {
+        var notInstalled = FakeGame.Create();
+        var first = await CliRunner.Run(notInstalled, ["run"]);
+        Assert.Equal(3, first.ExitCode);
+        Assert.Contains("not installed", first.Error, StringComparison.Ordinal);
+        Assert.Empty(notInstalled.Launcher.Started);
+
+        var running = FakeGame.Create();
+        running.Rig().Install();
+        running.Processes.Running.Add("swkotor");
+        Assert.Equal(3, (await CliRunner.Run(running, ["run"])).ExitCode);
+        Assert.Empty(running.Launcher.Started);
+
+        var reverted = FakeGame.Create();
+        reverted.Rig().Install();
+        reverted.SteamVerify();
+        var third = await CliRunner.Run(reverted, ["run"]);
+        Assert.Equal(3, third.ExitCode);
+        Assert.Contains("relight verify", third.Error, StringComparison.Ordinal);
+
+        var elsewhere = FakeGame.Create();
+        elsewhere.Rig().Install();
+        elsewhere.Launcher.Available = false;
+        Assert.Equal(3, (await CliRunner.Run(elsewhere, ["run"])).ExitCode);
+    }
+
+    [Fact]
+    public async Task Run_gives_up_waiting_for_a_game_that_never_appears_and_ctrl_c_only_stops_the_waiting()
+    {
+        var never = FakeGame.Create();
+        never.Rig().Install();
+        var waits = 0;
+        never.OnWait = () => waits++;
+        var gaveUp = await CliRunner.Run(never, ["run"]);
+        Assert.Equal(1, gaveUp.ExitCode);
+        Assert.Equal(180, waits);
+        Assert.Contains("did not appear within three minutes", gaveUp.Error, StringComparison.Ordinal);
+
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        using var stop = new CancellationTokenSource();
+        game.Stop = stop.Token;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var seen = 0;
+        game.OnWait = () =>
+        {
+            if (++seen == 4)
+            {
+                stop.Cancel(); // the user presses Ctrl+C while the game runs
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run"]);
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Contains("The game was left alone", result.Out, StringComparison.Ordinal);
+        Assert.Contains("swkotor", game.Processes.Running); // nothing stopped it
+    }
+
+    [Fact]
+    public async Task The_short_and_the_usual_verbosity_forms_are_understood()
+    {
+        foreach (var quiet in new string[][] { ["-q"], ["--quiet"], ["--verbosity", "q"], ["--verbosity", "minimal"] })
+        {
+            var result = await CliRunner.Run(FakeGame.Create(), ["install", "--yes", .. quiet]);
+            Assert.Equal(0, result.ExitCode);
+            Assert.Single(result.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        foreach (var loud in new string[][] { ["-v"], ["--verbose"], ["--verbosity", "d"], ["--verbosity", "diagnostic"] })
+        {
+            Assert.Contains("EXACTLY", (await CliRunner.Run(FakeGame.Create(), ["install", "--dry-run", .. loud])).Out, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(2, (await CliRunner.Run(FakeGame.Create(), ["status", "-q"])).ExitCode); // only where it means something
+    }
+
+    [Fact]
+    public async Task Relights_own_logs_older_than_a_month_are_cleared_and_nothing_else_in_that_folder()
+    {
+        var game = FakeGame.Create();
+        var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        game.Files.Directory.CreateDirectory(logs);
+        string Make(string name, int daysOld)
+        {
+            var path = game.Files.Path.Combine(logs, name);
+            game.Files.File.WriteAllText(path, "x");
+            game.Files.File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-daysOld));
+            return path;
+        }
+
+        var oldLog = Make("relight-20200101.log", 400);
+        var oldCrash = Make("crash-20200101-000000.txt", 400);
+        var recent = Make("relight-20261201.log", 3);
+        var theirs = Make("my-notes.txt", 400);
+
+        await CliRunner.Run(game, ["status"]);
+
+        Assert.False(game.Files.File.Exists(oldLog));
+        Assert.False(game.Files.File.Exists(oldCrash));
+        Assert.True(game.Files.File.Exists(recent));
+        Assert.True(game.Files.File.Exists(theirs));
+    }
 }
