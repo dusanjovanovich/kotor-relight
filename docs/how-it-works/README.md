@@ -27,6 +27,7 @@ Read the chapters in order the first time. Each one builds on the terms of the o
 | 7 | [Widescreen](07-widescreen.md) | What the engine assumes about screen size, the one change M3 makes, and what the interface still needs | engine half full; interface half short, expanded in M4 |
 | 8 | [How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md) | Method, tools, what is proven and what is only inferred | full |
 | 9 | [What Relight changes on your PC](09-what-relight-changes-on-your-pc.md) | The exact inventory, the commands and `--resolution`, the journal, how undo decides, the crash guard | full |
+| 10 | [How the game draws its interface](10-how-the-interface-is-drawn.md) | Menus as small drawings centred on a big screen, how Relight enlarges them, how the game ends up calling Relight, what the first wave leaves out | first wave (M4) |
 
 If you only want to know whether the tool is safe to run, read chapter 9 first and come back.
 

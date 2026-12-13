@@ -6,6 +6,26 @@ All notable changes to Relight are written here, in the style of
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+A first version of interface scaling. Built and tested on a pretend PC; not yet run on a real game.
+
+### Added
+
+- `relight install --ui-scale auto|off` (needs `--resolution`): the game's full-screen menus and
+  text enlarged by two (1920x1080, 1920x1200) or four (3840x2160). Not covered yet, and
+  mismatched with it on: the main menu, the in-game HUD, popups, tooltips, dialogue.
+- The loader logs every panel the game loads, with its size and layout name, and whether it was
+  enlarged or why not.
+- The crash guard treats the scaler separately: if the game dies with it in, only the scaler is
+  switched off.
+- A third self-test script for the scaler.
+
+### Fixed
+
+- The stand-in game used by the self-tests had its own code compiled into its wrapper section,
+  so the widescreen self-test of 0.2.0 could not reach the start gate. Use 0.3.0's self-tests.
+
 ## [0.2.0] - 2026-12-12
 
 Widescreen for the engine. Built and tested on a pretend PC; not yet run on a real game.

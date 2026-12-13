@@ -205,7 +205,8 @@ the item's fingerprint. A build without the loader says `Complete == false` and 
 |---|---|
 | `proxy.def` | The 59 forwards to `relight_bink.dll`, and the marker export |
 | `loader.c` | The only file that talks to Windows: `DllEntry` (config, start gate), the thread, the image check, loading the pinned fix, applying groups, the log |
-| `patches.c` | The patch groups as data: `memfix` (four stub sites) and `wide` (one in-place site with two values), and the builder that turns a group into bytes |
+| `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `ui`, `uifonts`, `uirows`, `uinames` (the interface), and the builder that turns a group into bytes, including the call-site wrapper |
+| `ui.c`, `ui.h` | What the game calls: the panel, font and layout-name functions, and the ring their notes go to |
 | `cfg.c` | `relight.cfg`: switches and numbers; the list of sizes the loader accepts |
 | `imports.c` | Finds an import slot by name in a program mapped in memory |
 | `guard.c` | The crash guard's rule, from the previous log |
@@ -215,21 +216,34 @@ the item's fingerprint. A build without the loader says `Complete == false` and 
 
 Everything except `loader.c` is portable C with unit tests in `native/tests/host_tests.c`.
 
-The log, `relight\relight.log` (version 2), is what `StateReader` parses. In order:
+The log, `relight\relight.log` (version 3), is what `StateReader` parses. In order:
 
 ```
-relight-loader 2 strikes=N
+relight-loader 3 strikes=N ui=on|off
 stopped: <why>                          (then nothing else but "done")
 k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg
 gate reached | gate missed              (only when widescreen is on)
 applying
 memfix applied 4/4 waited=N ms | memfix not applied: ... | memfix off in relight.cfg
 wide applied WxH | wide not applied: ... | wide off
+ui off | ui skipped: ... | ui not applied: ... | applying ui, then:
+  ui applied s=2|4
+  uifonts applied | uifonts off         uirows context 0x...: <12 bytes>  (x16)
+  uirows applied 16/16 | uirows off     uinames applied
 gate released held=N ms                 (only after "gate reached")
 done
-healthy                                 (30 s later, if the game is still running)
+layout 0xPANEL <name>                   (every few seconds, as the game loads panels)
+panel 0xPANEL l,t,w,h controls=N scaled | left: <why>
+font <name> scaled
+healthy                                 (30 s after start, if the game is still running)
 exit                                    (when the game closes normally)
 ```
+
+**Call sites.** A site of kind `RL_CALL` is replaced by a jump to a wrapper built at run time:
+`pushfd, pushad, cld, push esp, mov eax,<our function>, call eax, add esp,4, popad, popfd`,
+then the site's original bytes, then a jump back. Our function gets one pointer, `struct
+rl_frame`: the saved registers, with the game's stack right behind. It may read; it changes
+nothing there.
 
 `native/diag/` documents a separate build of the same source with one extra step
 (`-DRELIGHT_DIAG`), for the save-leak question. `eng/native.ps1` builds it apart and checks the

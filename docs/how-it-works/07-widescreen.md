@@ -294,6 +294,12 @@ first use in upstream's cache building, which the new design must avoid.
 | Movies | Upstream has an open report of black movies on one Windows 7 / AMD setup. |
 | Arithmetic at our sizes | Our code review found no number overflow at 3840x2160 and no rounding fault specific to 1920x1200. That was reading, not running. |
 
+## After M4's first wave
+
+The game's full-screen menus and its text can be enlarged by a whole number with
+`--ui-scale auto`: [chapter 10](10-how-the-interface-is-drawn.md) explains how, and which screens
+are not covered yet.
+
 ## How we know
 
 | Fact | Source | Checked by us? |

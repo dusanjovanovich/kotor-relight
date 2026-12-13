@@ -126,6 +126,28 @@ the list builds nothing; golden bytes for the three sizes);
 `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes`; scenarios in
 `eng/wine-test.ps1`.
 
+### 8a. Code of ours that the game calls (the interface scaler)
+
+From M4 the game calls three functions of Relight's from inside its own: when a panel has
+finished loading, when a font's settings were read, and (for the log only) when a panel starts
+loading. The rules for them, each enforced by a unit test against made-up memory:
+
+- look at everything first, change nothing unless all of it is as documented;
+- touch only what can be recognised: a panel that is exactly 640x480, a control whose function
+  table lies in the game and that belongs to this panel, a font whose name is a font's;
+- never the same panel or font twice; never from inside another call of ours; never on a second thread;
+- no files, no memory allocation, no waiting, no floating point: notes go to a ring that the
+  loader's thread writes to the log;
+- the wrapper restores every register and the flags before the game's own instructions run.
+
+What this cannot guarantee: that the documented offsets are right for this game. If they are
+wrong in a way the checks do not see, the game can crash in a menu. The scaler is therefore
+opt-in, has its own stricter crash guard, and is removed by one command.
+
+*Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring` in
+`native/tests/host_tests.c`; `eng/native.ps1` ("no floating-point or SSE instruction in the
+loader": the built DLL is disassembled and searched).
+
 ### 9. Kill switch and crash guard
 
 `enabled=0` in `relight\relight.cfg` turns the loader off without uninstalling; a missing or
@@ -140,6 +162,9 @@ previous log has `applying` and neither of the others, that start died early. Th
  next start            -> tries again
  two in a row          -> stays off until `relight install` is run (it removes the log)
 ```
+
+The interface scaler is judged on its own: a start that dies after `applying ui` switches only
+the scaler off, at once, and it stays off until `relight install`. Everything else keeps working.
 
 `relight status`, `doctor` and `verify` say which of these happened and what to do. Limits, said
 plainly: a crash after the first half minute is not noticed, and ending the game from Task

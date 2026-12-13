@@ -325,6 +325,15 @@ half minute counts as a strike (the next start runs without Relight once; harmle
 Known limit: if `relight_bink.dll` is deleted while the loader is in place, Windows refuses to start the
 game (chapter 4). `relight doctor` says so; `relight install`, `relight uninstall` or Steam's verify fixes it.
 
+## The interface scaler (M4, first wave)
+
+`relight install --resolution native --ui-scale auto` adds three lines to `relight\relight.cfg`
+(`ui=2` or `ui=4`, `uifonts=1`, `uirows=1`) and nothing else on disk. The enlarging happens in
+memory each time the game starts ([chapter 10](10-how-the-interface-is-drawn.md)).
+`--ui-scale off` takes the lines out again. Setting `ui=0` by hand has the same effect for the
+next start. If the game dies with the scaler in, the loader leaves the scaler off from then on
+and `relight verify` says so; `relight install` switches it back on.
+
 ## How we know
 
 | Fact | Source | Checked by us? |

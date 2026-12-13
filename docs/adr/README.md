@@ -19,3 +19,4 @@ the old one's status to `superseded by NNNN`; do not rewrite it. Small calls go 
 | [0011](0011-bundled-binary.md) | The one third-party binary is committed, pinned and embedded |
 | [0012](0012-payload-and-release-toolchain.md) | The loader is built with clang everywhere and embedded in the tool |
 | [0013](0013-start-gate.md) | A start gate instead of pausing threads; widescreen is one small patch |
+| [0014](0014-interface-first-wave.md) | The interface is enlarged per control, by a whole number, in a first wave built unseen |

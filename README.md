@@ -9,10 +9,11 @@ the game's exe on disk, and everything it does can be undone.
 
 ## Status: early, not yet tried on a real game
 
-This is milestone M3 of five ([docs/plan.md](docs/plan.md)). The tool installs Synchro's graphics
-fix for modern drivers and four crash guards, and, if you ask for it, runs the game at your
-screen's size (1920x1080, 1920x1200 or 3840x2160). The game's menus and HUD keep their original
-size for now: small and centred. Rescaling them is M4.
+This is milestone M4 (first wave) of five ([docs/plan.md](docs/plan.md)). The tool installs
+Synchro's graphics fix for modern drivers and four crash guards, and, if you ask for it, runs the
+game at your screen's size (1920x1080, 1920x1200 or 3840x2160). A first version of interface
+scaling (`--ui-scale auto`) enlarges the game's full-screen menus and text by two or four; the
+main menu, the in-game HUD, popups and dialogue are not covered yet and look mismatched with it on.
 
 **Everything has been built and tested on a pretend PC only.** The part that runs inside the game
 has not yet been run inside the game. The first real test is the owner's
@@ -26,6 +27,7 @@ untested.
 | `relight doctor` | Health checks, with advice for each problem | no |
 | `relight install` | Shows a plan, asks, then installs. Also repairs and updates | yes |
 | `relight install --resolution native` | The same, with the game at the screen's size (`off` switches that back) | yes |
+| `relight install --resolution native --ui-scale auto` | And the game's menus and text enlarged (first version; `--ui-scale off` switches that back) | yes |
 | `relight verify` | Checks an install and reads what happened the last time the game started | no |
 | `relight uninstall` | Puts back what install changed | yes |
 | `relight restore` | Uninstall, and the game's settings file back exactly as it was | yes |

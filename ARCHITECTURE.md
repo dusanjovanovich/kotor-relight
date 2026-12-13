@@ -89,7 +89,9 @@ then, each time the game starts:
         └─ one thread: crash guard ──► check the game ──► load the pinned fix
                        ──► wait: the game's first own call is held at the gate
                            (or, without a gate, until Steam has unwrapped the code)
-                       ──► patch groups, each all or none: crash guards, widescreen
+                       ──► patch groups, each all or none: crash guards, widescreen,
+                           and (opt-in) the interface scaler, whose three hooks the game
+                           then calls itself when it loads a panel or a font
                        ──► release the gate ──► relight\relight.log
                            (read back by status, doctor, verify)
 ```
@@ -102,6 +104,7 @@ then, each time the game starts:
 | A new health check | `src/Relight.Core/Doctor/Checks.cs`, registered in `RelightApp.BuildServices` | `add-check` skill |
 | A new exe build or mod signature | `src/Relight.Core/Profiles/kotor1-steam.json` | data only; add a test |
 | A new engine patch | a site in a group in `native/loader/patches.c`, with a unit test of its bytes | all-or-nothing per group |
+| Code the game should call | a call site in `patches.c` and a function in `native/loader/ui.c`, with unit tests of every refusal against made-up memory | ADR 0014 |
 | Something that touches Windows | a port in `Core/Ports`, an adapter in `Infrastructure.Windows`, a fake in `tests/Relight.TestKit` | |
 | Colours, symbols | `src/Relight.Cli/Terminal/Theme.cs` only | |
 | A command that changes something | as above, through `ChangeFlow` and `ChangeEngine`; new steps are `JournalOp`s | never write any other way |

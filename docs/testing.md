@@ -8,8 +8,8 @@
 | Command line | `tests/Relight.Cli.Tests` | Real argument parsing and real drawing, in-process, against a fake PC; output pinned by snapshots | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes | `verify` |
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser (switches and numbers), the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input, the crash guard's rule, no shared page with the graphics fix | `verify` |
-| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports seventeen `kernel32.dll` functions and nothing else, carries the pin, and links to the same bytes twice | `verify` |
-| Loader run | `eng/wine-test.ps1` | The loader inside a stand-in game: fourteen scenarios. Needs Windows or Wine; otherwise it prints `skip` in the gate output | `verify` |
+| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports eighteen `kernel32.dll` functions and nothing else, carries the pin, and links to the same bytes twice | `verify` |
+| Loader run | `eng/wine-test.ps1` | The loader inside a stand-in game: eighteen scenarios. Needs Windows or Wine; otherwise it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -121,7 +121,9 @@ snapshot, an unformatted file, an edit to a lock file; for M2: a jump distance o
 renamed forward, an extra import, a changed manifest digit, the loader swapped in before the
 original is kept, the ini written as UTF-8, the confirmation rule dropped; for M3: the stub
 builder no longer checking the size list, the crash guard never staying off, the loader's size
-list differing from the installer's, the refresh rate always 60).
+list differing from the installer's, the refresh rate always 60; for M4: the wrapper replaying
+the original bytes before the flags are restored, a control of another panel accepted, the
+credits fonts scaled).
 
 ## What cannot be tested here
 
@@ -175,6 +177,23 @@ Do the M2 steps first: M3 builds on them. Then, with Relight installed:
 
 If step 15 says `gate missed` or "too late": widescreen did not apply on that start and the game
 ran small. Send the log; that is open question 4, and the answer decides the next step.
+
+### The interface (M4, first wave), after widescreen works
+
+| # | Do | What proves it worked |
+|---|---|---|
+| 22 | From the self-test zip: `run-selftest-ui.cmd` | `fakegame: PASS`; the log has `gate reached`, `applying ui`, `ui applied s=2`, `uifonts applied`, `uirows applied 16/16` |
+| 23 | `relight install --resolution native --ui-scale auto` | The plan says "interface x2" (x4 on the 4K monitor) and lists what the first version does not cover |
+| 24 | Start the game. Expect the main menu to look wrong (large text, original-size boxes). Load a save | The game starts and a save loads |
+| 25 | Open inventory, character sheet, journal, map, options, equipment; click buttons, scroll lists | These full-screen menus are twice the size, centred, readable; clicks land on what they point at |
+| 26 | Play a few minutes: a conversation, a fight, a level-up if one is due; save, quit, start, load | Note every screen that looks wrong or misbehaves; a screenshot of each is the best report |
+| 27 | `relight verify`, then send back `relight\relight.log`, `relight status --json` and the screenshots | "interface x2 with text: N menu(s) enlarged, M panel(s) left". The log's `layout` and `panel` lines are the specification for the second wave |
+
+If the game crashes with the scaler on: start it again. `relight verify` then says the scaler was
+switched off by the crash guard; the rest of Relight keeps working. `relight install --ui-scale off`
+removes it for good; `relight install` alone switches it back on for another try.
+
+To test the menus without the enlarged text, set `uifonts=0` in `relight\relight.cfg` (and back to 1).
 
 ### The save-leak diagnostic (optional)
 

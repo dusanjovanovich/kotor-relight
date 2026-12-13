@@ -30,7 +30,7 @@ if (Get-Command cc -ErrorAction SilentlyContinue) {
     Write-Output 'native: host tests skipped (no C compiler)'
 }
 
-$tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj'
+$tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump'
 $missing = $tools | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
 if ($missing) { Write-Output "native: cross-build SKIPPED (not installed: $($missing -join ', ')). Install with: brew install llvm lld"; exit 0 }
 
@@ -107,6 +107,7 @@ $checks = [ordered]@{
     'loader exports nothing else but RelightLoader'      = $exportNames.Count -eq 60 -and 'RelightLoader' -in $exportNames
     'loader carries the pinned fingerprint'              = $dllText.Contains($pinText)
     'pin matches third_party/k1dc/MANIFEST.json'         = (Sha $pinned) -eq $manifest.sha256 -and (Get-Item $pinned).Length -eq $manifest.size
+    'no floating-point or SSE instruction in the loader'  = -not ((llvm-objdump -d "$out/binkw32.dll") -match '\b(xmm\d|mm\d|st\(\d\))|\tf(ld|st|add|sub|mul|div|xch|comp?)')
     'the shipped loader has no diagnostic code'          = -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('diag-saveleak')))
     'the diagnostic build is a separate file with it'    = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/diag/binkw32.dll")).Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('relight diagnostic 1')))
     'test loader does not carry the real pin'            = -not [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32-test.dll")).Contains($pinText)
