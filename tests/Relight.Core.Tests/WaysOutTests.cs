@@ -185,7 +185,7 @@ public class WaysOutTests
     }
 
     /// <summary>Ways a record on disk can be damaged or edited so that, believed, it would make undo do harm (H-C4).</summary>
-    public static TheoryData<string> DamagedRecords => ["an ini change names the exe", "an ini change names another top-level file", "a section with a bracket", "a section with a line break", "a key with an equals sign", "a key with a line break", "a value with a line break", "a null change", "a change without a target", "a change without its value", "an ini change without a key", "an original fingerprint that is not one", "a file fingerprint that is not one", "an empty game path", "a phase that is not one", "a registry change for another word", "a registry value with a line break"];
+    public static TheoryData<string> DamagedRecords => ["an ini change names the exe", "an ini change names another top-level file", "a section with a bracket", "a section with a line break", "a key with an equals sign", "a key with a line break", "a value with a line break", "a null change", "a change without a target", "a change without its value", "an ini change without a key", "an original fingerprint that is not one", "a file fingerprint that is not one", "an empty game path", "a phase that is not one", "a registry change for another word", "a registry value with a line break", "a registry change for another exe in the game folder"];
 
     private static void Damage(System.Text.Json.Nodes.JsonObject journal, string how)
     {
@@ -243,6 +243,11 @@ public class WaysOutTests
             case "a registry change for another word":
                 // Undo writes "before" into the exe's compatibility flags: only Relight's own word is believed.
                 ops.Select(o => o!.AsObject()).First(o => (string?)o["kind"] == "RegistryToken")["key"] = "RUNASADMIN";
+                break;
+            case "a registry change for another exe in the game folder":
+                // Undo would take a word out of another program's flags: only the game's own exe is believed (M5e A3).
+                var flag = ops.Select(o => o!.AsObject()).First(o => (string?)o["kind"] == "RegistryToken");
+                flag["target"] = ((string)flag["target"]!).Replace("swkotor.exe", "swupdate.exe", StringComparison.Ordinal);
                 break;
             case "a registry value with a line break":
                 ops.Select(o => o!.AsObject()).First(o => (string?)o["kind"] == "RegistryToken")["before"] = "~ WIN98\nRUNASADMIN";

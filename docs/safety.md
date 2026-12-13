@@ -79,7 +79,8 @@ guesses: a file is removed only if it is still exactly what Relight wrote, a set
 only if it still holds Relight's value. The journal itself is not trusted blindly: one that names
 another folder, or any file that is not one of Relight's own, is rejected; so is one with an empty
 entry, a fingerprint that is not a SHA-256, or an ini change outside `swkotor.ini` or with a line
-break, `]` or `=` in a section or key name, or a removed compatibility mode that is not an old
+break, `]` or `=` in a section or key name, a registry change for any value but the one named
+after the game's exe, or a removed compatibility mode that is not an old
 compatibility mode, was not in the value it was taken from, or is still in the value Relight left. A file is put back as the game's own video library only
 if it has the recorded fingerprint and is a library with its own code, never Relight's loader. The
 backup of `swkotor.ini` is put back by `restore` only if it has the fingerprint recorded with it,

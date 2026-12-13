@@ -202,13 +202,15 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             // reads back as written: nothing that ends a line, closes a section name or starts a value.
             static bool Plain(string? name) => !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(['\r', '\n', ']', '=']) < 0;
             static bool OneLine(string? value) => value is null || value.IndexOfAny(['\r', '\n']) < 0;
+            // A registry change names the value of the game's own exe, exactly: nothing else in the folder (M5e A3).
+            bool TheExe(string target) => target.IndexOf('\0', StringComparison.Ordinal) < 0 && string.Equals(files.Path.GetFullPath(target), files.Path.Combine(game, profiles.Profile.ExeName), StringComparison.OrdinalIgnoreCase);
             var ok = op.Kind switch
             {
                 OpKind.File => GameFiles.Installed.Contains(op.Target) && Fingerprint(op.After) && (op.Before is null || Fingerprint(op.Before)) && (op.Prior is null || Fingerprint(op.Prior)),
                 OpKind.IniKey => string.Equals(op.Target, profiles.Profile.IniName, StringComparison.OrdinalIgnoreCase) && Plain(op.Section) && Plain(op.Key) && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior),
                 OpKind.RegistryTokenRemoved => op.Key is not null && GameFiles.IsCompatibilityMode(op.Key) && op.Before is not null && StateReader.HasToken(op.Before, op.Key) && !StateReader.HasToken(op.After, op.Key)
-                    && OneLine(op.Before) && OneLine(op.After) && op.Prior is null && string.Equals(files.Path.GetFullPath(op.Target), files.Path.Combine(game, profiles.Profile.ExeName), StringComparison.OrdinalIgnoreCase),
-                OpKind.RegistryToken => op.Key == GameFiles.DpiToken && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior) && string.Equals(Trim(files.Path.GetDirectoryName(op.Target) ?? string.Empty), game, StringComparison.OrdinalIgnoreCase),
+                    && OneLine(op.Before) && OneLine(op.After) && op.Prior is null && TheExe(op.Target),
+                OpKind.RegistryToken => op.Key == GameFiles.DpiToken && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior) && TheExe(op.Target),
                 _ => false,
             };
             if (!ok)

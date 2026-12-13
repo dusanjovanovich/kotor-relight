@@ -29,6 +29,8 @@ their tags are never pushed.
   `games\<id>` in its data folder) makes `install`, `uninstall` and `restore` refuse, naming it.
   Deleting a folder of Relight's (a saves copy, its data for a game) removes a link inside it as
   a link and never touches what it points to (before, read-only flags were cleared through it).
+- A record whose registry change names anything but the game's exe exactly (another program in
+  the game folder, say) is not believed; before, any file in the game folder passed.
 
 ### Changed
 
