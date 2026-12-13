@@ -143,7 +143,7 @@ public static partial class RelightApp
         var report = ReportCommand(kit);
         var about = AboutCommand(kit);
 
-        var root = new RootCommand("Relight - Knights of the Old Republic (Steam) on modern Windows PCs.\n\nExit codes: 0 done; 1 a check failed or a change was undone; 2 the command line was not understood; 3 refused, nothing changed; 4 incomplete, see the output; 70 a fault in Relight itself (a crash file says more); 130 cancelled.")
+        var root = new RootCommand("Relight - Knights of the Old Republic (Steam), reforged for modern Windows.\n\nExit codes: 0 done; 1 a check failed or a change was undone; 2 the command line was not understood; 3 refused, nothing changed; 4 incomplete, see the output; 70 a fault in Relight itself (a crash file says more); 130 cancelled.")
         {
             gameDir,
             noColor,

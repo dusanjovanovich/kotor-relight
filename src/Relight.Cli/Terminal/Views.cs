@@ -13,40 +13,26 @@ namespace Relight.Cli.Terminal;
 /// </summary>
 internal static class HomeView
 {
-    private const string Tagline = "Knights of the Old Republic on modern Windows PCs.";
+    private const string Tagline = "Knights of the Old Republic, reforged for modern Windows";
 
-    /// <summary>The emblem and the name line beside the tagline must both fit without wrapping.</summary>
-    private static int WideEnough => Math.Max(Emblem.Indent + Emblem.Width, "RELIGHT  ".Length + Tagline.Length);
+    /// <summary>The emblem and the tagline must both fit without wrapping.</summary>
+    private static int WideEnough => Emblem.Indent + Math.Max(Emblem.Width, Tagline.Length + 1);
 
     public static void Render(Screen screen, string version, bool windows)
     {
         // In PowerShell a program in the current folder is started with ".\" in front.
         var relight = windows ? ".\\relight" : "relight";
-        var full = screen.Rich && screen.Console.Profile.Width >= WideEnough;
-        if (full)
+        if (screen.Rich && screen.Console.Profile.Width >= WideEnough)
         {
-            Emblem.Render(screen);
-            screen.Line($"{Theme.Bold(Theme.Accent, "RELIGHT")}  {Markup.Escape(Tagline)}");
-            screen.Line(screen.Muted($"Version {version}. Every change it makes can be undone."));
-        }
-        else
-        {
-            screen.Line("RELIGHT");
-            screen.Line();
-            screen.Line($"{screen.Strong("Relight")} {screen.Muted(version)}  {screen.Muted("Knights of the Old Republic on modern Windows PCs")}");
+            Full(screen, version, relight);
+            return;
         }
 
+        screen.Line("RELIGHT");
         screen.Line();
-        if (full)
-        {
-            // The full screen keeps to one blue: a plain heading, plain commands behind a dim prompt sign.
-            screen.Line(Theme.Bold("GET STARTED"));
-        }
-        else
-        {
-            screen.Heading("Get started");
-        }
-
+        screen.Line($"{screen.Strong("Relight")} {screen.Muted(version)}  {screen.Muted(Tagline)}");
+        screen.Line();
+        screen.Heading("Get started");
         var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
         foreach (var (command, what) in new[]
         {
@@ -55,13 +41,44 @@ internal static class HomeView
             ("--help", "Every command and option"),
         })
         {
-            var prompt = full ? Theme.Paint(Theme.Dim, "$") + " " + Markup.Escape($"{relight} {command}") : screen.Muted("$") + " " + screen.Strong($"{relight} {command}");
-            grid.AddRow(prompt, Markup.Escape(what));
+            grid.AddRow(screen.Muted("$") + " " + screen.Strong($"{relight} {command}"), Markup.Escape(what));
         }
 
         screen.Console.Write(grid);
         screen.Line();
         screen.Line(screen.Muted("Only install, uninstall and restore change anything, and each shows its plan and asks first."));
+    }
+
+    /// <summary>
+    /// The full screen keeps to one blue: the letter-spaced name, then plain text, a bold heading with a
+    /// thin rule, plain commands behind a dim prompt sign and dim notes. No italics: the old Windows console has none.
+    /// </summary>
+    private static void Full(Screen screen, string version, string relight)
+    {
+        var indent = new string(' ', Emblem.Indent);
+        Emblem.Render(screen);
+        screen.Line(indent + Theme.Bold(Theme.Accent, string.Join(' ', "RELIGHT".ToCharArray())));
+        screen.Line(indent + Markup.Escape(Tagline + "."));
+        screen.Line(indent + screen.Muted($"v{version}  {screen.Glyphs.Separator}  every change can be undone"));
+        screen.Line();
+        const string heading = "GET STARTED ";
+        var rule = string.Concat(Enumerable.Repeat(screen.Glyphs.Rule, Math.Max(3, Emblem.Width - heading.Length)));
+        screen.Line(indent + Theme.Bold(heading) + Theme.Paint(Theme.Dim, rule));
+        var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(Emblem.Indent + 2).PadRight(4)).AddColumn();
+        foreach (var (command, what) in new[]
+        {
+            ("doctor", "check the game and this PC"),
+            ("install", "show the plan, ask, then install"),
+            ("--help", "every command and option"),
+        })
+        {
+            grid.AddRow(Theme.Paint(Theme.Dim, "$") + " " + Markup.Escape($"{relight} {command}"), screen.Muted(what));
+        }
+
+        screen.Console.Write(grid);
+        screen.Line();
+        screen.Line(indent + screen.Muted("Only install, uninstall and restore change anything."));
+        screen.Line(indent + screen.Muted("Each one shows its plan and asks first."));
     }
 }
 

@@ -1,6 +1,6 @@
 RELIGHT
 
-Relight 0.0.0-test  Knights of the Old Republic on modern Windows PCs
+Relight 0.0.0-test  Knights of the Old Republic, reforged for modern Windows
 
 GET STARTED
   $ .\relight doctor    Check the game and this PC; changes nothing

@@ -36,9 +36,9 @@ internal static class Theme
 }
 
 /// <summary>Symbols, with a plain-text set for pipes, files and terminals without colour.</summary>
-internal sealed record Glyphs(string Pass, string Warn, string Fail, string Skip, string Bullet, string Rule)
+internal sealed record Glyphs(string Pass, string Warn, string Fail, string Skip, string Bullet, string Rule, string Separator)
 {
-    public static readonly Glyphs Rich = new("✓", "!", "✗", "–", "›", "─");
+    public static readonly Glyphs Rich = new("✓", "!", "✗", "–", "›", "─", "·");
 
-    public static readonly Glyphs Plain = new("[ok]", "[warn]", "[FAIL]", "[skip]", "-", "-");
+    public static readonly Glyphs Plain = new("[ok]", "[warn]", "[FAIL]", "[skip]", "-", "-", "-");
 }

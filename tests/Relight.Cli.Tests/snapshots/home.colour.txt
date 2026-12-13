@@ -21,14 +21,16 @@
                       [38;2;37;81;132m=[0m[38;2;63;138;212m**[0m[38;2;37;81;132m=[0m
                        [38;2;47;109;179m++[0m
 
-[1;38;2;79;168;245mRELIGHT[0m  Knights of the Old Republic on modern Windows PCs.
-[38;2;138;143;152mVersion 0.0.0-test. Every change it makes can be undone.[0m
+  [1;38;2;79;168;245mR E L I G H T[0m
+  Knights of the Old Republic, reforged for modern Windows.
+  [38;2;138;143;152mv0.0.0-test  ·  every change can be undone[0m
 
-[1mGET STARTED[0m
-  [38;2;92;99;112m$[0m .\relight doctor    Check the game and this PC; changes nothing
-  [38;2;92;99;112m$[0m .\relight install   Show the plan, ask, then install
-  [38;2;92;99;112m$[0m .\relight --help    Every command and option
+  [1mGET STARTED [0m[38;2;92;99;112m────────────────────────────────[0m
+    [38;2;92;99;112m$[0m .\relight doctor     [38;2;138;143;152mcheck the game and this PC[0m
+    [38;2;92;99;112m$[0m .\relight install    [38;2;138;143;152mshow the plan, ask, then install[0m
+    [38;2;92;99;112m$[0m .\relight --help     [38;2;138;143;152mevery command and option[0m
 
-[38;2;138;143;152mOnly install, uninstall and restore change anything, and each shows its plan and asks first.[0m
+  [38;2;138;143;152mOnly install, uninstall and restore change anything.[0m
+  [38;2;138;143;152mEach one shows its plan and asks first.[0m
 
 --- exit 0
