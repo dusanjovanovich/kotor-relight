@@ -71,6 +71,21 @@ public sealed class Faults
     /// </summary>
     public bool WindowsRules { get; set; } = true;
 
+    /// <summary>
+    /// Folders that are links (junctions or symbolic links) to somewhere else. What the wrapped disk holds under such
+    /// a folder stands for the link's target, as seen through it: <see cref="FaultyFileSystem"/> reports the folder
+    /// with <see cref="FileAttributes.ReparsePoint"/>, a non-recursive delete of it removes the link only (as Windows
+    /// does), and every change made to anything under it is recorded in <see cref="ThroughLinks"/> (the in-memory
+    /// disk cannot model links itself).
+    /// </summary>
+    public HashSet<string> Links { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Every change made to a path inside one of <see cref="Links"/>: a change to the link's target.</summary>
+    public List<string> ThroughLinks { get; } = [];
+
+    /// <summary>True for a path strictly inside one of <see cref="Links"/>.</summary>
+    internal bool InsideLink(string path) => Links.Any(link => path.Length > link.Length && path.StartsWith(link, StringComparison.Ordinal) && path[link.Length] is '/' or '\\');
+
     /// <summary>Called before each operation with its number and description (the end-to-end host kills itself here).</summary>
     public Action<int, string>? Watcher { get; set; }
 
@@ -87,6 +102,11 @@ public sealed class Faults
         var number = ++Count;
         var text = $"{number} {what} {string.Join(" -> ", paths)}";
         Seen.Add(text);
+        if (paths.Any(InsideLink))
+        {
+            ThroughLinks.Add(text);
+        }
+
         Watcher?.Invoke(number, text);
         if (paths.Any(failing.Contains))
         {
@@ -190,6 +210,32 @@ public sealed class FaultyFileSystem : IFileSystem
     }
 
     internal void CreatingFolder(string path) => Faults.Step("create folder", path);
+
+    /// <summary>A folder in <see cref="Faults.Links"/> carries the reparse-point flag, as a junction does on Windows.</summary>
+    internal FileAttributes Attributes(string path, FileAttributes attributes) => Faults.Links.Contains(path.TrimEnd('/', '\\')) ? attributes | FileAttributes.ReparsePoint : attributes;
+
+    /// <summary>
+    /// A non-recursive delete of a link removes the link, not its target: the in-memory disk holds the target's view
+    /// under it, which goes with the link. Returns true when it was a link (and is gone).
+    /// </summary>
+    internal bool DeletedLink(string path, bool recursive)
+    {
+        var link = path.TrimEnd('/', '\\');
+        if (recursive || !Faults.Links.Contains(link))
+        {
+            return false;
+        }
+
+        Faults.Step("delete link", link);
+        foreach (var seen in inner.Directory.EnumerateFiles(link, "*", SearchOption.AllDirectories).ToList())
+        {
+            inner.File.SetAttributes(seen, FileAttributes.Normal); // only the view through the link goes; the target keeps its flags
+        }
+
+        inner.Directory.Delete(link, recursive: true);
+        Faults.Links.Remove(link);
+        return true;
+    }
 
     internal void DeletingFolder(string path, bool recursive)
     {

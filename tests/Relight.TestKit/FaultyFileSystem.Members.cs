@@ -179,7 +179,7 @@ internal sealed partial class FaultyFile
 
     public bool Exists(string? path) => inner.Exists(path);
 
-    public FileAttributes GetAttributes(string path) => inner.GetAttributes(path);
+    public FileAttributes GetAttributes(string path) => owner.Attributes(path, inner.GetAttributes(path));
 
     public FileAttributes GetAttributes(SafeFileHandle fileHandle) => inner.GetAttributes(fileHandle);
 
@@ -508,12 +508,22 @@ internal sealed partial class FaultyDirectory
 
     public void Delete(string path)
     {
+        if (owner.DeletedLink(path, recursive: false))
+        {
+            return;
+        }
+
         owner.DeletingFolder(path, false);
         inner.Delete(path);
     }
 
     public void Delete(string path, bool recursive)
     {
+        if (owner.DeletedLink(path, recursive))
+        {
+            return;
+        }
+
         owner.DeletingFolder(path, recursive);
         inner.Delete(path, recursive);
     }

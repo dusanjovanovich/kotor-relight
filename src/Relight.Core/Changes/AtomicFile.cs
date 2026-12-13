@@ -73,7 +73,8 @@ public static class AtomicFile
     /// <summary>
     /// Deletes a folder and everything in it, clearing read-only flags first: a copy of the saves carries
     /// the flags of the files it was copied from, and Windows will not delete a read-only file (H-C1).
-    /// Does nothing if it is not there.
+    /// A junction or symbolic link inside it, or the folder itself being one, is deleted as a link: nothing it
+    /// points to is looked into, changed or deleted (M5e A3). Does nothing if it is not there.
     /// </summary>
     public static void DeleteFolder(IFileSystem files, string path)
     {
@@ -82,23 +83,44 @@ public static class AtomicFile
             return;
         }
 
-        Retry(() =>
+        Retry(() => DeleteTree(files, path));
+    }
+
+    /// <summary>True when a file or folder is a reparse point: a junction, a symbolic link (or another redirection).</summary>
+    public static bool IsLink(IFileSystem files, string path) =>
+        (files.Directory.Exists(path) || files.File.Exists(path)) && files.File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+
+    private static void DeleteTree(IFileSystem files, string path)
+    {
+        if (files.File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
         {
-            foreach (var file in files.Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).ToList())
+            files.Directory.Delete(path); // the link itself; Windows never follows it for this
+            return;
+        }
+
+        foreach (var entry in files.Directory.EnumerateFileSystemEntries(path).ToList())
+        {
+            var attributes = files.File.GetAttributes(entry);
+            if (attributes.HasFlag(FileAttributes.Directory))
             {
-                ClearReadOnly(files, file);
+                DeleteTree(files, entry);
+                continue;
             }
 
-            foreach (var folder in files.Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories).Prepend(path).ToList())
+            if (!attributes.HasFlag(FileAttributes.ReparsePoint))
             {
-                if (files.File.GetAttributes(folder).HasFlag(FileAttributes.ReadOnly))
-                {
-                    files.File.SetAttributes(folder, FileAttributes.Directory);
-                }
+                ClearReadOnly(files, entry); // a link's flags may be its target's: leave them
             }
 
-            files.Directory.Delete(path, recursive: true);
-        });
+            files.File.Delete(entry);
+        }
+
+        if (files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+        {
+            files.File.SetAttributes(path, FileAttributes.Directory);
+        }
+
+        files.Directory.Delete(path);
     }
 
     /// <summary>Deletes an empty folder (one whose read-only flag may be set). Does nothing if it is not there.</summary>

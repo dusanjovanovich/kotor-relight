@@ -410,6 +410,11 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         foreach (var child in files.Directory.EnumerateDirectories(folder).ToList())
         {
+            if (AtomicFile.IsLink(files, child))
+            {
+                continue; // a junction or link is not Relight's: never looked into (M5e A3)
+            }
+
             RemoveEmptyFolders(files, child);
             if (!files.Directory.EnumerateFileSystemEntries(child).Any())
             {

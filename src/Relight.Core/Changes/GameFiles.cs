@@ -38,6 +38,9 @@ public static class GameFiles
     /// <summary>The export by which Relight recognises its own loader.</summary>
     public const string MarkerExport = "RelightLoader";
 
+    /// <summary>The refusal when one of Relight's own folders is a junction or link: writes would land in another folder (M5e A3).</summary>
+    public static string LinkRefusal(string folder) => $"{folder} is a junction or link to another folder. Relight writes and deletes only in folders of its own, so it stops here. Delete that link (deleting a junction removes only the link, not the folder it points to), then run this again.";
+
     /// <summary>Why a changing command refuses an elevated run, and what to do (M5e A1). Shared by the planners and doctor.</summary>
     public const string ElevatedAdvice = "Close this terminal and run Relight from a normal, not-as-administrator terminal. An elevated run keeps its record in another profile, where a later uninstall cannot find it.";
 

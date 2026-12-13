@@ -23,6 +23,13 @@ their tags are never pushed.
   the high-DPI handling stay as they were. A mode set for all users is only warned about.
   A record with such a step is written in format 2, which an older Relight calls "newer".
 
+### Security
+
+- A junction or symbolic link where Relight's own folders should be (`<game>\relight`, or
+  `games\<id>` in its data folder) makes `install`, `uninstall` and `restore` refuse, naming it.
+  Deleting a folder of Relight's (a saves copy, its data for a game) removes a link inside it as
+  a link and never touches what it points to (before, read-only flags were cleared through it).
+
 ### Changed
 
 - `doctor`'s `compat-mode` check also sees the 640x480 and reduced-colour modes (`640X480`,

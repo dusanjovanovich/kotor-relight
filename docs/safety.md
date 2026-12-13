@@ -152,6 +152,14 @@ The data folder is `%LOCALAPPDATA%\Relight`. The environment variable `RELIGHT_H
 the user's home folder is refused as `RELIGHT_HOME`: purge and tidy delete Relight's files and
 empty folders in the data folder, so it must be a folder of Relight's own.
 
+A junction or symbolic link where one of Relight's own folders should be (`relight` in the game
+folder, or `games\<id>` in the data folder) is refused by `install`, `uninstall` and `restore`:
+writes and deletes there would land in the folder it points to. Where Relight deletes a folder of
+its own (a copy of the saves, its data for a game), a link inside it is deleted as a link: nothing
+it points to is looked into, changed or deleted, and the tidy of the data folder never looks into one.
+*Enforced by:* `ReparsePointTests` (a link marked in the TestKit's `Faults.Links`, which records any
+change made through it; real junctions exist only on NTFS and have not been tried).
+
 Relight refuses to change anything when it runs elevated ("Run as administrator", an elevated
 terminal): `install`, `uninstall`, `restore` and `run --resolution` stop with exit code 3 and the
 advice to run it from a normal terminal, and `doctor` fails its `not-elevated` check. An elevated
