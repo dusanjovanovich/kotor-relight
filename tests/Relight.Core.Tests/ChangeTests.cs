@@ -498,6 +498,32 @@ public class ChangeTests
     }
 
     [Fact]
+    public void A_finished_copy_of_the_saves_is_never_replaced_by_a_later_one_of_the_same_name()
+    {
+        // H-C13: the clock set back (or two copies in one second) gives the same name; the older copy stays.
+        var game = FakeGame.Create();
+        game.Clock = new FixedClock();
+        var rig = game.Rig();
+        rig.Install();
+        var first = rig.Journals.Read(game.GameFolder)!.SavesBackup!;
+        rig.Uninstall();
+        game.Files.File.WriteAllText(game.InGame("saves/000001 - Game1/SAVEGAME.sav"), "played on");
+
+        rig.Install();
+
+        var second = rig.Journals.Read(game.GameFolder)!.SavesBackup!;
+        Assert.NotEqual(first, second);
+        Assert.Equal("save", game.Files.File.ReadAllText(game.Files.Path.Combine(first, "000001 - Game1", "SAVEGAME.sav")));
+        Assert.Equal("played on", game.Files.File.ReadAllText(game.Files.Path.Combine(second, "000001 - Game1", "SAVEGAME.sav")));
+        Assert.Equal([first, second], rig.Removal.SavesBackups(game.GameFolder));
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+    }
+
+    [Fact]
     public void A_crash_at_any_moment_of_an_update_can_still_be_undone_exactly()
     {
         void Update(Rig rig, FakeGame game)

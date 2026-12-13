@@ -81,6 +81,8 @@ their tags are never pushed.
 - `--purge` (also with `--forget-record`) keeps a record set aside as
   `journal.set-aside-<time>.json`, as rule 4a promises; the plan says it is kept and where, and no
   longer says "nothing of Relight is left" (H-C21).
+- A finished copy of the saves is never replaced by a later one that gets the same name (the
+  clock set back, or two copies in one second): the later one is named `saves-<time>-2` (H-C13).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

@@ -577,6 +577,12 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         var stamp = clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var target = journals.BackupPath(game, "saves-" + stamp + suffix);
+        for (var n = 2; files.Directory.Exists(target); n++)
+        {
+            // A finished copy is never replaced (the clock was set back, or two copies came in one second): H-C13.
+            target = journals.BackupPath(game, $"saves-{stamp}-{n}{suffix}");
+        }
+
         var all = files.Directory.EnumerateFiles(saves, "*", SearchOption.AllDirectories).ToList();
         CheckRoom(all, target);
 
@@ -596,11 +602,6 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         if (all.Count == 0)
         {
             files.Directory.CreateDirectory(unfinished);
-        }
-
-        if (files.Directory.Exists(target))
-        {
-            AtomicFile.DeleteFolder(files, target);
         }
 
         files.Directory.Move(unfinished, target);
