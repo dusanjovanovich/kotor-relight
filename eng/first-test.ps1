@@ -105,14 +105,31 @@ function Get-FaultTolerantHeap {
     return ,@($found)
 }
 
-# A path in one spelling for comparing: backslashes, no trailing one, lower case.
+# A path in one spelling for comparing, as Windows resolves it (final safety review #7): a drive path goes
+# through GetFullPath on Windows; then, on any system (so the tests mean the same here), backslashes, '.' and
+# '..' resolved (never above the drive), repeated and trailing separators and the trailing dots and spaces of
+# each name dropped, lower case. A relative path is only respelled: Test-WorkFolder refuses it.
 function Get-NormalPath {
     param([string]$Path)
-    return ($Path -replace '/', '\').TrimEnd('\').ToLowerInvariant()
+    $p = $Path -replace '/', '\'
+    if ($p -notmatch '^[a-zA-Z]:\\') { return $p.TrimEnd('\').ToLowerInvariant() }
+    if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+        try { $p = [IO.Path]::GetFullPath($p) } catch { Write-Verbose "GetFullPath refused '$p'; resolved as text only" }
+    }
+    $names = New-Object System.Collections.Generic.List[string]
+    foreach ($part in $p.Substring(3).Split('\')) {
+        if ($part -eq '..') {
+            if ($names.Count -gt 0) { $names.RemoveAt($names.Count - 1) }
+            continue
+        }
+        $name = $part.TrimEnd('.', ' ')
+        if ($name -ne '') { $names.Add($name) }
+    }
+    return ($p.Substring(0, 2) + ($(if ($names.Count) { '\' + ($names -join '\') } else { '' }))).ToLowerInvariant()
 }
 
 # H-C18: why a folder must not be the work folder (it is emptied after "yes"), or '' when it may.
-# Written with strings only, so it can be tested anywhere; prefixes are compared with a trailing separator.
+# Compared as Get-NormalPath spells them, so it can be tested anywhere; prefixes with a trailing separator.
 function Test-WorkFolder {
     param([string]$Work, [string]$Source, [string]$HomeFolder)
     $w = Get-NormalPath $Work

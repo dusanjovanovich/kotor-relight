@@ -14,7 +14,15 @@ foreach ($work in 'C:\', 'D:\', 'C:', 'C:\Users', 'C:\Users\Jane', 'C:\Users\Jan
                   'C:\Program Files (x86)\Steam\steamapps\common', "$game", "$game\RelightTest", '\\server\share\test', 'RelightTest', '') {
     Expect ((Test-WorkFolder -Work $work -Source $game -HomeFolder $home_) -ne '') "the work folder '$work' was accepted"
 }
-foreach ($work in 'C:\RelightTest', 'D:\Tests\Relight', 'C:\Users\Jane\Desktop\RelightTest', 'C:\Program Files (x86)\Steam\steamapps\common\swkotor2') {
+# Final safety review #7: compared as Windows resolves them ('.', '..', repeated and trailing separators, trailing dots).
+foreach ($work in 'C:\RelightTest\..', 'C:\Users\Jane\Desktop\..', 'C:\Users\Jane\\', 'C:\Users\.\Jane', 'C:\Users\\Jane', 'C:\Users\Jane.',
+                  'C:\RelightTest\..\Users\Jane', "$game\..\..", "$game\.\RelightTest", "$game\RelightTest\..\..", 'C:\..\..\Users\Jane') {
+    Expect ((Test-WorkFolder -Work $work -Source $game -HomeFolder $home_) -ne '') "the work folder '$work' was accepted"
+}
+Expect ((Test-WorkFolder -Work "$game\RelightTest" -Source "$game\..\swkotor\" -HomeFolder $home_) -ne '') 'a game folder given with .. and a trailing separator was not recognised'
+Expect ((Test-WorkFolder -Work 'C:\Users' -Source $game -HomeFolder 'C:\Users\Jane\Desktop\..\') -ne '') 'a home folder given with .. was not recognised'
+foreach ($work in 'C:\RelightTest', 'D:\Tests\Relight', 'C:\Users\Jane\Desktop\RelightTest', 'C:\Program Files (x86)\Steam\steamapps\common\swkotor2',
+                  'C:\Tests\..\RelightTest', 'C:\RelightTest\') {
     Expect ((Test-WorkFolder -Work $work -Source $game -HomeFolder $home_) -eq '') "the work folder '$work' was refused: $(Test-WorkFolder -Work $work -Source $game -HomeFolder $home_)"
 }
 
