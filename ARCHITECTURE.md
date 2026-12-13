@@ -150,7 +150,7 @@ in the commit message.
 
 | Thing | Where | How |
 |---|---|---|
-| A new command | `src/Relight.Cli/RelightApp.cs` + a view in `Terminal/` | `add-command` skill |
+| A new command | a builder in `src/Relight.Cli/Commands.cs`, added in `RelightApp.cs`, + a view in `Terminal/` | `add-command` skill |
 | A new health check | `src/Relight.Core/Doctor/Checks.cs`, registered in `RelightApp.BuildServices` | `add-check` skill |
 | A new exe build or mod signature | `src/Relight.Core/Profiles/kotor1-steam.json` | data only; add a test |
 | A new engine patch | a site in a group in `native/loader/patches.c`, with a unit test of its bytes | all-or-nothing per group |

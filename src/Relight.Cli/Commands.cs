@@ -1,0 +1,519 @@
+using System.CommandLine;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Relight.Cli.Output;
+using Relight.Cli.Terminal;
+using Relight.Core;
+using Relight.Core.Changes;
+using Relight.Core.Doctor;
+using Relight.Core.Games;
+using Relight.Core.Reports;
+using Relight.Infrastructure;
+
+namespace Relight.Cli;
+
+/// <summary>One builder per command (each was a part of BuildCommands); the shared options live in <see cref="CommandKit"/>.</summary>
+public static partial class RelightApp
+{
+    /// <summary>The install command: installs, repairs and updates.</summary>
+    private static Command InstallCommand(CommandKit kit)
+    {
+        var host = kit.Host;
+        var services = kit.Services;
+        var gameDir = kit.GameDir;
+        var resolution = kit.Resolution;
+        var log = kit.Log;
+        var inspector = kit.Inspector;
+        var journals = kit.Journals;
+        var engine = kit.Engine;
+        ChangeSwitches Switches(ParseResult parsed) => kit.Switches(parsed);
+        Command Changing(Command command) => kit.Changing(command);
+
+        // Every part follows one rule: named = set it; not named = keep what is set up (on for a first install).
+        var graphicsFix = new Option<string?>("--graphics-fix") { Description = "The graphics fix for current drivers: 'on' or 'off'. Not given: keep what is set up (on for a first install).", HelpName = "on|off" };
+        graphicsFix.AcceptOnlyFromAmong("on", "off");
+        var crashFixes = new Option<string?>("--crash-fixes") { Description = "The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).", HelpName = "on|off" };
+        crashFixes.AcceptOnlyFromAmong("on", "off");
+        var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "The same as --graphics-fix off." };
+        var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "The same as --crash-fixes off." };
+        var uiScale = new Option<string?>("--ui-scale") { Description = "EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by a whole number for the screen size (needs --resolution); other screens will look mismatched. 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
+        var saveFix = new Option<string?>("--save-fix") { Description = "EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.", HelpName = "observe|on|off" };
+        saveFix.AcceptOnlyFromAmong("observe", "on", "off");
+        var install = Changing(new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { graphicsFix, crashFixes, withoutGraphics, withoutCrashFixes, resolution, uiScale, saveFix });
+        install.SetAction(parsed =>
+        {
+            if (ReadResolution(parsed.GetValue(resolution), host.Error) is not var (choice, size))
+            {
+                return (int)ExitCode.Usage;
+            }
+
+            var scaleWanted = parsed.GetValue(uiScale);
+            var interfaceChoice = scaleWanted is null ? InterfaceChoice.Keep
+                : string.Equals(scaleWanted, "auto", StringComparison.OrdinalIgnoreCase) ? InterfaceChoice.Auto
+                : string.Equals(scaleWanted, "off", StringComparison.OrdinalIgnoreCase) ? InterfaceChoice.Off
+                : (InterfaceChoice?)null;
+            if (interfaceChoice is null)
+            {
+                host.Error.WriteLine($"--ui-scale: '{scaleWanted}' is not 'auto' or 'off'.");
+                return (int)ExitCode.Usage;
+            }
+
+            static bool? Switch(string? named, bool without) => without ? false : named is null ? null : named == "on";
+            if ((parsed.GetValue(withoutGraphics) && parsed.GetValue(graphicsFix) == "on") || (parsed.GetValue(withoutCrashFixes) && parsed.GetValue(crashFixes) == "on"))
+            {
+                host.Error.WriteLine("A part cannot be switched on and off in one command.");
+                return (int)ExitCode.Usage;
+            }
+
+            var options = new InstallOptions(Switch(parsed.GetValue(graphicsFix), parsed.GetValue(withoutGraphics)), Switch(parsed.GetValue(crashFixes), parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice.Value, parsed.GetValue(saveFix) switch { "observe" => SaveFixChoice.Observe, "on" => SaveFixChoice.On, "off" => SaveFixChoice.Off, _ => SaveFixChoice.Keep });
+            InstallPlan? plan = null;
+            Proposal Propose()
+            {
+                var state = inspector.Inspect(parsed.GetValue(gameDir));
+                plan = services.GetRequiredService<InstallPlanner>().Plan(state, options, host.Version);
+                return InstallProposal("Install", state, plan, journals, "Relight is installed. Start the game from Steam, then run 'relight verify'.");
+            }
+
+            var switches = Switches(parsed);
+            engine.Cancellation = host.Cancel;
+            engine.CopyProgress = switches.Json || switches.Verbosity == Verbosity.Quiet ? null : (copied, all) =>
+            {
+                // A line now and then, so a large saves folder does not look like a hang.
+                if (all >= 200 && (copied == all || copied % 200 == 0))
+                {
+                    host.Error.WriteLine($"  copying your saves: {copied} of {all} files (Ctrl+C stops here safely)");
+                }
+            };
+            var code = ChangeFlow.Run(host, "install", switches, Propose, () => engine.Install(plan!), host.Environment.DataFolder);
+            log.LogInformation("install: exit={Code}", code);
+            return code;
+        });
+        return install;
+    }
+
+    /// <summary>The uninstall and restore commands: one builder, as they share their options and their flow.</summary>
+    private static (Command Uninstall, Command Restore) RemovalCommands(CommandKit kit)
+    {
+        var host = kit.Host;
+        var services = kit.Services;
+        var gameDir = kit.GameDir;
+        var log = kit.Log;
+        var inspector = kit.Inspector;
+        var journals = kit.Journals;
+        var engine = kit.Engine;
+        ChangeSwitches Switches(ParseResult parsed) => kit.Switches(parsed);
+        Command Changing(Command command) => kit.Changing(command);
+        var purge = new Option<bool>("--purge") { Description = "Also remove Relight's own record and logs for this game, so nothing of Relight is left on the PC." };
+        var deleteSaves = new Option<bool>("--delete-saves-backup") { Description = "With --purge: also delete the copy of your saves that was made before install." };
+        var forgetRecord = new Option<bool>("--forget-record") { Description = "For when Relight's own record of the install cannot be read: remove Relight's files by recognising them, and set the record aside." };
+        Command Removal(string name, string description, bool restore)
+        {
+            var command = Changing(new Command(name, description) { purge, deleteSaves, forgetRecord });
+            command.SetAction(parsed =>
+            {
+                var options = new RemovalOptions(restore, parsed.GetValue(purge), parsed.GetValue(deleteSaves), parsed.GetValue(forgetRecord));
+                if (options.DeleteSavesBackup && !options.Purge)
+                {
+                    host.Error.WriteLine("--delete-saves-backup only goes together with --purge.");
+                    return (int)ExitCode.Usage;
+                }
+
+                RemovalPlan? plan = null;
+                Proposal Propose()
+                {
+                    var state = inspector.Inspect(parsed.GetValue(gameDir));
+                    plan = services.GetRequiredService<RemovalPlanner>().Plan(state, options, host.Version);
+                    var left = plan.LeavesNothing ? " Nothing of Relight is left for this game." : options.Purge && plan.Kept.Count > 0 ? $" Only {string.Join(" and ", plan.Kept)} {(plan.Kept.Count == 1 ? "is" : "are")} kept." : string.Empty;
+                    return new Proposal(
+                        restore ? "Restore" : "Uninstall",
+                        state.Location.Path,
+                        state.Location.Path is null ? null : journals.FolderFor(state.Location.Path),
+                        plan.Steps,
+                        plan.Notes,
+                        plan.Refusals,
+                        plan.NothingToDo ? "Relight is not installed in this game. Nothing to do." : null,
+                        restore ? "Afterwards the game folder is as it was before Relight." : "Settings you changed yourself since install are left as they are.",
+                        plan.DataOnly ? "Relight's data for this game is removed." + left : plan.Orphan ? "Relight's files are removed." + left : "Relight is removed. The game is as it was before." + left,
+                        Signature(plan.Journal) + Whole(plan.Steps) + $"|purge:{options.Purge}:{options.DeleteSavesBackup}|aside:{plan.RecordSetAside}",
+                        Details(plan.Journal));
+                }
+
+                var purged = false;
+                ChangeResult Apply()
+                {
+                    if (plan!.RecordSetAside)
+                    {
+                        journals.SetAside(plan.GamePath!, host.Clock.GetLocalNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
+                    }
+
+                    var result = plan.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : engine.Remove(plan.Journal, restore);
+                    if (result.Outcome != ChangeOutcome.Done || !options.Purge)
+                    {
+                        return result;
+                    }
+
+                    result = engine.Purge(plan.GamePath!, options.DeleteSavesBackup, result);
+                    if (result.Outcome != ChangeOutcome.Done)
+                    {
+                        return result;
+                    }
+
+                    // Only after the plan was shown, confirmed and carried out (never on "nothing to do"), and
+                    // still under the lock (H-C14). What cannot be removed makes the purge incomplete (H-C37).
+                    var left = ChangeEngine.TidyDataFolder(host.Files, host.Environment.DataFolder, removeDataFolder: false);
+                    purged = left.Count == 0;
+                    return purged ? result : new ChangeResult(ChangeOutcome.Incomplete, result.Done, left);
+                }
+
+                // The lock's own file is in the data folder: the folder can only go once the lock is let go, and
+                // what comes of that is part of the result that is reported (H-C40).
+                ChangeResult AfterUnlock(ChangeResult result) =>
+                    purged && ChangeEngine.RemoveEmptyDataFolder(host.Files, host.Environment.DataFolder) is { } stays
+                        ? new ChangeResult(ChangeOutcome.Incomplete, result.Done, [.. result.Problems, stays])
+                        : result;
+
+                var code = ChangeFlow.Run(host, name, Switches(parsed), Propose, Apply, host.Environment.DataFolder, afterUnlock: AfterUnlock);
+
+                if (options.Purge && !host.Files.Directory.Exists(host.Files.Path.Combine(host.Environment.DataFolder, "logs")))
+                {
+                    return code; // a purge was asked for and there is no log: do not start one
+                }
+
+                log.LogInformation("{Command}: exit={Code}", name, code);
+                return code;
+            });
+            return command;
+        }
+
+        var uninstall = Removal("uninstall", "Remove Relight from the game and put back what it changed.", restore: false);
+        var restoreCommand = Removal("restore", "Like uninstall, and also puts the game's settings file back exactly as it was before install.", restore: true);
+        return (uninstall, restoreCommand);
+    }
+
+    /// <summary>The verify command.</summary>
+    private static Command VerifyCommand(CommandKit kit)
+    {
+        var host = kit.Host;
+        var services = kit.Services;
+        var gameDir = kit.GameDir;
+        var noColor = kit.NoColor;
+        var json = kit.Json;
+        var log = kit.Log;
+        var inspector = kit.Inspector;
+        var verify = new Command("verify", "Check an install: files, backups, settings, and what happened the last time the game started. Changes nothing.") { json };
+        verify.SetAction(parsed =>
+        {
+            var state = inspector.Inspect(parsed.GetValue(gameDir));
+            var report = services.GetRequiredService<Verifier>().Verify(state);
+            log.LogInformation("verify: healthy={Healthy}", report.Healthy);
+            if (parsed.GetValue(json))
+            {
+                JsonOutput.Write(host.Out, host.Version, "verify", report);
+            }
+            else
+            {
+                DoctorView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), report, "Verify", "The install is whole.", "{0} thing(s) worth a look; nothing is broken.", "{0} problem(s) found.");
+            }
+
+            return (int)(report.Healthy ? ExitCode.Ok : ExitCode.Failure);
+        });
+        return verify;
+    }
+
+    /// <summary>The status command.</summary>
+    private static Command StatusCommand(CommandKit kit)
+    {
+        var host = kit.Host;
+        var services = kit.Services;
+        var gameDir = kit.GameDir;
+        var noColor = kit.NoColor;
+        var json = kit.Json;
+        var log = kit.Log;
+        var status = new Command("status", "Show the game, its exe, other mods and current settings. Changes nothing.") { json };
+        status.SetAction(parsed =>
+        {
+            var state = services.GetRequiredService<GameInspector>().Inspect(parsed.GetValue(gameDir));
+            log.LogInformation("status: found={Found} exe={Exe}", state.Location.Found, state.Exe.BuildId ?? state.Exe.Kind.ToString());
+            if (parsed.GetValue(json))
+            {
+                JsonOutput.Write(host.Out, host.Version, "status", state);
+            }
+            else
+            {
+                StatusView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), state);
+            }
+
+            return (int)ExitCode.Ok;
+        });
+        return status;
+    }
+
+    /// <summary>The doctor command.</summary>
+    private static Command DoctorCommand(CommandKit kit)
+    {
+        var host = kit.Host;
+        var services = kit.Services;
+        var gameDir = kit.GameDir;
+        var noColor = kit.NoColor;
+        var json = kit.Json;
+        var log = kit.Log;
+        var doctor = new Command("doctor", "Run health checks on the game and this PC, and say what to fix. Changes nothing.") { json };
+        doctor.SetAction(parsed =>
+        {
+            var state = services.GetRequiredService<GameInspector>().Inspect(parsed.GetValue(gameDir));
+            var report = services.GetRequiredService<DoctorRunner>().Run(state);
+            log.LogInformation("doctor: healthy={Healthy}", report.Healthy);
+            if (parsed.GetValue(json))
+            {
+                JsonOutput.Write(host.Out, host.Version, "doctor", report);
+            }
+            else
+            {
+                DoctorView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), report);
+            }
+
+            return (int)(report.Healthy ? ExitCode.Ok : ExitCode.Failure);
+        });
+        return doctor;
+    }
+
+    /// <summary>The run command: starts the game, waits, then shows what verify shows.</summary>
+    private static Command RunCommand(CommandKit kit)
+    {
+        var host = kit.Host;
+        var services = kit.Services;
+        var gameDir = kit.GameDir;
+        var noColor = kit.NoColor;
+        var json = kit.Json;
+        var yes = kit.Yes;
+        var noInput = kit.NoInput;
+        var resolution = kit.Resolution;
+        var log = kit.Log;
+        var inspector = kit.Inspector;
+        var journals = kit.Journals;
+        var engine = kit.Engine;
+        var noWait = new Option<bool>("--no-wait") { Description = "Start the game and return at once, without waiting for it to close." };
+        var run = new Command("run", "Start the game, wait until it is closed, then show what Relight did in that session (what 'verify' shows). Ctrl+C stops the waiting, never the game.") { noWait, resolution, json, yes, noInput };
+        run.SetAction(async (parsed, _) =>
+        {
+            // With --json the one JSON document is the only thing on stdout; what people read goes to stderr.
+            var asJson = parsed.GetValue(json);
+            var screen = Screen.For(asJson ? host.Error : host.Out, host, parsed.GetValue(noColor));
+            ChangeReport? sized = null;
+            int Ended(ExitCode code, string outcome, string summary, DoctorReport? verified = null)
+            {
+                if (asJson)
+                {
+                    JsonOutput.Write(host.Out, host.Version, "run", new RunReport(outcome, summary, sized, verified));
+                }
+
+                return (int)code;
+            }
+
+            var asked = parsed.GetValue(resolution) is { } wanted ? ReadResolution(wanted, host.Error) : null;
+            if (parsed.GetValue(resolution) is not null && asked is null)
+            {
+                return (int)ExitCode.Usage;
+            }
+
+            var launcher = host.Launcher ?? new SimulatedGameLauncher();
+            var delay = host.Delay ?? Task.Delay;
+            var state = inspector.Inspect(parsed.GetValue(gameDir));
+            var exe = host.Profiles.Profile.ExeName;
+            var process = host.Profiles.Profile.ProcessName;
+            string? refusal = !launcher.Available ? "The game can only be started on Windows."
+                : !state.Location.Found ? state.Location.Detail + " Point at the game with --game-dir."
+                : state.Location.Ambiguous ? "The game is in more than one Steam library. Say which one with --game-dir <folder>."
+                : state.GameRunning ? "The game is already running."
+                : state.Relight.Status == RelightStatus.NotInstalled ? "Relight is not installed in this game. Run 'relight install' first (or start the game from Steam as usual)."
+                : state.Relight.Status != RelightStatus.Installed ? "Relight's install is not in order: " + state.Relight.Summary + " Run 'relight verify' to see what to do."
+                : null;
+            if (refusal is not null)
+            {
+                await host.Error.WriteLineAsync(refusal);
+                return Ended(ExitCode.Refused, "refused", refusal);
+            }
+
+            // --resolution: the size alone, through install's own plan, question and lock; then the start.
+            if (asked is var (choice, size))
+            {
+                var planner = services.GetRequiredService<InstallPlanner>();
+                var options = new InstallOptions(Resolution: choice, Size: size);
+                var wantedPlan = planner.Plan(state, options, host.Version);
+                var keptPlan = planner.Plan(state, new InstallOptions(), host.Version);
+                if (wantedPlan.Refusals.Count == 0 && keptPlan.Refusals.Count == 0 && Signature(wantedPlan.Journal) == Signature(keptPlan.Journal))
+                {
+                    var now = StateReader.WideOf(wantedPlan.Journal);
+                    var same = now is null ? "Widescreen is already off: nothing to change." : $"Widescreen is already set up for {now}: nothing to change.";
+                    screen.Line(same);
+                    sized = new ChangeReport("nothing-to-do", same, [], [], [], [], []);
+                }
+                else
+                {
+                    InstallPlan? sizePlan = null;
+                    Proposal Propose()
+                    {
+                        var now = inspector.Inspect(parsed.GetValue(gameDir));
+                        sizePlan = planner.Plan(now, options, host.Version);
+                        return InstallProposal("New widescreen size, then the game", now, sizePlan, journals, "The size is set. Now the game is started.");
+                    }
+
+                    engine.Cancellation = host.Cancel;
+                    var switches = new ChangeSwitches(asJson, parsed.GetValue(noColor), DryRun: false, parsed.GetValue(yes), parsed.GetValue(noInput), Verbosity.Normal);
+                    var changed = ChangeFlow.Run(host, "run", switches, Propose, () => engine.Install(sizePlan!), host.Environment.DataFolder, report => sized = report);
+                    log.LogInformation("run: resolution exit={Code}", changed);
+                    if (changed != (int)ExitCode.Ok)
+                    {
+                        screen.Line("The game was not started.");
+                        return Ended((ExitCode)changed, "not-started", "The game was not started.");
+                    }
+
+                    screen.Line();
+                    state = inspector.Inspect(parsed.GetValue(gameDir));
+                }
+            }
+
+            // Through Steam when Steam knows this folder as the game's; directly for any other copy.
+            var viaSteam = state.Location.Source == LocationSource.Steam;
+            var exePath = host.Files.Path.Combine(state.Location.Path!, exe);
+            try
+            {
+                launcher.Start(state.Location.Path!, exe, viaSteam ? host.Profiles.Profile.SteamAppId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
+            }
+#pragma warning disable CA1031 // Whatever Windows answers, it is "could not start", not a fault in Relight.
+            catch (Exception e) when (e is not OperationCanceledException)
+#pragma warning restore CA1031
+            {
+                var failed = $"Windows could not start the game: {e.Message} " + (viaSteam ? "Is Steam installed? Start the game from Steam instead, then run 'relight verify'." : "Start it yourself, then run 'relight verify'.");
+                await host.Error.WriteLineAsync(failed);
+                return Ended(ExitCode.Failure, "start-failed", failed);
+            }
+
+            log.LogInformation("run: started viaSteam={Steam}", viaSteam);
+            screen.Line(viaSteam ? "Asked Steam to start the game." : "Started " + Spectre.Console.Markup.Escape(host.Files.Path.Combine(state.Location.Path!, exe)) + ".");
+            if (parsed.GetValue(noWait))
+            {
+                screen.Line("Not waiting. Run 'relight verify' after you have closed the game.");
+                return Ended(ExitCode.Ok, "started", "The game was started; not waiting for it.");
+            }
+
+            screen.Line("Waiting for the game to appear, then for you to close it. Ctrl+C stops the waiting, not the game.");
+            try
+            {
+                // A cold Steam takes its time, and may first show a window of its own.
+                var appeared = false;
+                for (var waited = 0; waited < 180 && !appeared; waited++)
+                {
+                    appeared = host.Processes.IsRunningFrom(process, exePath);
+                    if (!appeared)
+                    {
+                        await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                    }
+                }
+
+                if (!appeared)
+                {
+                    const string NotSeen = "The game did not appear within three minutes. If Steam showed a question, answer it and start the game there; then run 'relight verify'.";
+                    await host.Error.WriteLineAsync(NotSeen);
+                    return Ended(ExitCode.Failure, "not-seen", NotSeen);
+                }
+
+                // Closed means gone for ten looks in a row: Steam's wrapper may end the first process
+                // and start the game again a few seconds later (H-C33).
+                const int SteadyPolls = 10;
+                for (var gone = 0; gone < SteadyPolls;)
+                {
+                    gone = host.Processes.IsRunningFrom(process, exePath) ? 0 : gone + 1;
+                    if (gone < SteadyPolls)
+                    {
+                        await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                screen.Line("Stopped waiting. The game was left alone. Run 'relight verify' after you have closed it.");
+                return Ended(ExitCode.Cancelled, "stopped-waiting", "Stopped waiting; the game was left alone.");
+            }
+
+            screen.Line("The game has been closed.");
+            screen.Line();
+            var after = inspector.Inspect(parsed.GetValue(gameDir));
+            var report = services.GetRequiredService<Verifier>().Verify(after);
+            if (!asJson)
+            {
+                DoctorView.Render(screen, report, "Verify", "The install is whole.", "{0} thing(s) worth a look; nothing is broken.", "{0} problem(s) found.");
+            }
+
+            log.LogInformation("run: verify healthy={Healthy}", report.Healthy);
+            return Ended(report.Healthy ? ExitCode.Ok : ExitCode.Failure, "closed", "The game has been closed.", report);
+        });
+        return run;
+    }
+
+    /// <summary>The about command.</summary>
+    private static Command AboutCommand(CommandKit kit)
+    {
+        var host = kit.Host;
+        var noColor = kit.NoColor;
+        var json = kit.Json;
+        var licenses = new Option<bool>("--licenses") { Description = "Print the licence texts of the files Relight installs." };
+        var about = new Command("about", "Version, what is bundled, credits and licences.") { json, licenses };
+        about.SetAction(parsed =>
+        {
+            var info = new AboutInfo(host.Version, !host.Payload.Complete, host.Payload.Items, Relight.Core.About.Credits.All) { Commit = host.Commit };
+            if (parsed.GetValue(json))
+            {
+                JsonOutput.Write(host.Out, host.Version, "about", info);
+            }
+            else if (parsed.GetValue(licenses))
+            {
+                host.Out.WriteLine("Relight itself: GNU General Public License, version 3 (the file LICENSE next to relight.exe).");
+                host.Out.WriteLine("The .NET runtime and the libraries inside relight.exe: the 'licenses' folder next to relight.exe.");
+                host.Out.WriteLine();
+                host.Out.WriteLine(host.Payload.Licences);
+            }
+            else
+            {
+                AboutView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), info);
+            }
+
+            return (int)ExitCode.Ok;
+        });
+        return about;
+    }
+
+    /// <summary>The report command.</summary>
+    private static Command ReportCommand(CommandKit kit)
+    {
+        var host = kit.Host;
+        var services = kit.Services;
+        var gameDir = kit.GameDir;
+        var noColor = kit.NoColor;
+        var log = kit.Log;
+        var inspector = kit.Inspector;
+        var output = new Option<string?>("--output", "-o") { Description = "Where to write the zip. Not given: the Desktop, or this folder if there is no Desktop.", HelpName = "file" };
+        var report = new Command("report", "Collect the logs and the state of the game into one zip for a bug report. Names of the user and the PC are replaced. Nothing is sent anywhere.") { output };
+        report.SetAction(parsed =>
+        {
+            var state = inspector.Inspect(parsed.GetValue(gameDir));
+            using var statusJson = new StringWriter();
+            using var doctorJson = new StringWriter();
+            using var verifyJson = new StringWriter();
+            JsonOutput.Write(statusJson, host.Version, "status", state);
+            JsonOutput.Write(doctorJson, host.Version, "doctor", services.GetRequiredService<DoctorRunner>().Run(state));
+            JsonOutput.Write(verifyJson, host.Version, "verify", services.GetRequiredService<Verifier>().Verify(state));
+            var entries = services.GetRequiredService<ReportBuilder>().Build(state, host.Commit.Length == 0 ? host.Version : $"{host.Version} (commit {host.Commit})",
+            [
+                new ReportEntry("status.json", statusJson.ToString(), "what 'relight status' shows"),
+                new ReportEntry("doctor.json", doctorJson.ToString(), "what 'relight doctor' shows"),
+                new ReportEntry("verify.json", verifyJson.ToString(), "what 'relight verify' shows"),
+            ]);
+            var screen = Screen.For(host.Out, host, parsed.GetValue(noColor));
+            var code = ReportWriter.Write(host, screen, entries, parsed.GetValue(output));
+            log.LogInformation("report: exit={Code}", code);
+            return code;
+        });
+        return report;
+    }
+}
