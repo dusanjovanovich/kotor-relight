@@ -58,6 +58,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         try
         {
             RemoveUnfinishedCopies(journal.GamePath);
+            RemoveStagingLeftovers(journal.GamePath);
             if (plan.Fresh)
             {
                 try
@@ -118,7 +119,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 var log = reader.InGame(journal.GamePath, GameFiles.LoaderLog);
                 if (files.File.Exists(log))
                 {
-                    files.File.Move(log, reader.InGame(journal.GamePath, GameFiles.PreviousLog), overwrite: true);
+                    AtomicFile.Move(files, log, reader.InGame(journal.GamePath, GameFiles.PreviousLog)); // the game or a scanner may hold it a moment
                 }
 
                 done.Add($"Reset the crash guard (the log of the start that went wrong is kept as {GameFiles.PreviousLog.Replace('/', '\\')})");
@@ -556,6 +557,23 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         foreach (var left in files.Directory.EnumerateDirectories(backups, SavesCopies.UnfinishedPattern).ToList())
         {
             AtomicFile.DeleteFolder(files, left);
+        }
+    }
+
+    /// <summary>
+    /// Removes the temporary files (name + <see cref="AtomicFile.StagingSuffix"/>) that writes of an earlier run left
+    /// when they were cut short: in the game folder, Relight's folder there, and Relight's data for this game. This
+    /// run has written none yet. The suffix is Relight's own, so nothing else is matched.
+    /// </summary>
+    private void RemoveStagingLeftovers(string gamePath)
+    {
+        string[] folders = [gamePath, reader.InGame(gamePath, GameFiles.Folder), journals.FolderFor(gamePath), journals.BackupsFolder(gamePath)];
+        foreach (var folder in folders.Where(f => files.Directory.Exists(f) && !AtomicFile.IsLink(files, f)))
+        {
+            foreach (var left in files.Directory.EnumerateFiles(folder, "*" + AtomicFile.StagingSuffix).ToList())
+            {
+                AtomicFile.Delete(files, left);
+            }
         }
     }
 

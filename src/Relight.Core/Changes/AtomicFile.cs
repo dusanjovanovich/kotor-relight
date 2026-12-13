@@ -55,6 +55,13 @@ public static class AtomicFile
         return wanted;
     }
 
+    /// <summary>Moves a file over another (replacing it, read-only or not), trying again while another program holds it for a moment.</summary>
+    public static void Move(IFileSystem files, string source, string destination) => Retry(() =>
+    {
+        ClearReadOnly(files, destination);
+        files.File.Move(source, destination, overwrite: true);
+    });
+
     /// <summary>Deletes a file, clearing a read-only flag first. Does nothing if it is not there.</summary>
     public static void Delete(IFileSystem files, string path)
     {

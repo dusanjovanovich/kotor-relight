@@ -55,6 +55,9 @@ their tags are never pushed.
 - The console's output encoding, which Relight sets to UTF-8 for its run, is put back when it
   ends (it stayed changed in the `cmd.exe` window that started it), and a console that refuses
   the change no longer stops Relight before it can say anything.
+- Resetting the crash guard tries again when the game or a scanner holds `relight.log` for a
+  moment (the install failed there), and `install` removes the temporary `*.relight-new` files
+  that an earlier run cut short left in the game folder or Relight's data for the game.
 
 ### Changed
 

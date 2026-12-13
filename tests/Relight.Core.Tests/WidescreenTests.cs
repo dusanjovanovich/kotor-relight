@@ -283,6 +283,47 @@ public class WidescreenTests
     }
 
     [Fact]
+    public void A_crash_guard_log_held_for_a_moment_is_moved_aside_on_the_next_try()
+    {
+        // M5e A4: the game or a scanner may hold relight.log for a moment; the reset tries again, as AtomicFile does.
+        using var noPauses = AtomicFile.WithoutRetryPauses();
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        game.Add("relight/relight.log", "relight-loader 5 strikes=1\r\napplying\r\n");
+        var faults = new Faults();
+        var held = 1;
+        faults.Watcher = (_, line) =>
+        {
+            if (line.Contains(" move ", StringComparison.Ordinal) && line.Contains("relight.log ->", StringComparison.Ordinal) && held-- > 0)
+            {
+                throw new IOException("The process cannot access the file because it is being used by another process.");
+            }
+        };
+        var rig = game.Rig(faults);
+
+        var result = rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t"));
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.False(game.Files.File.Exists(game.InGame("relight/relight.log")));
+        Assert.True(game.Files.File.Exists(game.InGame("relight/relight.previous.log")));
+    }
+
+    [Fact]
+    public void Install_clears_staging_files_an_earlier_run_left_behind()
+    {
+        // M5e A4: a write cut short leaves "<file>.relight-new"; install removes those of earlier runs.
+        var game = FakeGame.Create();
+        game.Add("binkw32.dll" + AtomicFile.StagingSuffix, "half a library");
+        game.Add("swkotor.ini" + AtomicFile.StagingSuffix, "half a settings file");
+        game.Add("relight/relight.cfg" + AtomicFile.StagingSuffix, "enab");
+        var rig = game.Rig();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+
+        Assert.DoesNotContain(game.Files.AllFiles, f => f.EndsWith(AtomicFile.StagingSuffix, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to()
     {
         static CheckResult Screen(FakeGame game) => new ScreenCheck().Run(game.Rig().Inspector.Inspect(null));
