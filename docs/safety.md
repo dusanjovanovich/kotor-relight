@@ -296,7 +296,10 @@ ending, so at that moment it still reads "still running" (finding H-N11, recorde
 next start replaces the log, so the lines of a start that died are lost unless `relight report`
 is run first (finding H-N2): the advice after a crash says so.
 
-*Enforced by:* `rl_guard` (`native/loader/guard.c`) with twelve cases in `native/tests/host_tests.c`;
+*Enforced by:* `rl_guard` (`native/loader/guard.c`) with its cases in `native/tests/host_tests.c`
+(`test_guard`, `test_guard_ui`, `test_guard_long_log`, `test_guard_pieces`: the log read in pieces
+cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the scenario "applying is written
+before the graphics fix is loaded" in `eng/loader-run.ps1` (not yet run);
 `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and

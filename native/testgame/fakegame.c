@@ -387,7 +387,7 @@ static void check_savefix(const char *line)
     int on = has(line, "savefix"), observe = has(line, "observe");
     u8 *heap;
     u32 object[64];
-    u32 i, got;
+    u32 i, got, error;
     if (has(line, "badsave") || (on && has(line, "fewcallers"))) {
         /* The fix was refused: its place is as the game had it (and is not called: one byte off,
          * it is not an instruction this function can run). */
@@ -420,8 +420,9 @@ static void check_savefix(const char *line)
         save_flags = 0;
         SetLastError(0x1230 + i);
         got = ((u32 (__cdecl *)(u32, u32))0x005DDE20)((u32)(heap + 0x100 * (i + 1)), (u32)object);
+        error = GetLastError();     /* at once: writing to the console below may change it */
         expect("the game's own instruction still ran, with its registers", got, 0x5AFE5AFE);
-        expect("the thread's last error is as the game left it, though free() changed it", GetLastError(), 0x1230 + i);
+        expect("the thread's last error is as the game left it, though free() changed it", error, 0x1230 + i);
         expect("the carry and direction flags are as the game had them (our wrapper restores them)", save_flags & 0x401, 0x401);
     }
     if (on) {
