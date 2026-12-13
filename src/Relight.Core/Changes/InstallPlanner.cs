@@ -21,12 +21,26 @@ public enum ResolutionChoice
     Exact,
 }
 
+/// <summary>What to do about the size of the game's menus and text.</summary>
+public enum InterfaceChoice
+{
+    /// <summary>Not said: keep what an earlier install set up.</summary>
+    Keep,
+
+    /// <summary>Original size.</summary>
+    Off,
+
+    /// <summary>Enlarged by the whole number that goes with the screen size.</summary>
+    Auto,
+}
+
 /// <summary>Which parts to switch on.</summary>
 /// <param name="GraphicsFix">Synchro's graphics fix.</param>
 /// <param name="CrashFixes">The four crash guards.</param>
 /// <param name="Resolution">What to do about the screen size.</param>
 /// <param name="Size">The size, for <see cref="ResolutionChoice.Exact"/>.</param>
-public sealed record InstallOptions(bool GraphicsFix = true, bool CrashFixes = true, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null);
+/// <param name="Interface">What to do about the size of menus and text.</param>
+public sealed record InstallOptions(bool GraphicsFix = true, bool CrashFixes = true, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep);
 
 /// <summary>One line of a plan, as shown to the user.</summary>
 /// <param name="Text">What will be done.</param>
@@ -128,7 +142,18 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return Refused(refusals);
         }
 
-        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(options.GraphicsFix, options.CrashFixes, wide));
+        var scaled = ScaleInterface(state, options, wide, refusals, notes);
+        if (refusals.Count > 0)
+        {
+            return Refused(refusals);
+        }
+
+        if (scaled)
+        {
+            notes.RemoveAll(n => n.Contains("small and centred", StringComparison.Ordinal)); // said better by the interface note
+        }
+
+        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(options.GraphicsFix, options.CrashFixes, wide, scaled));
         var licences = Encoding.UTF8.GetBytes(payload.Licences);
         var content = new Dictionary<string, byte[]> { [GameFiles.Config] = config, [GameFiles.Licences] = licences };
         var loader = payload.Items.Single(i => i.Id == "loader");
@@ -152,7 +177,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         AddFile(GameFiles.Fix, fix.Sha256, $"Add {GameFiles.Fix.Replace('/', '\\')}  ({fix.Name} {fix.Version}, unmodified)");
-        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(options.GraphicsFix)}, crash fixes {OnOff(options.CrashFixes)}, widescreen {wide?.ToString() ?? "off"})");
+        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(options.GraphicsFix)}, crash fixes {OnOff(options.CrashFixes)}, widescreen {wide?.ToString() ?? "off"}, interface {(scaled ? "x" + wide!.InterfaceScale : "original size")})");
         AddFile(GameFiles.Licences, GameFiles.Fingerprint(licences), $"Add {GameFiles.Licences.Replace('/', '\\')}");
         AddFile(GameFiles.Original, original, $"Keep the game's own video library as {GameFiles.Original}");
         var retired = AddSettings(state, game, existing, wide, ops, text, notes);
@@ -176,7 +201,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var name = profiles.Profile.IniName;
         steps.AddRange(retired.Select(op => new PlanStep(op.Before is null ? $"Remove {op.Key} from {name}  (widescreen off)" : $"Put {op.Key} back to {op.Before} in {name}  (widescreen off)", false)));
         var lines = state.Relight.LastRun.Lines;
-        var clearGuard = lines.Any(l => l.StartsWith("stopped:", StringComparison.Ordinal) && l.Contains("did not finish", StringComparison.Ordinal))
+        var clearGuard = state.Relight.LastRun.Interface is { SwitchedOff: true } || lines.Any(l => l.StartsWith("stopped:", StringComparison.Ordinal) && l.Contains("did not finish", StringComparison.Ordinal))
             || (lines.Contains("applying") && !lines.Contains("healthy") && !lines.Contains("exit"));
         if (clearGuard)
         {
@@ -309,6 +334,38 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         notes.Add($"The game's own menus and HUD keep their size for now: at {size} they are small and centred. Rescaling them comes in a later version.");
         return size;
+    }
+
+    /// <summary>Decides whether the interface is enlarged. It only can be with widescreen on.</summary>
+    private static bool ScaleInterface(GameState state, InstallOptions options, ScreenSize? wide, List<string> refusals, List<string> notes)
+    {
+        var wanted = options.Interface switch
+        {
+            InterfaceChoice.Off => false,
+            InterfaceChoice.Auto => true,
+            _ => state.Relight.InterfaceScale != 0,
+        };
+        if (!wanted)
+        {
+            return false;
+        }
+
+        if (wide is null)
+        {
+            if (options.Interface == InterfaceChoice.Auto)
+            {
+                refusals.Add("Enlarging the interface needs widescreen: add --resolution native (or a size).");
+            }
+            else
+            {
+                notes.Add("Widescreen is off, so the interface goes back to its original size too.");
+            }
+
+            return false;
+        }
+
+        notes.Add($"Interface x{wide.InterfaceScale}: a first version. The game's full-screen menus are enlarged; the main menu, the in-game HUD, popups, tooltips and dialogue are not yet and will look mismatched (large text in small boxes). 'relight install --ui-scale off' switches it back.");
+        return true;
     }
 
     private bool IniWritable(GameState state, string game) =>

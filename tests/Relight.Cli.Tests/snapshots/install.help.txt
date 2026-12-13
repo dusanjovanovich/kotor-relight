@@ -8,6 +8,7 @@ Options:
   --without-graphics-fix               Install with the graphics fix switched off.
   --without-crash-fixes                Install with the crash fixes switched off.
   --resolution <size>                  Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.
+  --ui-scale <auto|off>                Menus and text: 'auto' enlarges them by a whole number for the screen size (needs --resolution), 'off' keeps the original size. Not given: keep what is set up.
   -?, -h, --help                       Show help and usage information
   --game-dir <folder>                  Use this game folder instead of looking in Steam.
   --json                               Print the result as JSON (for scripts).

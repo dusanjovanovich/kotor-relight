@@ -166,6 +166,41 @@ public class SnapshotTests
         },
         ["doctor"]);
 
+    private const string LoaderLogUi =
+        "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\n"
+        + "applying ui\r\nui applied s=2\r\nuifonts applied\r\nuirows applied 16/16\r\nuinames applied\r\ngate released held=6 ms\r\ndone\r\n"
+        + "layout 0x0A001000 mainmenu16x12\r\npanel 0x0A001000 0,0,800,600 controls=14 left: not 640x480\r\nfont fnt_d16x16b scaled\r\n"
+        + "panel 0x0A002000 0,0,640,480 controls=37 scaled\r\npanel 0x0A003000 0,0,640,480 controls=12 scaled\r\nhealthy\r\n";
+
+    private static void ScaledInstalledAndPlayed(FakeGame game)
+    {
+        game.Rig().Install(new Relight.Core.Changes.InstallOptions(Resolution: Relight.Core.Changes.ResolutionChoice.Native, Interface: Relight.Core.Changes.InterfaceChoice.Auto));
+        game.Add("relight/relight.log", LoaderLogUi);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+    }
+
+    [Fact]
+    public Task Install_with_the_interface_enlarged_dry_run() => Check("install.ui.dry-run", null, ["install", "--resolution", "native", "--ui-scale", "auto", "--dry-run"]);
+
+    [Fact]
+    public Task Install_interface_without_widescreen_is_refused() => Check("install.ui.refused", null, ["install", "--ui-scale", "auto", "--yes"]);
+
+    [Fact]
+    public Task Status_with_the_interface_enlarged() => CheckAfter("status.ui", ScaledInstalledAndPlayed, ["status"]);
+
+    [Fact]
+    public Task Verify_with_the_interface_enlarged() => CheckAfter("verify.ui", ScaledInstalledAndPlayed, ["verify"]);
+
+    [Fact]
+    public Task Verify_after_the_scaler_was_switched_off_by_the_crash_guard() => CheckAfter(
+        "verify.ui.guard",
+        g =>
+        {
+            ScaledInstalledAndPlayed(g);
+            g.Add("relight/relight.log", "relight-loader 3 strikes=0 ui=off\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\nui skipped: the game did not survive a start with it; off until 'relight install' is run\r\ngate released held=2 ms\r\ndone\r\nhealthy\r\n");
+        },
+        ["verify"]);
+
     [Fact]
     public Task Install_help() => Check("install.help", null, ["install", "--help"]);
 

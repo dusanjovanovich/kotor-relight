@@ -61,9 +61,10 @@ public static class GameFiles
     public static string Fingerprint(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     /// <summary>The loader's settings file for a choice of components and, for widescreen, a size.</summary>
-    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null) =>
+    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null, bool scaleInterface = false) =>
         $"enabled=1\r\nk1dc={(graphicsFix ? 1 : 0)}\r\nmemfix={(crashFixes ? 1 : 0)}\r\n"
-        + (wide is null ? string.Empty : $"width={wide.Width}\r\nheight={wide.Height}\r\n");
+        + (wide is null ? string.Empty : $"width={wide.Width}\r\nheight={wide.Height}\r\n")
+        + (wide is null || !scaleInterface ? string.Empty : $"ui={wide.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n");
 }
 
 /// <summary>A screen size in pixels.</summary>
@@ -77,6 +78,12 @@ public sealed record ScreenSize(int Width, int Height)
 
     /// <summary>True when this size is on the list.</summary>
     public bool IsAllowed => Allowed.Contains(this);
+
+    /// <summary>
+    /// The whole number the interface is enlarged by at this size: 2 for the 1920-wide sizes, 4 for
+    /// 3840x2160. The game's menus are made for 640x480, so they become 1280x960 or 2560x1920.
+    /// </summary>
+    public int InterfaceScale => Width == 3840 ? 4 : 2;
 
     /// <summary>Reads "1920x1200". Null for anything else.</summary>
     public static ScreenSize? Parse(string? text)

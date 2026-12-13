@@ -7,7 +7,8 @@ PLAN
    2 Put Height back to 960 in swkotor.ini  (widescreen off)
    3 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,
      unmodified)  (already so)
-   4 Add relight\relight.cfg  (graphics fix on, crash fixes on, widescreen off)
+   4 Add relight\relight.cfg  (graphics fix on, crash fixes on, widescreen off, interface original
+     size)
    5 Add relight\LICENSES.txt  (already so)
    6 Keep the game's own video library as relight_bink.dll  (already so)
    7 Set V-Sync=1 in swkotor.ini  (already so)

@@ -25,6 +25,7 @@ internal static class HomeView
             ("relight doctor", "Run health checks and say what to fix"),
             ("relight install", "Install, repair or update Relight in the game (shows the plan and asks first)"),
             ("relight install --resolution native", "The same, and run the game at the screen's own size"),
+            ("  ... --ui-scale auto", "and enlarge its menus and text (first version)"),
             ("relight verify", "Check an install and what happened the last time the game started"),
             ("relight uninstall", "Remove Relight and put back what it changed"),
             ("relight restore", "Uninstall, and put the game's settings file back exactly as it was"),
@@ -153,6 +154,7 @@ internal static class StatusView
         if (info.Status != RelightStatus.NotInstalled)
         {
             relight.AddRow(screen.Muted("Widescreen"), Markup.Escape(info.Wide ?? "off"));
+            relight.AddRow(screen.Muted("Interface"), info.InterfaceScale == 0 ? "original size" : Markup.Escape($"x{info.InterfaceScale} (first version: full-screen menus only)"));
         }
 
         foreach (var problem in info.Problems)

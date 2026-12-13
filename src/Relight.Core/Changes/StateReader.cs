@@ -138,9 +138,10 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         }
 
         var size = WideOf(journal)?.ToString();
-        return problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size)
-            : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder, size)
-            : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size);
+        var scale = ConfiguredScale(gamePath);
+        return problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size, scale)
+            : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder, size, scale)
+            : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size, scale);
     }
 
     /// <summary>The widescreen size a journal was set up for: it records Width and Height only then.</summary>
@@ -149,6 +150,19 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         var width = journal?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == "Width")?.After;
         var height = journal?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == "Height")?.After;
         return width is null || height is null ? null : ScreenSize.Parse($"{width}x{height}");
+    }
+
+    /// <summary>The interface scale in the loader's settings file in the game folder (2 or 4), or 0.</summary>
+    public int ConfiguredScale(string gamePath)
+    {
+        var path = InGame(gamePath, GameFiles.Config);
+        if (!files.File.Exists(path))
+        {
+            return 0;
+        }
+
+        var line = ReadLines(path).FirstOrDefault(l => l.StartsWith("ui=", StringComparison.Ordinal));
+        return line is "ui=2" ? 2 : line is "ui=4" ? 4 : 0;
     }
 
     /// <summary>The size the game had before an install switched widescreen on, if the journal records one.</summary>
@@ -183,7 +197,33 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
             lines,
             count,
             lines.FirstOrDefault(l => l.StartsWith(wide, StringComparison.Ordinal))?[wide.Length..],
-            lines.Any(l => l == "gate reached"));
+            lines.Any(l => l == "gate reached"),
+            ReadInterface(header, lines));
+    }
+
+    private static InterfaceRun? ReadInterface(string header, List<string> lines)
+    {
+        const string applied = "ui applied s=";
+        var switchedOff = header.Contains(" ui=off", StringComparison.Ordinal);
+        var went = lines.FirstOrDefault(l => l.StartsWith(applied, StringComparison.Ordinal));
+        var problem = lines.FirstOrDefault(l => l.StartsWith("ui not applied", StringComparison.Ordinal) || l.StartsWith("ui skipped", StringComparison.Ordinal));
+        if (went is null && problem is null && !switchedOff)
+        {
+            return null;
+        }
+
+        const string left = " left: ";
+        var reasons = lines.Where(l => l.StartsWith("panel ", StringComparison.Ordinal) && l.Contains(left, StringComparison.Ordinal))
+            .GroupBy(l => l[(l.IndexOf(left, StringComparison.Ordinal) + left.Length)..])
+            .ToDictionary(g => g.Key, g => g.Count());
+        return new InterfaceRun(
+            went is "ui applied s=2" ? 2 : went is "ui applied s=4" ? 4 : 0,
+            lines.Contains("uifonts applied"),
+            lines.Any(l => l.StartsWith("uirows applied", StringComparison.Ordinal)),
+            switchedOff,
+            lines.Count(l => l.StartsWith("panel ", StringComparison.Ordinal) && l.EndsWith(" scaled", StringComparison.Ordinal)),
+            reasons,
+            problem);
     }
 
     private List<string> ReadLines(string path)
@@ -198,9 +238,9 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         try
         {
             using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var buffer = new byte[(int)Math.Min(stream.Length, 16384)];
+            var buffer = new byte[(int)Math.Min(stream.Length, 262144)];
             var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-            return [.. System.Text.Encoding.Latin1.GetString(buffer, 0, read).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~')).Take(40)];
+            return [.. System.Text.Encoding.Latin1.GetString(buffer, 0, read).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~')).Take(4000)];
         }
         catch (IOException)
         {

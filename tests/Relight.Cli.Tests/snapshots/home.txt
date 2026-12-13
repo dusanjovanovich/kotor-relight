@@ -11,6 +11,7 @@ COMMANDS
   relight install                       Install, repair or update Relight in the game (shows the
                                         plan and asks first)
   relight install --resolution native   The same, and run the game at the screen's own size
+    ... --ui-scale auto                 and enlarge its menus and text (first version)
   relight verify                        Check an install and what happened the last time the game
                                         started
   relight uninstall                     Remove Relight and put back what it changed

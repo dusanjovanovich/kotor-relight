@@ -155,9 +155,30 @@ public static class LastRun
         {
             worries.Add(late.TrimEnd(':'));
         }
-        else if (state.Relight.Wide is not null && run.Lines.Any(l => l.StartsWith("relight-loader 2", StringComparison.Ordinal)))
+        else if (state.Relight.Wide is not null && run.Lines.Any(l => l.StartsWith("relight-loader 2", StringComparison.Ordinal) || l.StartsWith("relight-loader 3", StringComparison.Ordinal)))
         {
             worries.Add($"widescreen {state.Relight.Wide} was set up but the loader did not report it");
+        }
+
+        if (run.Interface is { } ui)
+        {
+            if (ui.Scale != 0)
+            {
+                var left = ui.PanelsLeft.Sum(p => p.Value);
+                parts.Add($"interface x{ui.Scale}{(ui.Fonts ? " with text" : ", text NOT scaled")}: {ui.PanelsScaled} menu(s) enlarged, {left} panel(s) left at original size");
+            }
+            else if (ui.SwitchedOff)
+            {
+                worries.Add("the interface scaler is switched off because the game did not survive a start with it; 'relight install' switches it back on, 'relight install --ui-scale off' removes it");
+            }
+            else if (ui.Problem is not null)
+            {
+                worries.Add(ui.Problem);
+            }
+        }
+        else if (state.Relight.InterfaceScale != 0 && run.Lines.Any(l => l.StartsWith("relight-loader 3", StringComparison.Ordinal)))
+        {
+            worries.Add($"interface x{state.Relight.InterfaceScale} was set up but the loader did not report it");
         }
 
         if (run.FixLoaded && run.FixHooks is not null)

@@ -101,7 +101,8 @@ public static class RelightApp
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "Install with the graphics fix switched off." };
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "Install with the crash fixes switched off." };
         var resolution = new Option<string?>("--resolution") { Description = "Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.", HelpName = "size" };
-        var install = new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { withoutGraphics, withoutCrashFixes, resolution };
+        var uiScale = new Option<string?>("--ui-scale") { Description = "Menus and text: 'auto' enlarges them by a whole number for the screen size (needs --resolution), 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
+        var install = new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { withoutGraphics, withoutCrashFixes, resolution, uiScale };
         install.SetAction(parsed =>
         {
             var wanted = parsed.GetValue(resolution);
@@ -116,7 +117,18 @@ public static class RelightApp
                 return (int)ExitCode.Usage;
             }
 
-            var options = new InstallOptions(!parsed.GetValue(withoutGraphics), !parsed.GetValue(withoutCrashFixes), choice, size);
+            var scaleWanted = parsed.GetValue(uiScale);
+            var interfaceChoice = scaleWanted is null ? InterfaceChoice.Keep
+                : string.Equals(scaleWanted, "auto", StringComparison.OrdinalIgnoreCase) ? InterfaceChoice.Auto
+                : string.Equals(scaleWanted, "off", StringComparison.OrdinalIgnoreCase) ? InterfaceChoice.Off
+                : (InterfaceChoice?)null;
+            if (interfaceChoice is null)
+            {
+                host.Error.WriteLine($"--ui-scale: '{scaleWanted}' is not 'auto' or 'off'.");
+                return (int)ExitCode.Usage;
+            }
+
+            var options = new InstallOptions(!parsed.GetValue(withoutGraphics), !parsed.GetValue(withoutCrashFixes), choice, size, interfaceChoice.Value);
             InstallPlan? plan = null;
             Proposal Propose()
             {

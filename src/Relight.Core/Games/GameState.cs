@@ -108,7 +108,18 @@ public enum RelightStatus
 /// <param name="Strikes">How many starts in a row began applying and did not report a good end (the crash guard's count).</param>
 /// <param name="Wide">The size the loader made the game accept, as "1920x1200"; null if it did not.</param>
 /// <param name="GateReached">True when the loader got in before the game's own code ran.</param>
-public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false);
+/// <param name="Interface">What the loader said about the interface scaler; null when the log has nothing on it.</param>
+public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false, InterfaceRun? Interface = null);
+
+/// <summary>The interface scaler at the last start of the game.</summary>
+/// <param name="Scale">The scale that went in (2 or 4), or 0 if it did not.</param>
+/// <param name="Fonts">Text was scaled too.</param>
+/// <param name="Rows">Row heights were scaled too.</param>
+/// <param name="SwitchedOff">The crash guard has switched the scaler off.</param>
+/// <param name="PanelsScaled">Menus enlarged so far in that run.</param>
+/// <param name="PanelsLeft">Panels left at their original size, with the reason and how often.</param>
+/// <param name="Problem">The loader's own words when the scaler did not go in.</param>
+public sealed record InterfaceRun(int Scale, bool Fonts, bool Rows, bool SwitchedOff, int PanelsScaled, IReadOnlyDictionary<string, int> PanelsLeft, string? Problem);
 
 /// <summary>Relight's own state in this game folder.</summary>
 /// <param name="Status">The state.</param>
@@ -117,7 +128,8 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
 /// <param name="LastRun">What happened the last time the game started.</param>
 /// <param name="DataFolder">Where the journal and backups for this game are.</param>
 /// <param name="Wide">The widescreen size this install was set up for, as "1920x1200"; null when widescreen is off.</param>
-public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder, string? Wide = null);
+/// <param name="InterfaceScale">The interface scale this install was set up for (2 or 4); 0 when the scaler is off.</param>
+public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder, string? Wide = null, int InterfaceScale = 0);
 
 /// <summary>The main screen, as far as it can be read.</summary>
 /// <param name="Current">How it is driven now.</param>

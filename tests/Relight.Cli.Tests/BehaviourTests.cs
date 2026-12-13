@@ -359,4 +359,27 @@ public class BehaviourTests
         Assert.Equal(1920, result.GetProperty("display").GetProperty("current").GetProperty("width").GetInt32());
         Assert.True(result.GetProperty("display").GetProperty("modes").GetArrayLength() >= 8);
     }
+
+    [Fact]
+    public async Task Ui_scale_option_is_checked_and_round_trips()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+
+        Assert.Equal(2, (await CliRunner.Run(game, ["install", "--ui-scale", "3", "--yes"])).ExitCode);
+        Assert.Equal(3, (await CliRunner.Run(game, ["install", "--ui-scale", "auto", "--yes"])).ExitCode);   // no widescreen
+        Assert.Equal(before, game.Snapshot());
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "AUTO", "--yes"])).ExitCode);
+        Assert.Contains("ui=2", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        using (var json = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            Assert.Equal(2, json.RootElement.GetProperty("result").GetProperty("relight").GetProperty("interfaceScale").GetInt32());
+        }
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--ui-scale", "off", "--yes"])).ExitCode);
+        Assert.DoesNotContain("ui=", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
+        Assert.Equal(before, game.Snapshot());
+    }
 }

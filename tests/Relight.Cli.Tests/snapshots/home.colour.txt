@@ -17,6 +17,7 @@
   [1;38;2;79;195;247mrelight install[0m                       Install, repair or update Relight in the game (shows the
                                         plan and asks first)
   [1;38;2;79;195;247mrelight install --resolution native[0m   The same, and run the game at the screen's own size
+  [1;38;2;79;195;247m  ... --ui-scale auto[0m                 and enlarge its menus and text (first version)
   [1;38;2;79;195;247mrelight verify[0m                        Check an install and what happened the last time the game
                                         started
   [1;38;2;79;195;247mrelight uninstall[0m                     Remove Relight and put back what it changed
