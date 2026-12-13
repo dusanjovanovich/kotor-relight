@@ -78,7 +78,14 @@ public sealed class IniEditor
                 return false;
             }
 
-            lines[index] = lines[index][..(lines[index].IndexOf('=', StringComparison.Ordinal) + 1)] + value;
+            // Only the value itself is replaced: spaces around it stay, so setting the old value back gives
+            // the line back byte for byte ("RefreshRate = 85", "Width=1280  ") (H-C38).
+            var line = lines[index];
+            var start = line.IndexOf('=', StringComparison.Ordinal) + 1;
+            var rest = line[start..];
+            var lead = rest.Length - rest.TrimStart().Length;
+            var trail = lead == rest.Length ? 0 : rest.Length - rest.TrimEnd().Length;
+            lines[index] = line[..(start + lead)] + value + rest[(rest.Length - trail)..];
             return true;
         }
 
@@ -106,6 +113,13 @@ public sealed class IniEditor
             return false;
         }
 
+        // The last line of a file without a final line end: the line before it becomes the last, without one,
+        // as it was before a key was added after it (H-C38).
+        if (index == lines.Count - 1 && index > 0 && endings[index].Length == 0)
+        {
+            endings[index - 1] = string.Empty;
+        }
+
         lines.RemoveAt(index);
         endings.RemoveAt(index);
         return true;
@@ -114,16 +128,22 @@ public sealed class IniEditor
     /// <summary>The file's bytes with the changes made.</summary>
     public byte[] ToBytes() => Bytes.GetBytes(prefix + string.Concat(lines.Select((line, i) => line + endings[i])));
 
-    /// <summary>Adds a line, ended like the rest of the file. A last line without an ending gets one first.</summary>
+    /// <summary>
+    /// Adds a line, ended like the rest of the file. Added after a last line without an ending, that line gets
+    /// one and the new line becomes the last line without one: the file keeps having no final line end, and
+    /// removing the line again gives the file back byte for byte (H-C38).
+    /// </summary>
     private void Insert(int index, string line)
     {
+        var ending = newline;
         if (index > 0 && endings[index - 1].Length == 0)
         {
             endings[index - 1] = newline;
+            ending = string.Empty;
         }
 
         lines.Insert(index, line);
-        endings.Insert(index, newline);
+        endings.Insert(index, ending);
     }
 
     /// <summary>Finds the line of a key. sectionEnd is where a new key of that section belongs (-1: no such section).</summary>

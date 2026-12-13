@@ -111,21 +111,6 @@ public class UndoPropertyTests
         ChangeEngine.TidyDataFolder(game.Files, game.Environment.DataFolder);
     }
 
-    /// <summary>
-    /// Seeds whose plain uninstall (key by key, the default) does not give the settings file back byte for
-    /// byte today, each with the finding it proves. Left out so the gate stays green; the fix removes them.
-    /// </summary>
-    private static readonly Dictionary<int, string> UninstallKnownFailing = new Dictionary<int, string>()
-        // H-C38: a value set back loses the spaces around it ("RefreshRate = 85" comes back "RefreshRate =85").
-        .With("H-C38 (spaces around a value)", 1, 4, 14, 34, 36, 38, 46, 58, 59, 64, 71, 77, 78, 82, 84, 85, 101, 102, 113, 115, 116, 118, 121, 123, 128, 133, 139, 147, 148, 149, 150)
-
-        // H-C38: the [Graphics Options] section the install added stays behind, empty.
-        .With("H-C38 (an added section stays)", 9, 17, 25, 33, 41, 49, 57, 73, 106, 130, 138, 146)
-
-        // H-C38: a last line without a line end gets one (a key was appended after it and removed again),
-        // or the spaces after a value are lost ("Width=1280  ").
-        .With("H-C38 (a line end added, or trailing spaces lost)", 10, 13, 20, 31, 43, 47, 63, 88, 93, 107, 126, 142, 143);
-
     /// <summary>One made-up PC, 1 to 3 installs of random options, then everything taken out. Returns whether anything was installed.</summary>
     private static bool InstallThenTakeOut(int seed, bool restore)
     {
@@ -177,13 +162,10 @@ public class UndoPropertyTests
         var withInstall = 0;
         for (var seed = 1; seed <= Cases; seed++)
         {
-            if (!UninstallKnownFailing.ContainsKey(seed) || Environment.GetEnvironmentVariable(FaultInjectionTests.RunKnownFailing) == "1")
-            {
-                withInstall += InstallThenTakeOut(seed, restore: false) ? 1 : 0;
-            }
+            withInstall += InstallThenTakeOut(seed, restore: false) ? 1 : 0;
         }
 
-        Assert.True(withInstall >= Cases * 3 / 4 - UninstallKnownFailing.Count, $"only {withInstall} of {Cases} seeds installed anything");
+        Assert.True(withInstall >= Cases * 3 / 4, $"only {withInstall} of {Cases} seeds installed anything");
     }
 
     [Fact]
@@ -267,18 +249,5 @@ public class UndoPropertyTests
         Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
 
         Assert.Equal(before, game.Snapshot());
-    }
-}
-
-internal static class KnownFailingExtensions
-{
-    public static Dictionary<int, string> With(this Dictionary<int, string> cases, string finding, params int[] seeds)
-    {
-        foreach (var seed in seeds)
-        {
-            cases.Add(seed, finding);
-        }
-
-        return cases;
     }
 }

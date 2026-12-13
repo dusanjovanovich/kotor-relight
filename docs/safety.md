@@ -398,7 +398,7 @@ read-through of KotOR Patch Manager's runtime, 2026-12-12):
 |---|---|
 | The record was written after the change; a kill in between left files nobody owned | The whole journal is on disk before the first change |
 | A backup was stored before its fingerprint; a kill left a backup that blocked later installs | A backup is written, read back and compared before anything relies on it |
-| Every update lost the player's settings (whole-file restore) | Settings are put back key by key, only where the value is still ours; `restore` is the explicit whole-file option |
+| Every update lost the player's settings (whole-file restore) | Settings are put back key by key, only where the value is still ours (when nothing but Relight's values changed in the file, its backup goes back whole: the same result, byte for byte); `restore` is the explicit whole-file option |
 | The first failed delete stopped the rollback and it still reported success | Undo steps are independent; failures are listed; the journal stays; exit code 4 |
 | The tool said "patched" after Steam had put the game's file back | State is read from the disk on every command |
 | A hook failed and the earlier hooks stayed | All or nothing in the loader |

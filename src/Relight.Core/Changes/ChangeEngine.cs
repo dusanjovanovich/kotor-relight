@@ -207,11 +207,12 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
 
         Checkpoint?.Invoke("removing");
+        var settingsBack = !restoreSettingsFile && PutSettingsBackWhole(journal, done, problems);
         foreach (var op in journal.Ops.Reverse())
         {
-            if (restoreSettingsFile && op.Kind == OpKind.IniKey)
+            if ((restoreSettingsFile || settingsBack) && op.Kind == OpKind.IniKey)
             {
-                continue; // the whole settings file is put back below
+                continue; // the whole settings file is (or was just) put back
             }
 
             try
@@ -815,6 +816,59 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
             default:
                 break; // a setting someone changed since install is theirs now
+        }
+    }
+
+    /// <summary>
+    /// For a plain uninstall: when the settings file is exactly the backup with Relight's values set in it (the
+    /// game and the player changed nothing else since), the backup goes back whole. That is what undoing each
+    /// value would give, byte for byte, including a section or a line end Relight added (H-C38). Returns true when
+    /// the file needs no undo of single values any more.
+    /// </summary>
+    private bool PutSettingsBackWhole(Journal journal, List<string> done, List<string> problems)
+    {
+        var name = profiles.Profile.IniName;
+        var ini = journal.Ops.Where(o => o.Kind == OpKind.IniKey).ToList();
+        var target = reader.InGame(journal.GamePath, name);
+        var backup = journals.BackupPath(journal.GamePath, name);
+        if (ini.Count == 0 || !files.File.Exists(backup) || !files.File.Exists(target) || SettingsBackupProblem(journal) is not null
+            || files.File.GetAttributes(target).HasFlag(FileAttributes.ReadOnly))
+        {
+            return false;
+        }
+
+        try
+        {
+            var original = files.File.ReadAllBytes(backup);
+            var current = files.File.ReadAllBytes(target);
+            if (!IniEditor.IsPlainText(original))
+            {
+                return false;
+            }
+
+            var expected = IniEditor.Parse(original);
+            foreach (var op in ini)
+            {
+                expected.Set(op.Section!, op.Key!, op.After!);
+            }
+
+            if (!expected.ToBytes().AsSpan().SequenceEqual(current))
+            {
+                return false; // something else changed in it: each value of Relight's is put back on its own
+            }
+
+            if (!current.AsSpan().SequenceEqual(original))
+            {
+                AtomicFile.Write(files, target, original);
+                done.Add($"Put {name} back as it was before Relight changed it (nothing else in it had changed)");
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problems.Add($"{name}: {e.Message}");
+            return true;
         }
     }
 

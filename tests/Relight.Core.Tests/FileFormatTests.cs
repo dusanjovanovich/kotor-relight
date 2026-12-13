@@ -172,10 +172,28 @@ public class FileFormatTests
         ini.Set("Graphics Options", "V-Sync", "1");
         ini.Set("Other", "y", "2");
 
-        Assert.Equal(text.Replace("V-Sync=0", "V-Sync=1", StringComparison.Ordinal) + "\r\ny=2\r\n", Latin1.GetString(ini.ToBytes()));
+        // A key added after a last line without a line end: the file still has no final line end (H-C38).
+        Assert.Equal(text.Replace("V-Sync=0", "V-Sync=1", StringComparison.Ordinal) + "\r\ny=2", Latin1.GetString(ini.ToBytes()));
         ini.Set("Graphics Options", "V-Sync", "0");
         ini.Remove("Other", "y");
-        Assert.Equal(text + "\r\n", Latin1.GetString(ini.ToBytes()));
+        Assert.Equal(text, Latin1.GetString(ini.ToBytes())); // byte for byte as before
+    }
+
+    [Theory]
+    [InlineData("RefreshRate = 85", "RefreshRate = 60")]
+    [InlineData("Width=1280  ", "Width=60  ")]
+    [InlineData("Width=\t1280 ", "Width=\t60 ")]
+    [InlineData("Width=   ", "Width=   60")]
+    public void Ini_sets_a_value_without_touching_the_spaces_around_it(string line, string set)
+    {
+        // H-C38: setting a value and setting the old one back gives the line back byte for byte.
+        var ini = IniEditor.Parse(Latin1.GetBytes("[Graphics Options]\r\n" + line + "\r\n"));
+        var old = ini.Get("Graphics Options", line.Split('=')[0].Trim());
+
+        ini.Set("Graphics Options", line.Split('=')[0].Trim(), "60");
+        Assert.Equal("[Graphics Options]\r\n" + set + "\r\n", Latin1.GetString(ini.ToBytes()));
+        ini.Set("Graphics Options", line.Split('=')[0].Trim(), old!);
+        Assert.Equal("[Graphics Options]\r\n" + line + "\r\n", Latin1.GetString(ini.ToBytes()));
     }
 
     [Fact]

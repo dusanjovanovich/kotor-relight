@@ -52,6 +52,10 @@ their tags are never pushed.
 - Uninstall without a record (the data folder was lost) also removes a graphics fix in
   `relight\` that another Relight build put there; it used to end "incomplete" on every run
   (H-C30).
+- A plain `uninstall` gives `swkotor.ini` back byte for byte when nothing else in it changed since
+  install: spaces around a value, a `[Graphics Options]` section Relight added, and a missing final
+  line end are all as before. A value Relight sets keeps the spaces around it, and a key added
+  after a last line without a line end leaves the file without one (H-C38).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 
