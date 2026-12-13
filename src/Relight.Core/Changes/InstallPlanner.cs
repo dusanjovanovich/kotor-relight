@@ -120,9 +120,13 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         {
             existing = journals.Read(game);
         }
+        catch (InvalidDataException e) when (JournalStore.IsNewer(e))
+        {
+            refusals.Add("This game was set up by a newer Relight. Use that version, or uninstall with it first.");
+        }
         catch (InvalidDataException)
         {
-            refusals.Add("Relight's record of an earlier install cannot be read. Run 'relight uninstall' first.");
+            refusals.Add("Relight's record of an earlier install cannot be read. Run 'relight uninstall --forget-record' first: it removes Relight's files without the record.");
         }
 
         if (existing is { Schema: > Journal.CurrentSchema })
@@ -227,7 +231,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             case BinkKind.Original:
                 if (existing is not null && existing.OriginalBinkSha256 != state.Bink.Sha256)
                 {
-                    refusals.Add($"{GameFiles.Proxy} is not the file recorded at install time (the game may have been updated). Run 'relight uninstall', then install again.");
+                    refusals.Add($"{GameFiles.Proxy} is not the file recorded at install time (the game may have been updated). Run 'relight uninstall', then install again: uninstall leaves the game's new file as it is.");
                     return null;
                 }
 
@@ -244,6 +248,10 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
                 return state.Bink.Sha256;
             case BinkKind.RelightProxy or BinkKind.Missing when existing is not null && kept == existing.OriginalBinkSha256:
+                return existing.OriginalBinkSha256;
+            case BinkKind.RelightProxy or BinkKind.Missing when existing is not null && reader.Fingerprint(journals.BackupPath(game, GameFiles.Proxy)) == existing.OriginalBinkSha256:
+                // The kept original is gone from the game folder, but the backup taken at install is
+                // intact: the engine puts it back from there (a repair).
                 return existing.OriginalBinkSha256;
             case BinkKind.RelightProxy:
                 refusals.Add("Relight's loader is in the game folder but its record or the kept original is missing. Run 'relight uninstall' first.");

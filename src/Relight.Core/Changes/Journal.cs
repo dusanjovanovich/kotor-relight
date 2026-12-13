@@ -108,14 +108,27 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment)
         }
 
         Journal journal;
+        var text = files.File.ReadAllText(path);
         try
         {
-            journal = JsonSerializer.Deserialize(files.File.ReadAllText(path), JournalJsonContext.Default.Journal)
+            journal = JsonSerializer.Deserialize(text, JournalJsonContext.Default.Journal)
                 ?? throw new InvalidDataException("The journal is empty.");
         }
         catch (JsonException e)
         {
+            // A record written by a newer Relight may hold things this one cannot parse. Say that,
+            // not "damaged": the advice is different.
+            if (SchemaOf(text) is { } schema && schema > Journal.CurrentSchema)
+            {
+                throw Newer(schema);
+            }
+
             throw new InvalidDataException("The journal cannot be read: " + e.Message, e);
+        }
+
+        if (journal.Schema > Journal.CurrentSchema)
+        {
+            throw Newer(journal.Schema);
         }
 
         Validate(journal, gamePath);
@@ -150,6 +163,48 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment)
                 throw new InvalidDataException($"The journal names something that is not Relight's: {op.Target}.");
             }
         }
+    }
+
+    /// <summary>True when a record could not be used because a newer Relight wrote it (not because it is damaged).</summary>
+    public static bool IsNewer(InvalidDataException error) => error?.Data.Contains(NewerMark) == true;
+
+    private const string NewerMark = "relight.newer-journal";
+
+    private static InvalidDataException Newer(int schema)
+    {
+        var error = new InvalidDataException($"The record was written by a newer Relight (format {schema}; this one understands {Journal.CurrentSchema}).");
+        error.Data[NewerMark] = schema;
+        return error;
+    }
+
+    private static int? SchemaOf(string text)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.ValueKind == JsonValueKind.Object && (document.RootElement.TryGetProperty("schema", out var schema) || document.RootElement.TryGetProperty("Schema", out schema)) && schema.TryGetInt32(out var number) ? number : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Sets an unreadable record aside (it stays in the same folder under another name) so that the
+    /// files can be removed without it. Returns the new name, or null if there was no record.
+    /// </summary>
+    public string? SetAside(string gamePath, string stamp)
+    {
+        var path = PathFor(gamePath);
+        if (!files.File.Exists(path))
+        {
+            return null;
+        }
+
+        var aside = files.Path.Combine(FolderFor(gamePath), $"journal.set-aside-{stamp}.json");
+        files.File.Move(path, aside, overwrite: true);
+        return aside;
     }
 
     /// <summary>Writes the journal (to a temporary file first, then swapped in).</summary>

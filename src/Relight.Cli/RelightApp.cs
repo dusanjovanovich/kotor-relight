@@ -210,12 +210,13 @@ public static class RelightApp
 
         var purge = new Option<bool>("--purge") { Description = "Also remove Relight's own record and logs for this game, so nothing of Relight is left on the PC." };
         var deleteSaves = new Option<bool>("--delete-saves-backup") { Description = "With --purge: also delete the copy of your saves that was made before install." };
+        var forgetRecord = new Option<bool>("--forget-record") { Description = "For when Relight's own record of the install cannot be read: remove Relight's files by recognising them, and set the record aside." };
         Command Removal(string name, string description, bool restore)
         {
-            var command = Changing(new Command(name, description) { purge, deleteSaves });
+            var command = Changing(new Command(name, description) { purge, deleteSaves, forgetRecord });
             command.SetAction(parsed =>
             {
-                var options = new RemovalOptions(restore, parsed.GetValue(purge), parsed.GetValue(deleteSaves));
+                var options = new RemovalOptions(restore, parsed.GetValue(purge), parsed.GetValue(deleteSaves), parsed.GetValue(forgetRecord));
                 if (options.DeleteSavesBackup && !options.Purge)
                 {
                     host.Error.WriteLine("--delete-saves-backup only goes together with --purge.");
@@ -245,7 +246,12 @@ public static class RelightApp
                 var purged = false;
                 ChangeResult Apply()
                 {
-                    var result = plan!.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : engine.Remove(plan.Journal, restore);
+                    if (plan!.RecordSetAside)
+                    {
+                        journals.SetAside(plan.GamePath!, host.Clock.GetLocalNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
+                    }
+
+                    var result = plan.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : engine.Remove(plan.Journal, restore);
                     if (result.Outcome != ChangeOutcome.Done || !options.Purge)
                     {
                         return result;

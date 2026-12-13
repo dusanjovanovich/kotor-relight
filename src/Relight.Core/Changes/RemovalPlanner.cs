@@ -8,7 +8,8 @@ namespace Relight.Core.Changes;
 /// <param name="RestoreSettingsFile">Also put the game's settings file back byte for byte (restore).</param>
 /// <param name="Purge">Also remove Relight's data folder for this game: its record and logs.</param>
 /// <param name="DeleteSavesBackup">With purge: also delete the copy of the saves made before install.</param>
-public sealed record RemovalOptions(bool RestoreSettingsFile, bool Purge = false, bool DeleteSavesBackup = false);
+/// <param name="ForgetRecord">Remove Relight's files even though its record cannot be read; the record is set aside, not deleted.</param>
+public sealed record RemovalOptions(bool RestoreSettingsFile, bool Purge = false, bool DeleteSavesBackup = false, bool ForgetRecord = false);
 
 /// <summary>Everything a removal would do, worked out before anything is touched.</summary>
 /// <param name="Journal">The record to undo; null when nothing is installed.</param>
@@ -18,8 +19,9 @@ public sealed record RemovalOptions(bool RestoreSettingsFile, bool Purge = false
 /// <param name="Orphan">True when Relight's files were found without a record.</param>
 /// <param name="DataOnly">True when nothing is installed but data is left to remove (purge).</param>
 /// <param name="GamePath">The game folder.</param>
+/// <param name="RecordSetAside">True when an unreadable record must be set aside before the removal.</param>
 /// <param name="LeavesNothing">True when, after this, nothing of Relight is left for this game: purge, and no saves copy kept.</param>
-public sealed record RemovalPlan(Journal? Journal, IReadOnlyList<PlanStep> Steps, IReadOnlyList<string> Notes, IReadOnlyList<string> Refusals, bool Orphan, bool DataOnly, string? GamePath, bool LeavesNothing = false)
+public sealed record RemovalPlan(Journal? Journal, IReadOnlyList<PlanStep> Steps, IReadOnlyList<string> Notes, IReadOnlyList<string> Refusals, bool Orphan, bool DataOnly, string? GamePath, bool LeavesNothing = false, bool RecordSetAside = false)
 {
     /// <summary>True when there is nothing installed and nothing to clean up.</summary>
     public bool NothingToDo => Journal is null && !DataOnly && Refusals.Count == 0;
@@ -37,6 +39,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
         var notes = new List<string>();
         Journal? journal = null;
         var orphan = false;
+        var recordSetAside = false;
         var game = state.Location.Path;
         if (!state.Location.Found || game is null)
         {
@@ -44,19 +47,47 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             return new RemovalPlan(null, [], notes, refusals, false, false, game);
         }
 
+        if (state.Location.Ambiguous)
+        {
+            // Never guess which of two copies of the game to take Relight out of.
+            refusals.Add("The game is in more than one Steam library. Say which one with --game-dir <folder>.");
+            return new RemovalPlan(null, [], notes, refusals, false, false, game);
+        }
+
         try
         {
             journal = journals.Read(game);
         }
+        catch (InvalidDataException e) when (JournalStore.IsNewer(e) && !options.ForgetRecord)
+        {
+            refusals.Add("This game was set up by a newer Relight. Use that version to remove it. (As a last resort, 'relight uninstall --forget-record' removes the files this version recognises.)");
+        }
+        catch (InvalidDataException) when (!options.ForgetRecord)
+        {
+            refusals.Add("Relight's record of this install cannot be read. Run 'relight uninstall --forget-record': it removes Relight's files by recognising them and sets the record aside. Settings changed at install cannot be put back that way; the copy of your saves is kept.");
+        }
         catch (InvalidDataException)
         {
-            refusals.Add($"Relight's record of this install cannot be read. Move {journals.FolderFor(game)} away and run this again: the files can still be removed without it.");
+            recordSetAside = true;
         }
 
         if (journal is null && refusals.Count == 0)
         {
-            journal = engine.ForOrphan(state, toolVersion);
-            if (journal is not null)
+            journal = engine.ForOrphan(state, toolVersion, recordSetAside);
+            if (recordSetAside)
+            {
+                notes.Add($"Relight's record cannot be read. It will be set aside in {journals.FolderFor(game)} and the files removed by recognising them; settings changed at install cannot be put back from here.");
+                if (options.RestoreSettingsFile)
+                {
+                    refusals.Add("Without a readable record the settings file cannot be restored. Use 'relight uninstall --forget-record'.");
+                }
+            }
+
+            if (journal is not null && recordSetAside)
+            {
+                orphan = true;
+            }
+            else if (journal is not null)
             {
                 orphan = true;
                 notes.Add("No record of this install was found. The files will be removed; settings changed at install cannot be put back from here.");
@@ -126,7 +157,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             notes.Add("Relight's own logs stay in its data folder. 'relight uninstall --purge' removes them as well.");
         }
 
-        return new RemovalPlan(journal, steps, notes, refusals, orphan, dataOnly, game, options.Purge && (options.DeleteSavesBackup || saves.Count == 0));
+        return new RemovalPlan(journal, steps, notes, refusals, orphan, dataOnly, game, options.Purge && (options.DeleteSavesBackup || saves.Count == 0), recordSetAside);
     }
 
     /// <summary>The copies of the saves folder kept for a game, oldest first.</summary>

@@ -152,6 +152,13 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             problems.Add(e.Message);
         }
 
+        // Whatever path was taken: Relight's loader must not stay behind without the file it passes
+        // every call on to. If it is still there, say so and say what puts the game right.
+        if (problems.Count == 0 && reader.Describe(reader.InGame(journal.GamePath, GameFiles.Proxy)).Kind == BinkKind.RelightProxy)
+        {
+            problems.Add($"{GameFiles.Proxy} is still Relight's loader, and no copy of the game's own file was found to put back. Use Steam's \"Verify integrity of game files\" (it restores that one file), then run this again.");
+        }
+
         if (problems.Count > 0)
         {
             return new ChangeResult(ChangeOutcome.Incomplete, done, problems);
@@ -305,10 +312,13 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     /// or the game folder was moved). It covers only what can be recognised with certainty: files
     /// whose fingerprints are Relight's own. Settings cannot be put back from it.
     /// </summary>
-    public Journal? ForOrphan(GameState state, string toolVersion)
+    /// <param name="state">The game as inspected.</param>
+    /// <param name="toolVersion">This tool's version.</param>
+    /// <param name="recordSetAside">True when an unreadable record is being ignored on purpose.</param>
+    public Journal? ForOrphan(GameState state, string toolVersion, bool recordSetAside = false)
     {
         var game = state.Location.Path;
-        if (game is null || state.Relight.Status != RelightStatus.Orphaned)
+        if (game is null || (state.Relight.Status != RelightStatus.Orphaned && !recordSetAside))
         {
             return null;
         }
@@ -326,19 +336,26 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             ops.Add(new JournalOp(OpKind.File, target, null, reader.Fingerprint(reader.InGame(game, target))));
         }
 
-        if (kept.Kind == BinkKind.Original)
+        // The game's own video library: the kept copy in the game folder, or failing that the
+        // backup taken at install, if that folder still exists.
+        var original = kept.Kind == BinkKind.Original ? kept : reader.Describe(journals.BackupPath(game, GameFiles.Proxy));
+        if (original.Kind == BinkKind.Original)
         {
-            ops.Add(new JournalOp(OpKind.File, GameFiles.Original, null, kept.Sha256));
+            if (kept.Kind == BinkKind.Original)
+            {
+                ops.Add(new JournalOp(OpKind.File, GameFiles.Original, null, kept.Sha256));
+            }
+
             if (state.Bink.Kind is BinkKind.RelightProxy or BinkKind.Missing)
             {
-                ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, kept.Sha256, state.Bink.Sha256));
+                ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original.Sha256, state.Bink.Sha256));
             }
         }
 
         // Without a record there is no telling which run-time files were the player's own: only the
         // loader's log, inside Relight's folder, is removed.
         string[] keep = [.. GameFiles.RuntimeFiles.Where(f => f != GameFiles.LoaderLog), "logs"];
-        return new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, kept.Sha256 ?? string.Empty, null, keep, ops);
+        return new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
     }
 
     /// <summary>What undoing one change means, in words.</summary>
@@ -496,9 +513,19 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     break; // already the game's own file (Steam put it back)
                 }
 
-                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind != BinkKind.RelightProxy)
+                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind == BinkKind.Original)
                 {
-                    problems.Add($"{GameFiles.Proxy} is neither Relight's loader nor the game's own file. It was left alone.");
+                    // A genuine video library, but not the one recorded: the game was updated and
+                    // brought its own new file. That file is the game's; there is nothing to put back.
+                    done.Add($"{GameFiles.Proxy} is the game's own file in a newer version: left as it is");
+                    break;
+                }
+
+                // Anything else that is not a usable library (cut short, emptied by an antivirus) is
+                // simply replaced by the game's own file below.
+                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind == BinkKind.ForeignProxy)
+                {
+                    problems.Add($"{GameFiles.Proxy} now belongs to another mod (it is neither Relight's loader nor the game's own file). It was left alone. Remove that mod, or use Steam's \"Verify integrity of game files\", then run this again.");
                     break;
                 }
 
@@ -519,7 +546,8 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     break;
                 }
 
-                if (op.Target == GameFiles.Original && reader.Fingerprint(reader.InGame(game, GameFiles.Proxy)) != journal.OriginalBinkSha256)
+                if (op.Target == GameFiles.Original && reader.Fingerprint(reader.InGame(game, GameFiles.Proxy)) != journal.OriginalBinkSha256
+                    && reader.Describe(reader.InGame(game, GameFiles.Proxy)).Kind != BinkKind.Original)
                 {
                     problems.Add($"{GameFiles.Original} was kept, because {GameFiles.Proxy} is not the game's own file yet.");
                     break;

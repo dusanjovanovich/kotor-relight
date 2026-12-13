@@ -86,7 +86,7 @@ public static class AtomicFile
                 action();
                 return;
             }
-            catch (IOException) when (attempt < Attempts)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < Attempts)
             {
                 Thread.Sleep(200 * attempt);
             }

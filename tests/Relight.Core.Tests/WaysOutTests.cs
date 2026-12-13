@@ -1,0 +1,239 @@
+using Relight.Core.Changes;
+using Relight.Core.Games;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+/// <summary>
+/// No dead ends (docs/safety.md): whatever state the game folder and Relight's record are in, some
+/// command makes progress, and after any removal binkw32.dll is the game's own or another mod's
+/// untouched file, never missing and never Relight's loader without the file it passes calls to.
+/// </summary>
+public class WaysOutTests
+{
+    private static ChangeResult Uninstall(Rig rig, RemovalOptions? options = null)
+    {
+        options ??= new RemovalOptions(false);
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), options, "t");
+        Assert.Empty(plan.Refusals);
+        if (plan.RecordSetAside)
+        {
+            rig.Journals.SetAside(plan.GamePath!, "stamp");
+        }
+
+        return plan.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : rig.Engine.Remove(plan.Journal, options.RestoreSettingsFile);
+    }
+
+    private static string JournalPath(FakeGame game) => game.Files.AllFiles.Single(f => f.EndsWith("journal.json", StringComparison.Ordinal));
+
+    private static void AssertGameCanStart(FakeGame game, Rig rig)
+    {
+        var kind = rig.Reader.Describe(game.InGame("binkw32.dll")).Kind;
+        Assert.True(kind is BinkKind.Original or BinkKind.ForeignProxy, "binkw32.dll is " + kind);
+    }
+
+    [Fact]
+    public void After_a_game_update_brought_a_new_video_library_uninstall_finishes_and_install_works_again()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var updated = FakeDll.Original(seed: 2);
+        game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), updated);
+
+        Assert.NotEmpty(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t").Refusals);
+        var result = Uninstall(rig);
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Contains(result.Done, d => d.Contains("newer version", StringComparison.Ordinal));
+        Assert.Equal(updated, game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.False(game.Files.File.Exists(game.InGame("relight_bink.dll")));
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal(updated, game.Files.File.ReadAllBytes(game.InGame("relight_bink.dll")));
+    }
+
+    [Fact]
+    public void Another_mods_loader_is_left_alone_with_the_kept_original_and_the_way_on_is_said()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), FakeDll.ForeignProxy());
+
+        var result = Uninstall(rig);
+
+        Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
+        Assert.Contains(result.Problems, p => p.Contains("another mod", StringComparison.Ordinal) && p.Contains("Verify integrity", StringComparison.Ordinal));
+        Assert.Equal(FakeDll.ForeignProxy(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.True(game.Files.File.Exists(game.InGame("relight_bink.dll"))); // not ours to judge whether the other mod needs it
+
+        game.SteamVerify(); // the way on that the message names
+        Assert.Equal(ChangeOutcome.Done, Uninstall(rig).Outcome);
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+        AssertGameCanStart(game, rig);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(300)]
+    public void A_video_library_emptied_or_cut_short_is_replaced_by_the_games_own(int length)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), new byte[length]);
+
+        Assert.Equal(ChangeOutcome.Done, Uninstall(rig).Outcome);
+
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.False(game.Files.File.Exists(game.InGame("relight_bink.dll")));
+    }
+
+    [Fact]
+    public void Install_repairs_a_missing_kept_original_from_the_backup()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.Delete(game.InGame("relight_bink.dll"));
+        Assert.Equal(RelightStatus.Damaged, rig.Inspector.Inspect(null).Relight.Status);
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Empty(plan.Refusals);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("relight_bink.dll")));
+        Assert.Equal(RelightStatus.Installed, rig.Inspector.Inspect(null).Relight.Status);
+    }
+
+    [Fact]
+    public void An_unreadable_record_no_longer_sends_the_user_in_a_circle()
+    {
+        var game = FakeGame.Create();
+        game.Add("saves/000001 - Game1/savenfo.res", "a save");
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllText(JournalPath(game), "{ not json");
+
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Damaged, state.Relight.Status);
+        Assert.Contains(state.Relight.Problems, p => p.Contains("--forget-record", StringComparison.Ordinal));
+        Assert.Contains(rig.Planner.Plan(state, new InstallOptions(), "t").Refusals, r => r.Contains("--forget-record", StringComparison.Ordinal));
+        Assert.Contains(rig.Removal.Plan(state, new RemovalOptions(false), "t").Refusals, r => r.Contains("--forget-record", StringComparison.Ordinal));
+        Assert.Contains(rig.Removal.Plan(state, new RemovalOptions(true, ForgetRecord: true), "t").Refusals, r => r.Contains("cannot be restored", StringComparison.Ordinal));
+
+        Assert.Equal(ChangeOutcome.Done, Uninstall(rig, new RemovalOptions(false, ForgetRecord: true)).Outcome);
+
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.False(game.Files.Directory.Exists(game.InGame("relight")));
+        Assert.Contains(game.Files.AllFiles, f => f.Contains("journal.set-aside-", StringComparison.Ordinal)); // kept, not deleted
+        Assert.Single(rig.Removal.SavesBackups(game.GameFolder));                                               // and still in view
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+    }
+
+    [Fact]
+    public void A_record_from_a_newer_relight_is_called_that_even_when_this_one_cannot_parse_it()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var path = JournalPath(game);
+        var text = game.Files.File.ReadAllText(path).Replace("\"schema\": 1", "\"schema\": 2", StringComparison.Ordinal).Replace("\"kind\": \"File\"", "\"kind\": \"SomethingNew\"", StringComparison.Ordinal);
+        Assert.Contains("\"schema\": 2", text, StringComparison.Ordinal);
+        game.Files.File.WriteAllText(path, text);
+
+        var state = rig.Inspector.Inspect(null);
+
+        Assert.Contains("newer Relight", state.Relight.Summary, StringComparison.Ordinal);
+        Assert.Contains(rig.Planner.Plan(state, new InstallOptions(), "t").Refusals, r => r.Contains("newer Relight", StringComparison.Ordinal));
+        Assert.Contains(rig.Removal.Plan(state, new RemovalOptions(false), "t").Refusals, r => r.Contains("newer Relight", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, Uninstall(rig, new RemovalOptions(false, ForgetRecord: true)).Outcome); // the last resort still works
+        AssertGameCanStart(game, rig);
+    }
+
+    [Fact]
+    public void Files_without_a_record_and_without_the_kept_original_are_not_reported_as_cleanly_removed()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.Directory.Delete(game.Environment.DataFolder, recursive: true);
+        game.Files.File.Delete(game.InGame("relight_bink.dll"));
+
+        var result = Uninstall(rig);
+
+        Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
+        Assert.Contains(result.Problems, p => p.Contains("still Relight's loader", StringComparison.Ordinal) && p.Contains("Verify integrity", StringComparison.Ordinal));
+
+        game.SteamVerify();
+        Assert.Equal(ChangeOutcome.Done, Uninstall(rig).Outcome);
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+    }
+
+    [Fact]
+    public void With_the_game_in_two_libraries_removal_asks_which_one_and_touches_neither()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { SecondLibrary = true });
+        var rig = game.Rig();
+        var state = rig.Inspector.Inspect(null);
+        Assert.True(state.Location.Ambiguous);
+
+        var plan = rig.Removal.Plan(state, new RemovalOptions(false, Purge: true), "t");
+
+        Assert.Contains(plan.Refusals, r => r.Contains("--game-dir", StringComparison.Ordinal));
+        Assert.Null(plan.Journal);
+        Assert.Empty(rig.Removal.Plan(rig.Inspector.Inspect(game.GameFolder), new RemovalOptions(false), "t").Refusals);
+    }
+
+    [Fact]
+    public void From_every_state_some_command_makes_progress()
+    {
+        // Each entry damages a fresh install in one way; afterwards one of the listed ways must
+        // lead back to "installed" or "not installed" with a game that can start.
+        var damage = new Dictionary<string, Action<FakeGame>>
+        {
+            ["installed"] = _ => { },
+            ["steam put its file back"] = g => g.SteamVerify(),
+            ["the game was updated"] = g => g.Files.File.WriteAllBytes(g.InGame("binkw32.dll"), FakeDll.Original(seed: 3)),
+            ["kept original missing"] = g => g.Files.File.Delete(g.InGame("relight_bink.dll")),
+            ["graphics fix missing"] = g => g.Files.File.Delete(g.InGame("relight/k1-modern-driver-compatibility.asi")),
+            ["loader emptied"] = g => g.Files.File.WriteAllBytes(g.InGame("binkw32.dll"), []),
+            ["record unreadable"] = g => g.Files.File.WriteAllText(JournalPath(g), "garbage"),
+            ["record lost"] = g => g.Files.Directory.Delete(g.Environment.DataFolder, recursive: true),
+            ["record lost and steam put its file back"] = g => { g.Files.Directory.Delete(g.Environment.DataFolder, recursive: true); g.SteamVerify(); },
+        };
+        foreach (var (name, apply) in damage)
+        {
+            var game = FakeGame.Create();
+            var rig = game.Rig();
+            rig.Install();
+            apply(game);
+
+            var settled = false;
+            foreach (var attempt in new Func<bool>[]
+            {
+                () => rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t") is { Refusals.Count: 0 } plan && rig.Engine.Install(plan).Outcome == ChangeOutcome.Done,
+                () => rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t") is { Refusals.Count: 0 } && Uninstall(rig).Outcome == ChangeOutcome.Done,
+                () => rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, ForgetRecord: true), "t") is { Refusals.Count: 0 } && Uninstall(rig, new RemovalOptions(false, ForgetRecord: true)).Outcome == ChangeOutcome.Done,
+            })
+            {
+                if (attempt())
+                {
+                    settled = true;
+                    break;
+                }
+            }
+
+            var status = rig.Inspector.Inspect(null).Relight.Status;
+            Assert.True(settled && status is RelightStatus.Installed or RelightStatus.NotInstalled, $"'{name}' ended as {status}");
+            var kind = rig.Reader.Describe(game.InGame("binkw32.dll")).Kind;
+            Assert.True(kind is BinkKind.Original or BinkKind.RelightProxy, $"'{name}': binkw32.dll is {kind}");
+            if (kind == BinkKind.RelightProxy)
+            {
+                Assert.Equal(BinkKind.Original, rig.Reader.Describe(game.InGame("relight_bink.dll")).Kind);
+            }
+        }
+    }
+}

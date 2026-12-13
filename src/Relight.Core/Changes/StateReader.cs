@@ -94,9 +94,13 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         {
             journal = journals.Read(gamePath);
         }
+        catch (InvalidDataException e) when (JournalStore.IsNewer(e))
+        {
+            return new RelightInfo(RelightStatus.Damaged, "This install was made by a newer Relight.", [e.Message, "Use that version of Relight for this game."], run, folder);
+        }
         catch (InvalidDataException e)
         {
-            return new RelightInfo(RelightStatus.Damaged, "Relight's record of this install cannot be read.", [e.Message], run, folder);
+            return new RelightInfo(RelightStatus.Damaged, "Relight's record of this install cannot be read.", [e.Message, "'relight uninstall --forget-record' removes Relight's files without it."], run, folder);
         }
 
         if (journal is null)
