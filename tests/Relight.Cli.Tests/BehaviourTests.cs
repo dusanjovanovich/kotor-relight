@@ -1208,7 +1208,12 @@ public class BehaviourTests
     public async Task The_emblem_is_shown_only_on_a_colour_terminal_wide_enough_for_it()
     {
         var rich = await CliRunner.Run(FakeGame.Create(), [], forceColor: true);
-        Assert.Contains("@@@@@@", rich.Out, StringComparison.Ordinal);
+        var drawn = System.Text.RegularExpressions.Regex.Replace(rich.Out, Escape + "\\[[0-9;]*m", string.Empty);
+        foreach (var row in EmblemRows())
+        {
+            Assert.Contains("  " + row, drawn, StringComparison.Ordinal); // every row of emblem.txt, whole
+        }
+
         Assert.Contains("GET STARTED", rich.Out, StringComparison.Ordinal);
 
         var plain = await CliRunner.Run(FakeGame.Create(), []);
@@ -1230,5 +1235,12 @@ public class BehaviourTests
         Assert.Contains("Windows could not start the game", result.Error, StringComparison.Ordinal);
         Assert.Contains("Is Steam installed?", result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain(game.Files.AllFiles, f => game.Files.Path.GetFileName(f).StartsWith("crash-", StringComparison.Ordinal));
+    }
+
+    private static string[] EmblemRows()
+    {
+        using var stream = typeof(RelightApp).Assembly.GetManifestResourceStream("emblem.txt")!;
+        using var reader = new StreamReader(stream);
+        return [.. reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r', ' ')).Where(l => l.Length > 0)];
     }
 }
