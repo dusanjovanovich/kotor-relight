@@ -278,7 +278,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         var done = new List<string>(before?.Done ?? []);
         var problems = new List<string>();
         var folder = journals.FolderFor(gamePath);
-        var backups = files.Path.GetDirectoryName(journals.BackupPath(gamePath, "x"))!;
+        var backups = journals.BackupsFolder(gamePath);
         try
         {
             if (TryRead(gamePath) is not null)
@@ -303,7 +303,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 {
                     foreach (var entry in files.Directory.EnumerateFileSystemEntries(backups).ToList())
                     {
-                        var saves = files.Directory.Exists(entry) && files.Path.GetFileName(entry).StartsWith("saves-", StringComparison.Ordinal);
+                        var saves = files.Directory.Exists(entry) && SavesCopies.IsCopy(files.Path.GetFileName(entry));
                         if (saves && !deleteSavesBackup)
                         {
                             continue;
@@ -516,18 +516,18 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
     /// <summary>Copies the video library, the ini file and the saves out of the game folder. Returns where the saves went.</summary>
     /// <summary>The name a copy of the saves has while it is being made. Never offered as a backup.</summary>
-    public const string UnfinishedPrefix = "incomplete-saves-";
+    public const string UnfinishedPrefix = SavesCopies.UnfinishedPrefix;
 
     /// <summary>Removes copies of the saves that an interrupted install left half-made.</summary>
     private void RemoveUnfinishedCopies(string gamePath)
     {
-        var backups = files.Path.GetDirectoryName(journals.BackupPath(gamePath, "x"))!;
+        var backups = journals.BackupsFolder(gamePath);
         if (!files.Directory.Exists(backups))
         {
             return;
         }
 
-        foreach (var left in files.Directory.EnumerateDirectories(backups, UnfinishedPrefix + "*").ToList())
+        foreach (var left in files.Directory.EnumerateDirectories(backups, SavesCopies.UnfinishedPattern).ToList())
         {
             AtomicFile.DeleteFolder(files, left);
         }
@@ -574,12 +574,12 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             return null;
         }
 
-        var stamp = clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var target = journals.BackupPath(game, "saves-" + stamp + suffix);
+        var stamp = SavesCopies.Stamp(clock.GetUtcNow());
+        var target = journals.BackupPath(game, SavesCopies.Name(stamp, 1, suffix));
         for (var n = 2; files.Directory.Exists(target); n++)
         {
             // A finished copy is never replaced (the clock was set back, or two copies came in one second): H-C13.
-            target = journals.BackupPath(game, $"saves-{stamp}-{n}{suffix}");
+            target = journals.BackupPath(game, SavesCopies.Name(stamp, n, suffix));
         }
 
         var all = files.Directory.EnumerateFiles(saves, "*", SearchOption.AllDirectories).ToList();
@@ -587,7 +587,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         // Copied under another name and renamed when complete: a copy that was cut short can
         // never be mistaken for a backup.
-        var unfinished = journals.BackupPath(game, UnfinishedPrefix + stamp);
+        var unfinished = journals.BackupPath(game, SavesCopies.UnfinishedName(stamp));
         for (var i = 0; i < all.Count; i++)
         {
             cancellation.ThrowIfCancellationRequested();

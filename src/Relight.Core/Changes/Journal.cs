@@ -99,8 +99,11 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
         return files.Path.Combine(environment.DataFolder, "games", id);
     }
 
+    /// <summary>The folder that holds a game's backups: the file backups and the copies of the saves (<see cref="SavesCopies"/>).</summary>
+    public string BackupsFolder(string gamePath) => files.Path.Combine(FolderFor(gamePath), "backups");
+
     /// <summary>Where a backup for a game lives.</summary>
-    public string BackupPath(string gamePath, string name) => files.Path.Combine(FolderFor(gamePath), "backups", name);
+    public string BackupPath(string gamePath, string name) => files.Path.Combine(BackupsFolder(gamePath), name);
 
     /// <summary>The journal for a game folder, or null if there is none.</summary>
     /// <exception cref="InvalidDataException">The journal exists but cannot be read.</exception>

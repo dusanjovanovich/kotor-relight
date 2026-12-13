@@ -189,7 +189,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
     /// <summary>The copies of the saves folder kept for a game, oldest first.</summary>
     public IReadOnlyList<string> SavesBackups(string gamePath)
     {
-        var backups = files.Path.GetDirectoryName(journals.BackupPath(gamePath, "x"))!;
-        return files.Directory.Exists(backups) ? [.. files.Directory.EnumerateDirectories(backups, "saves-*").Order(StringComparer.Ordinal)] : [];
+        var backups = journals.BackupsFolder(gamePath);
+        return files.Directory.Exists(backups) ? [.. files.Directory.EnumerateDirectories(backups, SavesCopies.Pattern).Order(StringComparer.Ordinal)] : [];
     }
 }
