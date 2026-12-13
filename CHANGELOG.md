@@ -4,8 +4,8 @@ All notable changes to Relight are written here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0, anything may change between versions.
 
-As of 2026-12-13 no version has been published. The versions below 1.0.0 are local milestones;
-their tags are never pushed.
+As of 2026-12-13 no version has been published. The versions below 1.0.0 were local development
+steps; their tags are never pushed.
 
 ## [Unreleased]
 
@@ -109,7 +109,7 @@ A test build for the second PC test: the two blockers the first PC test found.
 
 ## [1.0.0-rc.4] - 2026-12-13
 
-The start screen in blue, a new emblem (M5d). Only what the screen looks like changed: no command,
+The start screen in blue, a new emblem. Only what the screen looks like changed: no command,
 option, check, exit code or `--json` output is different.
 
 ### Changed
@@ -151,7 +151,7 @@ option, check, exit code or `--json` output is different.
 - `relight install --save-fix on` is refused, naming what is missing, unless the last start's log
   shows an observe run over two saves or more, ended with a normal exit, in which buffers were
   looked at and none was handed out again or changed, and Windows' Fault Tolerant Heap is off for
-  `swkotor.exe` (the owner's decision after the M5c audit; H-C25, H-K1, H-C41). Before, only a
+  `swkotor.exe` (the owner's decision after the hardening audit; H-C25, H-K1, H-C41). Before, only a
   first install was refused. A `savefix=1` already written by hand is the one exception.
 - A clean save-fix observe is worded as "no free was seen", with a plain note that this is not
   proof (Windows may leave freed memory as it was) (H-N10).
@@ -545,7 +545,7 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - A second copy of the graphics fix in the game folder is now a conflict (Relight brings its own).
 - `status --json` gained `bink` and `relight`; `location` gained `ambiguous`.
 
-### Earlier (M1)
+### Earlier (the first read-only tool)
 
 - The `relight` command-line tool, read-only: `status`, `doctor`, `about`, with `--game-dir`,
   `--json` and `--no-color`.

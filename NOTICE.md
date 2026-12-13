@@ -14,7 +14,7 @@ Public License in the file LICENSE for more details.
 
 Relight is a derivative of **KMRP - KOTOR Modern Restoration Patch**, Copyright (C) RaymanGT
 (RayesDiyab), licensed under GPL-3.0. Relight is a separate project: it is not KMRP, is not endorsed
-by its author, and removes large parts of it (the installer, the controller and Xbox-style interface,
+by its author, and removes large parts of it (the installer, the controller support and console-style interface,
 the art packs, audio changes, Linux and macOS support).
 
 What was changed relative to KMRP is recorded in the project's history and its commits. As of version

@@ -49,7 +49,7 @@ body:
     id: gpu
     attributes:
       label: Graphics chip and driver version
-      placeholder: Intel Arc 140V, driver 32.0.101.xxxx
+      placeholder: Intel Arc graphics, driver 32.0.101.xxxx
     validations: { required: true }
   - type: input
     id: windows

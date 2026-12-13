@@ -70,7 +70,7 @@ What it changes in the running game, all in memory and only in the game's own pr
 - with widescreen switched on: two numbers of one comparison, and for the first moments of the
   game's start a few of the game's own Windows import slots (the start gate,
   [ADR 0013](docs/adr/0013-start-gate.md));
-- with the experimental interface scaler switched on (since M4): hooks inside three of the
+- with the experimental interface scaler switched on: hooks inside three of the
   game's own functions, which then call Relight's code when a panel or a font is loaded, and
   some numbers the game uses to centre its menus and space its list rows
   ([ADR 0014](docs/adr/0014-interface-first-wave.md)), and, before its enlarged text, a small

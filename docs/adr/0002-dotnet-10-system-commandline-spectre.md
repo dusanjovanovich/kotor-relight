@@ -4,7 +4,7 @@ Status: accepted (2026-12-12)
 
 ## Context
 
-The owner asked for a portable, good-looking console tool in C#, modelled on Microsoft's Xbox CLI. That CLI is built on net10.0, System.CommandLine and Spectre.Console. .NET 10 is the long-term-support release; .NET 11 ends support on the same date and has less library support.
+The owner asked for a portable, good-looking console tool in C#, in the style of current .NET command-line tools, many of which are built on net10.0, System.CommandLine and Spectre.Console. .NET 10 is the long-term-support release; .NET 11 ends support on the same date and has less library support.
 
 ## Decision
 

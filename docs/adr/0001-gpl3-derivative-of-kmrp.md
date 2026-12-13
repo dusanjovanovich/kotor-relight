@@ -4,7 +4,7 @@ Status: accepted (2026-12-12)
 
 ## Context
 
-The owner wants a slim, transparent, Windows-only mod. KMRP already solves the hard problems but ships a prebuilt installer, a controller and Xbox-style interface, and art packs. KMRP is GPL-3.0 with no per-file headers and says nothing about its name.
+The owner wants a slim, transparent, Windows-only mod. KMRP already solves the hard problems but ships a prebuilt installer, controller support with a console-style interface, and art packs. KMRP is GPL-3.0 with no per-file headers and says nothing about its name.
 
 ## Decision
 

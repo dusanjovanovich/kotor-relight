@@ -2,9 +2,9 @@
 
 Status: written 2026-12-12 (M1), expanded the same day for M2, corrected 2026-12-13 for M5a (KMRP issue 15
 is closed; the mipmap workaround is not in version 1). `relight install` installs the fix and
-Relight's loader loads it. Neither has been run in the game by us yet: the first test is the owner's, on an
-Intel Arc 140V. Everything about what the fix does comes from its author (Synchro), its source and KMRP's
-notes. Nobody in either project reports a test on that chip.
+Relight's loader loads it. Neither has been run in the game by us yet: the first test is the owner's, on a
+laptop with Intel Arc graphics. Everything about what the fix does comes from its author (Synchro), its
+source and KMRP's notes. Nobody in either project reports a test on such a chip.
 
 On a modern Intel or AMD graphics chip, the unmodified game runs but looks flat: no proper lighting on walls
 and floors, no fog, no reflections, and grass that tears across the sky in streaks. This is not a broken
@@ -179,7 +179,7 @@ in place these settings can be turned on again.
 
 | Question | State |
 |----------|-------|
-| K1DC on an Intel Arc 140V | No report found anywhere. Synchro's Intel results come from testers' logs on other Intel chips. |
+| K1DC on a recent Intel Arc laptop chip | No report found anywhere. Synchro's Intel results come from testers' logs on other Intel chips. |
 | K1DC on Intel or AMD, tested by KMRP | "We have not tested AMD or Intel at all" (KMRP). KMRP ran it only on an NVIDIA RTX 3080 and did not compare the picture before and after. |
 | The fix under Relight's loader | Never run. The loader and the pinned file have each been inspected, not started together. |
 | K1DC arriving late on Steam (chapter 3) | It must be in place before the game sets up its renderer. Its guide says it works however the game is started; KMRP saw it take effect on Steam with an older version. Whether it always wins the race is not established. The `capability ... accepted` log line answers it for each run. |
@@ -214,7 +214,7 @@ what should happen. The fix's own issue tracker had no entries, open or closed, 
 | The workaround on Intel or AMD | same | No - upstream says untested |
 | `Grass=0` as the config-only cure; one report that it did not help | Research archive (Part 1, "Dantooine grass"; Steam discussions) | No - from upstream docs |
 | KMRP never tested AMD or Intel; only launched on an RTX 3080 | KMRP: `docs/third-party-driver-compat.md` (section 5, "Untested by us") | No - upstream says untested |
-| No Arc 140V report exists | Research archive (F3; "Not found" list in Part 1) | No - absence of evidence from our searches |
+| No report on a recent Intel Arc laptop chip exists | Research archive (F3; "Not found" list in Part 1) | No - absence of evidence from our searches |
 | Issue 15: crashes with some mods only with K1DC on; closed 2026-10-19 | KMRP: `docs/third-party-driver-compat.md` ("Reported mod interaction"); KMRP's issue list, read for M5a | No - from upstream docs |
 | Relight installs the fix unmodified and its loader loads only the pinned file | Our own source (`third_party/k1dc/`, `native/loader/loader.c`, `src/Relight.Core/Changes/`) | Installer tested on a fake game; loader built and inspected, not yet run inside a game |
 | The mipmap workaround is not in version 1 | Relight plan; open question 11 | Not built |
