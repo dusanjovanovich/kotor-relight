@@ -4,12 +4,12 @@
     <IsPackable>false</IsPackable>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Relight.TestKit' And '$(MSBuildProjectName)' != 'Relight.Screens'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Relight.TestKit' And '$(MSBuildProjectName)' != 'Relight.Screens' And '$(MSBuildProjectName)' != 'Relight.E2E.Host'">
     <OutputType>Exe</OutputType>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
   </PropertyGroup>
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Relight.TestKit' And '$(MSBuildProjectName)' != 'Relight.Screens'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Relight.TestKit' And '$(MSBuildProjectName)' != 'Relight.Screens' And '$(MSBuildProjectName)' != 'Relight.E2E.Host'">
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)Relight.TestKit/Relight.TestKit.csproj" />

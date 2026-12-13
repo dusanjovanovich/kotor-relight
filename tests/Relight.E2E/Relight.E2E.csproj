@@ -2,6 +2,7 @@
   <ItemGroup>
     <!-- Built first, but run as a separate process: these tests exercise the real program. -->
     <ProjectReference Include="../../src/Relight.Cli/Relight.Cli.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Relight.E2E.Host/Relight.E2E.Host.csproj" ReferenceOutputAssembly="false" />
     <AssemblyMetadata Include="Configuration" Value="$(Configuration)" />
   </ItemGroup>
 </Project>
