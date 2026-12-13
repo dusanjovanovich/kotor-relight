@@ -407,7 +407,7 @@ format, 4 since M5a), and three lines matter:
 
 | Line | Written when |
 |------|--------------|
-| `applying` | just before the first byte of the game is changed |
+| `applying` | before the graphics fix is loaded (it changes the game as it loads) and before Relight changes the first byte |
 | `healthy` | 30 seconds later, if the game is still running |
 | `exit` | when the game closes in an orderly way |
 

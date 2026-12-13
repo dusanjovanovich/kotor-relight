@@ -346,7 +346,11 @@ removes it for good; `.\relight install` alone switches it back on for another t
 Make the report while Relight is still installed, and after the last game start you want
 looked at: the zip holds the loader's log of the last start (and the one before the crash guard
 was last reset). On a problem in the middle of the walk, do steps 46 to 48 at once, before
-backing out.
+backing out. **After any crash, make the report before the game is started again:** the next
+start replaces the loader's log, and with it the lines that show how far the crashed start got.
+If the game closed itself with a message box (for example "R6025" or "abnormal program
+termination"), take a screenshot of it and note it: the loader counts such a close as a normal
+exit, not as a crash (docs/safety.md rule 9, finding H-N11).
 
 ### Taking it out again
 

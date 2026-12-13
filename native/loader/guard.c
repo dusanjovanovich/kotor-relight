@@ -1,8 +1,10 @@
 /* The crash guard.
  *
- * The loader's log starts with "relight-loader 4 strikes=N". Before it changes anything in the
- * game it writes "applying"; half a minute later, if the game is still running, "healthy"; and
- * when the game closes normally, "exit".
+ * The loader's log starts with "relight-loader 5 strikes=N ui=on|off". Before it changes anything
+ * in the game, and before it loads Synchro's graphics fix (which changes the game by itself), it
+ * writes "applying"; half a minute later, if the game is still running, "healthy"; and when the
+ * game closes normally, "exit". (Loader 4 wrote "applying" only after the graphics fix had been
+ * loaded and the wait for the game's code was over, so a crash in between was no strike: H-N1.)
  *
  * So the previous log tells how the previous start ended. "applying" with neither "healthy" nor
  * "exit" after it means the game died early with Relight's changes in. That is a strike.

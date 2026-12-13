@@ -35,7 +35,11 @@ extern u32 game_dir_len;
 extern WCHAR path_buffer[PATH_MAX_CHARS + 80];
 extern u8 read_buffer[65536];
 extern struct rl_cfg config;
-extern int config_found;
+#define CONFIG_MISSING 0
+#define CONFIG_READ 1
+#define CONFIG_UNREADABLE 2
+extern int config_found;         /* one of the three above (read_config in loader.c) */
+extern DWORD config_error;       /* why it could not be read */
 extern u32 code_start, code_end;         /* the game's first code section */
 extern u32 scan_start, scan_end;         /* where the game's functions are looked for (the same, in the real game) */
 
@@ -76,6 +80,7 @@ const char *check_game(void);      /* 0 when this is the game we know; otherwise
 
 /* ---- log.c */
 void log_text(const char *text);
+int log_has_room(void);            /* may a line that repeats still be written? (the log's size budget) */
 void log_number(u32 value);
 void log_hex(u32 value, int nibbles);
 void log_bytes(const u8 *bytes, u32 len);
@@ -101,7 +106,7 @@ void flush_notes(void);
 
 /* ---- save.c */
 void apply_savefix(void);
-void flush_savefix(void);
+void flush_savefix(int at_exit);
 
 /* ---- diag.c (the diagnostic variant only) */
 #ifdef RELIGHT_DIAG

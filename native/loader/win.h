@@ -47,6 +47,9 @@ IMPORT DWORD WINAPI VirtualQuery(const void *address, struct rl_memory_info *inf
 #define GENERIC_READ 0x80000000UL
 #define GENERIC_WRITE 0x40000000UL
 #define FILE_SHARE_READ 1
+#define FILE_SHARE_WRITE 2
+#define ERROR_FILE_NOT_FOUND 2
+#define ERROR_PATH_NOT_FOUND 3
 #define OPEN_EXISTING 3
 #define CREATE_ALWAYS 2
 #define FILE_ATTRIBUTE_NORMAL 0x80

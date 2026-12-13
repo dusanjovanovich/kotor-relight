@@ -45,6 +45,13 @@ $cfg = "$work/relight/relight.cfg"
 $asi = "$work/relight/k1-modern-driver-compatibility.asi"
 
 Scenario 'everything on: fix loaded, four guards in' 'patched' { } @('k1dc loaded', 'memfix applied 4/4', 'done') $true
+# "applying" comes before the graphics fix is loaded: a crash inside it, or while the game runs with it, is a strike (H-N1).
+Scenario 'applying is written before the graphics fix is loaded' 'patched' { } @("strikes=0 ui=on`r`napplying`r`nk1dc loaded", 'memfix applied 4/4') $true
+Scenario 'a settings file with a byte-order mark is read as without' 'patched' { [IO.File]::WriteAllBytes($cfg, [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::ASCII.GetBytes("enabled=1`r`nk1dc=1`r`nmemfix=1`r`n"))) } @('k1dc loaded', 'memfix applied 4/4') $true
+# The settings file open in an editor (another program holds it for writing) is still read (H-N6).
+Scenario 'a settings file held open for writing by another program is still read' 'patched' { $global:RelightHeld = [IO.File]::Open($cfg, 'Open', 'ReadWrite', 'ReadWrite') } @('k1dc loaded', 'memfix applied 4/4') $true -LogLacks @('relight.cfg is missing')
+# A log that cannot be written: nothing is applied, and the old log stays as it was (the next start still judges it).
+Scenario 'a read-only log: nothing applied, the old log left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 4 strikes=0 ui=on`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline; Set-ItemProperty "$work/relight/relight.log" -Name IsReadOnly -Value $true } @('relight-loader 4 strikes=0 ui=on', 'healthy') $false -LogLacks @('relight-loader 5')
 Scenario 'switched off in the config: game untouched' 'vanilla' { Set-Content $cfg "enabled=0`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline } @('switched off') $false
 Scenario 'no config file: game untouched' 'vanilla' { Remove-Item $cfg } @('relight.cfg is missing') $false
 Scenario 'fix file changed by one byte: not loaded, guards still in' 'patched' { Add-Content $asi 'x' -NoNewline } @('fingerprint mismatch', 'memfix applied 4/4') $false

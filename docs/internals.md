@@ -302,15 +302,16 @@ The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `s
 portable C with unit tests in `native/tests/host_tests.c`. The built loader is about 38 KB and
 imports exactly nineteen `kernel32.dll` functions.
 
-The log, `relight\relight.log` (version 4), is what `StateReader` parses. If it cannot be created,
+The log, `relight\relight.log` (version 5), is what `StateReader` parses. If it cannot be created,
 the loader releases the gate and applies nothing. In order:
 
 ```
-relight-loader 4 strikes=N ui=on|off
-stopped: <why>                          (then nothing else but "done")
+relight-loader 5 strikes=N ui=on|off
+stopped: <why>                          (then nothing else but "done"; among the reasons:
+                                         "relight\relight.cfg is missing", "... cannot be read (error N)")
+applying                                (before the graphics fix: from here on a crash is a strike)
 k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg
 gate reached | gate missed              (only when widescreen is on)
-applying
 memfix applied 4/4 waited=N ms | memfix not applied: ... | memfix off in relight.cfg
 savefix off | savefix not applied: ... | then, once:
   savefix code after the site 0x005DDE32: <160 bytes as hex>
@@ -330,6 +331,8 @@ panel 0xPANEL l,t,w,h controls=N scaled | left: <why>
 font <name> scaled
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
 savefix freed= saves= hits= refused= disarmed=0|1                    (on, when it changed)
+notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
+                                         repeating lines stop; healthy, exit and the counts at exit do not)
 healthy                                 (30 s after start, if the game is still running)
 exit                                    (when the game closes normally; the save fix's counts first)
 ```

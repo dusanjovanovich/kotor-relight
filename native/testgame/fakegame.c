@@ -454,7 +454,7 @@ __declspec(code_seg(".bind")) void Entry(void)
     Sleep(300);
     unwrap(line);
     if (has(line, "late")) {
-        Sleep(700);                         /* longer than the gate waits after unwrapping */
+        Sleep(2000);                        /* far longer than the gate waits after unwrapping (250 ms) */
     }
     game_main();
 }

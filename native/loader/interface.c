@@ -66,7 +66,7 @@ static int settings_match(void)
     if (path == 0) {
         return 0;
     }
-    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | 2 /* FILE_SHARE_WRITE */, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (file == INVALID_HANDLE_VALUE) {
         return 0;
     }
@@ -89,10 +89,11 @@ void flush_notes(void)
     while ((n = rl_ui_take(notes, 32, &dropped)) != 0) {
         for (i = 0; i < n; i++) {
             const struct rl_note *note = &notes[i];
-            /* A long session loads thousands of panels. The log keeps the first few thousand lines. */
-            if (written >= 3000) {
-                if (written == 3000) {
-                    written++;
+            /* A long session loads thousands of panels. The log keeps the first few thousand lines,
+             * and none once it has reached its size budget (log.c). */
+            if (written >= 3000 || !log_has_room()) {
+                if (written < 3001) {
+                    written = 3001;
                     log_text("notes: limit reached, no more panel lines in this log\r\n");
                 }
                 continue;
@@ -126,7 +127,7 @@ void flush_notes(void)
             }
         }
     }
-    if (dropped != 0) {
+    if (dropped != 0 && written <= 3000) {
         static u32 told;
         if (told != dropped) {
             told = dropped;

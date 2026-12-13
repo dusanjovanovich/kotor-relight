@@ -9,6 +9,7 @@
  *
  *   the thread    1. crash guard said no?                                         yes -> stop
  *                 2. is this the Steam game we know?                              no  -> stop
+ *                    "applying" goes to the log: from here on a crash is a strike
  *                 3. graphics fix: fingerprint the file, load it only if it is the pinned one
  *                 4. wait until Steam has unwrapped the game's code (or the gate is reached)
  *                 5. apply each group of patches, all of its sites or none
@@ -51,6 +52,7 @@ u8 read_buffer[65536];
 static char cfg_buffer[RL_CFG_MAX];
 struct rl_cfg config;
 int config_found;
+DWORD config_error;
 u32 code_start, code_end;
 u32 scan_start, scan_end;
 volatile u32 gate_state;
@@ -120,24 +122,32 @@ const char *check_game(void)
 
 /* ------------------------------------------------------------------ step 2: the config */
 
+/* CONFIG_READ when the file was read; CONFIG_MISSING when it is not there; CONFIG_UNREADABLE when
+ * it is there but could not be opened or read (config_error says why). Either of the last two
+ * means: everything off. The file may be open in an editor or in the tool at this moment, so
+ * others may read and write it while it is read here (finding H-N6). */
 static int read_config(void)
 {
     const WCHAR *path = path_to(L"relight\\relight.cfg");
     HANDLE file;
     DWORD got = 0;
+    rl_cfg_parse(cfg_buffer, 0, &config);      /* all off, whatever happens below */
     if (path == 0) {
-        return 0;
+        return CONFIG_MISSING;
     }
-    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (file == INVALID_HANDLE_VALUE) {
-        return 0;
+        config_error = GetLastError();
+        return config_error == ERROR_FILE_NOT_FOUND || config_error == ERROR_PATH_NOT_FOUND ? CONFIG_MISSING : CONFIG_UNREADABLE;
     }
     if (!ReadFile(file, cfg_buffer, sizeof cfg_buffer, &got, 0)) {
-        got = 0;
+        config_error = GetLastError();
+        CloseHandle(file);
+        return CONFIG_UNREADABLE;
     }
     CloseHandle(file);
     rl_cfg_parse(cfg_buffer, got, &config);
-    return 1;
+    return CONFIG_READ;
 }
 
 /* ------------------------------------------------------------------ step 3: the graphics fix */
@@ -238,7 +248,7 @@ static DWORD WINAPI loader_thread(void *unused)
 {
     const char *problem;
     const WCHAR *log_path;
-    u32 strikes = 0, waited = 0, stock_at = 0;
+    u32 strikes = 0, waited = 0, stock_at = 0, began;
     int skip, early = 0, wide_wanted, applied = 0, wide_in = 0;
     (void)unused;
 
@@ -272,11 +282,21 @@ static DWORD WINAPI loader_thread(void *unused)
         log_text("stopped: this is not the Steam game Relight knows (");
         log_text(problem);
         log_text(")\r\n");
-    } else if (!config_found) {
+    } else if (config_found == CONFIG_MISSING) {
         log_text("stopped: relight\\relight.cfg is missing\r\n");
+    } else if (config_found == CONFIG_UNREADABLE) {
+        log_text("stopped: relight\\relight.cfg cannot be read (error ");
+        log_number(config_error);
+        log_text(")\r\n");
     } else if (!config.enabled) {
         log_text("stopped: switched off in relight.cfg\r\n");
     } else {
+        /* From here on the game may die because of something Relight did: Synchro's fix applies
+         * its own changes inside LoadLibraryW, and the game runs with them during the wait below.
+         * So "applying" comes first, before any of it, and the crash guard counts a start that
+         * dies anywhere past this line (finding H-N1). From here on "healthy" is written too. */
+        log_text("applying\r\n");
+        applied = 1;
         if (config.k1dc) {
             load_graphics_fix();
         } else {
@@ -285,8 +305,13 @@ static DWORD WINAPI loader_thread(void *unused)
 
         /* Wait for the game's code. On Steam it is still wrapped when this DLL loads. With the
          * gate set, the best moment is when the game's own first call arrives; without it (or
-         * if that call never comes) it is when the places to patch show the expected code. */
+         * if that call never comes) it is when the places to patch show the expected code.
+         * Time is read from the clock, as in gate.c: Sleep(5) may sleep for a whole timer tick
+         * (15.6 ms by default), so adding up what was asked for would make every limit here
+         * about three times longer than meant (finding H-N12). */
+        began = GetTickCount();
         for (;;) {
+            waited = GetTickCount() - began;
             if (gate_state == GATE_REACHED) {
                 /* Only if we win this step is the game still waiting for us. */
                 early = GATE_MOVE(GATE_REACHED, GATE_PATCHING);
@@ -306,7 +331,6 @@ static DWORD WINAPI loader_thread(void *unused)
                 break;
             }
             Sleep(POLL_MS);
-            waited += POLL_MS;
         }
         if (!early && gate_state != GATE_OFF) {
             /* Not reached in time. Close it; if the game's call arrives at this very moment,
@@ -321,8 +345,6 @@ static DWORD WINAPI loader_thread(void *unused)
             log_text(early ? "gate reached\r\n" : "gate missed\r\n");
         }
 
-        log_text("applying\r\n");
-        applied = 1;
         if (!config.memfix) {
             log_text("memfix off in relight.cfg\r\n");
         } else if (!group_is_stock(&rl_memfix)) {
@@ -401,7 +423,7 @@ static DWORD WINAPI loader_thread(void *unused)
             Sleep(5000);
             alive += 5000;
             flush_notes();
-            flush_savefix();
+            flush_savefix(0);
             if (alive == HEALTHY_MS) {
                 log_text("healthy\r\n");
             }
@@ -433,7 +455,7 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
         guard_skip = log_path != 0 && crash_guard(log_path, &guard_strikes);
         /* The gate is only set when widescreen is switched on and the crash guard allows this
          * start. Without it this DLL behaves exactly as it did before the gate existed. */
-        if (config_found && config.enabled && config.width != 0 && !guard_skip) {
+        if (config_found == CONFIG_READ && config.enabled && config.width != 0 && !guard_skip) {
             set_gate();
         }
         thread = CreateThread(0, 0, loader_thread, 0, 0, 0);
@@ -446,7 +468,7 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
         /* The game is closing in an orderly way: the crash guard reads this line next time. */
         /* On a line of its own even if the thread was stopped in the middle of writing one. */
         log_text("\r\n");
-        flush_savefix();        /* the counts of a save made in the last few seconds */
+        flush_savefix(1);       /* the counts of a save made in the last few seconds, whatever the log's size */
         log_text("exit\r\n");
     }
     return 1;
