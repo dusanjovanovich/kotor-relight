@@ -16,6 +16,13 @@ their tags are never pushed.
   `swkotor.exe` (for the user, or for all users), which it does by itself after a few crashes and
   which can hide the fault the save fix's observe run looks for (H-K1).
 
+### Changed
+
+- `relight install --save-fix on` is refused, naming what is missing, unless the last start's log
+  shows an observe run over two saves or more in which buffers were looked at and none was handed
+  out again or changed, and Windows' Fault Tolerant Heap is off for `swkotor.exe` (the owner's
+  decision after the M5c audit; H-C25, H-K1). Before, only a first install was refused.
+
 ### Fixed
 
 - A damaged or edited record (`journal.json`) is no longer believed when an ini change in it names

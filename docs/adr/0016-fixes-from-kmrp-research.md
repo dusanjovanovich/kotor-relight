@@ -61,6 +61,12 @@ Two modes, set by `relight install --save-fix observe|on|off` (`savefix=2`, `1`,
 Rules for the installer:
 
 - `--save-fix on` is refused on a first install: the leak is to be measured first.
+- (M5c, 2026-12-13, the owner's decision.) `--save-fix on` is refused unless the last start's log
+  shows an observe run over two saves or more with buffers looked at, none handed out again
+  (`repeats=0`) and none changed (`changed=0`), and Windows' Fault Tolerant Heap is not on for
+  `swkotor.exe` (`FaultTolerantHeap` under AppCompatFlags\Layers, for the user or for all users).
+  The Fault Tolerant Heap works around heap faults, so an observe run made under it says nothing:
+  `on` is never judged from such a session. The refusal names what is missing; `doctor` warns.
 - Switching it on makes a fresh copy of the saves, named `saves-<time>-before-save-fix`.
 - The plan shown before the question says, in these words: *the save fix changes how the game
   writes saves. If it is wrong for this build of the game it can damage the save being written,

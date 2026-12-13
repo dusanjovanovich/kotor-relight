@@ -212,6 +212,11 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return Refused(["The save fix cannot be switched on with a first install. Install first, play and save a few times with '--save-fix observe', look at what 'relight verify' says about it, and only then decide (docs: known issues, saving)."]);
         }
 
+        if (options.SaveFix == SaveFixChoice.On && present?.SaveFix != 1 && NotYetForOn(state) is { Count: > 0 } missing)
+        {
+            return Refused([$"The save fix cannot be switched on yet: {string.Join("; ", missing)}. It is switched on only after an observe run over two saves or more in which no buffer was handed out again or changed, with Windows' Fault Tolerant Heap off for the game. Run 'relight install --save-fix observe', play and save at least twice, quit, look at 'relight verify', then try again (docs: known issues, saving)."]);
+        }
+
         string? copySavesAs = null;
         if (saveFix == 1)
         {
@@ -306,6 +311,50 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || text[i].StartsWith("Keep the record", StringComparison.Ordinal))));
         return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard, existing is null ? null : copySavesAs, backUpSettings);
+    }
+
+    /// <summary>
+    /// What the last start's log lacks before the save fix may be switched on (the owner's rule, M5c): an observe
+    /// run over two saves or more, with buffers really looked at, none handed out again and none changed, and no
+    /// Fault Tolerant Heap on the exe, which can hide the very fault observe looks for (H-K1). Empty: nothing.
+    /// </summary>
+    private List<string> NotYetForOn(GameState state)
+    {
+        var missing = new List<string>();
+        var run = state.Relight.LastRun.SaveFix;
+        if (run?.Mode != "observe")
+        {
+            missing.Add("the last start of the game has no observe run in its log");
+        }
+        else
+        {
+            if (run.Saves < 2)
+            {
+                missing.Add($"the observe run saw {run.Saves} save(s); at least 2 are needed");
+            }
+
+            if (run.Saves > 0 && run.Hits <= run.Refused)
+            {
+                missing.Add("the observe run could look at none of the save buffers");
+            }
+
+            if (run.Repeats > 0)
+            {
+                missing.Add($"the game handed {run.Repeats} buffer(s) out again, so it frees them itself: do not switch the fix on");
+            }
+
+            if (run.Changed > 0)
+            {
+                missing.Add($"{run.Changed} buffer(s) changed after the game let go of them: do not switch the fix on");
+            }
+        }
+
+        if (Doctor.CompatibilityLayers.FaultTolerantHeapOn(registry, profiles, state).Count > 0)
+        {
+            missing.Add($"Windows' Fault Tolerant Heap is on for {profiles.Profile.ExeName} ('relight doctor' says how to clear it), so an observe run cannot be judged");
+        }
+
+        return missing;
     }
 
     private static string OnOff(bool on) => on ? "on" : "off";

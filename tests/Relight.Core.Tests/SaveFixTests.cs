@@ -26,6 +26,60 @@ public class SaveFixTests
     /// <summary>relight.cfg after a plain install: everything on, no save-fix line.</summary>
     private const string Plain = "enabled=1\r\nk1dc=1\r\nmemfix=1\r\n";
 
+    /// <summary>The loader's log of an observe run that saw nothing wrong over two saves: what 'on' needs first.</summary>
+    private const string Observed = "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n";
+
+    /// <summary>The game was played with the save fix observing, and the log says nothing was wrong.</summary>
+    private static void Observe(FakeGame game) => game.Add("relight/relight.log", Observed);
+
+    [Theory]
+    [InlineData(null, null, "the last start of the game has no observe run in its log")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\n\r\nexit\r\n", null, "the observe run saw 0 save(s); at least 2 are needed")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=1 hits=21 distinct=21 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", null, "the observe run saw 1 save(s); at least 2 are needed")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=3 hits=60 distinct=0 repeats=0 changed=0 refused=60\r\n\r\nexit\r\n", null, "the observe run could look at none of the save buffers")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=30 repeats=12 changed=0 refused=0\r\n\r\nexit\r\n", null, "the game handed 12 buffer(s) out again")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=3 refused=0\r\n\r\nexit\r\n", null, "3 buffer(s) changed after the game let go of them")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", "~ FaultTolerantHeap", "Windows' Fault Tolerant Heap is on for swkotor.exe")]
+    public void Switching_it_on_needs_an_observe_run_over_two_saves_that_saw_nothing_wrong(string? rest, string? flags, string missing)
+    {
+        // The owner's rule (M5c): on only after observe showed two or more saves, nothing handed out again,
+        // nothing changed, and no Fault Tolerant Heap on the exe. The refusal names what is missing.
+        var game = WithSaves();
+        var rig = game.Rig();
+        rig.Install();
+        if (rest is not null)
+        {
+            game.Add("relight/relight.log", "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\n" + rest);
+        }
+
+        if (flags is not null)
+        {
+            game.Registry.Set(GameFiles.LayersKey, game.InGame("swkotor.exe"), flags);
+        }
+
+        var before = game.Snapshot();
+
+        var refused = Plan(rig, SaveFixChoice.On);
+
+        var refusal = Assert.Single(refused.Refusals);
+        Assert.Contains(missing, refusal, StringComparison.Ordinal);
+        Assert.Contains("--save-fix observe", refusal, StringComparison.Ordinal);
+        Assert.Null(refused.Journal);
+        Assert.Equal(before, game.Snapshot());
+        Assert.Empty(Plan(rig, SaveFixChoice.Observe).Refusals); // observing is always allowed
+    }
+
+    [Fact]
+    public void A_clean_observe_run_over_two_saves_lets_it_be_switched_on()
+    {
+        var game = WithSaves();
+        var rig = game.Rig();
+        rig.Install();
+        Observe(game);
+
+        Assert.Empty(Plan(rig, SaveFixChoice.On).Refusals);
+    }
+
     [Fact]
     public void Wherever_switching_it_on_is_cut_off_the_setting_is_never_on_disk_before_its_copy_of_the_saves()
     {
@@ -33,6 +87,7 @@ public class SaveFixTests
         var probe = WithSaves();
         var probeRig = probe.Rig();
         probeRig.Install();
+        Observe(probe);
         probeRig.Engine.Checkpoint = _ => count++;
         Assert.Equal(ChangeOutcome.Done, probeRig.Engine.Install(Plan(probeRig, SaveFixChoice.On)).Outcome);
         Assert.True(count >= 4, $"expected at least 4 checkpoints, saw {count}");
@@ -42,6 +97,7 @@ public class SaveFixTests
             var game = WithSaves();
             var rig = game.Rig();
             rig.Install();
+            Observe(game);
             var seen = 0;
             rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
             var crash = Assert.Throws<SimulatedCrash>(() => rig.Engine.Install(Plan(rig, SaveFixChoice.On)));
@@ -100,6 +156,7 @@ public class SaveFixTests
         var before = game.Snapshot();
         var rig = game.Rig();
         rig.Install();
+        Observe(game);
         game.Add("saves/000002 - Game2/savenfo.res", "a newer save"); // made after install: only the new copy has it
 
         var plan = Plan(rig, SaveFixChoice.On);
@@ -142,6 +199,7 @@ public class SaveFixTests
         var game = WithSaves();
         var rig = game.Rig();
         rig.Install();
+        Observe(game);
         var installed = game.Snapshot();
         var config = Config(game);
         using var stop = new CancellationTokenSource();
@@ -162,6 +220,7 @@ public class SaveFixTests
         var game = WithSaves();
         var rig = game.Rig();
         rig.Install();
+        Observe(game);
         game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n");
 
         var plan = Plan(rig, SaveFixChoice.On);
@@ -180,6 +239,7 @@ public class SaveFixTests
         game.Clock = new SteppingClock();
         var rig = game.Rig();
         rig.Install();
+        Observe(game);
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(Plan(rig, SaveFixChoice.On)).Outcome);
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(Plan(rig, SaveFixChoice.Off)).Outcome);
         game.Add("saves/000002 - Game2/savenfo.res", "weeks of play later");

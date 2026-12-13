@@ -230,7 +230,11 @@ written, including an older save being overwritten. So ([ADR 0016](adr/0016-fixe
   `savefix=1` (on), as its own group, only if the six original bytes at `0x005DDE32` match.
 - **observe** frees nothing. It writes the evidence a person needs to judge the fix to the log
   once, and counts what it sees.
-- **on** is refused on a first install: the game is to be observed first. Switching it on makes a
+- **on** is refused on a first install: the game is to be observed first. It is refused too,
+  naming what is missing, unless the last start's log shows an observe run over two saves or
+  more with buffers looked at, none handed out again and none changed, and Windows' Fault
+  Tolerant Heap is off for the exe (it can hide the very fault observe looks for; `doctor` warns
+  about it). Switching it on makes a
   fresh copy of the saves, `saves-<time>-before-save-fix`, and the plan shows the warning in
   plain words, including that saves made later and Steam Cloud copies are not protected.
 - In **on**, a pointer is freed only if it is not null, 8-aligned, outside the game's own image,

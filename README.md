@@ -135,7 +135,7 @@ Why version 1 is unsigned, and what is planned: [ADR 0015](docs/adr/0015-signing
 | `relight install` | Shows a plan, asks, then installs. Also repairs and updates | yes |
 | `relight install --resolution native` | The same, with the game at the screen's size (or name a size, such as `1920x1200`; `off` switches it back) | yes |
 | `relight install --resolution native --ui-scale auto` | And the full-screen menus enlarged (experimental; `--ui-scale off` switches it back) | yes |
-| `relight install --save-fix observe` | Watches what the game does with the memory it loses when saving; changes nothing about saving (`on` frees it, experimental, refused on a first install; `off` switches it off) | yes |
+| `relight install --save-fix observe` | Watches what the game does with the memory it loses when saving; changes nothing about saving (`on` frees it, experimental, refused until an observe run over two saves saw nothing wrong; `off` switches it off) | yes |
 | `relight run` | Starts the game, waits until it is closed, then shows what `verify` shows | no (starts the game) |
 | `relight verify` | Checks an install, reads what happened the last time the game started, and what Windows recorded if the game crashed | no |
 | `relight uninstall` | Puts back what install changed | yes |

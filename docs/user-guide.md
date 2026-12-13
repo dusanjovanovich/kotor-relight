@@ -215,7 +215,10 @@ The order is fixed on purpose:
    `.\relight report`, and send it. If verify says any were handed out again or changed, the
    game frees that memory itself: do **not** switch the fix on. If it says one save is not
    enough, or that nothing could be judged, do not switch it on either.
-4. Only after that log has been read: `--save-fix on`. The plan then shows the warning in full,
+4. Only after that log has been read: `--save-fix on`. Relight refuses it, and says what is
+   missing, unless the last start's log shows an observe run over two saves or more in which
+   buffers were looked at and none was handed out again or changed, and Windows' Fault Tolerant
+   Heap is off for the game (`doctor` checks that). The plan then shows the warning in full,
    and before anything else Relight copies your saves as they are now to its data folder, as
    `saves-<date>-<time>-before-save-fix`. Only those saves are copied: saves made later, and
    copies in Steam Cloud, are not protected.
@@ -223,7 +226,9 @@ The order is fixed on purpose:
 `relight status` shows the mode: "Save fix: off", "observing (changes nothing)" or "ON
 (experimental; it can damage saves if it is wrong for this game)". With the fix on, verify warns
 when the game did not end normally, and when the fix stopped itself (it does that for the rest of
-a session when the game's function does not behave as expected). A `savefix=1` written into
+a session when the game's function does not behave as expected). Every switch from off or
+observe to on makes a fresh copy; when it is on already, the plan names the copy that protects
+your saves and when it was made. A `savefix=1` written into
 `relight.cfg` by hand gets no warning and no copy; status still shows it as ON. Switching it on
 with `--save-fix on` later still makes the copy, unless one from before the save fix exists.
 
