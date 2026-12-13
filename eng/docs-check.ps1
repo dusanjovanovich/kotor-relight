@@ -62,3 +62,4 @@ foreach ($chapter in Get-ChildItem docs/how-it-works -Filter '[0-9]*.md' -ErrorA
 }
 if ($problems) { $problems | ForEach-Object { Write-Output $_ }; throw "$($problems.Count) documentation problem(s)." }
 Write-Output "$($files.Count) markdown files checked."
+exit 0

@@ -1,6 +1,7 @@
 #!/usr/bin/env pwsh
 # The full gate, before a merge: everything in check, plus coverage, end-to-end tests,
-# a dependency audit, the native build and fuzzing (when the toolchains are installed) and a docs check.
+# a dependency audit, the native build and fuzzing (when the toolchains are installed), a docs check
+# and the leak gate.
 # Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
 # Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.
 param([int]$Floor = 80, [switch]$NoExit, [string[]]$Only = @())
@@ -71,6 +72,12 @@ Step 'dependency audit' {
     if ($report -match 'has the following vulnerable packages') { throw $report }
 }
 Step 'docs' { & "$PSScriptRoot/docs-check.ps1" }
+# Nothing private in a tracked file (internal paths, this machine's names, addresses, image metadata),
+# and the gate itself still catches a planted leak of each kind.
+Step 'leak check' {
+    & "$PSScriptRoot/leak-check.ps1"
+    if ($LASTEXITCODE -eq 0) { & "$PSScriptRoot/leak-check.ps1" -SelfTest }
+}
 Step 'package age' { & "$PSScriptRoot/supply-chain.ps1" -Check age }
 Step 'secret scan' { & "$PSScriptRoot/supply-chain.ps1" -Check secrets }
 Step 'workflows' { & "$PSScriptRoot/supply-chain.ps1" -Check workflows }
