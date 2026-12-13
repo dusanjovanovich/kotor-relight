@@ -224,7 +224,7 @@ public static class RelightApp
                     plan.NothingToDo ? "Relight is already installed and up to date. Nothing to do." : null,
                     "The game's exe is not touched. 'relight uninstall' undoes every step.",
                     "Relight is installed. Start the game from Steam, then run 'relight verify'.",
-                    Signature(plan.Journal),
+                    Signature(plan.Journal) + Whole(plan.Steps) + $"|fresh:{plan.Fresh}|guard:{plan.ClearGuard}|copy:{plan.CopySavesAs}|ini-backup:{plan.BackUpSettingsFile}|retired:{Signature(plan.Retired)}",
                     Details(plan.Journal));
             }
 
@@ -274,7 +274,7 @@ public static class RelightApp
                         plan.NothingToDo ? "Relight is not installed in this game. Nothing to do." : null,
                         restore ? "Afterwards the game folder is as it was before Relight." : "Settings you changed yourself since install are left as they are.",
                         plan.DataOnly ? "Relight's data for this game is removed." + left : plan.Orphan ? "Relight's files are removed." + left : "Relight is removed. The game is as it was before." + left,
-                        Signature(plan.Journal) + $"|purge:{options.Purge}:{options.DeleteSavesBackup}:{plan.Steps.Count}",
+                        Signature(plan.Journal) + Whole(plan.Steps) + $"|purge:{options.Purge}:{options.DeleteSavesBackup}|aside:{plan.RecordSetAside}",
                         Details(plan.Journal));
                 }
 
@@ -548,8 +548,16 @@ public static class RelightApp
     }
 
     /// <summary>A short text that changes whenever the planned changes do.</summary>
-    private static string Signature(Journal? journal) =>
-        journal is null ? string.Empty : string.Join('|', journal.Ops.Select(o => $"{o.Kind}:{o.Target}:{o.Key}:{o.Before}:{o.After}"));
+    private static string Signature(Journal? journal) => Signature(journal?.Ops);
+
+    private static string Signature(IReadOnlyList<JournalOp>? ops) =>
+        ops is null ? string.Empty : string.Join('|', ops.Select(o => $"{o.Kind}:{o.Target}:{o.Key}:{o.Before}:{o.After}"));
+
+    /// <summary>
+    /// Every step of the plan as shown, so the look after the yes stops when anything joined or left it: a
+    /// backup, a crash-guard reset, a copy of the saves, a setting taken back (H-C32, docs/safety.md rule 3).
+    /// </summary>
+    private static string Whole(IReadOnlyList<PlanStep> steps) => "|steps:" + string.Join('|', steps.Select(s => (s.AlreadyDone ? "=" : "+") + s.Text));
 
     /// <summary>Every recorded change with its exact values, for --verbosity detailed.</summary>
     private static List<string> Details(Journal? journal)

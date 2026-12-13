@@ -119,7 +119,24 @@ public sealed class FakeLock : IInstanceLock
     /// <summary>Called when the lock is let go: a test looks at the disk at that moment.</summary>
     public Action? OnRelease { get; set; }
 
-    public IDisposable? TryAcquire(string folder) => Fault is not null ? throw Fault : Busy ? null : new Held(this);
+    /// <summary>Called when the lock is taken, after the user's yes and before the plan is made again: a test changes the PC here.</summary>
+    public Action? OnAcquire { get; set; }
+
+    public IDisposable? TryAcquire(string folder)
+    {
+        if (Fault is not null)
+        {
+            throw Fault;
+        }
+
+        if (Busy)
+        {
+            return null;
+        }
+
+        OnAcquire?.Invoke();
+        return new Held(this);
+    }
 
     private sealed class Held(FakeLock owner) : IDisposable
     {

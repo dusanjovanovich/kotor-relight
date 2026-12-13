@@ -250,6 +250,23 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_step_that_joins_the_plan_while_the_question_is_on_screen_stops_the_command()
+    {
+        // H-C32 (rule 3): the look after the yes compares the whole plan, not only the recorded changes. Here a
+        // start of the game dies meanwhile, so a crash-guard reset would join the plan unseen.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        var before = game.Snapshot();
+        game.Lock.OnAcquire = () => game.Add("relight/relight.log", "relight-loader 5 strikes=0 ui=on\r\napplying\r\n");
+        var result = await CliRunner.Run(game, ["install", "--save-fix", "observe", "--yes"]);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("changed while the question was on screen", result.Out, StringComparison.Ordinal);
+        before[game.InGame("relight/relight.log")] = game.Snapshot()[game.InGame("relight/relight.log")];
+        Assert.Equal(before, game.Snapshot()); // nothing changed but the log the game wrote
+    }
+
+    [Fact]
     public async Task Uninstall_refuses_while_the_game_runs_and_reports_what_it_could_not_put_back()
     {
         var running = FakeGame.Create();

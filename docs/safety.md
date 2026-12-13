@@ -53,8 +53,8 @@ and `EndToEndTests.No_command_changes_a_single_byte_of_the_game_or_steam_folders
 A command that changes something first builds the full list of changes, shows it, and asks.
 `--dry-run` stops after showing. Only `y` or `yes` typed at a real terminal counts; piped input is
 never read. Without a terminal, with `--no-input`, or with `--json`, it needs `--yes` and refuses
-without it. After the yes it looks again, and stops if anything moved while the question was on
-screen. Commands are idempotent: running `install` twice is the same as running it once.
+without it. After the yes it looks again, and stops if anything in the plan moved while the question
+was on screen: a change, a backup, a crash-guard reset, a copy of the saves, a setting taken back. Commands are idempotent: running `install` twice is the same as running it once.
 
 *Enforced by:* `BehaviourTests.Nothing_is_changed_without_a_yes`,
 `The_question_goes_to_stderr_and_y_or_yes_is_a_yes`, `ChangeTests.Installing_twice_changes_nothing_the_second_time`.

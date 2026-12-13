@@ -59,6 +59,9 @@ their tags are never pushed.
 - `--purge` tidies Relight's own logs and folders while it still holds its lock (before, after
   letting it go), and a tidy step that fails ends the command "incomplete" (exit 4) with the
   reason, no longer "done" while Relight's folder stays (H-C14, H-C37).
+- The look after the "y" compares the whole plan: a backup, a crash-guard reset, a copy of the
+  saves or a setting taken back that joined the plan while the question was on screen now stops
+  the command, as a changed file already did (H-C32).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 
