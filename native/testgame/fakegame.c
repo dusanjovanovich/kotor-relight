@@ -20,6 +20,9 @@
  *         corrupt   one site is one byte off: expects none, after the full wait
  *         wide      expects the size check to accept 1920x1200 and no longer 800x600
  *         late      the game's first call comes long after unwrapping: the gate is missed
+ *         observe   expects the save fix in its observing mode: the game's "save" function is
+ *                   called, its own instruction still runs, and nothing is freed
+ *         savefix   expects the save fix to free each buffer once through the pretend free()
  *         ui        expects the interface scaler: a pretend 640x480 panel with three controls is
  *                   scaled by two exactly once, a pretend font is doubled, the credits font is not
  * Exit code: number of failed expectations. */
@@ -32,9 +35,12 @@ IMPORT char *WINAPI GetCommandLineA(void);
 IMPORT DWORD WINAPI GetVersion(void);
 IMPORT const char *WINAPI BinkGetError(void);
 
+static u32 save_freed = 0xFFFFFFFF;
+static u32 save_free_count;
+
 /* The arena: writable, executable memory inside the image that covers every address used below.
  * Its size is chosen so the whole image is exactly 0x4C3000 (eng/native.ps1 checks). */
-#define ARENA_SIZE 0x4BC000
+#define ARENA_SIZE 0x4BB000
 #pragma section(".game", read, write, execute)
 __declspec(allocate(".game")) volatile u8 arena[ARENA_SIZE] = { 0 };
 
@@ -121,6 +127,38 @@ static void unwrap(int corrupt)
     put(0x006FA399, free_mid, sizeof free_mid);
     put32(0x006FA39B, (u32)&free_count);
     put(0x006FA39F, ret, sizeof ret);
+
+    /* The place the save fix hooks, inside a small function "write one resource":
+     *   005DDE20  push esi / push ebx / mov esi,[esp+0C] (the buffer) / mov ebx,[esp+10] (the object)
+     *   005DDE32  mov ecx,[ebx+0C0]     <- the site: the original six bytes
+     *   005DDE38  mov eax,ecx / pop ebx / pop esi / ret
+     * It returns what the original instruction loaded, so a caller can tell that the instruction
+     * still ran, with its registers intact, after our function was called in front of it. */
+    {
+        static const u8 save_head[] = { 0x56, 0x53, 0x8B, 0x74, 0x24, 0x0C, 0x8B, 0x5C, 0x24, 0x10, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        static const u8 save_site[] = { 0x8B, 0x8B, 0xC0, 0x00, 0x00, 0x00 };
+        static const u8 save_tail[] = { 0x8B, 0xC1, 0x5B, 0x5E, 0xC3 };
+        static const u8 wrap_site[] = { 0x8B, 0x46, 0x14, 0x4B, 0x3B, 0xD8, 0x89, 0x4C, 0x24, 0x10, 0x0F, 0x84, 0x44, 0x02, 0x00, 0x00 };
+        put(0x005DDE20, save_head, sizeof save_head);
+        put(0x005DDE32, save_site, sizeof save_site);
+        put(0x005DDE38, save_tail, sizeof save_tail);
+        /* The pretend free() the save fix calls: it only writes down what it was given. */
+        put(0x006FB7B2, free_head, sizeof free_head);
+        put32(0x006FB7B7, (u32)&save_freed);
+        put(0x006FB7BB, free_mid, sizeof free_mid);
+        put32(0x006FB7BD, (u32)&save_free_count);
+        put(0x006FB7C1, ret, sizeof ret);
+        /* A real free() is called from very many places; the loader counts them. Sixty calls
+         * that are never run stand for that. */
+        for (i = 0; i < 60; i++) {
+            u32 at = 0x00500000 + (u32)i * 5;
+            static const u8 call[] = { 0xE8 };
+            put(at, call, 1);
+            put32(at + 1, 0x006FB7B2 - (at + 5));
+        }
+        /* The line-breaker's back-step (only its bytes: nothing here calls it). */
+        put(0x0045A5E0, wrap_site, sizeof wrap_site);
+    }
 
     /* The size check: IsValidResolution(width, height), reduced to its first test.
      *   005F0C60  mov eax,[esp+4]
@@ -258,6 +296,50 @@ static void check_interface(int ui)
     }
 }
 
+/* The save fix: "saves" three resources and looks at what happened to their buffers. */
+static void check_savefix(const char *line)
+{
+    int on = has(line, "savefix"), observe = has(line, "observe");
+    u8 *heap;
+    u32 object[64];
+    u32 i, got;
+    if (!on && !observe) {
+        expect("the save site is untouched", (u32)*(const u8 *)0x005DDE32, 0x8B);
+        return;
+    }
+    say(on ? "fakegame: expecting the save fix to free each buffer\r\n" : "fakegame: expecting the save fix to observe only\r\n");
+    /* Buffers as a heap would hand them out: far from this program's image and from its stack. */
+    heap = (u8 *)VirtualAlloc((void *)0x20000000, 0x10000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (heap == 0) {
+        heap = (u8 *)VirtualAlloc(0, 0x10000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    }
+    expect("there is memory for the pretend buffers", heap != 0, 1);
+    if (heap == 0) {
+        return;
+    }
+    for (i = 0; i < 64; i++) {
+        object[i] = 0;
+    }
+    object[0xC0 / 4] = 0x5AFE5AFE;
+    expect("the save site has been redirected", (u32)*(const u8 *)0x005DDE32, 0xE9);
+    for (i = 0; i < 3; i++) {
+        got = ((u32 (__cdecl *)(u32, u32))0x005DDE20)((u32)(heap + 0x100 * (i + 1)), (u32)object);
+        expect("the game's own instruction still ran, with its registers", got, 0x5AFE5AFE);
+    }
+    if (on) {
+        expect("free was called once for each buffer", save_free_count, 3);
+        expect("the last buffer was the one freed last", save_freed, (u32)(heap + 0x300));
+        got = ((u32 (__cdecl *)(u32, u32))0x005DDE20)(0, (u32)object);
+        expect("a null buffer is not freed", save_free_count, 3);
+        got = ((u32 (__cdecl *)(u32, u32))0x005DDE20)((u32)object, (u32)object);
+        expect("something on the stack is not freed", save_free_count, 3);
+        (void)got;
+    } else {
+        expect("observing frees nothing", save_free_count, 0);
+    }
+    Sleep(5600);    /* long enough for the loader's thread to write its counts to the log */
+}
+
 typedef u32 (__cdecl *fn1)(u32);
 typedef u32 (__cdecl *fn2)(u32, u32);
 
@@ -333,6 +415,8 @@ __declspec(noinline) static void game_main(void)
         expect("free was called four times", free_count, 4);
     }
     check_interface(has(line, "ui"));
+    expect(has(line, "ui") ? "the line-breaker fix went in with the enlarged text" : "the line-breaker is untouched", (u32)*(const u8 *)0x0045A5E0, has(line, "ui") ? 0xE9u : 0x8Bu);
+    check_savefix(line);
     say(failures == 0 ? "fakegame: PASS\r\n" : "fakegame: FAIL\r\n");
     ExitProcess((unsigned int)failures);
 }

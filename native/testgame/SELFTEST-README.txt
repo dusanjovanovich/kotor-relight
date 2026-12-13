@@ -9,17 +9,18 @@ first run on Windows. Do this before letting it near the real game.
 
 How to run it
 -------------
-Double-click run-all.cmd. It runs three tests and prints one line for each:
+Double-click run-all.cmd. It runs four tests and prints one line for each:
 
   1  crash guards and graphics fix ..... PASS
   2  widescreen and the start gate ..... PASS
   3  interface scaler .................. PASS
+  4  save fix .......................... PASS
 
-Three times PASS: the loader does on your PC what it was designed to do, as far as a stand-in
+Four times PASS: the loader does on your PC what it was designed to do, as far as a stand-in
 game can show. Go on to the real game (docs/testing.md in the Relight source, or the user guide).
 
-Anything else: stop here. Keep result-1-basic.txt, result-2-widescreen.txt and
-result-3-interface.txt from this folder; they say which step went wrong.
+Anything else: stop here. Keep result-1-basic.txt, result-2-widescreen.txt,
+result-3-interface.txt and result-4-savefix.txt from this folder; they say which step went wrong.
 
 Windows may ask first
 ---------------------
@@ -44,7 +45,7 @@ What a pass looks like inside the result files
 Each ends with "fakegame: PASS" and "fakegame exit code: 0", followed by the loader's log.
 
 Test 1, the log:
-  relight-loader 3 strikes=0 ui=on
+  relight-loader 4 strikes=0 ui=on
   k1dc loaded
   applying
   memfix applied 4/4 waited=... ms
@@ -61,5 +62,9 @@ Test 3 adds:
   uifonts applied
   uirows applied 16/16
   ...then lines starting "layout", "panel" and "font"
+
+Test 4 adds:
+  savefix applied mode=on
+  savefix freed=3 hits=5 refused=2 disarmed=0
 
 "gate missed", "not applied" or a missing line is a finding.

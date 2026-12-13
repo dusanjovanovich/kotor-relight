@@ -40,7 +40,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     /// <summary>What the loader will do, as the plan and status word it.</summary>
     public string Describe() =>
         !Enabled ? "switched off (enabled is not 1)"
-        : $"graphics fix {(GraphicsFix ? "on" : "off")}, crash fixes {(CrashFixes ? "on" : "off")}, widescreen {Wide?.ToString() ?? "off"}, interface {(InterfaceScale == 0 ? "original size" : "x" + InterfaceScale.ToString(CultureInfo.InvariantCulture))}";
+        : $"graphics fix {(GraphicsFix ? "on" : "off")}, crash fixes {(CrashFixes ? "on" : "off")}, widescreen {Wide?.ToString() ?? "off"}, interface {(InterfaceScale == 0 ? "original size" : "x" + InterfaceScale.ToString(CultureInfo.InvariantCulture))}{SaveFix switch { 1 => ", save fix ON", 2 => ", save fix observing", _ => string.Empty }}";
 
     /// <summary>Reads the file's text the way the loader does: line by line, the last value of a key wins.</summary>
     public static LoaderConfig Parse(string text)

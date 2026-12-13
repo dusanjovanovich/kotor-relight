@@ -33,7 +33,7 @@ if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
     $hostOut = Join-Path $RepoRoot 'native/build/host'
     New-Item -ItemType Directory -Force $hostOut | Out-Null
     Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-fsanitize=address,undefined',
-        "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
+        "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$loader/savefix.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
     Run "$hostOut/host_tests" @($pinned, (Join-Path $RepoRoot 'tests/contract/cfg'))
 } else {
     Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run on the macOS job)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
@@ -57,12 +57,12 @@ $dll = '/nologo', '/machine:x86', '/dll', '/nodefaultlib', '/entry:DllEntry', '/
 function Compile { param([string]$Source, [string]$Object, [string[]]$Extra = @()) Run clang ($cflags + $Extra + @($Source, '-o', "$out/$Object")) }
 function LinkLoader { param([string]$Name, [string]$LoaderObject, [string[]]$More = @())
     New-Item -ItemType Directory -Force (Split-Path "$out/$Name") | Out-Null
-    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/log.obj", "$out/gate.obj", "$out/apply.obj", "$out/interface.obj", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/ui.obj", "$out/crt.obj", "$out/kernel32.lib") + $More)
+    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/log.obj", "$out/gate.obj", "$out/apply.obj", "$out/interface.obj", "$out/save.obj", "$out/savefix.obj", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/ui.obj", "$out/crt.obj", "$out/kernel32.lib") + $More)
 }
 
 # 2. The loader.
 Run llvm-dlltool @('-m', 'i386', '-k', '-d', "$loader/kernel32.def", '-l', "$out/kernel32.lib")
-foreach ($unit in 'sha256', 'cfg', 'patches', 'imports', 'guard', 'ui', 'crt', 'log', 'gate', 'apply', 'interface') { Compile "$loader/$unit.c" "$unit.obj" }
+foreach ($unit in 'sha256', 'cfg', 'patches', 'imports', 'guard', 'ui', 'crt', 'log', 'gate', 'apply', 'interface', 'save', 'savefix') { Compile "$loader/$unit.c" "$unit.obj" }
 Compile "$loader/loader.c" 'loader.obj'
 LinkLoader 'binkw32.dll' 'loader.obj'
 $first = Sha "$out/binkw32.dll"

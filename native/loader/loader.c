@@ -52,6 +52,7 @@ static char cfg_buffer[4096];
 struct rl_cfg config;
 int config_found;
 u32 code_start, code_end;
+u32 scan_start, scan_end;
 volatile u32 gate_state;
 volatile u32 gate_reached_at;
 int guard_skip;
@@ -100,6 +101,14 @@ const char *check_game(void)
     section = nt + 24 + optional_size;
     code_start = GAME_BASE + read32(section + 12);
     code_end = code_start + read32(section + 8);
+#ifdef RELIGHT_TEST_PIN
+    /* The stand-in game keeps its pretend game code in a section of its own, not in the first. */
+    scan_start = GAME_BASE + 0x1000;
+    scan_end = GAME_BASE + GAME_SIZE_OF_IMAGE;
+#else
+    scan_start = code_start;
+    scan_end = code_end;
+#endif
     for (i = 0; i < sections; i++) {
         const u8 *name = section + i * 40;
         if (name[0] == '.' && name[1] == 'b' && name[2] == 'i' && name[3] == 'n' && name[4] == 'd' && name[5] == 0) {
@@ -331,6 +340,9 @@ static DWORD WINAPI loader_thread(void *unused)
             log_text(" ms\r\n");
         }
 
+        /* The save fix needs no early start: the game does not save in its first moments. */
+        apply_savefix();
+
         if (!wide_wanted) {
             log_text("wide off\r\n");
         } else if (!early) {
@@ -389,6 +401,7 @@ static DWORD WINAPI loader_thread(void *unused)
             Sleep(5000);
             alive += 5000;
             flush_notes();
+            flush_savefix();
             if (alive == HEALTHY_MS) {
                 log_text("healthy\r\n");
             }

@@ -1,0 +1,167 @@
+using Relight.Core.Changes;
+using Relight.Core.Doctor;
+using Relight.Core.Games;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+/// <summary>The save fix (docs/adr/0016): off unless asked for, observed before trusted, and never switched on without a copy of the saves and a plain warning.</summary>
+public class SaveFixTests
+{
+    private const string Head = "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\n";
+    private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
+
+    private static FakeGame WithSaves()
+    {
+        var game = FakeGame.Create();
+        game.Add("saves/000001 - Game1/savenfo.res", "a save");
+        return game;
+    }
+
+    private static InstallPlan Plan(Rig rig, SaveFixChoice choice) =>
+        rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(SaveFix: choice), "t");
+
+    private static string Config(FakeGame game) => game.Files.File.ReadAllText(game.InGame("relight/relight.cfg"));
+
+    [Fact]
+    public void A_plain_install_leaves_the_save_fix_off()
+    {
+        var game = WithSaves();
+        var rig = game.Rig();
+
+        rig.Install();
+
+        Assert.DoesNotContain("savefix", Config(game), StringComparison.Ordinal);
+        Assert.Equal(0, rig.Inspector.Inspect(null).Relight.SaveFix);
+    }
+
+    [Fact]
+    public void Switching_it_on_with_a_first_install_is_refused_but_observing_is_not()
+    {
+        var game = WithSaves();
+        var rig = game.Rig();
+
+        var on = Plan(rig, SaveFixChoice.On);
+        Assert.Contains(on.Refusals, r => r.Contains("first install", StringComparison.Ordinal) && r.Contains("--save-fix observe", StringComparison.Ordinal));
+        Assert.Null(on.Journal);
+
+        var observe = Plan(rig, SaveFixChoice.Observe);
+        Assert.Empty(observe.Refusals);
+        Assert.Contains(observe.Notes, n => n.Contains("only observes", StringComparison.Ordinal));
+        rig.Engine.Install(observe);
+        Assert.EndsWith("savefix=2\r\n", Config(game), StringComparison.Ordinal);
+        Assert.Equal(2, rig.Inspector.Inspect(null).Relight.SaveFix);
+        Assert.Single(rig.Removal.SavesBackups(game.GameFolder)); // observing needs no second copy
+    }
+
+    [Fact]
+    public void Switching_it_on_warns_in_plain_words_and_copies_the_saves_as_they_are_now()
+    {
+        var game = WithSaves();
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+        game.Add("saves/000002 - Game2/savenfo.res", "a newer save"); // made after install: only the new copy has it
+
+        var plan = Plan(rig, SaveFixChoice.On);
+
+        Assert.Empty(plan.Refusals);
+        Assert.Contains(plan.Notes, n => n.Contains("EXPERIMENTAL", StringComparison.Ordinal) && n.Contains("damage the save being written", StringComparison.Ordinal) && n.Contains("older save", StringComparison.Ordinal) && n.Contains("--save-fix off", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n.Contains("saves made later", StringComparison.Ordinal) && n.Contains("Steam Cloud", StringComparison.Ordinal));
+        Assert.Contains(plan.Steps, s => s.Text.Contains("Copy your saves as they are now", StringComparison.Ordinal) && !s.AlreadyDone);
+        Assert.Contains(plan.Steps, s => s.Text.Contains("save fix ON (experimental)", StringComparison.Ordinal));
+        Assert.False(plan.NothingToDo);
+
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+
+        Assert.EndsWith("savefix=1\r\n", Config(game), StringComparison.Ordinal);
+        var copies = rig.Removal.SavesBackups(game.GameFolder);
+        Assert.Equal(2, copies.Count);
+        var fresh = Assert.Single(copies, c => c.EndsWith("-before-save-fix", StringComparison.Ordinal));
+        Assert.True(game.Files.File.Exists(game.Files.Path.Combine(fresh, "000002 - Game2", "savenfo.res")));
+        Assert.Equal(1, rig.Inspector.Inspect(null).Relight.SaveFix);
+
+        // Staying on makes no further copy; a plain install keeps it; off takes the line away.
+        Assert.True(Plan(rig, SaveFixChoice.Keep).NothingToDo);
+        Assert.Equal(2, rig.Removal.SavesBackups(game.GameFolder).Count);
+        rig.Engine.Install(Plan(rig, SaveFixChoice.Off));
+        Assert.DoesNotContain("savefix", Config(game), StringComparison.Ordinal);
+
+        // And all of it comes out again.
+        game.Files.Directory.Delete(game.InGame("saves/000002 - Game2"), recursive: true);
+        var removal = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(true, true, true), "t");
+        Assert.Equal(2, removal.Steps.Count(s => s.Text.Contains("Delete the copy of your saves", StringComparison.Ordinal)));
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Remove(removal.Journal!, true).Outcome);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Purge(game.GameFolder, true).Outcome);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public void Cancelling_the_copy_made_for_the_save_fix_changes_nothing()
+    {
+        var game = WithSaves();
+        var rig = game.Rig();
+        rig.Install();
+        var installed = game.Snapshot();
+        var config = Config(game);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        rig.Engine.Cancellation = stop.Token;
+
+        var result = rig.Engine.Install(Plan(rig, SaveFixChoice.On));
+
+        Assert.Equal(ChangeOutcome.Cancelled, result.Outcome);
+        Assert.Equal(config, Config(game));
+        Assert.Equal(installed, game.Snapshot());
+        Assert.Single(rig.Removal.SavesBackups(game.GameFolder));
+    }
+
+    [Fact]
+    public void A_save_fix_written_into_the_settings_by_hand_is_said_so()
+    {
+        var game = WithSaves();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n");
+
+        var info = rig.Inspector.Inspect(null).Relight;
+
+        Assert.Equal(RelightStatus.Installed, info.Status);
+        Assert.Equal(1, info.SaveFix);
+        Assert.Contains(info.Notes, n => n.Contains("edited by hand", StringComparison.Ordinal) && n.Contains("save fix ON", StringComparison.Ordinal));
+        Assert.Single(rig.Removal.SavesBackups(game.GameFolder)); // no copy was made for it: the note is all the warning there is
+    }
+
+    [Theory]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "42 save buffer(s) seen, none handed out again and none changed")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "has not saved in that session")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed hits=10 distinct=10 repeats=0 changed=0 refused=0\r\nsavefix observed hits=42 distinct=30 repeats=12 changed=3 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "do NOT switch the save fix on")]
+    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 hits=42 refused=0 disarmed=0\r\n\r\nexit\r\n", 1, CheckStatus.Pass, "save fix ON: 42 buffer(s) given back")]
+    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=0 hits=3 refused=0 disarmed=1 (the function did not behave like free(); nothing more is freed)\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "stopped itself")]
+    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 hits=42 refused=0 disarmed=0\r\n", 1, CheckStatus.Warn, "did not end normally with the save fix on")]
+    [InlineData("savefix not applied: 0x006FB7B2 does not look like the game's free()\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "does not look like the game's free()")]
+    [InlineData("savefix off\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "was set up but the loader did not report it")]
+    public void What_the_loader_wrote_about_the_save_fix_is_read_and_judged(string rest, int mode, CheckStatus status, string says)
+    {
+        var game = WithSaves();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), $"enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix={mode}\r\n");
+        game.Add("relight/relight.log", Head + rest);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+
+        var check = LastRun.Check(rig.Inspector.Inspect(null));
+
+        Assert.Equal(status, check.Status);
+        Assert.Contains(says, check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_tool_and_the_loader_agree_on_the_loaders_format_number()
+    {
+        var header = File.ReadAllText(Path.Combine(RepoPaths.Root, "native", "loader", "loader.h"));
+        var inLoader = System.Text.RegularExpressions.Regex.Match(header, "#define RELIGHT_LOADER_VERSION \"(\\d+)\"").Groups[1].Value;
+
+        Assert.Equal(Relight.Infrastructure.EmbeddedPayloadStore.LoaderFormat, inLoader);
+    }
+}

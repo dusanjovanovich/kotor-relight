@@ -109,7 +109,25 @@ public enum RelightStatus
 /// <param name="Wide">The size the loader made the game accept, as "1920x1200"; null if it did not.</param>
 /// <param name="GateReached">True when the loader got in before the game's own code ran.</param>
 /// <param name="Interface">What the loader said about the interface scaler; null when the log has nothing on it.</param>
-public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false, InterfaceRun? Interface = null);
+public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false, InterfaceRun? Interface = null)
+{
+    /// <summary>The loader's own format number from the first line of its log ("relight-loader 4"); 0 if unknown.</summary>
+    public int Version { get; init; }
+
+    /// <summary>What the loader said about the save fix; null when the log has nothing on it.</summary>
+    public SaveFixRun? SaveFix { get; init; }
+}
+
+/// <summary>The save fix at the last start of the game (docs/adr/0016).</summary>
+/// <param name="Mode">"observe" or "on" when it went in; null when it did not.</param>
+/// <param name="Problem">The loader's own words when it did not go in.</param>
+/// <param name="Hits">How often the game came by (one for each resource of each save).</param>
+/// <param name="Freed">on: buffers given back.</param>
+/// <param name="Repeats">observe: buffers the game handed out again (so it frees them itself).</param>
+/// <param name="Changed">observe: earlier buffers that no longer held what they held.</param>
+/// <param name="Refused">Pointers that did not look like a buffer.</param>
+/// <param name="Disarmed">on: the game's function did not behave like free(); the fix stopped itself.</param>
+public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Freed, int Repeats, int Changed, int Refused, bool Disarmed);
 
 /// <summary>The interface scaler at the last start of the game.</summary>
 /// <param name="Scale">The scale that went in (2 or 4), or 0 if it did not.</param>
@@ -131,6 +149,9 @@ public sealed record InterfaceRun(int Scale, bool Fonts, bool Rows, bool Switche
 /// <param name="InterfaceScale">The interface scale this install was set up for (2 or 4); 0 when the scaler is off.</param>
 public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder, string? Wide = null, int InterfaceScale = 0)
 {
+    /// <summary>The save fix as set up: 0 off, 1 on, 2 observing.</summary>
+    public int SaveFix { get; init; }
+
     /// <summary>Things worth knowing that are not problems, such as settings changed by hand.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 }

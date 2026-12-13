@@ -162,7 +162,9 @@ public static class RelightApp
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "The same as --crash-fixes off." };
         var resolution = new Option<string?>("--resolution") { Description = "Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.", HelpName = "size" };
         var uiScale = new Option<string?>("--ui-scale") { Description = "EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by a whole number for the screen size (needs --resolution); other screens will look mismatched. 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
-        var install = Changing(new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { graphicsFix, crashFixes, withoutGraphics, withoutCrashFixes, resolution, uiScale });
+        var saveFix = new Option<string?>("--save-fix") { Description = "EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.", HelpName = "observe|on|off" };
+        saveFix.AcceptOnlyFromAmong("observe", "on", "off");
+        var install = Changing(new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { graphicsFix, crashFixes, withoutGraphics, withoutCrashFixes, resolution, uiScale, saveFix });
         install.SetAction(parsed =>
         {
             var wanted = parsed.GetValue(resolution);
@@ -195,7 +197,7 @@ public static class RelightApp
                 return (int)ExitCode.Usage;
             }
 
-            var options = new InstallOptions(Switch(parsed.GetValue(graphicsFix), parsed.GetValue(withoutGraphics)), Switch(parsed.GetValue(crashFixes), parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice.Value);
+            var options = new InstallOptions(Switch(parsed.GetValue(graphicsFix), parsed.GetValue(withoutGraphics)), Switch(parsed.GetValue(crashFixes), parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice.Value, parsed.GetValue(saveFix) switch { "observe" => SaveFixChoice.Observe, "on" => SaveFixChoice.On, "off" => SaveFixChoice.Off, _ => SaveFixChoice.Keep });
             InstallPlan? plan = null;
             Proposal Propose()
             {

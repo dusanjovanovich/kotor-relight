@@ -7,7 +7,7 @@ INSIDE THIS COPY
   K1 Modern Driver Compatibility   2.0.1, MPL-2.0, 31 bytes
                                    sha256
                                    B09B8B660E582CAC22DC9BC1BD30AAFBCB0186D9D3B29D31CE6640CED1FEB598
-  Relight loader                   format 3, GPL-3.0-only, 809 bytes
+  Relight loader                   format 4, GPL-3.0-only, 809 bytes
                                    sha256
                                    903705772A83B44F234B4ECF942DB58EB795C9E6442FEFD44C93578EA3230ECD
 

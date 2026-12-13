@@ -141,6 +141,67 @@ static const struct rl_site uirows_sites[] = {
 };
 const struct rl_group rl_uirows = { "uirows", uirows_sites, 16 };
 
+/* The text line-breaker ("uiwrap"). See docs/adr/0016.
+ *
+ * The game's line-breaker (0x0045A2F0) breaks a line that has no space in it by stepping back
+ * one character and starting the line again there. It only stops when it is back at the start
+ * of the whole string:
+ *
+ *   0045A5E0  8B 46 14           mov eax,[esi+14]     ; start of the STRING
+ *   0045A5E3  4B                 dec ebx              ; back one character
+ *   0045A5E4  3B D8              cmp ebx,eax
+ *   0045A5E6  89 4C 24 10        mov [esp+10],ecx
+ *   0045A5EA  0F 84 44 02 00 00  je  0045A834         ; give up only at the string's start
+ *
+ * When it lands on the start of the current LINE instead, the line restarts where it began and
+ * the loop never ends: it adds a line-break entry on every turn until memory runs out, and the
+ * game dies. It takes a label narrower than its text with no space to break at, which the
+ * original fonts avoid by one pixel and enlarged fonts do not. So this goes in with enlarged
+ * text. The cause and the cure are documented by KMRP (tools/build_wrap_progress_fix.py); the
+ * bytes below are ours, laid out for our stub mechanism:
+ *
+ *   4B                 dec ebx
+ *   3B 5C 24 18        cmp ebx,[esp+18]     ; the LINE's start
+ *   89 4C 24 10        mov [esp+10],ecx     ; the original's side effect
+ *   77 12              ja  +18              ; progressed: on to the jump back (0045A5F0)
+ *   8B 5C 24 18        mov ebx,[esp+18]     ; no progress: take the rest as ONE line
+ *   80 3B 00     scan: cmp byte [ebx],0
+ *   74 03              je  done
+ *   43                 inc ebx
+ *   EB F8              jmp scan
+ *   68 85 A7 45 00 done: push 0045A785      ; the game's own "append this line and go on"
+ *   C3                 ret
+ *
+ * Absolute addresses only, so it runs wherever the stub page is. KMRP also removes two earlier
+ * checks so that very short texts still show in a too-narrow label; that is about looks, not
+ * about the crash, and is not taken. */
+static const u8 ow[] = { 0x8B, 0x46, 0x14, 0x4B, 0x3B, 0xD8, 0x89, 0x4C, 0x24, 0x10, 0x0F, 0x84, 0x44, 0x02, 0x00, 0x00 };
+static const u8 rw[] = {
+    0x4B, 0x3B, 0x5C, 0x24, 0x18, 0x89, 0x4C, 0x24, 0x10, 0x77, 0x12,
+    0x8B, 0x5C, 0x24, 0x18, 0x80, 0x3B, 0x00, 0x74, 0x03, 0x43, 0xEB, 0xF8,
+    0x68, 0x85, 0xA7, 0x45, 0x00, 0xC3,
+};
+static const struct rl_site uiwrap_sites[] = {
+    { 0x0045A5E0, RL_STUB, sizeof ow, sizeof rw, ow, rw, { { 0, 0 }, { 0, 0 } }, 0 },
+};
+const struct rl_group rl_uiwrap = { "uiwrap", uiwrap_sites, 1 };
+
+/* The save-buffer call site ("savefix"). See docs/adr/0016 and savefix.c.
+ *
+ * CERFFile::WriteResource (0x005DDBC0) hands a buffer to the file writer and then forgets it.
+ * At 0x005DDE32, just after that call, the pointer is still in ESI:
+ *
+ *   005DDE32  8B 8B C0 00 00 00   mov ecx,[ebx+0C0]
+ *
+ * (address, bytes and register as documented by KotOR Patch Manager's SaveGameMemoryLeak patch
+ * and KMRP's hook table). Our function is called there with the registers; the instruction is
+ * then run from the wrapper, unchanged. It has no relative part, so it runs anywhere. */
+static const u8 osv[] = { 0x8B, 0x8B, 0xC0, 0x00, 0x00, 0x00 };
+static const struct rl_site savefix_sites[] = {
+    { 0x005DDE32, RL_CALL, sizeof osv, 0, osv, 0, { { 0, 0 }, { 0, 0 } }, RL_HANDLER_SAVE },
+};
+const struct rl_group rl_savefix = { "savefix", savefix_sites, 1 };
+
 int rl_equal(const u8 *a, const u8 *b, u32 len)
 {
     u32 i;
@@ -196,6 +257,24 @@ void rl_build_call_thunk(u8 *buf)
         0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3, 0x90, 0x90,
     };
     rl_copy(buf, code, RL_THUNK_BYTES);
+}
+
+void rl_build_cdecl_thunk(u8 *buf)
+{
+    /*   56          push esi
+     *   8B F4       mov  esi, esp          ; remember the stack
+     *   FF 76 0C    push dword [esi+12]    ; the argument
+     *   FF 56 08    call dword [esi+8]     ; the game's function
+     *   8B C6       mov  eax, esi
+     *   2B C4       sub  eax, esp          ; 4 if it left its one argument for us to remove
+     *   8B E6       mov  esp, esi          ; whatever it did, the stack is ours again
+     *   5E          pop  esi
+     *   C3          ret */
+    static const u8 code[RL_CDECL_THUNK_BYTES] = {
+        0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x0C, 0xFF, 0x56, 0x08,
+        0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3, 0x90,
+    };
+    rl_copy(buf, code, RL_CDECL_THUNK_BYTES);
 }
 
 u32 rl_build_group(const struct rl_group *group, const struct rl_values *values, u8 *buf, u32 cap, u32 buf_va, struct rl_patch out[RL_GROUP_MAX])

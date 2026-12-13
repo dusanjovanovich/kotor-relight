@@ -133,11 +133,11 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             {
                 if (options.DeleteSavesBackup)
                 {
-                    steps.Add(new PlanStep($"Delete the copy of your saves made before install ({copy})", false));
+                    steps.Add(new PlanStep($"Delete the copy of your saves that Relight made ({copy})", false));
                 }
                 else
                 {
-                    notes.Add($"The copy of your saves made before install is kept: {copy}. Add --delete-saves-backup to remove it too.");
+                    notes.Add($"The copy of your saves that Relight made is kept: {copy}. Add --delete-saves-backup to remove it too.");
                 }
             }
 
@@ -151,7 +151,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
         {
             foreach (var copy in saves.DefaultIfEmpty(journal.SavesBackup).Where(c => c is not null).Distinct())
             {
-                notes.Add($"Your saves in the game folder are not touched. The copy made before install stays at {copy}");
+                notes.Add($"Your saves in the game folder are not touched. The copy Relight made stays at {copy}");
             }
 
             notes.Add("Relight's own logs stay in its data folder. 'relight uninstall --purge' removes them as well.");

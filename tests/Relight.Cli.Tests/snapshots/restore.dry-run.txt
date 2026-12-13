@@ -13,7 +13,7 @@ PLAN
    8 Put swkotor.ini back exactly as it was before install (settings changed since are lost)
 
 GOOD TO KNOW
-  - Your saves in the game folder are not touched. The copy made before install stays at
+  - Your saves in the game folder are not touched. The copy Relight made stays at
     {PC}/RelightData/games/{id}/backups/saves-{time}
   - Relight's own logs stay in its data folder. 'relight uninstall --purge' removes them as well.
 

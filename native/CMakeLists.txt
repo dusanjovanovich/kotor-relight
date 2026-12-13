@@ -12,10 +12,10 @@ endif()
 add_compile_options(/W4 /WX /GS- /Zl /arch:IA32)
 add_link_options(/NODEFAULTLIB /NXCOMPAT /Brepro)
 
-set(PORTABLE loader/sha256.c loader/cfg.c loader/patches.c loader/imports.c loader/guard.c loader/ui.c loader/crt.c)
+set(PORTABLE loader/sha256.c loader/cfg.c loader/patches.c loader/imports.c loader/guard.c loader/ui.c loader/savefix.c loader/crt.c)
 
 # The real thing: installed as binkw32.dll.
-add_library(binkw32 SHARED loader/loader.c loader/log.c loader/gate.c loader/apply.c loader/interface.c ${PORTABLE} loader/proxy.def)
+add_library(binkw32 SHARED loader/loader.c loader/log.c loader/gate.c loader/apply.c loader/interface.c loader/save.c ${PORTABLE} loader/proxy.def)
 target_link_options(binkw32 PRIVATE /ENTRY:DllEntry /DYNAMICBASE)
 target_link_libraries(binkw32 PRIVATE kernel32)
 

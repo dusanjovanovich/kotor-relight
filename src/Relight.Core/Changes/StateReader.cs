@@ -175,7 +175,7 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         return (problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size, scale)
             : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder, size, scale)
             : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size, scale)) with
-        { Notes = notes };
+        { Notes = notes, SaveFix = config?.SaveFix ?? 0 };
     }
 
     /// <summary>The loader's settings file in the game folder as the loader will read it, or null if there is none.</summary>
@@ -229,7 +229,41 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
             count,
             lines.FirstOrDefault(l => l.StartsWith(wide, StringComparison.Ordinal))?[wide.Length..],
             lines.Any(l => l == "gate reached"),
-            ReadInterface(header, lines));
+            ReadInterface(header, lines))
+        {
+            Version = header.StartsWith(LoaderName, StringComparison.Ordinal) && header.Length > LoaderName.Length && char.IsAsciiDigit(header[LoaderName.Length]) ? header[LoaderName.Length] - '0' : 0,
+            SaveFix = ReadSaveFix(lines),
+        };
+    }
+
+    private const string LoaderName = "relight-loader ";
+
+    /// <summary>A number after "name=" in a log line, or 0.</summary>
+    private static int Number(string line, string name)
+    {
+        var at = line.IndexOf(" " + name + "=", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return 0;
+        }
+
+        var digits = new string([.. line[(at + name.Length + 2)..].TakeWhile(char.IsAsciiDigit)]);
+        return digits.Length is > 0 and < 10 ? int.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) : 0;
+    }
+
+    private static SaveFixRun? ReadSaveFix(List<string> lines)
+    {
+        const string applied = "savefix applied mode=";
+        var went = lines.FirstOrDefault(l => l.StartsWith(applied, StringComparison.Ordinal));
+        var problem = lines.FirstOrDefault(l => l.StartsWith("savefix not applied", StringComparison.Ordinal));
+        if (went is null && problem is null)
+        {
+            return null;
+        }
+
+        // The loader writes its counts again whenever they have grown: the last line is the newest.
+        var last = lines.LastOrDefault(l => l.StartsWith("savefix observed ", StringComparison.Ordinal) || l.StartsWith("savefix freed=", StringComparison.Ordinal)) ?? string.Empty;
+        return new SaveFixRun(went?[applied.Length..], problem, Number(last, "hits"), Number(" " + last, "freed"), Number(last, "repeats"), Number(last, "changed"), Number(last, "refused"), last.Contains(" disarmed=1", StringComparison.Ordinal));
     }
 
     private static InterfaceRun? ReadInterface(string header, List<string> lines)

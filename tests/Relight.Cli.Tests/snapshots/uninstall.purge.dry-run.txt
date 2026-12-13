@@ -15,7 +15,7 @@ PLAN
      still set up
 
 GOOD TO KNOW
-  - The copy of your saves made before install is kept:
+  - The copy of your saves that Relight made is kept:
     {PC}/RelightData/games/{id}/backups/saves-{time}. Add
     --delete-saves-backup to remove it too.
   - Your saves in the game folder are not touched.

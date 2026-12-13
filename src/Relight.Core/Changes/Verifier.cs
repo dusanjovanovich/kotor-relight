@@ -176,7 +176,7 @@ public static class LastRun
         {
             worries.Add(late.TrimEnd(':'));
         }
-        else if (state.Relight.Wide is not null && run.Lines.Any(l => l.StartsWith("relight-loader 2", StringComparison.Ordinal) || l.StartsWith("relight-loader 3", StringComparison.Ordinal)))
+        else if (state.Relight.Wide is not null && run.Version >= 2)
         {
             worries.Add($"widescreen {state.Relight.Wide} was set up but the loader did not report it");
         }
@@ -197,9 +197,48 @@ public static class LastRun
                 worries.Add(ui.Problem);
             }
         }
-        else if (state.Relight.InterfaceScale != 0 && run.Lines.Any(l => l.StartsWith("relight-loader 3", StringComparison.Ordinal)))
+        else if (state.Relight.InterfaceScale != 0 && run.Version >= 3)
         {
             worries.Add($"interface x{state.Relight.InterfaceScale} was set up but the loader did not report it");
+        }
+
+        var saveFixAsked = state.Relight.SaveFix;
+        if (run.SaveFix is { } save)
+        {
+            if (save.Mode is null)
+            {
+                worries.Add(save.Problem ?? "the save fix did not go in");
+            }
+            else if (save.Mode == "observe")
+            {
+                parts.Add(save.Hits == 0
+                    ? "save fix observing: the game has not saved in that session yet"
+                    : save.Repeats == 0 && save.Changed == 0
+                        ? $"save fix observing: {save.Hits} save buffer(s) seen, none handed out again and none changed, which is what a forgotten buffer looks like"
+                        : $"save fix observing: {save.Hits} save buffer(s) seen, {save.Repeats} handed out again and {save.Changed} changed");
+                if (save.Repeats != 0 || save.Changed != 0)
+                {
+                    worries.Add("the game seems to free that buffer itself: do NOT switch the save fix on; send the report");
+                }
+            }
+            else if (save.Disarmed)
+            {
+                worries.Add("the save fix stopped itself: the game's function did not behave like free(). Switch it off ('relight install --save-fix off') and send the report");
+            }
+            else
+            {
+                parts.Add($"save fix ON: {save.Freed} buffer(s) given back");
+                // Saving happens long after the first half minute, so "healthy" proves nothing here:
+                // only the loader's "exit" line shows that the game was closed in the ordinary way.
+                if (!run.Lines.Contains("exit") && !state.GameRunning)
+                {
+                    worries.Add("the game did not end normally with the save fix on. If it crashed while saving, switch the fix off ('relight install --save-fix off') and check your newest saves; Relight's copy from before the fix is in its data folder");
+                }
+            }
+        }
+        else if (saveFixAsked != 0 && run.Version >= 4)
+        {
+            worries.Add("the save fix was set up but the loader did not report it");
         }
 
         if (run.FixLoaded && run.FixHooks is not null)

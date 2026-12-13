@@ -5,6 +5,7 @@
 #include "../loader/rl.h"
 #include "../loader/k1dc_pin.h"
 #include "../loader/ui.h"
+#include "../loader/savefix.h"
 
 static int failures;
 
@@ -290,9 +291,9 @@ static const u32 k1dc_sites[28][2] = {
 
 static void test_disjoint(void)
 {
-    const struct rl_group *groups[6] = { &rl_memfix, &rl_wide, &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames };
+    const struct rl_group *groups[8] = { &rl_memfix, &rl_wide, &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames, &rl_uiwrap, &rl_savefix };
     u32 g, h, i, j;
-    for (g = 0; g < 6; g++) {
+    for (g = 0; g < 8; g++) {
         for (i = 0; i < groups[g]->count; i++) {
             const struct rl_site *a = &groups[g]->sites[i];
             u32 first = a->va >> 12;
@@ -302,7 +303,7 @@ static void test_disjoint(void)
                 u32 other_last = (k1dc_sites[j][0] + k1dc_sites[j][1] - 1) >> 12;
                 CHECK("no page shared with the graphics fix", last < other_first || first > other_last);
             }
-            for (h = 0; h < 6; h++) {
+            for (h = 0; h < 8; h++) {
                 for (j = 0; j < groups[h]->count; j++) {
                     const struct rl_site *b = &groups[h]->sites[j];
                     if (a != b) {
@@ -768,6 +769,178 @@ static void test_layout_names(void)
     CHECK("an unreadable name is ignored", rl_ui_take(n, 2, 0) == 0);
 }
 
+/* ---- The text line-breaker fix: one stub. Its inner jumps are checked by working out where they land. */
+static void test_uiwrap(void)
+{
+    u8 buf[128];
+    struct rl_patch patches[RL_GROUP_MAX];
+    const u32 page = 0x03100000;
+    const struct rl_site *site = &rl_uiwrap.sites[0];
+    const u8 *code = site->repl;
+    u32 used = rl_build_group(&rl_uiwrap, 0, buf, sizeof buf, page, patches);
+    u32 n;
+
+    CHECK("uiwrap is one site at the line-breaker's back-step", rl_uiwrap.count == 1 && site->va == 0x0045A5E0 && site->orig_len == 16 && site->kind == RL_STUB);
+    CHECK("uiwrap: stub and its jump back fit", used == (u32)site->repl_len + 5 && site->repl_len == 29);
+    CHECK("uiwrap: the stub is the new code", memcmp(buf, code, site->repl_len) == 0);
+    CHECK("uiwrap: then a jump back to just after the site (0x0045A5F0, where a line that progressed goes on)",
+        buf[29] == 0xE9 && rel32_target(buf + 29, page + 29) == 0x0045A5F0);
+    CHECK("uiwrap: steps back, compares with the LINE's start, keeps the original's store", code[0] == 0x4B
+        && code[1] == 0x3B && code[2] == 0x5C && code[3] == 0x24 && code[4] == 0x18
+        && code[5] == 0x89 && code[6] == 0x4C && code[7] == 0x24 && code[8] == 0x10);
+    CHECK("uiwrap: 'progressed' jumps to the jump back", code[9] == 0x77 && 11 + code[10] == site->repl_len);
+    CHECK("uiwrap: otherwise back to the line's start", code[11] == 0x8B && code[12] == 0x5C && code[13] == 0x24 && code[14] == 0x18);
+    CHECK("uiwrap: the scan compares one byte with zero", code[15] == 0x80 && code[16] == 0x3B && code[17] == 0x00);
+    CHECK("uiwrap: 'found the end' skips the step and the loop jump", code[18] == 0x74 && 20 + code[19] == 23 && code[23] == 0x68);
+    CHECK("uiwrap: the loop goes back to the compare", code[20] == 0x43 && code[21] == 0xEB && 23 + (signed char)code[22] == 15);
+    CHECK("uiwrap: leaves through the game's own end-of-line code at 0x0045A785",
+        code[23] == 0x68 && code[24] == 0x85 && code[25] == 0xA7 && code[26] == 0x45 && code[27] == 0x00 && code[28] == 0xC3);
+    CHECK("uiwrap: the site becomes a jump to the stub and eleven no-ops", patches[0].len == 16 && patches[0].bytes[0] == 0xE9 && rel32_target(patches[0].bytes, site->va) == page);
+    for (n = 5; n < 16; n++) {
+        CHECK("uiwrap: no-op", patches[0].bytes[n] == 0x90);
+    }
+    {
+        static const u8 original[16] = { 0x8B, 0x46, 0x14, 0x4B, 0x3B, 0xD8, 0x89, 0x4C, 0x24, 0x10, 0x0F, 0x84, 0x44, 0x02, 0x00, 0x00 };
+        CHECK("uiwrap: the bytes it expects are the documented ones", memcmp(site->orig, original, 16) == 0);
+    }
+}
+
+/* ---- The save fix. A pretend heap inside the pretend memory; "free" is recorded, not done. */
+static u32 freed[8], free_calls, free_function_seen;
+static int free_leaves = 4;
+
+u8 *rl_save_at(u32 address) { return mem + (address - MEM_BASE); }
+int rl_save_readable(u32 address, u32 len) { return rl_ui_readable(address, len); }
+int rl_save_free(u32 function, u32 pointer)
+{
+    free_function_seen = function;
+    if (free_calls < 8) {
+        freed[free_calls] = pointer;
+    }
+    free_calls++;
+    return free_leaves;
+}
+
+#define HEAP 0x00708000u    /* inside the pretend memory, outside the pretend image below */
+static void save_hit(u32 pointer)
+{
+    struct rl_frame f;
+    memset(&f, 0, sizeof f);
+    f.esi = pointer;
+    f.esp_unused = 0x0012F000;   /* a stack far from the heap */
+    rl_save_buffer_written(&f);
+}
+
+static void save_start(u32 mode)
+{
+    struct rl_save_config c;
+    c.mode = mode;
+    c.image_start = MEM_BASE;           /* the "game image": the first 4 KB of the pretend memory */
+    c.image_end = MEM_BASE + 0x1000;
+    c.free_function = 0x006FB7B2;
+    free_calls = 0;
+    free_leaves = 4;
+    free_function_seen = 0;
+    unreadable_from = unreadable_to = 0;
+    memset(mem, 0xAB, sizeof mem);
+    rl_save_start(&c);
+}
+
+static void test_savefix(void)
+{
+    struct rl_save_counts n;
+    u32 i;
+
+    CHECK("savefix is one call site where the buffer is still in ESI", rl_savefix.count == 1 && rl_savefix.sites[0].va == 0x005DDE32
+        && rl_savefix.sites[0].kind == RL_CALL && rl_savefix.sites[0].orig_len == 6 && rl_savefix.sites[0].handler == RL_HANDLER_SAVE);
+    {
+        static const u8 original[6] = { 0x8B, 0x8B, 0xC0, 0x00, 0x00, 0x00 };
+        CHECK("savefix: the bytes it expects are the documented ones", memcmp(rl_savefix.sites[0].orig, original, 6) == 0);
+    }
+
+    /* Off, or not started: nothing at all. */
+    save_start(RL_SAVE_OFF);
+    save_hit(HEAP);
+    rl_save_counts_now(&n);
+    CHECK("savefix off: not even counted", n.hits == 0 && free_calls == 0);
+
+    /* Observe never frees. */
+    save_start(RL_SAVE_OBSERVE);
+    for (i = 0; i < 5; i++) {
+        save_hit(HEAP + i * 0x100);
+    }
+    rl_save_counts_now(&n);
+    CHECK("observe: five buffers seen, none freed", n.hits == 5 && n.distinct == 5 && n.repeats == 0 && n.changed == 0 && n.freed == 0 && free_calls == 0);
+    save_hit(HEAP + 0x200);
+    rl_save_counts_now(&n);
+    CHECK("observe: a pointer handed out again is counted (the game frees it itself)", n.repeats == 1 && n.distinct == 5);
+    mem[HEAP + 0x300 - MEM_BASE] ^= 0xFF;   /* an earlier buffer's first byte changes */
+    save_hit(HEAP + 0x900);
+    save_hit(HEAP + 0xA00);
+    rl_save_counts_now(&n);
+    CHECK("observe: an earlier buffer that changed is counted once", n.changed == 1);
+    unreadable_from = HEAP + 0x100; unreadable_to = HEAP + 0x110;   /* an earlier buffer's memory is gone */
+    save_hit(HEAP + 0xB00);
+    rl_save_counts_now(&n);
+    CHECK("observe: an earlier buffer that is gone counts as changed", n.changed == 2 && free_calls == 0);
+
+    /* Observe keeps going past its memory of 64 without harm. */
+    save_start(RL_SAVE_OBSERVE);
+    for (i = 0; i < 200; i++) {
+        save_hit(HEAP + (i % 100) * 0x40);
+    }
+    rl_save_counts_now(&n);
+    CHECK("observe: two hundred hits, nothing freed, counts add up", n.hits == 200 && n.distinct + n.repeats == 200 && free_calls == 0);
+
+    /* On: frees what looks like a buffer, through the game's function. */
+    save_start(RL_SAVE_ON);
+    save_hit(HEAP + 0x40);
+    save_hit(HEAP + 0x40);      /* the same address again is normal once it has been freed */
+    rl_save_counts_now(&n);
+    CHECK("on: both freed, by the configured function", n.freed == 2 && free_calls == 2 && freed[0] == HEAP + 0x40 && freed[1] == HEAP + 0x40 && free_function_seen == 0x006FB7B2);
+
+    /* On: every doubt means "leave it". */
+#define LEFT(what, pointer, stack) do { struct rl_frame f; save_start(RL_SAVE_ON); memset(&f, 0, sizeof f); f.esi = (pointer); f.esp_unused = (stack); \
+        rl_save_buffer_written(&f); rl_save_counts_now(&n); CHECK(what, free_calls == 0 && n.refused == 1 && n.freed == 0); } while (0)
+    LEFT("on: a null pointer is left", 0, 0x0012F000);
+    LEFT("on: a pointer that is not aligned is left", HEAP + 0x41, 0x0012F000);
+    LEFT("on: a pointer into the game's own image is left", MEM_BASE + 0x100, 0x0012F000);
+    LEFT("on: a pointer near the stack is left", HEAP + 0x40, HEAP + 0x40 + 0x8000);
+    LEFT("on: a pointer below the first 64 KB is left", 0x00000100, 0x0012F000);
+    LEFT("on: a pointer outside any memory is left", 0x30000000, 0x0012F000);
+    save_start(RL_SAVE_ON);
+    unreadable_from = HEAP; unreadable_to = HEAP + 0x1000;
+    save_hit(HEAP + 0x40);
+    rl_save_counts_now(&n);
+    CHECK("on: memory that cannot be read is left", free_calls == 0 && n.refused == 1);
+#undef LEFT
+
+    /* On: a function that does not behave like free() is called once and never again. */
+    save_start(RL_SAVE_ON);
+    free_leaves = 0;            /* it took its argument off the stack itself: not a plain C function */
+    save_hit(HEAP + 0x40);
+    save_hit(HEAP + 0x80);
+    save_hit(HEAP + 0xC0);
+    rl_save_counts_now(&n);
+    CHECK("on: disarmed after one misbehaving call", free_calls == 1 && n.disarmed == 1 && n.freed == 0 && n.hits == 3);
+
+    /* Stopped: nothing. */
+    save_start(RL_SAVE_ON);
+    rl_save_stop();
+    save_hit(HEAP + 0x40);
+    CHECK("stopped: nothing is freed", free_calls == 0);
+}
+
+static void test_cdecl_thunk(void)
+{
+    u8 t[RL_CDECL_THUNK_BYTES];
+    static const u8 expect[17] = { 0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x0C, 0xFF, 0x56, 0x08, 0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3 };
+    rl_build_cdecl_thunk(t);
+    CHECK("the C-call thunk, byte for byte", memcmp(t, expect, 17) == 0);
+    CHECK("it pushes the argument found above the function, calls the function, and returns plainly", t[5] == 0x0C && t[8] == 0x08 && t[16] == 0xC3);
+    CHECK("it differs from the member-call thunk only where it must (no object in ECX)", t[3] == 0xFF && t[4] == 0x76 && t[6] == 0xFF && t[7] == 0x56);
+}
+
 static void test_ini_size(void)
 {
     u32 w = 9, h = 9;
@@ -858,6 +1031,9 @@ int main(int argc, char **argv)
     test_ring();
     test_layout_names();
     test_disjoint();
+    test_uiwrap();
+    test_cdecl_thunk();
+    test_savefix();
     if (argc > 1) {
         test_sha256_of_file(argv[1]);
     }

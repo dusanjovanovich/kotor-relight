@@ -62,7 +62,8 @@ int rl_size_allowed(u32 width, u32 height);
 #define RL_HANDLER_PANEL 0  /* a panel has finished loading */
 #define RL_HANDLER_FONT 1   /* a texture's settings have been read */
 #define RL_HANDLER_NAME 2   /* a panel starts loading a layout (logging only) */
-#define RL_HANDLER_COUNT 3
+#define RL_HANDLER_SAVE 3   /* the game has written one resource of a save (savefix.c) */
+#define RL_HANDLER_COUNT 4
 
 /* What a call-site wrapper hands to our function: the registers as they were at the site, in
  * the order the processor's "push all" stores them, then the flags. The game's own stack
@@ -102,6 +103,8 @@ extern const struct rl_group rl_ui;         /* menus: centring numbers and the p
 extern const struct rl_group rl_uifonts;    /* text: the font-settings call */
 extern const struct rl_group rl_uirows;     /* row heights and popup limits kept in the game's code */
 extern const struct rl_group rl_uinames;    /* logging only: which layout a panel loads */
+extern const struct rl_group rl_uiwrap;     /* the text line-breaker cannot loop for ever (goes with enlarged text) */
+extern const struct rl_group rl_savefix;    /* the save-buffer call site (docs/adr/0016) */
 
 struct rl_values {
     u32 width;
@@ -121,6 +124,12 @@ struct rl_patch {
  * used, or RL_BUILD_FAILED if the group is malformed, a value is not allowed or buf is too small. */
 #define RL_BUILD_FAILED 0xFFFFFFFFu
 u32 rl_build_group(const struct rl_group *group, const struct rl_values *values, u8 *buf, u32 cap, u32 buf_va, struct rl_patch out[RL_GROUP_MAX]);
+
+/* The same for a plain C function of the game's that takes one argument and leaves it on the
+ * stack for its caller: int __cdecl thunk(function, argument). Returns how many bytes the
+ * function left on the stack: 4 when it behaved as expected. */
+#define RL_CDECL_THUNK_BYTES 18
+void rl_build_cdecl_thunk(u8 *buf);
 
 /* ---- The import table of a program as mapped in memory.
  * Finds where the program keeps its pointer to dll!name. Returns the offset of that slot from

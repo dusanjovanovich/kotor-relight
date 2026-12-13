@@ -184,6 +184,11 @@ void apply_interface(void)
         log_text("uifonts off\r\n");
     } else if (apply_group(&rl_uifonts, &values)) {
         log_text("uifonts applied\r\n");
+        /* Larger text in a label that kept its size is what sends the game's line-breaker into
+         * an endless loop (patches.c, "uiwrap"). The cure goes in with the cause. */
+        if (apply_group(&rl_uiwrap, 0)) {
+            log_text("uiwrap applied\r\n");
+        }
     }
     if (!config.uirows) {
         log_text("uirows off\r\n");

@@ -34,13 +34,30 @@ public enum InterfaceChoice
     Auto,
 }
 
+/// <summary>What to do about the save fix (docs/adr/0016).</summary>
+public enum SaveFixChoice
+{
+    /// <summary>Not said: keep what is set up (off for a first install).</summary>
+    Keep,
+
+    /// <summary>Off.</summary>
+    Off,
+
+    /// <summary>Watch what the game does with the buffer when it saves; change nothing.</summary>
+    Observe,
+
+    /// <summary>Free the buffer the game forgets when it saves. Experimental: it can damage saves.</summary>
+    On,
+}
+
 /// <summary>Which parts to switch on.</summary>
 /// <param name="GraphicsFix">Synchro's graphics fix. Null: keep what is set up now (on for a first install).</param>
 /// <param name="CrashFixes">The four crash guards. Null: keep what is set up now (on for a first install).</param>
 /// <param name="Resolution">What to do about the screen size.</param>
 /// <param name="Size">The size, for <see cref="ResolutionChoice.Exact"/>.</param>
 /// <param name="Interface">What to do about the size of menus and text.</param>
-public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep);
+/// <param name="SaveFix">What to do about the save fix.</param>
+public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep, SaveFixChoice SaveFix = SaveFixChoice.Keep);
 
 /// <summary>One line of a plan, as shown to the user.</summary>
 /// <param name="Text">What will be done.</param>
@@ -59,6 +76,7 @@ public sealed record PlanStep(string Text, bool AlreadyDone);
 /// <param name="Fresh">True when there is no earlier install to build on (backups will be made).</param>
 /// <param name="Retired">Changes of an earlier install that this one no longer wants (widescreen switched off): undone first.</param>
 /// <param name="ClearGuard">True when the loader's crash guard has a strike against it: its log is removed so it starts clean.</param>
+/// <param name="CopySavesAs">Not null when a fresh copy of the saves is to be made first; the text is the copy's name suffix.</param>
 public sealed record InstallPlan(
     Journal? Journal,
     IReadOnlyList<PlanStep> Steps,
@@ -67,7 +85,8 @@ public sealed record InstallPlan(
     IReadOnlyDictionary<string, byte[]> Content,
     bool Fresh,
     IReadOnlyList<JournalOp>? Retired = null,
-    bool ClearGuard = false)
+    bool ClearGuard = false,
+    string? CopySavesAs = null)
 {
     /// <summary>True when the game is already exactly as an install would leave it.</summary>
     public bool NothingToDo => Journal is { Phase: JournalPhase.Installed } && !Fresh && Steps.All(s => s.AlreadyDone);
@@ -173,7 +192,35 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             notes.Add("Relight was switched off in its settings file (enabled was not 1). This install switches it on again.");
         }
 
-        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(graphicsFix, crashFixes, wide, scaled));
+        // The save fix (docs/adr/0016): off unless asked for; "on" never on a first install.
+        var saveFix = options.SaveFix switch
+        {
+            SaveFixChoice.Off => 0,
+            SaveFixChoice.On => 1,
+            SaveFixChoice.Observe => 2,
+            _ => present?.SaveFix ?? 0,
+        };
+        if (options.SaveFix == SaveFixChoice.On && existing is null)
+        {
+            return Refused(["The save fix cannot be switched on with a first install. Install first, play and save a few times with '--save-fix observe', look at what 'relight verify' says about it, and only then decide (docs: known issues, saving)."]);
+        }
+
+        string? copySavesAs = null;
+        if (saveFix == 1)
+        {
+            notes.Add("THE SAVE FIX IS EXPERIMENTAL. It changes how the game writes saves. If it is wrong for this build of the game it can damage the save being written, including an older save that is being overwritten. 'relight install --save-fix off' switches it off.");
+            if (present?.SaveFix != 1)
+            {
+                copySavesAs = "before-save-fix";
+                notes.Add("A copy of your saves as they are now is made first. Only those are copied: saves made later, and copies in Steam Cloud, are not protected.");
+            }
+        }
+        else if (saveFix == 2)
+        {
+            notes.Add("The save fix only observes: it changes nothing about saving. Play, save a few times, quit, then run 'relight verify' (and 'relight report'): the log says what the game does with the buffer.");
+        }
+
+        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(graphicsFix, crashFixes, wide, scaled, saveFix));
         var licences = Encoding.UTF8.GetBytes(payload.Licences);
         var content = new Dictionary<string, byte[]> { [GameFiles.Config] = config, [GameFiles.Licences] = licences };
         var loader = payload.Items.Single(i => i.Id == "loader");
@@ -197,7 +244,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         AddFile(GameFiles.Fix, fix.Sha256, $"Add {GameFiles.Fix.Replace('/', '\\')}  ({fix.Name} {fix.Version}, unmodified)");
-        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(graphicsFix)}, crash fixes {OnOff(crashFixes)}, widescreen {wide?.ToString() ?? "off"}, interface {(scaled ? "x" + wide!.InterfaceScale : "original size")})");
+        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(graphicsFix)}, crash fixes {OnOff(crashFixes)}, widescreen {wide?.ToString() ?? "off"}, interface {(scaled ? "x" + wide!.InterfaceScale : "original size")}{saveFix switch { 1 => ", save fix ON (experimental)", 2 => ", save fix observing", _ => string.Empty }})");
         AddFile(GameFiles.Licences, GameFiles.Fingerprint(licences), $"Add {GameFiles.Licences.Replace('/', '\\')}");
         AddFile(GameFiles.Original, original, $"Keep the game's own video library as {GameFiles.Original}");
         var retired = AddSettings(state, game, existing, wide, ops, text, notes);
@@ -218,6 +265,11 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             steps.Add(new PlanStep($"Back up {GameFiles.Proxy}, {profiles.Profile.IniName} and your saves to Relight's data folder", false));
         }
 
+        if (copySavesAs is not null && existing is not null)
+        {
+            steps.Add(new PlanStep("Copy your saves as they are now to Relight's data folder (before the save fix is switched on)", false));
+        }
+
         var name = profiles.Profile.IniName;
         steps.AddRange(retired.Select(op => new PlanStep(op.Before is null ? $"Remove {op.Key} from {name}  (widescreen off)" : $"Put {op.Key} back to {op.Before} in {name}  (widescreen off)", false)));
         var lines = state.Relight.LastRun.Lines;
@@ -229,7 +281,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || text[i].StartsWith("Keep the record", StringComparison.Ordinal))));
-        return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard);
+        return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard, existing is null ? null : copySavesAs);
     }
 
     private static string OnOff(bool on) => on ? "on" : "off";

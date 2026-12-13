@@ -74,6 +74,19 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 }
             }
 
+            if (plan.CopySavesAs is not null)
+            {
+                try
+                {
+                    CopySaves(journal.GamePath, "-" + plan.CopySavesAs, done, cancellation);
+                }
+                catch (OperationCanceledException)
+                {
+                    RemoveUnfinishedCopies(journal.GamePath);
+                    return new ChangeResult(ChangeOutcome.Cancelled, [], []);
+                }
+            }
+
             // Changes of the earlier install that are no longer wanted are undone while the earlier
             // journal still describes them: a crash here leaves a state that journal explains.
             var notUndone = new List<string>();
@@ -248,7 +261,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                         DeleteEntry(entry);
                         if (saves)
                         {
-                            done.Add($"Deleted the copy of your saves made before install ({entry})");
+                            done.Add($"Deleted the copy of your saves that Relight made ({entry})");
                         }
                     }
                 }
@@ -458,6 +471,16 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         done.Add($"Backed up {GameFiles.Proxy} and {profiles.Profile.IniName}");
         Checkpoint?.Invoke("backups");
 
+        return CopySaves(game, string.Empty, done, cancellation);
+    }
+
+    /// <summary>
+    /// Copies the game's saves folder into Relight's data folder as saves-(time)(suffix). The copy
+    /// is made under another name and renamed when complete. Returns where it is, or null when
+    /// the game has no saves folder.
+    /// </summary>
+    private string? CopySaves(string game, string suffix, List<string> done, CancellationToken cancellation)
+    {
         var saves = reader.InGame(game, "saves");
         if (!files.Directory.Exists(saves))
         {
@@ -465,7 +488,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
 
         var stamp = clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var target = journals.BackupPath(game, "saves-" + stamp);
+        var target = journals.BackupPath(game, "saves-" + stamp + suffix);
         var all = files.Directory.EnumerateFiles(saves, "*", SearchOption.AllDirectories).ToList();
         CheckRoom(all, target);
 

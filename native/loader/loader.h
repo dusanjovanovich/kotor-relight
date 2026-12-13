@@ -4,6 +4,7 @@
  *   gate.c       the start gate
  *   apply.c      applying a group of patches, all or nothing
  *   interface.c  the interface scaler's surroundings (ui.c holds its logic)
+ *   save.c       the save fix's surroundings (savefix.c holds its logic)
  *   diag.c       the diagnostic variant only
  * The portable parts (rl.h: sha256, cfg, patches, imports, guard, ui) know nothing of Windows
  * and are unit-tested on the build machine. */
@@ -16,7 +17,7 @@
 
 /* The loader's own version. It changes only when the loader's behaviour or log format does, so
  * that the DLL's fingerprint stays the same from one release of the tool to the next. */
-#define RELIGHT_LOADER_VERSION "3"
+#define RELIGHT_LOADER_VERSION "4"
 #define PATH_MAX_CHARS 600
 #define POLL_MS 5
 #define WAIT_LIMIT_MS 10000
@@ -36,6 +37,7 @@ extern u8 read_buffer[65536];
 extern struct rl_cfg config;
 extern int config_found;
 extern u32 code_start, code_end;         /* the game's first code section */
+extern u32 scan_start, scan_end;         /* where the game's functions are looked for (the same, in the real game) */
 
 /* Gate states. Written by the thread and by the game's thread inside a wrapper; each is a
  * single aligned word, and only one of them waits on the other. */
@@ -96,6 +98,10 @@ int apply_group(const struct rl_group *group, const struct rl_values *values);
 /* ---- interface.c */
 void apply_interface(void);
 void flush_notes(void);
+
+/* ---- save.c */
+void apply_savefix(void);
+void flush_savefix(void);
 
 /* ---- diag.c (the diagnostic variant only) */
 #ifdef RELIGHT_DIAG

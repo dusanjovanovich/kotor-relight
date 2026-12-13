@@ -68,10 +68,16 @@ public static class GameFiles
     public static string Fingerprint(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
     /// <summary>The loader's settings file for a choice of components and, for widescreen, a size.</summary>
-    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null, bool scaleInterface = false) =>
+    /// <param name="graphicsFix">Load the graphics fix.</param>
+    /// <param name="crashFixes">Apply the crash guards.</param>
+    /// <param name="wide">The widescreen size, or null.</param>
+    /// <param name="scaleInterface">Enlarge the interface for that size.</param>
+    /// <param name="saveFix">The save fix: 0 off, 1 on, 2 observe (docs/adr/0016).</param>
+    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null, bool scaleInterface = false, int saveFix = 0) =>
         $"enabled=1\r\nk1dc={(graphicsFix ? 1 : 0)}\r\nmemfix={(crashFixes ? 1 : 0)}\r\n"
         + (wide is null ? string.Empty : $"width={wide.Width}\r\nheight={wide.Height}\r\n")
-        + (wide is null || !scaleInterface ? string.Empty : $"ui={wide.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n");
+        + (wide is null || !scaleInterface ? string.Empty : $"ui={wide.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n")
+        + (saveFix is 1 or 2 ? $"savefix={saveFix}\r\n" : string.Empty);
 }
 
 /// <summary>A screen size in pixels.</summary>

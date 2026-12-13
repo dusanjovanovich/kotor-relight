@@ -156,6 +156,12 @@ internal static class StatusView
         if (info.Status != RelightStatus.NotInstalled)
         {
             relight.AddRow(screen.Muted("Widescreen"), Markup.Escape(info.Wide ?? "off"));
+            relight.AddRow(screen.Muted("Save fix"), info.SaveFix switch
+            {
+                1 => StatusView.Mark(screen, CheckStatus.Warn) + " ON (experimental; it can damage saves if it is wrong for this game)",
+                2 => "observing (changes nothing)",
+                _ => "off",
+            });
             relight.AddRow(screen.Muted("Interface"), info.InterfaceScale == 0 ? "original size" : Markup.Escape($"x{info.InterfaceScale} (experimental: full-screen menus only)"));
         }
 
