@@ -34,6 +34,8 @@ their tags are never pushed.
   place: a write cut off half way leaves no partial zip, and a file that appears at that name
   meanwhile is never replaced. `--output ""` is refused with a message (exit code 2) instead of
   a crash (exit code 70) (H-C10).
+- `--game-dir` ignores a stray quote around the folder, which Windows PowerShell 5.1 leaves after
+  a path ending in `\"`; a value that is no path at all is "not found", not a crash (H-C16).
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
   counts at its end are no longer lost (H-C11).
 

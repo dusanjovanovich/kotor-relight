@@ -278,7 +278,7 @@ only reads this record.
 
 | Option | Where | What it does |
 |---|---|---|
-| `--game-dir <folder>` | every command | Use this game folder instead of looking in Steam |
+| `--game-dir <folder>` | every command | Use this game folder instead of looking in Steam. A stray `"` around it (Windows PowerShell 5.1 leaves one after `"D:\Games\swkotor\"`) is ignored |
 | `--no-color` | every command | Plain text, no colour |
 | `--json` | status, doctor, verify, about, install, uninstall, restore | The result as JSON for scripts ([json.md](json.md)). A changing command then needs `--yes` |
 | `--dry-run` | install, uninstall, restore | Show the plan, change nothing |

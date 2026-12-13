@@ -17,7 +17,19 @@ public sealed class GameLocator(IFileSystem files, IRegistryStore registry, IEnv
         var profile = profiles.Profile;
         if (!string.IsNullOrWhiteSpace(gameDirOption))
         {
-            var folder = files.Path.GetFullPath(gameDirOption);
+            // Windows PowerShell 5.1 turns  "C:\Games\swkotor\"  into  C:\Games\swkotor"  (a backslash
+            // before the closing quote escapes it): a quote is never part of a Windows path (H-C16).
+            var given = gameDirOption.Trim().Trim('"').Trim();
+            string folder;
+            try
+            {
+                folder = files.Path.GetFullPath(given);
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return new GameLocation(false, null, LocationSource.None, $"--game-dir: '{gameDirOption}' is not a folder path.");
+            }
+
             return files.File.Exists(files.Path.Combine(folder, profile.ExeName))
                 ? new GameLocation(true, folder, LocationSource.Option, "Given with --game-dir.")
                 : new GameLocation(false, null, LocationSource.None, $"No {profile.ExeName} in {folder}.");

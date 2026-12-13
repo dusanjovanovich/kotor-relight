@@ -51,6 +51,32 @@ public class GameTests
         Assert.Contains("swkotor.exe", wrong.Location.Detail, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_game_dir_of_only_quotes_is_not_found_and_does_not_crash()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+
+        var location = Inspector(game).Inspect("\"\"").Location;
+
+        Assert.False(location.Found);
+        Assert.Equal("--game-dir: '\"\"' is not a folder path.", location.Detail);
+    }
+
+    [Theory]
+    [InlineData("{0}\"")]
+    [InlineData("\"{0}\"")]
+    [InlineData("  {0}\" ")]
+    public void A_stray_quote_around_game_dir_is_trimmed(string typed)
+    {
+        // Windows PowerShell 5.1 passes  --game-dir "C:\Games\swkotor\"  as  C:\Games\swkotor"  (H-C16).
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+
+        var location = Inspector(game).Inspect(string.Format(System.Globalization.CultureInfo.InvariantCulture, typed, game.GameFolder)).Location;
+
+        Assert.True(location.Found, location.Detail);
+        Assert.Equal(game.GameFolder, location.Path);
+    }
+
     [Theory]
     [InlineData("..")]
     [InlineData("../../elsewhere")]
