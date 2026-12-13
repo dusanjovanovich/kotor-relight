@@ -128,6 +128,8 @@ test fails and writes `name.received.txt` next to the snapshot.
 2. If the change is intended: `RELIGHT_ACCEPT_SNAPSHOTS=1 dotnet test --project tests/Relight.Cli.Tests`
 3. Commit the updated `.txt` with the code change.
 
+`check` and `verify` fail at once, before any test runs, when `RELIGHT_ACCEPT_SNAPSHOTS` is set:
+with it every snapshot test passes by overwriting what was accepted.
 `*.received.txt` files are git-ignored and fail `check` if left behind. Snapshots are made the
 same on every OS: the fake disk's root is shown as `{PC}`, slashes are forward, trailing spaces
 are trimmed.

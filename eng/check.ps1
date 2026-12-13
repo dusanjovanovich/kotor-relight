@@ -8,6 +8,9 @@ param([string[]]$Only = @())
 Set-Location $RepoRoot
 Use-Only $Only
 
+Step 'snapshots not being accepted' { Assert-NoSnapshotAccepting }
+if ($Failures.Count -gt 0) { Complete 'check' } # stop before a test could overwrite an accepted snapshot
+
 Step 'format' {
     # Right after a publish (eng/pack.ps1) the restore data can be the publish's: the formatter then
     # loads no references, checks whitespace only, and still says nothing is wrong. Restore and retry.

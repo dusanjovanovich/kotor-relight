@@ -7,6 +7,9 @@ param([int]$Floor = 80, [switch]$NoExit, [string[]]$Only = @())
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 Use-Only $Only
+
+Step 'snapshots not being accepted' { Assert-NoSnapshotAccepting }
+if ($Failures.Count -gt 0) { Complete 'verify' } # stop before a test could overwrite an accepted snapshot
 $results = Join-Path $RepoRoot 'artifacts/coverage'
 
 # The native build comes first: the .NET build embeds the loader it produces.

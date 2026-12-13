@@ -21,6 +21,15 @@ if ($sdkLine -match '\[(.+)\]$') { $env:DOTNET_ROOT = Split-Path -Parent $Matche
 # A summary from an earlier run must never be read as this run's: it is removed when a gate starts.
 Remove-Item -LiteralPath (Join-Path $script:RepoRoot "artifacts/gates/$($script:RelightGateName)/summary.json") -ErrorAction SilentlyContinue
 
+# RELIGHT_ACCEPT_SNAPSHOTS=1 makes every snapshot test pass by writing the new output over the accepted
+# one: a gate run with it set proves nothing (H-T4). The gates run this first and stop at once if it fails,
+# before any test could overwrite an accepted snapshot.
+function Assert-NoSnapshotAccepting {
+    if ($env:RELIGHT_ACCEPT_SNAPSHOTS) {
+        throw "RELIGHT_ACCEPT_SNAPSHOTS is set ('$($env:RELIGHT_ACCEPT_SNAPSHOTS)'): every snapshot test would accept whatever it gets. Unset it and run the gate again; accept reviewed snapshots with dotnet test only."
+    }
+}
+
 # Runs only the named steps of this gate (for iterating on one failure). The last line then says so:
 # a run of some steps is never a pass of the gate.
 function Use-Only {
