@@ -4,6 +4,11 @@
 # Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
 # Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.
 param([int]$Floor = 80, [switch]$NoExit, [string[]]$Only = @())
+# A lower floor is a weaker gate: -Floor may raise it, never lower it (raise the default here, with a reason).
+if ($Floor -lt 80 -or $Floor -gt 100) {
+    Write-Host "verify: -Floor $Floor refused. The coverage floor is 80% at least (and 100% at most); a lower one would weaken the gate."
+    exit 2
+}
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 Use-Only $Only

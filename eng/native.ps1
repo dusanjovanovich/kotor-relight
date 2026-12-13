@@ -130,6 +130,9 @@ $firstSection = if ($sections.Count -gt 0) { $sections[0].Name } else { '' }
 $bind = $sections | Where-Object Name -eq '.bind'
 $entryInBind = $bind -and $entry -ge $bind.Start -and $entry -lt ($bind.Start + $bind.Size)
 $manifest = Get-Content (Join-Path $RepoRoot 'third_party/k1dc/MANIFEST.json') -Raw | ConvertFrom-Json
+# The disassembly the no-SSE check searches: a failed or empty run proves nothing, so it fails the check.
+$disassembly = @(llvm-objdump -d "$out/binkw32.dll")
+$disassembled = $LASTEXITCODE -eq 0 -and @($disassembly | Where-Object { $_ -match '^\s*[0-9a-f]+:\s' }).Count -gt 100
 
 $checks = [ordered]@{
     'loader is a 32-bit x86 DLL'                         = $headers -match 'IMAGE_FILE_MACHINE_I386' -and $headers -match 'IMAGE_FILE_DLL'
@@ -141,7 +144,7 @@ $checks = [ordered]@{
     'stand-in video library exports the same 85 names and ordinals' = $fakeNames.Count -eq 85 -and -not (Compare-Object @($contract) $fakeGot -SyncWindow 0)
     'loader carries the pinned fingerprint'              = $dllText.Contains($pinText)
     'pin matches third_party/k1dc/MANIFEST.json'         = (Sha $pinned) -eq $manifest.sha256 -and (Get-Item $pinned).Length -eq $manifest.size
-    'no floating-point or SSE instruction in the loader'  = -not ((llvm-objdump -d "$out/binkw32.dll") -match '^\s*[0-9a-f]+:.*(\b(xmm\d|mm\d|st\(\d\))|\tf[a-z0-9]+\b|\temms\b)')
+    'no floating-point or SSE instruction in the loader'  = $disassembled -and -not ($disassembly -match '^\s*[0-9a-f]+:.*(\b(xmm\d|mm\d|st\(\d\))|\tf[a-z0-9]+\b|\temms\b)')
     'the shipped loader has no diagnostic code'          = -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('diag-saveleak')))
     'the diagnostic build is a separate file with it'    = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/diag/binkw32.dll")).Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('relight diagnostic 1')))
     'test loader does not carry the real pin'            = -not [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32-test.dll")).Contains($pinText)

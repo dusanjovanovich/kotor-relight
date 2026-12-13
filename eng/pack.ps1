@@ -109,7 +109,10 @@ StopIfFailed
 Step 'zip and checksums' {
     $exe = Join-Path $stage 'relight.exe'
     if (-not (Test-Path $exe)) { throw 'relight.exe was not produced.' }
-    $version = (dotnet msbuild src/Relight.Cli -t:MinVer -getProperty:MinVerVersion -p:Configuration=Release | Select-Object -Last 1).Trim()
+    $minver = @(dotnet msbuild src/Relight.Cli -t:MinVer -getProperty:MinVerVersion -p:Configuration=Release)
+    if ($LASTEXITCODE -ne 0) { throw "MinVer failed (exit code $LASTEXITCODE): $($minver -join ' ')" }
+    $version = ($minver | Select-Object -Last 1).Trim()
+    if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$') { throw "MinVer gave '$version', which is not a version." }
     $commit = (git rev-parse HEAD).Trim()
     # SOURCE.txt names a commit as the source of this build. That is only true for a clean tree.
     $dirty = @(git status --porcelain)
