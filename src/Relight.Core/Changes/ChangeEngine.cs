@@ -279,7 +279,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 {
                     if (files.Directory.Exists(empty) && !files.Directory.EnumerateFileSystemEntries(empty).Any())
                     {
-                        files.Directory.Delete(empty);
+                        AtomicFile.DeleteEmptyFolder(files, empty);
                     }
                 }
 
@@ -315,7 +315,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             {
                 foreach (var log in files.Directory.EnumerateFiles(logs, "relight-*.log").Concat(files.Directory.EnumerateFiles(logs, "crash-*.txt")).ToList())
                 {
-                    files.File.Delete(log);
+                    AtomicFile.Delete(files, log);
                 }
             }
 
@@ -324,7 +324,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             {
                 if (files.Directory.Exists(folder) && !files.Directory.EnumerateFileSystemEntries(folder).Any())
                 {
-                    files.Directory.Delete(folder);
+                    AtomicFile.DeleteEmptyFolder(files, folder);
                 }
             }
         }
@@ -345,7 +345,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             RemoveEmptyFolders(files, child);
             if (!files.Directory.EnumerateFileSystemEntries(child).Any())
             {
-                files.Directory.Delete(child);
+                AtomicFile.DeleteEmptyFolder(files, child);
             }
         }
     }
@@ -354,11 +354,11 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     {
         if (files.Directory.Exists(path))
         {
-            files.Directory.Delete(path, recursive: true);
+            AtomicFile.DeleteFolder(files, path);
         }
         else
         {
-            files.File.Delete(path);
+            AtomicFile.Delete(files, path);
         }
     }
 
@@ -457,7 +457,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         foreach (var left in files.Directory.EnumerateDirectories(backups, UnfinishedPrefix + "*").ToList())
         {
-            files.Directory.Delete(left, recursive: true);
+            AtomicFile.DeleteFolder(files, left);
         }
     }
 
@@ -521,7 +521,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         if (files.Directory.Exists(target))
         {
-            files.Directory.Delete(target, recursive: true);
+            AtomicFile.DeleteFolder(files, target);
         }
 
         files.Directory.Move(unfinished, target);
@@ -795,7 +795,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             var path = reader.InGame(game, folder);
             if ((folder == GameFiles.Folder || !journal.Preexisting.Contains(folder)) && files.Directory.Exists(path) && !files.Directory.EnumerateFileSystemEntries(path).Any())
             {
-                files.Directory.Delete(path);
+                AtomicFile.DeleteEmptyFolder(files, path);
             }
         }
     }

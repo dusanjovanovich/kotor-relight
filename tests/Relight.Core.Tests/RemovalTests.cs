@@ -197,6 +197,32 @@ public class RemovalTests
     }
 
     [Fact]
+    public void Read_only_files_in_relights_data_folder_do_not_stop_a_removal_or_a_purge()
+    {
+        // A data folder copied back from a backup or a sync tool can hold read-only files (H-C1, H-C9).
+        var game = FakeGame.Create();
+        game.Add("saves/000001 - Game1/savenfo.res", "a save");
+        game.Files.File.SetAttributes(game.InGame("saves/000001 - Game1/savenfo.res"), FileAttributes.ReadOnly);
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+        var data = game.Environment.DataFolder;
+        var log = game.Files.Path.Combine(data, "logs", "relight-20261213.log");
+        game.Files.Directory.CreateDirectory(game.Files.Path.GetDirectoryName(log)!);
+        game.Files.File.WriteAllText(log, "x");
+        foreach (var file in game.Files.AllFiles.Where(f => game.InDataFolder(f)).ToList())
+        {
+            game.Files.File.SetAttributes(file, FileAttributes.ReadOnly);
+        }
+
+        Assert.Equal(ChangeOutcome.Done, Remove(rig, new RemovalOptions(false, true, true)).Outcome);
+        ChangeEngine.TidyDataFolder(game.Files, data);
+
+        Assert.False(game.Files.Directory.Exists(data));
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
     public void Tidying_touches_only_relights_own_logs_and_empty_folders()
     {
         var game = FakeGame.Create();

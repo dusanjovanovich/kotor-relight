@@ -70,6 +70,56 @@ public static class AtomicFile
         });
     }
 
+    /// <summary>
+    /// Deletes a folder and everything in it, clearing read-only flags first: a copy of the saves carries
+    /// the flags of the files it was copied from, and Windows will not delete a read-only file (H-C1).
+    /// Does nothing if it is not there.
+    /// </summary>
+    public static void DeleteFolder(IFileSystem files, string path)
+    {
+        if (!files.Directory.Exists(path))
+        {
+            return;
+        }
+
+        Retry(() =>
+        {
+            foreach (var file in files.Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).ToList())
+            {
+                ClearReadOnly(files, file);
+            }
+
+            foreach (var folder in files.Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories).Prepend(path).ToList())
+            {
+                if (files.File.GetAttributes(folder).HasFlag(FileAttributes.ReadOnly))
+                {
+                    files.File.SetAttributes(folder, FileAttributes.Directory);
+                }
+            }
+
+            files.Directory.Delete(path, recursive: true);
+        });
+    }
+
+    /// <summary>Deletes an empty folder (one whose read-only flag may be set). Does nothing if it is not there.</summary>
+    public static void DeleteEmptyFolder(IFileSystem files, string path)
+    {
+        if (!files.Directory.Exists(path))
+        {
+            return;
+        }
+
+        Retry(() =>
+        {
+            if (files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+            {
+                files.File.SetAttributes(path, FileAttributes.Directory);
+            }
+
+            files.Directory.Delete(path);
+        });
+    }
+
     private static void ClearReadOnly(IFileSystem files, string path)
     {
         if (files.File.Exists(path) && files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))

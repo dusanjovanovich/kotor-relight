@@ -233,11 +233,8 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
     /// <summary>Removes the journal.</summary>
     public void Delete(string gamePath)
     {
-        var path = PathFor(gamePath);
-        if (files.File.Exists(path))
-        {
-            files.File.Delete(path);
-        }
+        // A read-only record (copied back from a backup, say) is deleted all the same (H-C9).
+        AtomicFile.Delete(files, PathFor(gamePath));
     }
 
     private string PathFor(string gamePath) => files.Path.Combine(FolderFor(gamePath), "journal.json");

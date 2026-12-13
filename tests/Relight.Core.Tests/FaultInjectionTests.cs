@@ -55,11 +55,6 @@ public class FaultInjectionTests
     /// </summary>
     private static readonly Dictionary<(Command, FaultMode, int, Pc), string> KnownFailing = new()
     {
-        // H-C1: the half-made saves copy holds the read-only save; the next install cannot delete it
-        // (operation 13 = the rename of incomplete-saves-* to saves-*), so it rolls back every time. Fails (b).
-        [(Command.Install, FaultMode.Crash, 13, Pc.ReadOnlySave)] = "H-C1",
-        [(Command.Install, FaultMode.IOError, 13, Pc.ReadOnlySave)] = "H-C1",
-
         // H-C6: Remove deletes the two backups (operations 15, 16) before the record (17): a fault at 16 or 17
         // leaves a record without the backups it relies on. Fails (e).
         [(Command.Uninstall, FaultMode.Crash, 16, Pc.Plain)] = "H-C6",
@@ -74,6 +69,10 @@ public class FaultInjectionTests
         [(Command.Purge, FaultMode.Crash, 17, Pc.Plain)] = "H-C6",
         [(Command.Purge, FaultMode.IOError, 16, Pc.Plain)] = "H-C6",
         [(Command.Purge, FaultMode.IOError, 17, Pc.Plain)] = "H-C6",
+        [(Command.Purge, FaultMode.Crash, 16, Pc.ReadOnlySave)] = "H-C6",
+        [(Command.Purge, FaultMode.Crash, 17, Pc.ReadOnlySave)] = "H-C6",
+        [(Command.Purge, FaultMode.IOError, 16, Pc.ReadOnlySave)] = "H-C6",
+        [(Command.Purge, FaultMode.IOError, 17, Pc.ReadOnlySave)] = "H-C6",
         [(Command.Restore, FaultMode.Crash, 24, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
         [(Command.Restore, FaultMode.Crash, 25, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
         [(Command.Restore, FaultMode.IOError, 24, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
@@ -83,14 +82,13 @@ public class FaultInjectionTests
         // itself (22); the purge still says Done and Relight's folder stays. Fails (d).
         [(Command.Purge, FaultMode.IOError, 21, Pc.Plain)] = "H-C37",
         [(Command.Purge, FaultMode.IOError, 22, Pc.Plain)] = "H-C37",
+        [(Command.Purge, FaultMode.IOError, 22, Pc.ReadOnlySave)] = "H-C37",
+        [(Command.Purge, FaultMode.IOError, 23, Pc.ReadOnlySave)] = "H-C37",
     };
 
     /// <summary>Scenarios that fail as a whole today, the clean run (operation 0) included: every case is left out.</summary>
     private static readonly Dictionary<(Command, Pc), string> KnownFailingScenarios = new()
     {
-        // H-C1: purge --delete-saves-backup cannot delete the saves copy holding the read-only save: Incomplete
-        // even without a fault (operation 18 of 18, "delete folder and contents"). Fails at 0..18, both modes.
-        [(Command.Purge, Pc.ReadOnlySave)] = "H-C1",
 
     };
 
