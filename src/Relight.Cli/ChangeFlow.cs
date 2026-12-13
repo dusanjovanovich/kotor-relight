@@ -122,6 +122,7 @@ internal static class ChangeFlow
         return result.Outcome switch
         {
             ChangeOutcome.Done => Finish(ExitCode.Ok, "done", proposal.Success, result),
+            ChangeOutcome.Cancelled => Finish(ExitCode.Cancelled, "cancelled", "Cancelled while copying your saves. Nothing in the game folder was changed.", result),
             ChangeOutcome.RolledBack => Finish(ExitCode.Failure, "rolled-back", "It failed, and every change was undone. The game is as it was.", result),
             _ => Finish(ExitCode.Incomplete, "incomplete", "Not everything could be put back. See the list above; run the command again after fixing it.", result),
         };

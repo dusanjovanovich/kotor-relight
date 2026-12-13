@@ -33,7 +33,8 @@ public static partial class CliRunner
             game.Display,
             Width: 100,
             ForceColor: forceColor,
-            OwnWindow: ownWindow);
+            OwnWindow: ownWindow,
+            Cancel: game.Stop);
 
         var exit = await RelightApp.RunAsync(args, host, TestContext.Current.CancellationToken);
         return new CliResult(exit, Clean(output.ToString(), game), Clean(error.ToString(), game));

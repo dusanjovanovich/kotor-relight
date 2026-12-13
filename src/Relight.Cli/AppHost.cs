@@ -25,4 +25,5 @@ public sealed record AppHost(
     IDisplayModes Display,
     int? Width = null,
     bool ForceColor = false,
-    bool OwnWindow = false);
+    bool OwnWindow = false,
+    CancellationToken Cancel = default);

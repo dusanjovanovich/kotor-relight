@@ -80,6 +80,9 @@ public sealed class FakeGame
 
     public FakeLock Lock { get; } = new();
 
+    /// <summary>The user's Ctrl+C, for tests that press it.</summary>
+    public CancellationToken Stop { get; set; }
+
     public FakeDisplay Display { get; } = new();
 
     public FakeProfiles Profiles { get; private set; } = new(new EmbeddedGameProfileProvider().Profile);

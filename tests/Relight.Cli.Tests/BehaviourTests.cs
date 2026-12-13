@@ -626,4 +626,23 @@ public class BehaviourTests
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode); // repair
         Assert.Contains("width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Ctrl_c_while_the_saves_are_copied_stops_safely_with_exit_130()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot().Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)).ToDictionary();
+        using var stop = new CancellationTokenSource();
+        await stop.CancelAsync(); // pressed before the copy begins
+        game.Stop = stop.Token;
+
+        var result = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Contains("Nothing in the game folder was changed", result.Out, StringComparison.Ordinal);
+        Assert.Equal(before, game.Snapshot().Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)).ToDictionary());
+        Assert.DoesNotContain(game.Files.AllFiles, f => f.Contains("saves-", StringComparison.Ordinal));
+        game.Stop = CancellationToken.None;
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode); // and the next try works
+    }
 }

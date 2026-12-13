@@ -35,6 +35,14 @@ if (plus > 0)
     version = version[..plus];
 }
 
+// Ctrl+C asks the running command to stop at the next safe place; it never cuts a change in half.
+using var cancel = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    cancel.Cancel();
+};
+
 var host = new AppHost(
     Console.Out,
     Console.Error,
@@ -51,13 +59,8 @@ var host = new AppHost(
     Console.In,
     InIsTerminal: !Console.IsInputRedirected,
     display,
-    OwnWindow: ownWindow);
+    OwnWindow: ownWindow,
+    Cancel: cancel.Token);
 
-using var cancel = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
-{
-    e.Cancel = true;
-    cancel.Cancel();
-};
 
 return await RelightApp.RunAsync(args, host, cancel.Token);

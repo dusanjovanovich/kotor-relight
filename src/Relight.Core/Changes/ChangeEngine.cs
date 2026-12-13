@@ -16,6 +16,9 @@ public enum ChangeOutcome
 
     /// <summary>Something could not be put back. The problems say what; the journal is kept so it can be retried.</summary>
     Incomplete,
+
+    /// <summary>Stopped by the user before anything in the game folder was changed.</summary>
+    Cancelled,
 }
 
 /// <summary>What a change did.</summary>
@@ -36,16 +39,39 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     /// <summary>Called after each step with its name. Tests throw from here to imitate a crash or power cut.</summary>
     public Action<string>? Checkpoint { get; set; }
 
+    /// <summary>Told how far the copy of the saves has come (files copied, files in all). May be null.</summary>
+    public Action<int, int>? CopyProgress { get; set; }
+
+    /// <summary>
+    /// The user's "stop". Observed only while the saves are being copied, which is before anything
+    /// in the game folder is touched and the one step that can take long. Once the game folder is
+    /// being changed, the change is carried through: stopping half-way would be the worse outcome.
+    /// </summary>
+    public CancellationToken Cancellation { get; set; }
+
     /// <summary>Carries out an install plan.</summary>
     public ChangeResult Install(InstallPlan plan)
     {
+        var cancellation = Cancellation;
         var journal = plan.Journal ?? throw new InvalidOperationException("A refused plan cannot be applied.");
         var done = new List<string>();
         try
         {
+            RemoveUnfinishedCopies(journal.GamePath);
             if (plan.Fresh)
             {
-                journal = journal with { SavesBackup = BackUp(journal, done) };
+                try
+                {
+                    journal = journal with { SavesBackup = BackUp(journal, done, cancellation) };
+                }
+                catch (OperationCanceledException)
+                {
+                    // Nothing in the game folder has been touched yet: take our own copies away again.
+                    RemoveUnfinishedCopies(journal.GamePath);
+                    AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, GameFiles.Proxy));
+                    AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, profiles.Profile.IniName));
+                    return new ChangeResult(ChangeOutcome.Cancelled, [], []);
+                }
             }
 
             // Changes of the earlier install that are no longer wanted are undone while the earlier
@@ -395,7 +421,25 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     }
 
     /// <summary>Copies the video library, the ini file and the saves out of the game folder. Returns where the saves went.</summary>
-    private string? BackUp(Journal journal, List<string> done)
+    /// <summary>The name a copy of the saves has while it is being made. Never offered as a backup.</summary>
+    public const string UnfinishedPrefix = "incomplete-saves-";
+
+    /// <summary>Removes copies of the saves that an interrupted install left half-made.</summary>
+    private void RemoveUnfinishedCopies(string gamePath)
+    {
+        var backups = files.Path.GetDirectoryName(journals.BackupPath(gamePath, "x"))!;
+        if (!files.Directory.Exists(backups))
+        {
+            return;
+        }
+
+        foreach (var left in files.Directory.EnumerateDirectories(backups, UnfinishedPrefix + "*").ToList())
+        {
+            files.Directory.Delete(left, recursive: true);
+        }
+    }
+
+    private string? BackUp(Journal journal, List<string> done, CancellationToken cancellation)
     {
         var game = journal.GamePath;
         var bink = files.File.ReadAllBytes(reader.InGame(game, GameFiles.Proxy));
@@ -422,16 +466,74 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         var stamp = clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var target = journals.BackupPath(game, "saves-" + stamp);
-        foreach (var file in files.Directory.EnumerateFiles(saves, "*", SearchOption.AllDirectories))
+        var all = files.Directory.EnumerateFiles(saves, "*", SearchOption.AllDirectories).ToList();
+        CheckRoom(all, target);
+
+        // Copied under another name and renamed when complete: a copy that was cut short can
+        // never be mistaken for a backup.
+        var unfinished = journals.BackupPath(game, UnfinishedPrefix + stamp);
+        for (var i = 0; i < all.Count; i++)
         {
-            var copy = files.Path.Combine(target, files.Path.GetRelativePath(saves, file));
+            cancellation.ThrowIfCancellationRequested();
+            var copy = files.Path.Combine(unfinished, files.Path.GetRelativePath(saves, all[i]));
             files.Directory.CreateDirectory(files.Path.GetDirectoryName(copy)!);
-            files.File.Copy(file, copy, overwrite: true);
+            files.File.Copy(all[i], copy, overwrite: true);
+            CopyProgress?.Invoke(i + 1, all.Count);
+            Checkpoint?.Invoke("saves file");
         }
 
+        if (all.Count == 0)
+        {
+            files.Directory.CreateDirectory(unfinished);
+        }
+
+        if (files.Directory.Exists(target))
+        {
+            files.Directory.Delete(target, recursive: true);
+        }
+
+        files.Directory.Move(unfinished, target);
         done.Add($"Copied your saves to {target}");
         Checkpoint?.Invoke("saves");
         return target;
+    }
+
+    /// <summary>Stops before copying when the drive plainly has no room. A drive that cannot be asked is not a reason to stop.</summary>
+    private void CheckRoom(List<string> sources, string target)
+    {
+        long needed = 0;
+        long free;
+        try
+        {
+            foreach (var source in sources)
+            {
+                needed += files.FileInfo.New(source).Length;
+            }
+
+            var root = files.Path.GetPathRoot(files.Path.GetFullPath(target));
+            if (string.IsNullOrEmpty(root))
+            {
+                return;
+            }
+
+            var drive = files.DriveInfo.New(root);
+            if (drive.TotalSize <= 0)
+            {
+                return; // a drive that does not know its own size cannot be asked about room
+            }
+
+            free = drive.AvailableFreeSpace;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return; // a network share or an unusual mount: go on, the copy itself will say if it fails
+        }
+
+        const long Margin = 50L * 1024 * 1024;
+        if (free < needed + Margin)
+        {
+            throw new IOException($"There is not enough room for a copy of your saves: {needed / (1024 * 1024)} MB are needed where Relight keeps its data, {free / (1024 * 1024)} MB are free.");
+        }
     }
 
     private void Apply(Journal journal, JournalOp op, IReadOnlyDictionary<string, byte[]> content)

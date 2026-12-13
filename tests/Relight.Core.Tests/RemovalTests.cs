@@ -266,4 +266,82 @@ public class RemovalTests
         Assert.Equal(CheckStatus.Fail, result.Status);
         Assert.Contains("developer build", result.Detail, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void A_copy_of_the_saves_cut_short_is_never_offered_as_a_backup_and_is_cleared_away()
+    {
+        var game = FakeGame.Create();
+        for (var i = 0; i < 5; i++)
+        {
+            game.Add($"saves/00000{i} - Game/savenfo.res", "a save " + i);
+        }
+
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        var total = game.Files.Directory.EnumerateFiles(game.InGame("saves"), "*", SearchOption.AllDirectories).Count();
+        var copied = 0;
+        rig.Engine.Checkpoint = at => copied += at == "saves file" ? 1 : 0;
+        using var stop = new CancellationTokenSource();
+        rig.Engine.CopyProgress = (done, all) =>
+        {
+            Assert.Equal(total, all);
+            if (done == 2)
+            {
+                stop.Cancel(); // the user presses Ctrl+C after the second file
+            }
+        };
+
+        rig.Engine.Cancellation = stop.Token;
+        var result = rig.Install();
+
+        Assert.Equal(ChangeOutcome.Cancelled, result.Outcome);
+        Assert.Equal(2, copied);
+        Assert.Equal(before, game.Snapshot()); // the game folder, the registry-backed files, everything
+        Assert.DoesNotContain(game.Files.AllFiles, f => f.Contains("saves-", StringComparison.Ordinal) && f.StartsWith(game.Environment.DataFolder, StringComparison.Ordinal));
+        Assert.Empty(rig.Removal.SavesBackups(game.GameFolder));
+        Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+
+        // A copy left by a process that was killed outright is cleared by the next install and never listed.
+        var left = rig.Journals.BackupPath(game.GameFolder, ChangeEngine.UnfinishedPrefix + "20200101-000000");
+        game.Files.Directory.CreateDirectory(left);
+        game.Files.File.WriteAllText(game.Files.Path.Combine(left, "half.res"), "half");
+        Assert.Empty(rig.Removal.SavesBackups(game.GameFolder));
+        rig.Engine.CopyProgress = null;
+        rig.Engine.Cancellation = CancellationToken.None;
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.False(game.Files.Directory.Exists(left));
+        var copy = Assert.Single(rig.Removal.SavesBackups(game.GameFolder));
+        Assert.Equal(total, game.Files.Directory.EnumerateFiles(copy, "*", SearchOption.AllDirectories).Count());
+    }
+
+    [Fact]
+    public void A_crash_at_any_file_of_the_saves_copy_leaves_no_false_backup_and_a_working_next_install()
+    {
+        for (var crashAt = 1; crashAt <= 4; crashAt++)
+        {
+            var game = FakeGame.Create();
+            for (var i = 0; i < 4; i++)
+            {
+                game.Add($"saves/00000{i} - Game/savenfo.res", "a save " + i);
+            }
+
+            var rig = game.Rig();
+            var total = game.Files.Directory.EnumerateFiles(game.InGame("saves"), "*", SearchOption.AllDirectories).Count();
+            var seen = 0;
+            rig.Engine.Checkpoint = at =>
+            {
+                if (at == "saves file" && ++seen == crashAt)
+                {
+                    throw new InvalidOperationException("the power went");
+                }
+            };
+            Assert.Throws<InvalidOperationException>(() => rig.Install());
+
+            var again = game.Rig();
+            Assert.Empty(again.Removal.SavesBackups(game.GameFolder));
+            Assert.Equal(ChangeOutcome.Done, again.Install().Outcome);
+            var copy = Assert.Single(again.Removal.SavesBackups(game.GameFolder));
+            Assert.Equal(total, game.Files.Directory.EnumerateFiles(copy, "*", SearchOption.AllDirectories).Count());
+        }
+    }
 }

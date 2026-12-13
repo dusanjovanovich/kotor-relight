@@ -215,7 +215,17 @@ public static class RelightApp
                     Details(plan.Journal));
             }
 
-            var code = ChangeFlow.Run(host, "install", Switches(parsed), Propose, () => engine.Install(plan!), host.Environment.DataFolder);
+            var switches = Switches(parsed);
+            engine.Cancellation = host.Cancel;
+            engine.CopyProgress = switches.Json || switches.Verbosity == Verbosity.Quiet ? null : (copied, all) =>
+            {
+                // A line now and then, so a large saves folder does not look like a hang.
+                if (all >= 200 && (copied == all || copied % 200 == 0))
+                {
+                    host.Error.WriteLine($"  copying your saves: {copied} of {all} files (Ctrl+C stops here safely)");
+                }
+            };
+            var code = ChangeFlow.Run(host, "install", switches, Propose, () => engine.Install(plan!), host.Environment.DataFolder);
             log.LogInformation("install: exit={Code}", code);
             return code;
         });
