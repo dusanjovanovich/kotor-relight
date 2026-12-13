@@ -31,6 +31,9 @@ their tags are never pushed.
   a link and never touches what it points to (before, read-only flags were cleared through it).
 - A record whose registry change names anything but the game's exe exactly (another program in
   the game folder, say) is not believed; before, any file in the game folder passed.
+- `run` fingerprints the game's exe again right before it starts the game, and starts only
+  Steam's own build (exit 3 otherwise): the exe could have been swapped while a question was on
+  screen or the size was being changed.
 - A crash file is created new and never overwrites an earlier one written in the same second
   (the next is named `crash-<time>-2.txt`).
 

@@ -183,7 +183,9 @@ the zip.
 `relight run` asks Windows to open `steam://rungameid/32370` when the game is Steam's own
 install. That starts Steam, which may then use the network as it always does; that is Steam's
 doing, not Relight's. Relight itself sends and receives nothing. For a copy named with
-`--game-dir` it starts `swkotor.exe` directly. It never ends the game: Ctrl+C only stops the waiting.
+`--game-dir` it starts `swkotor.exe` directly. Only Steam's own exe is started: its fingerprint is
+checked at the first look and again just before the start (it may have been swapped while a
+question was on screen). It never ends the game: Ctrl+C only stops the waiting.
 
 *Enforced by:* `eng/banned/BannedSymbols.Network.txt` (build error on any use of HTTP, sockets or DNS types in
 shipped code) and `ArchitectureTests.No_shipped_assembly_references_networking`.

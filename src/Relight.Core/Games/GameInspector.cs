@@ -73,6 +73,9 @@ public sealed class GameInspector(
         { Elevated = token.IsElevated };
     }
 
+    /// <summary>Reads the game's exe in a folder and its fingerprint afresh: `run` looks again just before it starts the game.</summary>
+    public ExeInfo ReadExe(string gameFolder) => ReadExe(files.Path.Combine(gameFolder, profiles.Profile.ExeName), profiles.Profile);
+
     private ExeInfo ReadExe(string exePath, GameProfile profile)
     {
         if (!files.File.Exists(exePath))

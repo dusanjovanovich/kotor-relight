@@ -1177,6 +1177,29 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Run_looks_at_the_exe_again_just_before_it_starts_the_game()
+    {
+        // M5e A3: an exe swapped while the size was being changed (or since the first look) is not started.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        game.Lock.OnRelease = () => game.Files.File.WriteAllBytes(game.InGame("swkotor.exe"), FakeExe.Build(FakeExeLayout.Clean, seed: 99));
+
+        var result = await CliRunner.Run(game, ["run", "--resolution", "1920x1200", "--yes"]);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("exe", result.Error, StringComparison.Ordinal);
+        Assert.Contains("not started", result.Error, StringComparison.Ordinal);
+        Assert.Empty(game.Launcher.Started);
+
+        // And at the first look: an exe that is not Steam's own is never started.
+        var unknown = FakeGame.Create();
+        unknown.Rig().Install();
+        await unknown.Files.File.WriteAllBytesAsync(unknown.InGame("swkotor.exe"), FakeExe.Build(FakeExeLayout.Clean, seed: 99), TestContext.Current.CancellationToken);
+        Assert.Equal(3, (await CliRunner.Run(unknown, ["run"])).ExitCode);
+        Assert.Empty(unknown.Launcher.Started);
+    }
+
+    [Fact]
     public async Task Run_refuses_what_makes_no_sense_and_starts_nothing()
     {
         var notInstalled = FakeGame.Create();

@@ -325,6 +325,7 @@ public static partial class RelightApp
                 : !state.Location.Found ? state.Location.Detail + " Point at the game with --game-dir."
                 : state.Location.Ambiguous ? "The game is in more than one Steam library. Say which one with --game-dir <folder>."
                 : state.GameRunning ? "The game is already running."
+                : NotSteams(state.Exe) is { } exeProblem ? exeProblem
                 : state.Relight.Status == RelightStatus.NotInstalled ? "Relight is not installed in this game. Run 'relight install' first (or start the game from Steam as usual)."
                 : state.Relight.Status != RelightStatus.Installed ? "Relight's install is not in order: " + state.Relight.Summary + " Run 'relight verify' to see what to do."
                 : null;
@@ -377,6 +378,15 @@ public static partial class RelightApp
             // Through Steam when Steam knows this folder as the game's; directly for any other copy.
             var viaSteam = state.Location.Source == LocationSource.Steam;
             var exePath = host.Files.Path.Combine(state.Location.Path!, exe);
+
+            // The exe is fingerprinted once more right before the start: it may have been swapped since the first
+            // look, while a question was on screen or the size was being changed (M5e A3).
+            if (NotSteams(inspector.ReadExe(state.Location.Path!)) is { } swapped)
+            {
+                await host.Error.WriteLineAsync(swapped);
+                return Ended(ExitCode.Refused, "refused", swapped);
+            }
+
             try
             {
                 launcher.Start(state.Location.Path!, exe, viaSteam ? host.Profiles.Profile.SteamAppId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
@@ -451,6 +461,11 @@ public static partial class RelightApp
         });
         return run;
     }
+
+    /// <summary>Why run will not start this exe, or null when it is Steam's own build.</summary>
+    private static string? NotSteams(ExeInfo exe) => exe is { Kind: ExeKind.Known, Supported: true }
+        ? null
+        : $"The game's exe is not Steam's own ({exe.Label}), so the game was not started. Relight only starts a game it can identify. Run 'relight doctor' to see what changed.";
 
     /// <summary>The about command.</summary>
     private static Command AboutCommand(CommandKit kit)
