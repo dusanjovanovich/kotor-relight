@@ -383,13 +383,18 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
     }
 
-    /// <summary>The last step of a purge: removes Relight's data folder if it is empty. Returns why it could not, or null.</summary>
+    /// <summary>
+    /// The last step of a purge: removes Relight's data folder if it is empty, or holds nothing but Relight's mark (a
+    /// folder named by RELIGHT_HOME, <see cref="GameFiles.DataFolderMarker"/>). Returns why it could not, or null.
+    /// </summary>
     public static string? RemoveEmptyDataFolder(IFileSystem files, string dataFolder)
     {
         try
         {
-            if (files.Directory.Exists(dataFolder) && !files.Directory.EnumerateFileSystemEntries(dataFolder).Any())
+            var marker = files.Path.Combine(dataFolder, GameFiles.DataFolderMarker);
+            if (files.Directory.Exists(dataFolder) && files.Directory.EnumerateFileSystemEntries(dataFolder).All(e => string.Equals(e, marker, StringComparison.OrdinalIgnoreCase)))
             {
+                AtomicFile.Delete(files, marker);
                 AtomicFile.DeleteEmptyFolder(files, dataFolder);
             }
 

@@ -1,3 +1,4 @@
+using System.IO.Abstractions.TestingHelpers;
 using Relight.Core.Changes;
 using Relight.Core.Doctor;
 using Relight.Core.Games;
@@ -99,6 +100,21 @@ public class RemovalTests
         Assert.False(game.Files.Directory.Exists(game.Environment.DataFolder));
         Assert.Equal(before, game.Snapshot());
         Assert.DoesNotContain(game.Files.AllFiles, f => f.Contains("Relight", StringComparison.OrdinalIgnoreCase) || f.Contains("relight", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Purge_removes_the_mark_relight_left_in_a_data_folder_named_by_variable()
+    {
+        // M5e A3: a folder given as RELIGHT_HOME carries Relight's mark from its first use; purge takes it away too.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.AddFile(game.Files.Path.Combine(game.Environment.DataFolder, GameFiles.DataFolderMarker), new MockFileData("Relight's data folder"));
+
+        Assert.Equal(ChangeOutcome.Done, Remove(rig, new RemovalOptions(false, true, true)).Outcome);
+        Assert.Empty(ChangeEngine.TidyDataFolder(game.Files, game.Environment.DataFolder));
+
+        Assert.False(game.Files.Directory.Exists(game.Environment.DataFolder));
     }
 
     [Fact]

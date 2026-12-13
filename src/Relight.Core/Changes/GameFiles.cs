@@ -38,6 +38,12 @@ public static class GameFiles
     /// <summary>The export by which Relight recognises its own loader.</summary>
     public const string MarkerExport = "RelightLoader";
 
+    /// <summary>
+    /// The file that marks a folder named by RELIGHT_HOME as Relight's own, written on its first use (M5e A3). Such a
+    /// folder must be empty, missing or marked: purge and tidy delete there. Purge removes the mark with the folder.
+    /// </summary>
+    public const string DataFolderMarker = "relight-data-folder.txt";
+
     /// <summary>The refusal when one of Relight's own folders is a junction or link: writes would land in another folder (M5e A3).</summary>
     public static string LinkRefusal(string folder) => $"{folder} is a junction or link to another folder. Relight writes and deletes only in folders of its own, so it stops here. Delete that link (deleting a junction removes only the link, not the folder it points to), then run this again.";
 

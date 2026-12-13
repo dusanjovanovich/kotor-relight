@@ -278,7 +278,7 @@ prints `{ schemaVersion, relightVersion, error: { kind, exitCode, message, advic
 ## Logging
 
 `FileLog` appends one line per event to `%LOCALAPPDATA%\Relight\logs\relight-YYYYMMDD.log`
-(`RELIGHT_HOME` moves the folder). A log that cannot be written never fails a command. The first
+(`RELIGHT_HOME` moves the folder: it must be missing, empty or marked by Relight with `relight-data-folder.txt`, `SystemEnvironment.DataFolderFor`). A log that cannot be written never fails a command. The first
 write of a run deletes `relight-*.log` and `crash-*.txt` there that are older than 30 days.
 
 ## The payload

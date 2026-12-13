@@ -149,9 +149,20 @@ HKLM, never system folders, never antivirus settings. Relight will never suggest
 antivirus exclusion.
 
 The data folder is `%LOCALAPPDATA%\Relight`. The environment variable `RELIGHT_HOME` moves it
-(the tests and `first-test.ps1` use it, and it works in the shipped exe too). A drive's root or
-the user's home folder is refused as `RELIGHT_HOME`: purge and tidy delete Relight's files and
-empty folders in the data folder, so it must be a folder of Relight's own.
+(the tests and `first-test.ps1` use it, and it works in the shipped exe too). Purge and tidy
+delete Relight's files and empty folders in the data folder, so it must be a folder of Relight's
+own: a drive's root or the user's home folder is refused, and so is any folder that already holds
+something and lacks Relight's mark. A missing or empty folder is used, and marked on first use
+with `relight-data-folder.txt`; purge removes the mark with the folder.
+*Enforced by:* `RealDiskTests.Relights_data_folder_is_never_a_drive_root_or_the_home_folder`,
+`Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own`;
+`RemovalTests.Purge_removes_the_mark_relight_left_in_a_data_folder_named_by_variable`.
+
+Relight honours one more variable of its own: `RELIGHT_STEAM_ROOT` names a Steam folder to look
+in for the game, before the one the registry names. It is there for testing (the end-to-end tests
+use it, on a PC without Steam in the registry) and stays in the shipped exe: it only changes
+where the game is looked for. A game found through it passes every check a game found through
+Steam passes (fingerprint, video library, refusals), and nothing is written because of it.
 
 A junction or symbolic link where one of Relight's own folders should be (`relight` in the game
 folder, or `games\<id>` in the data folder) is refused by `install`, `uninstall` and `restore`:

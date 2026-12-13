@@ -119,9 +119,35 @@ public sealed class RealDiskTests : IDisposable
         Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(root, home, appData));
         Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(home, home, appData));
         Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(home + Path.DirectorySeparatorChar, home, appData));
-        Assert.Equal(Path.Combine(home, "relight-data"), Relight.Infrastructure.SystemEnvironment.DataFolderFor(Path.Combine(home, "relight-data"), home, appData));
+        Assert.Equal(Path.Combine(temp, "relight-data"), Relight.Infrastructure.SystemEnvironment.DataFolderFor(Path.Combine(temp, "relight-data"), home, appData));
         Assert.Equal(Path.Combine(appData, "Relight"), Relight.Infrastructure.SystemEnvironment.DataFolderFor(null, home, appData));
         Assert.Equal(Path.Combine(appData, "Relight"), Relight.Infrastructure.SystemEnvironment.DataFolderFor("  ", home, appData));
+    }
+
+    [Fact]
+    public void Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own()
+    {
+        // M5e A3: purge and tidy delete in the data folder, so RELIGHT_HOME may only name an empty folder, a missing
+        // one, or one Relight marked on first use; a folder holding anything else is refused.
+        var home = Path.Combine(temp, "someone");
+        var appData = Path.Combine(home, "AppData", "Local");
+        var marker = Relight.Core.Changes.GameFiles.DataFolderMarker;
+        var missing = Path.Combine(temp, "new-data");
+        var empty = Directory.CreateDirectory(Path.Combine(temp, "empty-data")).FullName;
+        var full = Directory.CreateDirectory(Path.Combine(temp, "documents")).FullName;
+        File.WriteAllText(Path.Combine(full, "letter.txt"), "someone's own file");
+
+        Assert.Equal(missing, Relight.Infrastructure.SystemEnvironment.DataFolderFor(missing, home, appData));
+        Assert.True(File.Exists(Path.Combine(missing, marker)));
+        Assert.Equal(empty, Relight.Infrastructure.SystemEnvironment.DataFolderFor(empty, home, appData));
+        Assert.True(File.Exists(Path.Combine(empty, marker)));
+        var refused = Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(full, home, appData));
+        Assert.Contains("RELIGHT_HOME", refused.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(full, marker)));
+
+        // Once marked, it is Relight's: its logs and records beside the marker are fine.
+        File.WriteAllText(Path.Combine(empty, "relight-x.log"), "a log");
+        Assert.Equal(empty, Relight.Infrastructure.SystemEnvironment.DataFolderFor(empty, home, appData));
     }
 
     [Fact]
