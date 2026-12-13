@@ -25,6 +25,17 @@ their tags are never pushed.
   library's whole export list was already in `status --json` (`bink.exports`) and the report's
   `status.json`; a test now holds that, and `docs/json.md` says what the list is for.
 
+### Changed
+
+- `first-test.ps1` no longer starts the copy of the game: Steam's copy protection refuses a copied
+  exe ("Application load error 5:0000065434", seen on the first PC test). Its stages are now
+  `Prepare` (copy, install, verify), `Check` (the copy differs from how it started only by
+  install's own files, `relight_bink.dll` is the game's own library byte for byte, the loader is
+  in place, a report zip) and `Finish` (restore, then the copy must be byte for byte as it
+  started; any difference fails, as nothing else touched it). `-Stage AfterGame` and its loader-log
+  check are gone. The first game start with Relight is stage A of the walk, on the Steam install,
+  after the self-test; `docs/testing.md` (the walk for rc.5) and `docs/known-issues.md` say so.
+
 ## [1.0.0-rc.4] - 2026-12-13
 
 The start screen in blue, a new emblem (M5d). Only what the screen looks like changed: no command,

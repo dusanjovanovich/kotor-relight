@@ -107,6 +107,16 @@ Sometimes, after the startup movies, the game does not react to the keyboard or 
 the game (Windows key) and bring it back; it then reacts. Relight does not fix this, for the same
 reason as above.
 
+### Steam's "Application load error 5:0000065434"
+
+Starting a copy of the game's folder (its `swkotor.exe` somewhere other than where Steam installed
+it) ends in this message from Steam, and the game does not start. The Steam build's copy
+protection runs the game only from the folder Steam installed it in. This is expected and not a
+fault of Relight; it happens without Relight too, and nothing is changed by it. Relight's
+`first-test.ps1` therefore never starts its copy: it checks install and restore on the copy's
+files, and the first start with Relight is on the Steam install ([testing.md](testing.md#first-run-on-a-real-pc)).
+Seen on the first PC test, 2026-12-13.
+
 ## Relight's own limits
 
 ### Changing the screen size in the game's options

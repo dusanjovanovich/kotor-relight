@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Unit | `tests/Relight.Core.Tests` | Parsers, locator, inspector, each doctor check, the layering rules; the change engine (`ChangeTests`), also on a real folder (`RealDiskTests`); the ini editor and the DLL reader (`FileFormatTests`); a way out of every state (`WaysOutTests`); undo on 300 random PCs (`UndoPropertyTests`); the shared reading of `relight.cfg` (`ContractTests`) | `check` |
 | Command line | `tests/Relight.Cli.Tests` | Real argument parsing and real drawing, in-process, against a fake PC; output pinned by snapshots | `check` |
-| First-test script | `eng/first-test-test.ps1` | The parts of `eng/first-test.ps1` that run anywhere, through its `-Stage None` hook: the work-folder refusals and marker, which differences are Relight's, the loader log lines a good start must have, the stage results Finish counts, the Fault Tolerant Heap flag. The stages themselves need Windows and the game | `check` |
+| First-test script | `eng/first-test-test.ps1` | The parts of `eng/first-test.ps1` that run anywhere, through its `-Stage None` hook: the stage names (none waits for a start of the copy), the work-folder refusals and marker, which differences after install are install's own, the stage results Finish counts, the Fault Tolerant Heap flag. The stages themselves need Windows and the game | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a process killed at a write and finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once) | `verify` |
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, and the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does. Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
@@ -184,12 +184,15 @@ Windows.
 
 ## First run on a real PC
 
-This is the owner's walk for version 1.0.0-rc.4, on the laptop with the Intel Arc 140V (and,
+This is the owner's walk for version 1.0.0-rc.5, on the laptop with the Intel Arc 140V (and,
 for some steps, the 16:9 monitor). It is one list; do it in order. Each stage adds one layer, so
 the first line that is missing from a log names the layer that failed.
 
-Nothing below has been done before. The tool has only run against a simulated PC on macOS, and
-the loader has never run at all. Expect surprises, and treat every one as a finding.
+The first attempt, with rc.4 on 2026-12-13, stopped in stage 1: install refused the game's own
+`binkw32.dll` (the loader lacked 28 of its 85 functions; fixed in rc.5), and the copy of the game
+could not be started (Steam's copy protection; stage 1 no longer starts it). Nothing past that has
+been done. The tool has otherwise only run against a simulated PC on macOS, and the loader has
+never run at all. Expect surprises, and treat every one as a finding.
 
 **The rule for the whole walk:** when a step does not show what the table says, stop. Run
 `.\relight report`, take a screenshot, and go to [Backing out completely](#backing-out-completely).
@@ -200,7 +203,7 @@ Do not go on to the next stage.
 | # | Do | What you should see |
 |---|---|---|
 | 1 | On the PC: Windows 11, the game installed from Steam with no other mods, started once and closed | The game's main menu appeared once, so `swkotor.ini` exists |
-| 2 | Copy to the PC: `relight-1.0.0-rc.4-win-x64.zip`, `relight-selftest-1.0.0-rc.4-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
+| 2 | Copy to the PC: `relight-1.0.0-rc.5-win-x64.zip`, `relight-selftest-1.0.0-rc.5-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
 | 3 | In that folder, right-click an empty place > "Open in Terminal". For each zip: `Get-FileHash .\<name>.zip -Algorithm SHA256` | Each number equals its line in `SHA256SUMS.txt` (capital or small letters make no difference) |
 | 4 | Unzip the two zips into two folders of their own, anywhere outside the game folder | A folder with `relight.exe` and `first-test.ps1`; a folder with `run-all.cmd` |
 
@@ -221,40 +224,49 @@ Any `FAIL`, or an error window from Windows: stop here. Keep the four result fil
 them; the game has not been touched. This is the first time the loader runs anywhere, so a
 failure here is the most likely one of the whole walk, and the cheapest.
 
-### Stage 1: a first run on a copy of the game
+### Stage 1: install and restore on a copy of the game, without starting it
 
 `first-test.ps1` (in the folder with `relight.exe`) copies the Steam game folder to
 `C:\RelightTest\swkotor`, keeps Relight's data in `C:\RelightTest\relight-data`, and runs every
-`relight` command with `--game-dir` on that copy. The Steam install is only read. At the end it
-checks that the copy is byte for byte as it was. It needs about as much free space as the game
+`relight` command with `--game-dir` on that copy. The Steam install is only read. It proves that
+install changes exactly what it says (and keeps the game's own `binkw32.dll` byte for byte), that
+`verify` and `report` work, and that `restore` leaves the copy byte for byte as it was. The copy
+is never started: Steam's copy protection runs the game only from the folder Steam installed it
+in, and starting a copy ends in "Application load error 5:0000065434"
+([known issues](known-issues.md#steams-application-load-error-50000065434)). The first game start
+with Relight is stage A, on the Steam install. It needs about as much free space as the game
 (it checks first), no administrator rights and no network. Another place on a local drive (not a
-network path): add `-Work D:\Somewhere` to each of the three calls. The work folder must be new,
+network path): add `-Work D:\Somewhere` to each of the three calls (steps 7, 9 and 10). The work folder must be new,
 empty, or one an earlier run of the script made (it leaves `relight-first-test.marker` in it): the
 script empties it, so it refuses a drive, your home folder, a folder that holds the game or your
 home folder, and any other folder with files in it. The game not found: add `-SteamGame "<game folder>"` to step 7.
-Each stage writes its result (`result-Prepare.txt`, `result-AfterGame.txt`) into the work folder;
+Each stage writes its result (`result-Prepare.txt`, `result-Check.txt`) into the work folder;
 `Finish` counts them, so a stage that failed or was skipped cannot end in `RESULT: PASS`.
 `before.json` also records whether Windows' Fault Tolerant Heap is on for the game's exe or the
 copy's (HKCU and HKLM): under it, a save-fix observe run proves nothing.
 
 | # | Do | What you should see |
 |---|---|---|
-| 7 | In a terminal in the folder with `relight.exe`: `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Prepare`, and type `yes` when asked | The game folder, the copy and the data folder are named; "Copying (a few minutes)...", "Taking fingerprints..."; `ok    no Fault Tolerant Heap on the game's exe` (a `NOTE` line instead: write it down); then `relight doctor`, `install --yes` and `verify`, each followed by `ok    exit code ...` (`verify` with 0); no `FAIL` line; it ends with "NOW IT IS YOUR TURN" |
-| 8 | Make sure Steam is running. Double-click `C:\RelightTest\swkotor\swkotor.exe`, wait for the main menu, quit the game normally | The game starts. `C:\RelightTest\swkotor\relight\relight.log` now exists. If it does not, Steam started its own install instead of the copy: that is a finding, not a mistake of yours. Note it, do step 10 (Finish will then end in FAIL, naming the skipped stage: that is expected and is the finding), then go on with stage A |
-| 9 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage AfterGame` | `ok    the loader left a log in the copy:` and its lines, among them `relight-loader 5 strikes=0`, `applying`, `k1dc loaded`, `memfix applied 4/4`, `savefix off` and, at the end, `exit`; `ok    the loader's log has every line a good start writes` (with `-Resolution`, `wide applied <size>` is one of them); `relight verify` with exit code 0; a report zip written to `C:\RelightTest` (keep it) |
-| 10 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Finish` | `relight restore --purge --delete-saves-backup --yes` with exit code 0; "every file of the copy is exactly as it was" (or: nothing of Relight is left, and only files the game wrote itself differ, listed); the compatibility setting as it was; Relight's data folder gone; `ok    the earlier stages (Prepare, AfterGame) passed their checks`; `RESULT: PASS`. A difference in `swkotor.ini` after `restore` counts as Relight's (a FAIL); only an ini that did not exist before is the game's |
+| 7 | In a terminal in the folder with `relight.exe`: `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Prepare`, and type `yes` when asked | The game folder, the copy and the data folder are named; "Copying (a few minutes)...", "Taking fingerprints..."; `ok    no Fault Tolerant Heap on the game's exe` (a `NOTE` line instead: write it down); then `relight doctor`, `install --yes` and `verify`, each followed by `ok    exit code ...` (`install` and `verify` with 0); no `FAIL` line; it ends with "Do NOT start the copy" and "Go on with -Stage Check" |
+| 8 | Do not start `C:\RelightTest\swkotor\swkotor.exe` | Nothing to see. Started anyway, Steam shows "Application load error 5:0000065434": expected, not a fault of Relight. Windows may load Relight's loader before Steam refuses, so step 9 may then show a `NOTE` naming files a game start writes (the loader's log): write it down; it is not a failure |
+| 9 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Check` | "Comparing the copy..."; `ok    the copy differs from how it started only by what install puts in:` and the list (`changed: binkw32.dll`, `new: relight_bink.dll`, `new: relight\k1-modern-driver-compatibility.asi`, `new: relight\LICENSES.txt`, `new: relight\relight.cfg`, and perhaps `changed: swkotor.ini`); `ok    relight_bink.dll is the game's own binkw32.dll, byte for byte`; `ok    binkw32.dll in the copy is Relight's loader`; `ok    no file a game start writes in the copy`; `relight verify` with exit code 0; a report zip written to `C:\RelightTest` (keep it) |
+| 10 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Finish` | `relight restore --purge --delete-saves-backup --yes` with exit code 0; "every file of the copy is exactly as it was" (the copy was never started, so any difference is a FAIL); the compatibility setting as it was; Relight's data folder gone; `ok    the earlier stages (Prepare, Check) passed their checks`; `RESULT: PASS` |
 
-Optional, after a pass: steps 7 to 10 again with `-Resolution 1920x1200` added to step 7, to try
-widescreen on the copy first. Then delete `C:\RelightTest` (keep the report zips).
+Optional, after a pass: steps 7 to 10 again with `-Resolution 1920x1200` added to step 7, to check a
+widescreen install on the copy too (files and settings only; the copy is still not started). Then
+delete `C:\RelightTest` (keep the report zips).
 
 ### Stage A: the graphics fix and the crash guards
 
-From here on Relight works on the Steam install itself. Open a terminal in the folder with
-`relight.exe` (as in step 3). Commands are typed as `.\relight ...`.
+From here on Relight works on the Steam install itself, and step 17 is the first time the game
+starts with Relight's loader. Relight's undo is the safety net: `.\relight uninstall` (or
+[Backing out completely](#backing-out-completely)) puts the game's own files back, as stage 1
+proved on the copy. Open a terminal in the folder with `relight.exe` (as in step 3). Commands are
+typed as `.\relight ...`.
 
 | # | Do | What you should see |
 |---|---|---|
-| 11 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.4`. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
+| 11 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.5`. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
 | 12 | `.\relight doctor` | No `[FAIL]` lines; "This copy of Relight" says "Whole" |
 | 13 | `.\relight status --json > status-before.json` and keep the file | It contains `"kind": "Original"` under `bink`, and `bink.sha256` (needed again in step 51) |
 | 14 | `.\relight install --dry-run` | A nine-step plan; nothing changed (`.\relight verify` says not installed) |

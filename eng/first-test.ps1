@@ -2,25 +2,32 @@
 #
 # This script never changes your Steam install of the game. It copies the game folder somewhere
 # else, points Relight at that copy with --game-dir, and keeps Relight's own data in a folder next
-# to it. At the end it checks that the copy is byte for byte what it was at the start.
+# to it. It proves that install, verify and restore do exactly what they say on that copy, and that
+# the copy ends byte for byte what it was at the start.
 #
-# It works in three steps, because in the middle you have to start the game yourself:
+# The copy is never started: Steam's copy protection runs the game only from the folder Steam
+# installed it in ("Application load error 5:0000065434" for a copy). The first game start with
+# Relight is the next stage of the walk (docs/testing.md, stage A), on the Steam install, with
+# Relight's undo as the safety net.
+#
+# It works in three steps, so you can look at the copy in between:
 #
 #   1.  powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Prepare
-#       (copies the game, installs Relight into the copy, tells you what to start)
-#   2.  ...you start the copy of the game, reach the main menu, quit...
-#       powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage AfterGame
-#       (shows what the loader did and writes a report zip)
+#       (copies the game, installs Relight into the copy, checks the install)
+#   2.  powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Check
+#       (compares the copy with how it started: only what install puts in may differ; writes a report zip)
 #   3.  powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Finish
-#       (takes everything out again and compares the copy with how it started)
+#       (takes everything out again and checks the copy is exactly as it started)
 #
-# Add  -Resolution 1920x1200  to step 1 to also try widescreen (do the plain run first).
+# Add  -Resolution 1920x1200  to step 1 to also install widescreen into the copy.
 # It needs no administrator rights and uses no network. It runs on the Windows PowerShell that
 # comes with Windows (5.1) as well as on PowerShell 7.
 #
-# As of this writing none of this has been run on a real PC: this script is how that first happens.
+# On 2026-12-13 the first PC test ran -Stage Prepare with 1.0.0-rc.4: install refused the game's own
+# binkw32.dll (fixed since) and starting the copy gave Steam's error above (so the copy is no longer
+# started). Nothing else of this script has run on a real PC yet.
 param(
-    [ValidateSet('Prepare', 'AfterGame', 'Finish', 'None')]
+    [ValidateSet('Prepare', 'Check', 'Finish', 'None')]
     [string]$Stage = 'Prepare',
     [string]$SteamGame = '',
     [string]$Work = 'C:\RelightTest',
@@ -158,25 +165,27 @@ function Set-WorkFolderMarker {
     Set-Content -LiteralPath ([IO.Path]::Combine($Folder, $markerName)) -Value 'Made by Relight''s first-test.ps1. The script empties this folder when it is run again.'
 }
 
-# H-C24: the differences that are Relight's doing. After 'restore' swkotor.ini must be as it was;
-# only an ini that did not exist before (the game made it) is the game's.
-function Get-RelightDifferences {
+# What is wrong with the copy after install, from its differences with how it started. Empty when
+# install changed exactly what it says: binkw32.dll replaced by the loader, the game's own library
+# kept as relight_bink.dll, Relight's three files in relight\, and perhaps settings in swkotor.ini.
+# The copy is never started, so nothing else may differ (a loader log would mean it was).
+function Get-InstallProblems {
     param([string[]]$Differences)
-    return ,@($Differences | Where-Object { $_ -match 'binkw32\.dll|relight' -or ($_ -match 'swkotor\.ini$' -and $_ -notmatch '^new: ') })
+    $problems = @()
+    foreach ($line in $Differences) {
+        if ($line -notmatch '^(changed: binkw32\.dll|new: relight_bink\.dll|new: relight\\(relight\.cfg|k1-modern-driver-compatibility\.asi|LICENSES\.txt)|(changed|new): swkotor\.ini)$') { $problems += "not a change install makes: $line" }
+    }
+    foreach ($wanted in 'changed: binkw32.dll', 'new: relight_bink.dll', 'new: relight\relight.cfg', 'new: relight\k1-modern-driver-compatibility.asi', 'new: relight\LICENSES.txt') {
+        if (-not ($Differences | Where-Object { $_ -eq $wanted })) { $problems += "install did not do this: $wanted" }
+    }
+    return ,@($problems)
 }
 
-# H-C31: what a loader log of a good start must say and does not. Empty when it says it all.
-function Get-MissingLogLines {
-    param([string[]]$Lines, [string]$Resolution = '')
-    $Lines = @($Lines | ForEach-Object { $_.Trim() })
-    $missing = @()
-    if (-not ($Lines | Where-Object { $_ -match '^relight-loader \d+ strikes=0\b' })) { $missing += 'relight-loader <version> strikes=0 (first line)' }
-    foreach ($line in 'applying', 'k1dc loaded', 'exit') {
-        if ($Lines -notcontains $line) { $missing += $line }
-    }
-    if (-not ($Lines | Where-Object { $_ -match '^memfix applied \d+/\d+' })) { $missing += 'memfix applied N/N' }
-    if ($Resolution -and $Lines -notcontains "wide applied $Resolution") { $missing += "wide applied $Resolution" }
-    return ,@($missing)
+# A difference that only a start of the game writes: the loader's and the graphics fix's logs and
+# the fix's settings files (GameFiles.RuntimeFiles; uninstall removes those it did not find).
+function Test-StartFile {
+    param([string]$Difference)
+    return $Difference -match '^new: (relight\\relight(\.previous)?\.log|logs\\K1DriverCompat\.log|K1DriverCompat( Troubleshooting)?\.(ini|toml))$'
 }
 
 # H-C31: each stage is its own process; Finish reads what the earlier ones found.
@@ -188,7 +197,7 @@ function Save-StageResult {
 function Get-EarlierStageProblems {
     param([string]$Folder)
     $problems = @()
-    foreach ($name in 'Prepare', 'AfterGame') {
+    foreach ($name in 'Prepare', 'Check') {
         $file = [IO.Path]::Combine($Folder, "result-$name.txt")
         if (-not (Test-Path -LiteralPath $file)) { $problems += "-Stage $name was not run to its end, so this is not a full pass" }
         else {
@@ -268,40 +277,46 @@ if ($Stage -eq 'Prepare') {
     Relight -Expect 0 -Arguments @('verify')
 
     Say ''
-    Say 'NOW IT IS YOUR TURN'
-    Say "  1. Make sure Steam is running."
-    Say "  2. Start THIS file by double-click:  $copy\swkotor.exe"
-    Say '  3. Wait for the main menu, look around if you like, then quit the game normally.'
-    Say "  4. Look for this file:  $copy\relight\relight.log"
-    Say '     - It is there: the copy ran with Relight. Go on with  -Stage AfterGame'
-    Say '     - It is NOT there: Steam started its own install instead of the copy. That is a'
-    Say '       finding, not a failure of yours: note it and run  -Stage Finish  to clean up.'
+    Say 'Relight is installed into the copy. Do NOT start the copy: Steam runs the game only from the'
+    Say 'folder it installed it in, and says "Application load error 5:0000065434" for a copy. That is'
+    Say 'expected and not a fault of Relight. Go on with  -Stage Check'
     Save-StageResult -Folder $Work -Name 'Prepare' -Failed $script:failed
 }
 
-if ($Stage -eq 'AfterGame') {
-    if (-not (Test-Path -LiteralPath $copy)) { throw "There is no copy at $copy. Run -Stage Prepare first." }
-    $log = Join-Path $copy 'relight\relight.log'
-    if (Test-Path -LiteralPath $log) {
-        Ok 'the loader left a log in the copy:'
-        Get-Content -LiteralPath $log | Select-Object -First 40 | ForEach-Object { Say ('        ' + $_) }
-        $wanted = ''
-        if (Test-Path -LiteralPath $before) { $wanted = [string](Get-Content -LiteralPath $before -Raw | ConvertFrom-Json).resolution }
-        $missing = Get-MissingLogLines -Lines (Get-Content -LiteralPath $log) -Resolution $wanted
-        foreach ($line in $missing) { Bad "the loader's log has no line '$line'" }
-        if ($missing.Count -eq 0) { Ok "the loader's log has every line a good start writes" }
+if ($Stage -eq 'Check') {
+    if (-not (Test-Path -LiteralPath $before)) { throw "There is no record at $before. Run -Stage Prepare first." }
+    $record = Get-Content -LiteralPath $before -Raw | ConvertFrom-Json
+    $then = @{}
+    foreach ($entry in $record.files.PSObject.Properties) { $then[$entry.Name] = [string]$entry.Value }
+
+    Say 'Comparing the copy with how it started (a few minutes)...'
+    $now = Get-Fingerprints $copy
+    $differences = Compare-Fingerprints $then $now
+    # Files a start writes mean the copy was started anyway: Windows loads the loader before Steam
+    # refuses the copy. Not install's doing and not a failure: a note (restore removes them).
+    $started = @($differences | Where-Object { Test-StartFile $_ })
+    $problems = Get-InstallProblems @($differences | Where-Object { -not (Test-StartFile $_) })
+    foreach ($problem in $problems) { Bad $problem }
+    if ($problems.Count -eq 0) { Ok 'the copy differs from how it started only by what install puts in:' }
+    $differences | ForEach-Object { Say ('        ' + $_) }
+    # The game's own library is kept byte for byte: restore and the loader's forwards depend on it.
+    if ($now['relight_bink.dll'] -and $now['relight_bink.dll'] -eq $then['binkw32.dll']) { Ok 'relight_bink.dll is the game''s own binkw32.dll, byte for byte' }
+    else { Bad 'relight_bink.dll is not the game''s own binkw32.dll as it was before install' }
+    $json = & $relight status --json --game-dir $copy | Out-String
+    try { $kind = [string]($json | ConvertFrom-Json).result.bink.kind } catch { $kind = '' }
+    if ($kind -eq 'RelightProxy') { Ok 'binkw32.dll in the copy is Relight''s loader (relight status)' } else { Bad "relight status says binkw32.dll is '$kind', not Relight's loader" }
+    if ($started.Count -gt 0) {
+        Say ('  NOTE  the copy has files a game start writes (' + ($started -join '; ') + '), so it was started after all. Not a failure: write down that it happened and send this line with the report.')
     } else {
-        Bad 'no relight\relight.log in the copy: the copy did not run with Relight (did Steam start its own install?)'
+        Ok 'no file a game start writes in the copy: it was not started, as intended'
     }
-    $heap = Get-FaultTolerantHeap @(Join-Path $copy 'swkotor.exe')
-    if ($heap.Count -gt 0) { Say ('  NOTE  Fault Tolerant Heap is on for the copy now: ' + ($heap -join '; ') + '. Windows switched it on after crashes; send this line.') }
     Relight -Expect 0 -Arguments @('verify')
     $zip = Join-Path $Work ('relight-report-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.zip')
     Relight -Expect 0 -Arguments @('report', '--output', $zip)
     Say ''
-    Say "Send this file back:  $zip   (look inside first; names of user and PC are replaced)"
+    Say "Keep this file:  $zip   (look inside first; names of user and PC are replaced)"
     Say 'Then run  -Stage Finish  to take everything out again.'
-    Save-StageResult -Folder $Work -Name 'AfterGame' -Failed $script:failed
+    Save-StageResult -Folder $Work -Name 'Check' -Failed $script:failed
 }
 
 if ($Stage -eq 'Finish') {
@@ -315,13 +330,9 @@ if ($Stage -eq 'Finish') {
 
     Say 'Comparing the copy with how it started (a few minutes)...'
     $differences = Compare-Fingerprints $then (Get-Fingerprints $copy)
-    # Files the game itself writes when it runs are not Relight's doing: name them apart.
-    $ours = Get-RelightDifferences $differences
+    # The copy was never started, so nothing but Relight could have changed it: every difference counts.
     if ($differences.Count -eq 0) { Ok 'every file of the copy is exactly as it was' }
-    elseif ($ours.Count -eq 0) {
-        Ok 'nothing of Relight is left; these differences are files the game wrote or changed by itself when it ran:'
-        $differences | ForEach-Object { Say ('        ' + $_) }
-    } else {
+    else {
         Bad 'the copy is not as it was:'
         $differences | ForEach-Object { Say ('        ' + $_) }
     }
@@ -330,11 +341,11 @@ if ($Stage -eq 'Finish') {
     if (Test-Path -LiteralPath $env:RELIGHT_HOME) { Bad "Relight's data folder is still there: $env:RELIGHT_HOME" } else { Ok "Relight's data folder is gone" }
     $earlier = Get-EarlierStageProblems $Work
     foreach ($problem in $earlier) { Bad $problem }
-    if ($earlier.Count -eq 0) { Ok 'the earlier stages (Prepare, AfterGame) passed their checks' }
+    if ($earlier.Count -eq 0) { Ok 'the earlier stages (Prepare, Check) passed their checks' }
     Say ''
     if ($script:failed -eq 0) {
-        Say 'RESULT: PASS. Relight went in and came out of the copy without leaving anything.'
-        Say "You can delete $Work now (keep the report zip if you have not sent it)."
+        Say 'RESULT: PASS. Relight went into the copy and came out again, byte for byte.'
+        Say "You can delete $Work now (keep the report zip). Next: stage A, the first game start, on the Steam install."
     } else {
         Say "RESULT: $script:failed check(s) FAILED. Keep $Work as it is and send the lines above."
     }

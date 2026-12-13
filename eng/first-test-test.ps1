@@ -40,22 +40,31 @@ try {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# H-C24: after restore, a difference in swkotor.ini is Relight's; only a new one (the game made it) is not.
-$ours = Get-RelightDifferences @('changed: swkotor.ini', 'new: relight\relight.log', 'changed: binkw32.dll', 'new: saves\000001 - Game1\savenfo.res', 'new: swkotor.ini', 'changed: dialog.tlk', 'missing now: SWKOTOR.INI')
-Expect (($ours -join '|') -eq 'changed: swkotor.ini|new: relight\relight.log|changed: binkw32.dll|missing now: SWKOTOR.INI') ("Relight's differences were judged as: " + ($ours -join '|'))
-Expect ((Get-RelightDifferences @('new: saves\000001 - Game1\savenfo.res', 'new: swkotor.ini')).Count -eq 0) 'files the game wrote were counted as Relight''s'
+# The stages: no stage waits for a start of the copy (Steam's copy protection refuses it, error 5:0000065434).
+$stages = ((Get-Command "$PSScriptRoot/first-test.ps1").Parameters['Stage'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] }).ValidValues -join ','
+Expect ($stages -eq 'Prepare,Check,Finish,None') "the stages are $stages"
+Expect ((Get-Content -LiteralPath "$PSScriptRoot/first-test.ps1" -Raw) -notmatch 'Start THIS file|NOW IT IS YOUR TURN') 'the script still asks to start the copy'
 
-# H-C31: what a good plain start must have written.
-$good = @('relight-loader 5 strikes=0 ui=on', 'applying', 'k1dc loaded', 'memfix applied 4/4 waited=3 ms', 'savefix off', 'done', 'healthy', 'exit')
-Expect ((Get-MissingLogLines $good).Count -eq 0) ('a good log was judged incomplete: ' + ((Get-MissingLogLines $good) -join '; '))
-foreach ($drop in 'k1dc loaded', 'applying', 'exit') {
-    Expect ((Get-MissingLogLines @($good | Where-Object { $_ -ne $drop })).Count -eq 1) "a log without '$drop' was not caught"
+# The copy after install (-Stage Check): only what install puts in may differ; the copy is never started.
+$install = @('changed: binkw32.dll', 'new: relight_bink.dll', 'new: relight\k1-modern-driver-compatibility.asi', 'new: relight\LICENSES.txt', 'new: relight\relight.cfg')
+Expect ((Get-InstallProblems $install).Count -eq 0) ('a plain install was judged wrong: ' + ((Get-InstallProblems $install) -join '; '))
+Expect ((Get-InstallProblems @($install + 'changed: swkotor.ini')).Count -eq 0) 'install''s settings in swkotor.ini were judged wrong'
+Expect ((Get-InstallProblems @($install | ForEach-Object { $_.ToUpperInvariant() })).Count -eq 0) 'names in another letter case were judged wrong (Windows ignores case)'
+foreach ($stray in 'new: relight\relight.log', 'new: logs\K1DriverCompat.log', 'changed: dialog.tlk', 'missing now: chitin.key', 'new: saves\000001 - Game1\savenfo.res', 'new: relight\sub\x.txt', 'new: K1DriverCompat.ini') {
+    $found = Get-InstallProblems @($install + $stray)
+    Expect (($found -join '|') -eq "not a change install makes: $stray") ("'$stray' after install gave: " + ($found -join '|'))
 }
-Expect ((Get-MissingLogLines @($good -replace '^memfix applied.*$', 'memfix not applied: after 10000 ms these places did not hold the expected code:')).Count -eq 1) 'memfix not applied was not caught'
-Expect ((Get-MissingLogLines @($good -replace 'strikes=0', 'strikes=1')).Count -eq 1) 'a start after a strike was not caught'
-Expect ((Get-MissingLogLines @()).Count -eq 5) 'an empty log did not miss all five lines'
-Expect ((Get-MissingLogLines $good -Resolution '1920x1200').Count -eq 1) 'a widescreen start without "wide applied" was not caught'
-Expect ((Get-MissingLogLines @($good + 'wide applied 1920x1200') -Resolution '1920x1200').Count -eq 0) 'a widescreen start with "wide applied" was judged incomplete'
+foreach ($drop in $install) {
+    $found = Get-InstallProblems @($install | Where-Object { $_ -ne $drop })
+    Expect (($found -join '|') -eq "install did not do this: $drop") ("an install without '$drop' gave: " + ($found -join '|'))
+}
+Expect ((Get-InstallProblems @()).Count -eq 5) 'a copy install did not touch did not miss all five changes'
+foreach ($line in 'new: relight\relight.log', 'new: relight\relight.previous.log', 'new: logs\K1DriverCompat.log', 'new: K1DriverCompat.ini', 'new: K1DriverCompat.toml', 'new: K1DriverCompat Troubleshooting.toml', 'NEW: RELIGHT\RELIGHT.LOG') {
+    Expect (Test-StartFile $line) "'$line' was not recognised as written by a game start"
+}
+foreach ($line in 'changed: binkw32.dll', 'new: relight\relight.cfg', 'changed: relight\relight.log', 'new: logs\other.log', 'new: swkotor.ini', 'missing now: K1DriverCompat.ini') {
+    Expect (-not (Test-StartFile $line)) "'$line' was taken for a file a game start writes"
+}
 
 # H-C31: Finish counts what the earlier stages found; a stage not run to its end is a failure.
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-first-test-test-' + [Guid]::NewGuid().ToString('N'))
@@ -64,10 +73,10 @@ try {
     $none = Get-EarlierStageProblems $scratch
     Expect ($none.Count -eq 2) ('two stages never run gave ' + $none.Count + ' problem(s)')
     Save-StageResult -Folder $scratch -Name 'Prepare' -Failed 0
-    Save-StageResult -Folder $scratch -Name 'AfterGame' -Failed 2
+    Save-StageResult -Folder $scratch -Name 'Check' -Failed 2
     $one = Get-EarlierStageProblems $scratch
-    Expect (($one -join '|') -eq '-Stage AfterGame had 2 failed check(s): send what it printed') ('a failed stage gave: ' + ($one -join '|'))
-    Save-StageResult -Folder $scratch -Name 'AfterGame' -Failed 0
+    Expect (($one -join '|') -eq '-Stage Check had 2 failed check(s): send what it printed') ('a failed stage gave: ' + ($one -join '|'))
+    Save-StageResult -Folder $scratch -Name 'Check' -Failed 0
     Expect ((Get-EarlierStageProblems $scratch).Count -eq 0) 'two passed stages still gave a problem'
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
