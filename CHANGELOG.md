@@ -20,6 +20,10 @@ their tags are never pushed.
   longer lists the two KOTOR 2 names the file lacks. The stand-in video library exports the same
   set, and tests compare both built files with that list. A new loader fingerprint is in
   `native/LOADER.lock`; the loader's log format and version (5) are unchanged.
+- The refusal for a video library the loader does not fully cover names every missing function
+  and how many there are (it showed only the first three), and points at `relight report`. The
+  library's whole export list was already in `status --json` (`bink.exports`) and the report's
+  `status.json`; a test now holds that, and `docs/json.md` says what the list is for.
 
 ## [1.0.0-rc.4] - 2026-12-13
 

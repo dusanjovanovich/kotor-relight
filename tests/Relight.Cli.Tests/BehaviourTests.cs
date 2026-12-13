@@ -562,6 +562,36 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_video_library_install_refuses_is_diagnosable_from_the_refusal_status_and_one_report()
+    {
+        // The first PC test (2026-12-13): install refused the game's binkw32.dll and named only three
+        // of its 28 unknown functions. Now the refusal names all of them, and status --json and the
+        // report's status.json carry the library's whole export list.
+        var game = FakeGame.Create();
+        string[] unknown = ["_RADSetMemory@8", "_RADTimerRead@0", "_YUV_blit_16a1bpp@52", "_YUV_init@4", "_radfree@4"];
+        await game.Files.File.WriteAllBytesAsync(game.InGame("binkw32.dll"), FakeDll.Build([.. FakeDll.BinkExports, .. unknown], null), TestContext.Current.CancellationToken);
+
+        var install = await CliRunner.Run(game, ["install", "--yes"]);
+        Assert.NotEqual(0, install.ExitCode);
+        Assert.All(unknown, name => Assert.Contains(name, install.Out + install.Error, StringComparison.Ordinal));
+
+        var status = await CliRunner.Run(game, ["status", "--json"]);
+        using (var json = JsonDocument.Parse(status.Out))
+        {
+            var bink = json.RootElement.GetProperty("result").GetProperty("bink");
+            Assert.Equal("Original", bink.GetProperty("kind").GetString());
+            Assert.Equal([.. FakeDll.BinkExports, .. unknown], bink.GetProperty("exports").EnumerateArray().Select(e => e.GetString()));
+        }
+
+        var target = game.Files.Path.Combine(game.Root, "out.zip");
+        Assert.Equal(0, (await CliRunner.Run(game, ["report", "--output", target])).ExitCode);
+        using var zip = new System.IO.Compression.ZipArchive(game.Files.File.OpenRead(target));
+        await using var stream = await zip.GetEntry("status.json")!.OpenAsync(TestContext.Current.CancellationToken);
+        using var report = await JsonDocument.ParseAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal([.. FakeDll.BinkExports, .. unknown], report.RootElement.GetProperty("result").GetProperty("bink").GetProperty("exports").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
     public async Task Report_changes_nothing_in_the_game_folder()
     {
         var game = FakeGame.Create();

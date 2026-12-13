@@ -99,7 +99,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `kind` | string | `Missing`, `Original` (the game's own video library), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader) or `Invalid` (not a 32-bit DLL) |
 | `sha256` | string or null | Fingerprint |
 | `size` | number | Bytes |
-| `exports` | array of strings | The functions it offers |
+| `exports` | array of strings | Every name the file exports, in the file's order. Before an install (or after Steam put its file back) this is the game's own video library: `install` refuses it when a name is not one the loader forwards (`tests/contract/binkw32-exports.txt`), and names each missing one. The report's `status.json` carries the same list |
 
 `relight`:
 

@@ -830,9 +830,12 @@ public class ChangeTests
     public void Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read()
     {
         var odd = FakeGame.Create();
-        odd.Files.File.WriteAllBytes(odd.InGame("binkw32.dll"), FakeDll.Build([.. FakeDll.BinkExports, "_BinkBrandNew@4"], null));
+        string[] brandNew = ["_BinkBrandNew@4", "_RADNew@8", "_YUV_blit_new@52", "_radnew@4", "_BinkLast@0"];
+        odd.Files.File.WriteAllBytes(odd.InGame("binkw32.dll"), FakeDll.Build([.. FakeDll.BinkExports, .. brandNew], null));
         var plan = odd.Rig().Planner.Plan(odd.Rig().Inspector.Inspect(null), new InstallOptions(), "t");
-        Assert.Contains(plan.Refusals, r => r.Contains("_BinkBrandNew@4", StringComparison.Ordinal));
+        // Every name is listed, not the first three (the first PC test showed three of 28).
+        var refusal = Assert.Single(plan.Refusals, r => r.Contains("does not pass on", StringComparison.Ordinal));
+        Assert.All(brandNew, name => Assert.Contains(name, refusal, StringComparison.Ordinal));
 
         var junk = FakeGame.Create();
         junk.Files.File.WriteAllText(junk.InGame("binkw32.dll"), "not a dll");

@@ -403,7 +403,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
                     var unknown = state.Bink.Exports.Where(e => !forwards.Contains(e)).ToList();
                     if (unknown.Count > 0)
                     {
-                        refusals.Add($"The game's {GameFiles.Proxy} has functions Relight's loader does not pass on ({string.Join(", ", unknown.Take(3))}). Relight will not replace a library it does not fully cover.");
+                        refusals.Add($"The game's {GameFiles.Proxy} has {unknown.Count} function{(unknown.Count == 1 ? string.Empty : "s")} Relight's loader does not pass on: {string.Join(", ", unknown)}. Relight will not replace a library it does not fully cover; 'relight report' collects the library's full list for a bug report.");
                         return null;
                     }
                 }
