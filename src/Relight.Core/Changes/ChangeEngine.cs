@@ -486,6 +486,19 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     }
 
     /// <summary>What undoing one change means, in words.</summary>
+    /// <summary>
+    /// Whether undo has anything of Relight's to take back for this change: every file, but not a setting or
+    /// compatibility flag that already had Relight's value before install. The one rule the removal plan
+    /// (<see cref="RemovalPlanner"/>) and <see cref="Undo"/> share; what Undo then finds on the disk decides the rest.
+    /// </summary>
+    public static bool Undoable(JournalOp op) => op.Kind switch
+    {
+        OpKind.File => true,
+        OpKind.IniKey => op.Before != op.After,
+        OpKind.RegistryToken => !StateReader.HasToken(op.Before, op.Key!),
+        _ => false,
+    };
+
     public static string DescribeUndo(JournalOp op) => op.Kind switch
     {
         OpKind.File when op.Target == GameFiles.Proxy => $"Put the game's own {GameFiles.Proxy} back (first, in one step)",
@@ -806,7 +819,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
             // An earlier install's value still counts as ours only while an update is unfinished.
             // Once the install is complete, a setting that differs from ours is the player's.
-            case OpKind.IniKey when (state == OpState.After || (journal.Phase != JournalPhase.Installed && reader.IsOurs(journal, op))) && state != OpState.Before && op.Before != op.After:
+            case OpKind.IniKey when (state == OpState.After || (journal.Phase != JournalPhase.Installed && reader.IsOurs(journal, op))) && state != OpState.Before && Undoable(op):
                 var iniPath = reader.InGame(game, op.Target);
                 if (files.File.GetAttributes(iniPath).HasFlag(FileAttributes.ReadOnly))
                 {
@@ -820,7 +833,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 done.Add(op.Before is null ? $"Removed {op.Key} from {op.Target}" : $"Set {op.Key} back to {op.Before} in {op.Target}");
                 break;
 
-            case OpKind.RegistryToken when state == OpState.After && !StateReader.HasToken(op.Before, op.Key!):
+            case OpKind.RegistryToken when state == OpState.After && Undoable(op):
                 var now = registry.ReadString(GameFiles.LayersKey, op.Target) ?? string.Empty;
                 var rest = now.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => !string.Equals(t, op.Key, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (op.Before is null && rest.All(t => t == "~"))
