@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../../src/Relight.Core/Relight.Core.csproj" />
-    <ProjectReference Include="../../src/Relight.Infrastructure/Relight.Infrastructure.csproj" />
-    <ProjectReference Include="../../src/Relight.Infrastructure.Windows/Relight.Infrastructure.Windows.csproj" />
+    <!-- Core, Infrastructure and Infrastructure.Windows come with the command line (H-B5). -->
     <ProjectReference Include="../../src/Relight.Cli/Relight.Cli.csproj" />
   </ItemGroup>
 </Project>

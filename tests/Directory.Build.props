@@ -2,12 +2,18 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!--
+      A test project opts in (H-B5): its name ends in ".Tests", or it is the end-to-end suite, or it sets
+      RelightTestProject itself. A new helper project under tests/ is no test executable unless it says so.
+      The choice is made here, in props, so xunit.v3's own props and targets see the settings as before.
+    -->
+    <RelightTestProject Condition="'$(RelightTestProject)' == '' And ('$(MSBuildProjectName.EndsWith(`.Tests`))' == 'True' Or '$(MSBuildProjectName)' == 'Relight.E2E')">true</RelightTestProject>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Relight.TestKit' And '$(MSBuildProjectName)' != 'Relight.Screens' And '$(MSBuildProjectName)' != 'Relight.E2E.Host'">
+  <PropertyGroup Condition="'$(RelightTestProject)' == 'true'">
     <OutputType>Exe</OutputType>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Relight.TestKit' And '$(MSBuildProjectName)' != 'Relight.Screens' And '$(MSBuildProjectName)' != 'Relight.E2E.Host'">
+  <ItemGroup Condition="'$(RelightTestProject)' == 'true'">
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)Relight.TestKit/Relight.TestKit.csproj" />
