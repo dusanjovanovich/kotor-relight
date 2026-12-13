@@ -148,8 +148,8 @@ Each check is a small class implementing `IDoctorCheck` and registered in
 the game; if it does and the game was not found, the runner reports it as skipped. A warning or
 failure always carries advice (a test enforces it).
 
-Sixteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `not-elevated`, `this-copy`,
-`game-found`, `exe-build`, `game-closed`, `other-mods`, `video-library`, `compat-mode`,
+Eighteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `not-elevated`, `this-copy`,
+`game-found`, `exe-build`, `game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`,
 `fault-tolerant-heap`, `settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`.
 
 | Id | Fails when | Warns when |
@@ -161,6 +161,8 @@ Sixteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `n
 | `exe-build` | exe unknown or missing | a known build that is not Steam's |
 | `game-closed` | - | the game is running |
 | `other-mods` | a conflicting mod is present | a loader is present |
+| `other-files` | - | `.asi` plugins in the game folder (other than Synchro's, which `other-mods` fails) or in `scripts\`, `plugins\`, `update\`; `opengl32.dll` or `atioglxx.dll` in the game folder; leftovers of an on-disk widescreen patch (`swkotor.bak*`, `hires_patcher.exe`, `swkotorc.undom1`, `.gui` files in `Override`, counted). Reads the game folder through `IFileSystem` (names only); never a refusal |
+| `flawless-widescreen` | - | a `FlawlessWidescreen` process is running now (`IProcessInspector`); `run` prints the same warning before it starts the game |
 | `compat-mode` | - | an old compatibility mode is set on the exe: an older Windows (`WIN*`, `VISTA*`, `NT4*`), `640X480`, `256COLOR` or `16BITCOLOR` (`GameFiles.IsCompatibilityMode`), per user (install takes it off) or for all users (warned only) |
 | `fault-tolerant-heap` | - | Windows' Fault Tolerant Heap is on for the exe (`FaultTolerantHeap` under AppCompatFlags\Layers, for this user or, read only, for all users); `--save-fix on` is then refused |
 | `settings-file` | - | `swkotor.ini` does not exist yet |

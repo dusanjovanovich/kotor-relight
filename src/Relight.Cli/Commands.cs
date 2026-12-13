@@ -375,6 +375,11 @@ public static partial class RelightApp
                 }
             }
 
+            if (host.Processes.IsRunning(FlawlessWidescreenCheck.ProcessName))
+            {
+                await host.Error.WriteLineAsync(FlawlessWidescreenCheck.Warning); // H-K3: said, not refused
+            }
+
             // Through Steam when Steam knows this folder as the game's; directly for any other copy.
             var viaSteam = state.Location.Source == LocationSource.Steam;
             var exePath = host.Files.Path.Combine(state.Location.Path!, exe);

@@ -6,6 +6,8 @@ HEALTH CHECKS
   [ok]   Game exe                     Steam build (wrapped by Steam, code identical to 1.03)
   [ok]   Game is closed               The game is not running.
   [ok]   Other mods                   No conflicting mods found.
+  [ok]   Other mods' files            No other plugins, OpenGL wrappers or patch leftovers.
+  [ok]   Flawless Widescreen          Flawless Widescreen is not running.
   [ok]   Video library                binkw32.dll is the game's own.
   [ok]   Windows compatibility mode   No old compatibility mode is set.
   [ok]   Fault Tolerant Heap          Windows' Fault Tolerant Heap is not switched on for the game.

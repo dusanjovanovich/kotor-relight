@@ -118,6 +118,8 @@ public static partial class RelightApp
         services.AddSingleton<IDoctorCheck, ExeBuildCheck>();
         services.AddSingleton<IDoctorCheck, GameNotRunningCheck>();
         services.AddSingleton<IDoctorCheck, ConflictsCheck>();
+        services.AddSingleton<IDoctorCheck, OtherFilesCheck>();
+        services.AddSingleton<IDoctorCheck, FlawlessWidescreenCheck>();
         services.AddSingleton<IDoctorCheck, VideoLibraryCheck>();
         services.AddSingleton<IDoctorCheck, CompatibilityModeCheck>();
         services.AddSingleton<IDoctorCheck, FaultTolerantHeapCheck>();

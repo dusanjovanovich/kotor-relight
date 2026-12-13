@@ -13,6 +13,8 @@
                                  binkw32Hooked.dll); K1 Modern Driver Compatibility (standalone).
                                  [38;2;138;143;152mRemove these first (use their own uninstall, or Steam's "Verify [0m
                                  [38;2;138;143;152mintegrity of game files").[0m
+  [1;38;2;96;165;250m✓[0m Other mods' files            No other plugins, OpenGL wrappers or patch leftovers.
+  [1;38;2;96;165;250m✓[0m Flawless Widescreen          Flawless Widescreen is not running.
   [1;38;2;96;165;250m✓[0m Video library                binkw32.dll is the game's own.
   [1;38;2;242;193;78m![0m Windows compatibility mode   Set on the exe: WINXPSP3.
                                  [38;2;138;143;152m'relight install' takes it off for you ('relight uninstall' puts it[0m

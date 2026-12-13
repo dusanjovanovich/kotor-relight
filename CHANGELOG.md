@@ -22,6 +22,11 @@ their tags are never pushed.
   it back (the value exactly as it was, when nothing else in it changed). Your other words and
   the high-DPI handling stay as they were. A mode set for all users is only warned about.
   A record with such a step is written in format 2, which an older Relight calls "newer".
+- `doctor` has two more checks, both warnings only: `other-files` lists `.asi` plugins (in the
+  game folder and in `scripts\`, `plugins\`, `update\`), `opengl32.dll` or `atioglxx.dll` in the
+  game folder, and leftovers of a widescreen patch made on disk (`swkotor.bak*`,
+  `hires_patcher.exe`, `swkotorc.undom1`, `.gui` files in `Override`); `flawless-widescreen`
+  warns while Flawless Widescreen is running, and `run` says the same before it starts the game.
 
 ### Security
 

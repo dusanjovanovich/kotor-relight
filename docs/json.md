@@ -187,9 +187,9 @@ Each check:
 | `advice` | string or null | What to do. Always present for `Warn` and `Fail` |
 
 The ids of `doctor`, in order: `platform`, `not-elevated`, `this-copy`, `game-found`, `exe-build`,
-`game-closed`, `other-mods`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
+`game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
 `settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`
-(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated` in 1.0.0-rc.6; added
+(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated`, `other-files` and `flawless-widescreen` in 1.0.0-rc.6; added
 checks, so `schemaVersion` stays `1`).
 
 The ids of `verify`, in order: `install`, then, only when an install record can be read,

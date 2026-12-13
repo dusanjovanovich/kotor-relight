@@ -44,7 +44,7 @@ public class BehaviourTests
 
         using var json = JsonDocument.Parse(result.Out);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks");
-        Assert.Equal(16, checks.GetArrayLength());
+        Assert.Equal(18, checks.GetArrayLength());
         Assert.All(checks.EnumerateArray(), c => Assert.Equal(c.GetProperty("id").GetString() == "last-run" ? "Skip" : "Pass", c.GetProperty("status").GetString()));
         Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
     }
@@ -1197,6 +1197,21 @@ public class BehaviourTests
         await unknown.Files.File.WriteAllBytesAsync(unknown.InGame("swkotor.exe"), FakeExe.Build(FakeExeLayout.Clean, seed: 99), TestContext.Current.CancellationToken);
         Assert.Equal(3, (await CliRunner.Run(unknown, ["run"])).ExitCode);
         Assert.Empty(unknown.Launcher.Started);
+    }
+
+    [Fact]
+    public async Task Run_warns_when_flawless_widescreen_is_running_and_still_starts_the_game()
+    {
+        // H-K3 (M5e A4): two programs changing the game's size from two sides; a warning, not a refusal.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        game.Processes.Running.Add("FlawlessWidescreen");
+
+        var result = await CliRunner.Run(game, ["run", "--no-wait"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Flawless Widescreen is running", result.Out + result.Error, StringComparison.Ordinal);
+        Assert.Single(game.Launcher.Started);
     }
 
     [Fact]
