@@ -332,7 +332,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             notes.Add("This exe's import table shows none of the Windows calls the loader waits for at start. Widescreen may arrive too late; 'relight verify' will say after the first start.");
         }
 
-        notes.Add($"The game's own menus and HUD keep their size for now: at {size} they are small and centred. Rescaling them comes in a later version.");
+        notes.Add($"The game's own menus and HUD keep their size for now: at {size} they are small and centred. '--ui-scale auto' enlarges the full-screen menus (experimental).");
         return size;
     }
 

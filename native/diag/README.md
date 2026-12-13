@@ -1,6 +1,8 @@
 # Diagnostic build: the save-leak question
 
-This is **not** part of Relight as it ships. It is a one-off tool for the owner's PC.
+This is **not** part of Relight as it is installed, and the save-leak fix it asks about is not in
+version 1. It is a one-off tool for someone who wants to help answer one question. Like the
+rest of Relight's native code it has, as of 2026-12-13, never been run.
 
 ## The question
 
@@ -22,7 +24,9 @@ Nothing else is different. It does not change the game any more than the normal 
 1. Relight must be installed (`relight install`).
 2. Copy `binkw32.dll` from this folder over the one in the game folder.
 3. Start the game from Steam, wait for the main menu, quit.
-4. Send back `relight\diag-saveleak.txt` from the game folder.
+4. Send `relight\diag-saveleak.txt` from the game folder: attach it to an issue at
+   https://github.com/OWNER/kotor-relight/issues/new/choose , or send it together with the zip
+   that `relight report` makes. The file is not put into that zip by itself.
 5. Run `relight install` again: it puts the normal loader back. (`relight verify` will say the
    install is not as recorded until you do.) Delete `relight\diag-saveleak.txt`.
 

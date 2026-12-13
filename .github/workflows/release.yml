@@ -107,7 +107,8 @@ jobs:
           $file = Get-Item "artifacts/upload/relight-$env:VERSION.spdx.json"
           if ($file.Length -eq 0) { throw 'The bill of materials is empty.' }
           $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          Add-Content artifacts/upload/SHA256SUMS.txt ("{0}  {1}" -f $hash, $file.Name)
+          $sums = (Resolve-Path artifacts/upload/SHA256SUMS.txt).Path
+          [IO.File]::AppendAllText($sums, ("{0}  {1}`n" -f $hash, $file.Name)) # Unix line ends, like the rest of the file
           Get-Content artifacts/upload/SHA256SUMS.txt
       - name: Build provenance for every file
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

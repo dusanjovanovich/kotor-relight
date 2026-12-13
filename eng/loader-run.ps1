@@ -1,12 +1,11 @@
 #!/usr/bin/env pwsh
 # Runs the loader for real: inside the stand-in game built by eng/native.ps1.
-# On Windows the programs run directly; elsewhere they need Wine (a 32-bit capable build).
+# It runs on Windows only. (Wine on the development Mac was tried and dropped: docs/testing.md.)
 # Where neither is available the test says SKIPPED and succeeds, so it never hides as a pass.
 # Only our own stand-ins run here: never the real game, never Synchro's file.
 # It has never run on the development Mac. Its first real run is on a Windows machine.
 #   pwsh eng/loader-run.ps1            run every scenario
 #   $env:RELIGHT_REQUIRE_NATIVE = '1'  on Windows: not being able to run is a failure
-#   $env:RELIGHT_WINE = '/path/wine'  use this Wine
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 $self = Join-Path $RepoRoot 'native/build/selftest'
@@ -16,12 +15,7 @@ if (-not (Test-Path "$self/fakegame.exe")) {
     exit 0
 }
 
-$wine = $null
-if (-not $IsWindows) {
-    $candidates = @($env:RELIGHT_WINE, 'wine', 'wine64', '/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine') | Where-Object { $_ }
-    $wine = $candidates | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
-    if (-not $wine) { Write-Output 'loader-run: SKIPPED (no Wine on this machine; the loader has NOT been run here)'; exit 0 }
-}
+if (-not $IsWindows) { Write-Output 'loader-run: SKIPPED (this is not Windows; the loader has NOT been run here)'; exit 0 }
 
 $work = Join-Path $RepoRoot 'native/build/selftest-run'
 function Scenario {
@@ -32,7 +26,7 @@ function Scenario {
         & $Arrange
         Push-Location $work
         try {
-            if ($IsWindows) { $output = & ./fakegame.exe $Mode 2>&1 } else { $output = & $wine fakegame.exe $Mode 2>&1 }
+            $output = & ./fakegame.exe @($Mode -split ' ') 2>&1
             $code = $LASTEXITCODE
         } finally { Pop-Location }
         $global:LASTEXITCODE = 0

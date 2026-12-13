@@ -1,8 +1,8 @@
 # Third-party notices
 
-Relight's own code is GPL-3.0-only. This file lists everything else that ships in a release, or will.
+Relight's own code is GPL-3.0-only. This file lists everything else that ships in a release.
 
-## In the command-line tool today
+## In the command-line tool
 
 | Component | Licence | Source |
 |---|---|---|
@@ -21,22 +21,34 @@ Microsoft.CodeAnalysis.BannedApiAnalyzers (MIT), Microsoft.Testing.Extensions.Co
 | Component | Licence | How it ships |
 |---|---|---|
 | K1 Modern Driver Compatibility 2.0.1 (Synchro), standalone build | MPL-2.0 | The unmodified binary from the author's release, inside `relight.exe`, checked against the SHA-256 in `third_party/k1dc/MANIFEST.json`. Source: https://codeberg.org/Synchro/kotor-modern-driver-compatibility . Its licence and its own third-party notices are in `third_party/k1dc/`, in the release zip under `licenses/`, and written to `relight\LICENSES.txt` in the game folder. |
-| Texture Bucket Memory Safety 1.0.0 and Grass Buffer Double Free 1.0.0 (VexFlint), from KotOR Patch Manager | MIT, Copyright (c) 2025 Lane Dibello and KotOR Patch Manager contributors | The patch bytes are copied into Relight's loader (`native/loader/memfix.c`). The unchanged definitions and the licence are in `third_party/kpm-patches/`. |
+| Texture Bucket Memory Safety 1.0.0 and Grass Buffer Double Free 1.0.0 (VexFlint), from KotOR Patch Manager | MIT, Copyright (c) 2025 Lane Dibello and KotOR Patch Manager contributors | The patch bytes are copied into Relight's loader (`native/loader/patches.c`). The unchanged definitions and the licence are in `third_party/kpm-patches/`. |
 | The list of Bink function names (KotOR Patch Manager's proxy) | MIT, as above | Used in `native/loader/proxy.def`. |
 
 Relight's own loader (`binkw32.dll`) is GPL-3.0-only, like the rest of Relight.
 
-## Planned (not in the repository yet)
+## Where the licence texts are
 
-| Component | Licence | How it will ship |
+| Place | What is there |
+|---|---|
+| The release zip, next to `relight.exe` | `LICENSE` (GPL-3.0, Relight itself), `NOTICE.md`, this file, `CREDITS.md`, and `SOURCE.txt`, which names the exact commit the exe was built from and where the source is |
+| The release zip, `licenses/` | `K1-Modern-Driver-Compatibility-MPL-2.0.txt` and `K1-Modern-Driver-Compatibility-THIRD-PARTY-NOTICES.txt` (Synchro's fix and its own notices); `KotOR-Patch-Manager-MIT.txt`; `dotnet-runtime-LICENSE.txt` and `dotnet-runtime-THIRD-PARTY-NOTICES.txt` (from the .NET runtime pack inside the exe); `NuGet-packages-MIT.txt` (each package compiled into the exe, with version, authors and copyright, and the MIT text) |
+| The game folder, after install | `relight\LICENSES.txt`: the texts for the files Relight installs there |
+| The tool | `relight about --licenses` prints the same texts |
+| The source | `third_party/`, each folder with its licence and, for a pinned file, a manifest |
+
+`eng/pack.ps1` reads the package list from the lock file and stops if a package declares any
+licence other than MIT, so this file and the zip cannot drift apart unnoticed.
+
+## Not in version 1
+
+Named in earlier plans; nothing of these is in the repository or in a release.
+
+| Component | Licence | Status |
 |---|---|---|
-| KMRP source files (RaymanGT) | GPL-3.0 | Reused source, each file marked with its origin and our changes |
-| High FPS Fixes (D3M0) | MIT | Unmodified, optional |
-| LZMA SDK (Igor Pavlov) | public domain | Only if the font files need it |
-| KMRP "HD Original" fonts (RaymanGT) | SIL OFL 1.1 | Font images, the one exception to "no custom images" |
+| KMRP source files (RaymanGT) | GPL-3.0 | None reused. Relight's code is its own, written from KMRP's published research and documented addresses |
+| High FPS Fixes (D3M0) | MIT | Not included |
+| KMRP "HD Original" fonts (RaymanGT) | SIL OFL 1.1 | Not included; no custom images ship |
+| LZMA SDK (Igor Pavlov) | public domain | Not needed |
 
-Not reused, because their authors gave permission to KMRP only: the HD menu art, the HD icon pack and
-the party portraits. See docs/credits-and-licences.md.
-
-The full licence texts of the installed components travel with them: see `third_party/` in the
-source, `licenses/` in the release zip, and `relight\LICENSES.txt` after install.
+Not reusable in any case, because their authors gave permission to KMRP only: the HD menu art,
+the HD icon pack and the party portraits. See docs/credits-and-licences.md.

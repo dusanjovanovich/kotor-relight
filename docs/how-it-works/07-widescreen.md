@@ -1,7 +1,10 @@
 # 7. Widescreen
 
-Status: written 2026-12-12 (M1), the engine half expanded the same day for M3. The interface half (menus,
-HUD, fonts) is still short and is **expanded in M4**. The engine facts are upstream's. Relight's own
+Status: written 2026-12-12 (M1), the engine half expanded the same day for M3; status brought up to date
+2026-12-13 (M5). The interface half (menus, HUD, fonts) describes what upstream worked out. What Relight
+itself built for the interface is an experimental scaler for full-screen menus, in
+[chapter 10](10-how-the-interface-is-drawn.md); the HUD, sharp fonts and full-size movies are **not in
+version 1**, and where this chapter says "M4" about them, read "not built". The engine facts are upstream's. Relight's own
 widescreen change is built, inspected and unit-tested, and has **not been run**: not on Windows, not under
 Wine, not in the game. The owner tests on the PC.
 
@@ -102,10 +105,11 @@ Three of its interface groups also derive from a project that has no licence, wh
 
 - The 3D view fills the screen at its real size.
 - Menus, the HUD and text are the game's own, at their original pixel size: small and in the middle at
-  1920x1080 and 1920x1200, **tiny at 3840x2160**. Playable at the first two; at 4K it is a preview until M4.
+  1920x1080 and 1920x1200, **tiny at 3840x2160**. That is what the design expects; none of it has been seen.
+  The experimental scaler (chapter 10) enlarges the full-screen menus only.
 - Movies behave as in the original game: the screen switches to 640x480 for each video and back. It works,
   and it can flicker. Playing them at the full size needs a larger group of changes that upstream has an
-  open "black movies" report for; Relight has deferred it until after the first run on a real PC.
+  open "black movies" report for; it is not in version 1.
 
 ### Three sizes, for now
 
@@ -115,7 +119,7 @@ leaves the size alone.
 
 | Rule | Why |
 |------|-----|
-| Only 1920x1080, 1920x1200 and 3840x2160 are accepted | With its own HUD layout the game is known to fit these. Other sizes are refused with the reason, until M4 |
+| Only 1920x1080, 1920x1200 and 3840x2160 are accepted | With its own HUD layout the game is known to fit these. Other sizes are refused with the reason. Version 1 has these three |
 | The screen must offer the size at 32-bit colour | Otherwise the game would fall back near 800x600 |
 | The refresh rate written is one the screen offers at that size: 60 if offered, else the nearest | The same fallback. This also corrected M2, which always wrote 60 |
 | `swkotor.ini` must exist and be writable | The size lives there. Refused, not skipped |
@@ -225,8 +229,9 @@ that the engine computes a letter's size on screen from these numbers, not from 
 
 So text can be scaled by changing the TXI numbers as the game reads them (hook at `0x00422CC1`), with no
 new art. The cost: the same small image is stretched. At `s = 3` (2160 lines) it looks blurry. Sharp text at
-4K needs larger font images. Relight's plan (M4) is to use KMRP's own "HD Original" font set, which is under
-an open font licence; it is the one planned exception to "no custom images".
+4K needs larger font images. KMRP's own "HD Original" font set, which is under an open font licence, was
+considered for that. It is not in version 1: Relight enlarges the game's own fonts pixel for pixel, and
+ships no images.
 
 ## The old way and the in-memory way
 
@@ -294,11 +299,11 @@ first use in upstream's cache building, which the new design must avoid.
 | Movies | Upstream has an open report of black movies on one Windows 7 / AMD setup. |
 | Arithmetic at our sizes | Our code review found no number overflow at 3840x2160 and no rounding fault specific to 1920x1200. That was reading, not running. |
 
-## After M4's first wave
+## What Relight built for the interface
 
 The game's full-screen menus and its text can be enlarged by a whole number with
-`--ui-scale auto`: [chapter 10](10-how-the-interface-is-drawn.md) explains how, and which screens
-are not covered yet.
+`--ui-scale auto`, an experimental option: [chapter 10](10-how-the-interface-is-drawn.md) explains
+how, and which screens are not covered. Built; not yet run in the game.
 
 ## How we know
 
@@ -330,7 +335,7 @@ are not covered yet.
 | The "Screen" check in `relight doctor` | Relight source: `ScreenCheck`; `WidescreenTests.Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to` | Tested on a fake game |
 | Reading the screen's modes on Windows (`EnumDisplaySettings`) | Relight source: `WindowsDisplayModes` | Our own code, read; not yet run on a Windows PC |
 | Three of KMRP's interface groups derive from an unlicensed project | Our reading of KMRP's notes on the dialogue bars, list rows and minimap | No - from upstream docs |
-| Full-size movies deferred; interface in M4; HD Original fonts | Relight plan | Not built yet |
+| Full-size movies, the HUD and HD fonts are not in version 1; the interface scaler is experimental | Relight plan (`docs/open-questions.md`, closed questions 14, 17, 18) | Decided, not built |
 
 Previous: [6. Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md) |
 Next: [8. How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md)

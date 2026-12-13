@@ -186,7 +186,7 @@ in place these settings can be turned on again.
 | Anti-aliasing with a non-default brightness setting | KMRP had a black screen in this combination and traced it to its own off-screen frame code, which Relight does not have. Not expected here; not tested. |
 | A scene hang on AMD | One upstream report (KMRP issue 78) suspects the fix's 2.0 changes. Unverified. |
 
-The first real test is the owner's, with the v0.1.0 zip. Until then, treat this chapter as a description of
+The first real test is the owner's, with the 1.0.0-rc.1 zip (`docs/testing.md`). Until then, treat this chapter as a description of
 what should happen. The fix's own issue tracker had no entries, open or closed, on 2026-12-12.
 
 ## How we know

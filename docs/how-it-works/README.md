@@ -1,12 +1,13 @@
 # How it works: a learning series
 
-Status: written 2026-12-12 during milestone M1, updated the same day for M2 and M3. Relight is not finished.
-The command-line tool can install, verify and remove the first fixes (the loader, the Intel graphics fix and
-four crash guards) and, since M3, make the engine run at the screen's own size (`--resolution`); the
-interface is not rescaled yet (M4). Everything else in this series is either "how this kind of modding
-works" or "what Relight will do (planned for milestone Mx)". The installer is tested against a fake game
-only. The code that runs inside the game is built, inspected and unit-tested, and has not been run: not on
-Windows, not under Wine. Nothing here has been run by us in the real game; the owner tests on the PC.
+Status: written 2026-12-12 during milestone M1, updated for M2 to M4, and brought up to date on 2026-12-13
+for M5 (version 1.0.0-rc.1). Ten chapters. The command-line tool is built: it installs, verifies and removes
+the loader, the Intel graphics fix and four crash guards, can make the engine run at one of three screen
+sizes (`--resolution`), and has an experimental scaler for the game's full-screen menus (`--ui-scale`).
+Everything else in this series is "how this kind of modding works". The installer is tested against a fake
+game only. The code that runs inside the game is built, inspected and unit-tested, and has never been run:
+not on Windows, not anywhere. Nothing here has been run by us in the real game; the owner tests on the PC
+(milestone M6).
 
 This series is for a software developer who has never modded a game. After reading it you should understand
 how an old Windows game is changed without its source code, how this particular game (Star Wars: Knights of
@@ -24,10 +25,10 @@ Read the chapters in order the first time. Each one builds on the terms of the o
 | 4 | [Getting code into the game](04-getting-code-into-the-game.md) | The `binkw32.dll` proxy, Relight's own loader, and why it replaced upstream's | full |
 | 5 | [Hooks and byte patches](05-hooks-and-byte-patches.md) | How running code is changed and made safe; the crash guards and the size check as worked examples; why no thread pausing; the crash guard | full |
 | 6 | [Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md) | Missing lighting, fog, reflections, broken grass; Synchro's fix and how Relight ships it | full |
-| 7 | [Widescreen](07-widescreen.md) | What the engine assumes about screen size, the one change M3 makes, and what the interface still needs | engine half full; interface half short, expanded in M4 |
+| 7 | [Widescreen](07-widescreen.md) | What the engine assumes about screen size, the one change Relight makes, and what a full-size interface would need | engine half full; the interface half is upstream's account, see chapter 10 for what Relight built |
 | 8 | [How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md) | Method, tools, what is proven and what is only inferred | full |
-| 9 | [What Relight changes on your PC](09-what-relight-changes-on-your-pc.md) | The exact inventory, the commands and `--resolution`, the journal, how undo decides, the crash guard | full |
-| 10 | [How the game draws its interface](10-how-the-interface-is-drawn.md) | Menus as small drawings centred on a big screen, how Relight enlarges them, how the game ends up calling Relight, what the first wave leaves out | first wave (M4) |
+| 9 | [What Relight changes on your PC](09-what-relight-changes-on-your-pc.md) | The exact inventory, the commands and their options, the journal, how undo decides, `--purge`, the report, the crash guard | full |
+| 10 | [How the game draws its interface](10-how-the-interface-is-drawn.md) | Menus as small drawings centred on a big screen, how Relight enlarges them, how the game ends up calling Relight, what it leaves out | full for what is built: experimental, full-screen menus only |
 
 If you only want to know whether the tool is safe to run, read chapter 9 first and come back.
 
@@ -36,7 +37,7 @@ If you only want to know whether the tool is safe to run, read chapter 9 first a
                                                                                           │
                               ┌───────────────────────────────────────────────────────────┤
                               ▼                                                           ▼
-                    6 the Intel graphics fix (M2)                       7 widescreen (engine M3, interface M4)
+                    6 the Intel graphics fix (M2)                       7 widescreen (M3) ──► 10 the interface (M4)
                               │                                                           │
                               └────────────────────────┬──────────────────────────────────┘
                                                        ▼
@@ -45,13 +46,17 @@ If you only want to know whether the tool is safe to run, read chapter 9 first a
 
 ## Milestones named in the chapters
 
-| Milestone | Result | State on 2026-12-12 |
+| Milestone | Result | State on 2026-12-13 |
 |-----------|--------|---------------------|
 | M1 | Foundation: repository, docs, read-only `relight status` / `relight doctor` / `relight about` | done |
 | M2 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | built; not yet run on Windows |
 | M3 | Widescreen engine: the size check, the start gate, the crash guard, `--resolution` | built; not yet run on Windows |
-| M4 | Menus, HUD and fonts at any size | planned |
-| M5 | Hardening and release | planned |
+| M4 | The interface scaler for full-screen menus, `--ui-scale` (experimental). HUD, main menu, popups, dialogue and sharp fonts are not built | built; not yet run on Windows |
+| M5 | Release candidate 1.0.0-rc.1: `relight report`, `--purge`, the release files, everything for publishing | built; not yet run on Windows; nothing published |
+| M6 | The owner's first test on a real PC, fixes from it, publishing | planned |
+
+Where a chapter says "planned for M4" or "M5" about something in this table's "not built" lists (the HUD,
+sharp fonts, full-size movies, other sizes), read it as "not in version 1".
 
 ## Glossary pointer
 
@@ -94,7 +99,7 @@ Sources are named in one of three ways:
 | Built and inspected; not yet run inside a game | Our native code: compiled for 32-bit Windows and its file examined (imports, exports), but never started. |
 | No - code reading only | We read upstream's source code ourselves and did not run it. |
 
-As of 2026-12-12 the only rows that say "Yes" are about files we inspected without running them (the pinned
+As of 2026-12-13 the only rows that say "Yes" are about files we inspected without running them (the pinned
 graphics fix's fingerprint and export list). We have not run the real game with any change, and we have not
 opened a real `swkotor.exe` in any tool. When a later milestone verifies a fact, its row is updated in
 the same commit.

@@ -135,7 +135,8 @@ Third-party parts and their licences: THIRD_PARTY_NOTICES.md and the licenses fo
     Remove-Item -Recurse -Force $diag
 
     $lines = Get-ChildItem $Output -Filter *.zip | Sort-Object Name | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
-    Set-Content (Join-Path $Output 'SHA256SUMS.txt') $lines
+    # Unix line ends on every build machine, so 'sha256sum -c' accepts the file anywhere.
+    [IO.File]::WriteAllText((Join-Path (Resolve-Path $Output) 'SHA256SUMS.txt'), (($lines -join "`n") + "`n"))
     Write-Output $lines
 }
 StopIfFailed

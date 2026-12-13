@@ -1,9 +1,10 @@
 # Safety
 
 Relight changes how another program runs on someone's daily PC. This page says what could go
-wrong, what the design does about it, and what enforces each rule. Rules marked "from M3" are
-decided and not yet built. One thing no rule can replace: as of 2026-12-12 the part that runs
-inside the game has not been run inside the game. See [testing.md](testing.md).
+wrong, what the design does about it, and what enforces each rule. Every rule on this page is
+built. One thing no rule can replace: as of 2026-12-13 (version 1.0.0-rc.1) the part that runs
+inside the game has never been run, inside the game or anywhere else, and the tool has only
+been tested against a simulated PC. See [testing.md](testing.md).
 
 ## What could go wrong
 
@@ -13,6 +14,7 @@ inside the game has not been run inside the game. See [testing.md](testing.md).
 | The damage cannot be undone | Original files overwritten without a copy | Backups outside the game folder; `restore` replays the journal backwards |
 | The user's Windows is affected | A machine-wide setting changed; admin rights used | Per-user only; no administrator rights, ever |
 | The tool is mistaken for malware | Packed exe, DLL injection, network calls | Plain unpacked exe, source in the open, no network, provenance for every release |
+| A bug report gives a person away | A log with the user's name in a folder path, posted in public | `relight report` replaces user, home folder and PC names; nothing is ever sent by the tool |
 | The tool *is* a supply-chain risk | A dependency or bundled binary is swapped | Locked dependencies, pinned fingerprints, builds from tagged source in public |
 | Saves are lost | A crash loop after a bad patch corrupts a save | Saves are backed up before the first install; crash-loop guard |
 
@@ -32,12 +34,13 @@ code (not another mod's proxy), and every function it offers must be one Relight
 *Enforced by:* `GameTests.One_changed_byte_makes_the_exe_unknown`; `ChangeTests.Install_refuses_and_touches_nothing`
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E
 test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `all_sites_stock`
-(exercised by `eng/wine-test.ps1`, scenario "one site is one byte off").
+(exercised by `eng/loader-run.ps1`, scenario "one site is one byte off"; written, not yet run).
 
 ### 2. Read-only means read-only
 
 `status`, `doctor`, `verify` and `about` change no file, setting or registry value. Their only
-side effect is a line in Relight's own log.
+side effect is a line in Relight's own log. `report` reads the same things and writes one more
+file: the zip, where the user says or on the Desktop (rule 11).
 
 *Enforced by:* `BehaviourTests.Commands_change_nothing_in_the_game_folder_and_write_only_their_log`
 and `EndToEndTests.No_command_changes_a_single_byte_of_the_game_or_steam_folders`.
@@ -86,6 +89,9 @@ folder, the user's own registry hive (one compatibility value), and Relight's da
 HKLM, never system folders, never antivirus settings. Relight will never suggest adding an
 antivirus exclusion.
 
+One exception, asked for by name: `relight report` writes its zip to the Desktop folder, or
+to the place given with `--output`. It never overwrites a file that is already there.
+
 ### 6. No network
 
 No downloads, no update check, no telemetry, no crash upload. Everything the tool needs is inside
@@ -96,15 +102,20 @@ shipped code) and `ArchitectureTests.No_shipped_assembly_references_networking`.
 
 ### 7. Bundled binaries are pinned
 
-Anything not built from source in this repository (Synchro's graphics fix, later the optional
-frame-rate fix) is listed with its version, origin, licence and SHA-256
+Anything not built from source in this repository (in version 1: Synchro's graphics fix, and
+nothing else) is listed with its version, origin, licence and SHA-256
 (`third_party/k1dc/MANIFEST.json`). The tool checks its own payload against that list before
 installing it, and the loader checks the installed file again, against a fingerprint compiled into
 it, every time the game starts. It will load nothing else ([ADR 0011](adr/0011-bundled-binary.md)).
 
 *Enforced by:* `FileFormatTests.The_pin_compiled_into_the_loader_is_the_manifest_fingerprint_of_the_bundled_file`
 and `The_bundled_payload_is_readable_checked_and_carries_its_licences`; `eng/native.ps1`
-("loader carries the pinned fingerprint"); `eng/wine-test.ps1` ("fix file changed by one byte").
+("loader carries the pinned fingerprint"); `eng/loader-run.ps1` ("fix file changed by one byte").
+
+The loader itself is pinned the other way round: `native/LOADER.lock` holds the SHA-256 of the
+loader that was reviewed and the compiler version that produces it. `eng/pack.ps1` builds the
+loader afresh and packs nothing if it is not that one; a changed loader needs
+`pwsh eng/native.ps1 -UpdateLock` and a reason in the commit message.
 
 ### 8. Fail whole, fail loud
 
@@ -121,14 +132,14 @@ and the loader share. And it is applied only if the loader got in before the gam
 (the start gate, [ADR 0013](adr/0013-start-gate.md)); otherwise it is left out for that start
 and reported as "too late". No thread of the game is ever paused from outside.
 
-*Enforced by:* `apply_group` in `native/loader/loader.c`; `native/tests/host_tests.c` (a size off
+*Enforced by:* `apply_group` in `native/loader/apply.c`; `native/tests/host_tests.c` (a size off
 the list builds nothing; golden bytes for the three sizes);
 `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes`; scenarios in
-`eng/wine-test.ps1`.
+`eng/loader-run.ps1`.
 
 ### 8a. Code of ours that the game calls (the interface scaler)
 
-From M4 the game calls three functions of Relight's from inside its own: when a panel has
+With the experimental interface scaler switched on, the game calls three functions of Relight's from inside its own: when a panel has
 finished loading, when a font's settings were read, and (for the log only) when a panel starts
 loading. The rules for them, each enforced by a unit test against made-up memory:
 
@@ -151,7 +162,8 @@ loader": the built DLL is disassembled and searched).
 ### 9. Kill switch and crash guard
 
 `enabled=0` in `relight\relight.cfg` turns the loader off without uninstalling; a missing or
-unreadable file means off.
+unreadable file means off. `k1dc=0`, `memfix=0` and `ui=0` switch off the graphics fix, the
+crash guards and the interface scaler one by one.
 
 The loader also guards against a start that dies with its changes in. Before it changes anything
 it writes `applying` to its log; after half a minute `healthy`; on a normal close `exit`. If the
@@ -189,8 +201,36 @@ the saved size is not a mode of the screen now connected.
 ### 10. Nothing of the game in the repository
 
 No game files, no real game bytes, not even in tests. Fixtures are synthetic
-(`tests/Relight.TestKit/FakeExe.cs`). The reference copy of KMRP on the owner's Desktop is
-untrusted input: it is read, never built or run.
+(`tests/Relight.TestKit/FakeExe.cs`). The reference copy of KMRP is a local read-only copy
+outside the repository. It is untrusted input: it is read, never built or run.
+
+### 11. What is left behind, and what leaves the PC
+
+After `uninstall` or `restore`, two things of Relight's stay on the PC, in
+`%LOCALAPPDATA%\Relight`: the copy of the saves made before the first install, and Relight's
+own logs. The output says where they are. They stay because a copy of someone's saves is not
+Relight's to delete unasked.
+
+`--purge` also removes Relight's record and logs for the game. `--delete-saves-backup`, which
+is only accepted together with `--purge`, also deletes that copy of the saves. Both are shown
+as steps of the plan and need the same yes as every change. After both, nothing of Relight is
+left on the PC: once no game has a record or a saves copy in the data folder, the tool's own
+daily logs and the empty folder go last, and nothing is written after that. With `--purge`
+alone the saves copy stays, and so do those daily logs. The saves in the
+game folder are never touched by any command. Purge refuses to remove the record of a game in
+which Relight is still installed.
+
+Nothing leaves the PC by Relight's doing. `relight report` writes one zip to the user's own
+disk and sends nothing. Before anything goes into the zip, the user name, the home folder and
+the PC name are replaced by `<user>`, `<home>` and `<pc>`, and any other account's folder
+under `Users` by `<user>`. The command lists every file it put in, and tells the user to look
+before attaching the zip anywhere. A report is something people post in public: it must not
+name them. What it cannot promise: a game folder path outside the home folder is kept as it is.
+
+*Enforced by:* `RemovalTests.Purge_removes_the_record_and_keeps_the_saves_copy_unless_told_otherwise`,
+`Purge_with_the_saves_copy_leaves_nothing_of_relight_on_the_pc`,
+`Purge_refuses_to_drop_the_record_of_a_game_that_is_still_installed` and
+`Names_are_taken_out_of_a_report`; the snapshots `uninstall.purge.*.txt`.
 
 ## Mistakes this design is built not to repeat
 
@@ -214,6 +254,9 @@ read-through of KotOR Patch Manager's runtime, 2026-12-12):
 
 ## For releases
 
-Unpacked, uncompressed, untrimmed single exe; version resource and manifest; SHA-256 checksums;
-software bill of materials; build provenance; a VirusTotal check by the owner before announcing.
-See [releasing.md](releasing.md).
+Unpacked, uncompressed, untrimmed single exe; version resource, icon and manifest; a loader
+whose fingerprint is locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of
+everything inside; and, for a public release, a software bill of materials and build
+provenance. Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft Defender scan
+by the owner before publishing; an upload to VirusTotal is the owner's decision.
+See [releasing.md](releasing.md) and [publishing.md](publishing.md).

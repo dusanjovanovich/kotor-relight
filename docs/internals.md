@@ -3,19 +3,23 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
+State on 2026-12-13 (version 1.0.0-rc.1): the .NET side is checked by unit tests on a simulated
+PC; the native side is built, inspected and unit-tested in its portable parts, and has never
+been run.
+
 ## Solution layout
 
 | Project | Holds | May reference |
 |---|---|---|
-| `src/Relight.Core` | Game profile, readers, locator, inspector, doctor checks, the change engine, ports | packages only |
+| `src/Relight.Core` | Game profile, readers, locator, inspector, doctor checks, the planners and the change engine, the report builder, ports | packages only |
 | `src/Relight.Infrastructure` | Environment, log file, embedded payload, lock file, simulations for non-Windows | Core |
-| `src/Relight.Infrastructure.Windows` | Registry and process adapters | Core |
+| `src/Relight.Infrastructure.Windows` | Registry, process and screen-mode adapters | Core |
 | `src/Relight.Cli` | Composition root, commands, drawing, JSON | all of the above |
 | `tests/Relight.TestKit` | `FakeGame`, `FakeExe`, fake ports | Core |
 | `tests/Relight.Core.Tests`, `Relight.Cli.Tests` | In-process tests | what they test + TestKit |
 | `tests/Relight.E2E` | Runs the built program as a process | TestKit |
 | `tests/Relight.Screens` | Draws the real UI against a fake PC for screenshots | Cli, TestKit |
-| `native/` | 32-bit C: the loader, a stand-in game for testing it, unit tests | - |
+| `native/` | 32-bit C: the loader, a stand-in game for testing it, unit tests; `LOADER.lock` | - |
 | `third_party/` | Pinned files that ship or are copied from; never edited | - |
 
 Shared build settings are in `Directory.Build.props`: nullable, warnings as errors,
@@ -89,7 +93,8 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file |
 | `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`. Reads the loader's and the fix's logs |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal |
-| `ChangeEngine` | `Install`, `Remove` (undo, newest first), `ForOrphan` (a journal for files found without one). `Checkpoint` is the hook tests crash from |
+| `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copy and the logs, and with `--purge` the data to remove. Only reads |
+| `ChangeEngine` | `Install`, `Remove` (undo, newest first), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copy for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
 | `Verifier`, `LastRun` | What `relight verify` checks |
 | `IniEditor` | Changes one value and keeps every other byte: handled as bytes, line endings kept |
 
@@ -109,6 +114,13 @@ differently carries that value as `Prior`, for files and for settings, so a cras
 versions leaves nothing unowned. If the loader's crash guard has a strike, the plan gains a step
 and install removes the loader's log.
 
+**Removal.** `uninstall` and `restore` take `--purge` and, only with it,
+`--delete-saves-backup`. Without `--purge` the copy of the saves and Relight's logs stay in the
+data folder, and the plan's notes say where. With `--purge` alone the saves copy stays, and
+with it the tool's daily logs (`TidyDataFolder` leaves the data folder alone while any game has
+something in it). With both, nothing of Relight is left on the PC; the command's own log line
+is then not written, so that nothing is created after the tidy-up.
+
 Relight's states:
 
 | State | Means | `install` does | `uninstall` does |
@@ -127,9 +139,14 @@ Each check is a small class implementing `IDoctorCheck` and registered in
 the game; if it does and the game was not found, the runner reports it as skipped. A warning or
 failure always carries advice (a test enforces it).
 
+Thirteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
+`game-found`, `exe-build`, `game-closed`, `other-mods`, `video-library`, `compat-mode`,
+`settings-file`, `game-path`, `screen`, `relight`, `last-run`.
+
 | Id | Fails when | Warns when |
 |---|---|---|
 | `platform` | - | not on Windows (simulation) |
+| `this-copy` | this is a developer build without the loader, or a bundled file does not match its fingerprint | - |
 | `game-found` | the game was not found | - |
 | `exe-build` | exe unknown or missing | a known build that is not Steam's |
 | `game-closed` | - | the game is running |
@@ -142,7 +159,28 @@ failure always carries advice (a test enforces it).
 | `last-run` | the crash guard has switched Relight off (two bad starts in a row) | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
 | `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (skipped where the screen cannot be read) |
 
-`other-mods` now fails on a second copy of the graphics fix in the game folder.
+`other-mods` also fails on a second copy of the graphics fix in the game folder.
+
+## Reports
+
+`relight report [--output <file>]` reads and writes one zip; it changes nothing else.
+`ReportBuilder` (Core) collects the entries, `ReportWriter` (Cli) writes the zip and prints the
+list.
+
+| Entry in the zip | From |
+|---|---|
+| `about.txt` | The version, whether this is a developer build, each bundled file with its SHA-256 |
+| `status.json`, `doctor.json`, `verify.json` | The same JSON as `--json` prints |
+| `game/relight.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | The game folder |
+| `relight/journal.json` | The data folder for this game |
+| `relight/relight-YYYYMMDD.log` | The tool's own logs, the last five |
+
+`Redactor` replaces the user name, the home folder and the PC name (from the environment) by
+`<user>`, `<home>` and `<pc>`, and any other folder under `Users` or `home` by `<user>`, in
+every entry. A file over a million characters keeps its end. A file that cannot be read becomes
+`<name>.unreadable.txt` with the reason. Without `--output` the zip goes to the Desktop folder
+of the user profile if it exists, otherwise to the current folder, as
+`relight-report-<date>-<time>.zip`; an existing file is never overwritten (exit code 3).
 
 ## The command line
 
@@ -150,9 +188,23 @@ failure always carries advice (a test enforces it).
 the two text writers, the file system, registry, process list, environment, profile, clock,
 version and whether stdout is a terminal. `Program.cs` builds the real one; tests build fakes.
 
-Global options are recursive (`--game-dir`, `--json`, `--no-color`, `--dry-run`, `--yes`,
-`--no-input`, `--verbosity`), so they work before or after the command name. Parse errors go to
-stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`:
+| Command | Its own options |
+|---|---|
+| `relight` | none: the start screen. Started by a double-click (its own console window), it adds how to open a terminal and waits for Enter |
+| `status`, `doctor`, `verify` | `--json` |
+| `install` | `--resolution native\|WxH\|off`, `--ui-scale auto\|off` (experimental; needs widescreen), `--without-graphics-fix`, `--without-crash-fixes`, and the options of a changing command |
+| `uninstall`, `restore` | `--purge`, `--delete-saves-backup` (only with `--purge`), and the options of a changing command |
+| `report` | `--output <file>`, `-o` |
+| `about` | `--licenses`, `--json` |
+
+Options are accepted only where they mean something. `--game-dir` and `--no-color` are
+recursive, so they work on every command, before or after its name. `--json` is on `status`,
+`doctor`, `verify`, `about` and the three changing commands. The options of a changing command
+(`install`, `uninstall`, `restore`) are `--json`, `--dry-run`, `--yes`/`-y`, `--no-input` and
+`--verbosity quiet|normal|detailed`; `detailed` adds an "Exactly" block with every recorded
+change and its fingerprints. Anywhere else these options are a parse error. Parse errors go to
+stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`, and
+`relight --help` lists them:
 
 | Code | Means |
 |---|---|
@@ -182,7 +234,8 @@ When stdout is not a terminal the width is fixed at 100 columns so piped output 
 
 `--json` wraps the result in `{ schemaVersion, relightVersion, command, result }`. Property names
 are camelCase and enums are strings. Serialisation uses source generation
-(`Output/JsonOutput.cs`), which keeps the door open for ahead-of-time compilation.
+(`Output/JsonOutput.cs`), which keeps the door open for ahead-of-time compilation. Every field,
+and the rule for changing the format, is in [json.md](json.md).
 
 ## Logging
 
@@ -194,7 +247,9 @@ are camelCase and enums are strings. Serialisation uses source generation
 `IPayloadStore` is what the tool carries inside itself. `EmbeddedPayloadStore` reads it from
 embedded resources: the pinned graphics fix and its manifest (always), the licence texts, and the
 loader (when `eng/native.ps1` has put it in `artifacts/payload/`). Every read is checked against
-the item's fingerprint. A build without the loader says `Complete == false` and `install` refuses.
+the item's fingerprint. A build without the loader says `Complete == false`: it is a developer
+build, `about` and `doctor` (`this-copy`) say so, and `install` refuses. `relight about` lists
+each bundled file with its SHA-256, so a user can compare the loader with `native/LOADER.lock`.
 
 ## Native
 
@@ -204,7 +259,12 @@ the item's fingerprint. A build without the loader says `Complete == false` and 
 | File | Holds |
 |---|---|
 | `proxy.def` | The 59 forwards to `relight_bink.dll`, and the marker export |
-| `loader.c` | The only file that talks to Windows: `DllEntry` (config, start gate), the thread, the image check, loading the pinned fix, applying groups, the log |
+| `loader.c`, `loader.h` | `DllEntry` and the thread: the order of everything (config, crash guard, image check, loading the pinned fix, the wait, the groups); what the loader's files share |
+| `log.c` | The log file and the paths |
+| `gate.c` | The start gate: the borrowed import slots and their wrappers |
+| `apply.c` | Checking a group's original bytes and writing it, all or none |
+| `interface.c` | Switching the interface scaler on, and writing the notes from the ring to the log |
+| `diag.c` | The extra step of the diagnostic build; not in the shipped loader |
 | `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `ui`, `uifonts`, `uirows`, `uinames` (the interface), and the builder that turns a group into bytes, including the call-site wrapper |
 | `ui.c`, `ui.h` | What the game calls: the panel, font and layout-name functions, and the ring their notes go to |
 | `cfg.c` | `relight.cfg`: switches and numbers; the list of sizes the loader accepts |
@@ -214,7 +274,9 @@ the item's fingerprint. A build without the loader says `Complete == false` and 
 | `k1dc_pin.h` | The fingerprint of the one file the loader may load |
 | `win.h`, `kernel32.def`, `crt.c` | Hand-written declarations and the two functions a compiler may call behind your back, so no SDK and no C runtime are needed |
 
-Everything except `loader.c` is portable C with unit tests in `native/tests/host_tests.c`.
+The first six talk to Windows. The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`,
+`guard.c`, `ui.c`) are portable C with unit tests in `native/tests/host_tests.c`. The built
+loader is about 32 KB and imports exactly nineteen `kernel32.dll` functions.
 
 The log, `relight\relight.log` (version 3), is what `StateReader` parses. In order:
 
@@ -249,7 +311,13 @@ nothing there.
 (`-DRELIGHT_DIAG`), for the save-leak question. `eng/native.ps1` builds it apart and checks the
 shipped loader does not contain it.
 
-`eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result
-and copies it to `artifacts/payload/`. `native/CMakeLists.txt` builds the same sources with
-Microsoft's compiler in CI. As of 2026-12-12 the loader has been built, unit-tested and inspected,
-and has not been run.
+`eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result,
+compares its SHA-256 with `native/LOADER.lock` and copies it to `artifacts/payload/` (which it
+empties first, so an older loader is never picked up). The lock names the LLVM version, 23.1.7.
+The same fingerprint from another LLVM version is not expected: such a build is reported as a
+developer build, and fails where `RELIGHT_REQUIRE_NATIVE=1` is set. A different fingerprint
+from the locked version fails until `pwsh eng/native.ps1 -UpdateLock` records it on purpose.
+`eng/loader-run.ps1` runs the loader in the stand-in game, on Windows only.
+`native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
+opinion. As of 2026-12-13 the loader has been built, unit-tested and inspected, and has not
+been run; neither the CI jobs nor `eng/loader-run.ps1` have run anywhere.

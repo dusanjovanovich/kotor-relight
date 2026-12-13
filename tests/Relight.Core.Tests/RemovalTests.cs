@@ -64,6 +64,25 @@ public class RemovalTests
     }
 
     [Fact]
+    public void After_a_purge_that_keeps_the_saves_copy_only_that_copy_is_left()
+    {
+        var (game, rig) = Installed();
+        var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        game.Files.Directory.CreateDirectory(logs);
+        game.Files.File.WriteAllText(game.Files.Path.Combine(logs, "relight-20261213.log"), "x");
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, Purge: true), "t");
+        Assert.False(plan.LeavesNothing);
+
+        Remove(rig, new RemovalOptions(false, Purge: true));
+        ChangeEngine.TidyDataFolder(game.Files, game.Environment.DataFolder);
+
+        var left = game.Files.AllFiles.Where(f => f.StartsWith(game.Environment.DataFolder, StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(left);
+        Assert.All(left, f => Assert.Contains("saves-", f, StringComparison.Ordinal));
+        Assert.True(rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, true, true), "t").LeavesNothing);
+    }
+
+    [Fact]
     public void Purge_with_the_saves_copy_leaves_nothing_of_relight_on_the_pc()
     {
         var game = FakeGame.Create();
@@ -124,6 +143,9 @@ public class RemovalTests
 
         Assert.True(game.Files.File.Exists(other));
         Assert.True(game.Files.Directory.Exists(game.Files.Path.Combine(game.Environment.DataFolder, "logs")));
+        game.Files.Directory.Delete(game.Files.Path.GetDirectoryName(other)!, recursive: true);
+        ChangeEngine.TidyDataFolder(game.Files, game.Environment.DataFolder);
+        Assert.False(game.Files.Directory.Exists(game.Environment.DataFolder));
     }
 
     [Fact]

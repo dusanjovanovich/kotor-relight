@@ -1,0 +1,218 @@
+# JSON output
+
+`--json` prints a command's result as one JSON document on stdout, for scripts. It is accepted
+by `status`, `doctor`, `verify`, `about`, `install`, `uninstall` and `restore`. `report` has no
+`--json`: it writes a zip that contains the JSON of `status`, `doctor` and `verify`.
+
+Status, 2026-12-13: this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
+and the types it serialises). The output is checked by tests on a simulated PC; it has not yet
+been produced on a real Windows PC.
+
+## Rules
+
+- The JSON document is the only thing on stdout. Questions, refusals to ask and parse errors go
+  to stderr. A command line that cannot be understood prints no JSON and exits with 2.
+- Property names are camelCase. Every property is always present; a missing value is `null`.
+- Enum values are strings, written as in the tables below (for example `"Original"`).
+- The exit code means the same as without `--json` (`relight --help` lists the codes).
+- A changing command with `--json` never asks: without `--yes` it refuses (outcome `refused`,
+  exit code 3). Add `--yes` to act, or `--dry-run` to get the plan only.
+
+## The envelope
+
+Every result is wrapped the same way:
+
+```json
+{
+  "schemaVersion": 1,
+  "relightVersion": "1.0.0-rc.1",
+  "command": "status",
+  "result": { }
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schemaVersion` | number | The version of this format. It is `1` |
+| `relightVersion` | string | The tool's version |
+| `command` | string | `status`, `doctor`, `verify`, `about`, `install`, `uninstall` or `restore` |
+| `result` | object | Depends on the command; see below |
+
+### Versioning rule
+
+Within one `schemaVersion`, fields may be added. Removing a field, renaming it or changing what
+it means raises `schemaVersion`. A script should read the fields it knows and ignore the rest.
+New values may also be added to the string lists below; treat a value you do not know as
+"unknown", not as an error.
+
+## `status`
+
+`result` is the snapshot of the game that every command starts from
+(`src/Relight.Core/Games/GameState.cs`). Exit code 0, also when the game is not found.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `gameName` | string | The game's name |
+| `location` | object | Where the game is, below |
+| `exe` | object | The game's exe, below |
+| `relightInstalled` | boolean | True when `relight.status` is `Installed` |
+| `components` | array | Other mods recognised in the game folder: `id`, `name`, `kind` (`Info`, `Loader`, `Conflict`), `note` |
+| `iniExists` | boolean | The settings file `swkotor.ini` exists |
+| `settings` | array | The settings `status` shows: `section`, `key`, `value` (string, or `null` when absent) |
+| `compatibilityFlags` | string or null | The per-user compatibility value for the exe, as stored in the registry |
+| `gameRunning` | boolean | The game is running now |
+| `simulated` | boolean | True when not on Windows: registry and process list are stand-ins (development only) |
+| `bink` | object | The file `binkw32.dll`, below |
+| `relight` | object | Relight's own state, below |
+| `display` | object | The main screen, below |
+
+`location`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `found` | boolean | A game folder with the exe was found |
+| `path` | string or null | The game folder |
+| `source` | string | `None`, `Option` (given with `--game-dir`) or `Steam` |
+| `detail` | string | One line for people |
+| `ambiguous` | boolean | Steam has the game in more than one library and none was chosen with `--game-dir` |
+
+`exe`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | string | `Missing`, `Known` (a build on the built-in list) or `Unknown` (Relight will not change this game) |
+| `size` | number | Bytes |
+| `sha256` | string or null | Fingerprint, upper-case hex |
+| `buildId` | string or null | The profile's name for this build |
+| `label` | string | The build, in words |
+| `supported` | boolean | True for the one build Relight changes |
+| `startCalls` | array of strings, or null | Which of `GetVersion`, `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA` the exe imports by name. Empty means the loader's start gate cannot be set |
+
+`bink`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | string | `Missing`, `Original` (the game's own video library), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader) or `Invalid` (not a 32-bit DLL) |
+| `sha256` | string or null | Fingerprint |
+| `size` | number | Bytes |
+| `exports` | array of strings | The functions it offers |
+
+`relight`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | string | `NotInstalled`, `Installed`, `RevertedBySteam`, `Interrupted`, `Damaged` or `Orphaned` (files without a record) |
+| `summary` | string | One line for people |
+| `problems` | array of strings | What is wrong, when something is |
+| `lastRun` | object | What the loader reported the last time the game started, below |
+| `dataFolder` | string or null | Where the record and backups for this game are |
+| `wide` | string or null | The widescreen size this install was set up for, as `"1920x1200"`; `null` when off |
+| `interfaceScale` | number | The interface scale this install was set up for: 2 or 4; 0 when the scaler is off |
+
+`relight.lastRun` (read from `relight\relight.log` and `logs\K1DriverCompat.log` in the game folder):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `found` | boolean | A loader log exists |
+| `fixLoaded` | boolean | The loader loaded the graphics fix |
+| `guardsApplied` | boolean | The loader applied the crash guards |
+| `fixHooks` | string or null | The graphics fix's own line about its hooks |
+| `fixAccepted` | boolean | The graphics fix reported that the game accepted it |
+| `lines` | array of strings | The loader's log, line by line |
+| `strikes` | number | Starts in a row that began applying and did not report a good end (the crash guard's count) |
+| `wide` | string or null | The size the loader made the game accept; `null` if it did not |
+| `gateReached` | boolean | The loader got in before the game's own code ran |
+| `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it |
+
+`relight.lastRun.interface`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `scale` | number | The scale that went in (2 or 4), or 0 if it did not |
+| `fonts` | boolean | Text was scaled too |
+| `rows` | boolean | Row heights were scaled too |
+| `switchedOff` | boolean | The crash guard has switched the scaler off |
+| `panelsScaled` | number | Menus enlarged in that run |
+| `panelsLeft` | object | Panels left at their original size: the reason as the name, how often as the value |
+| `problem` | string or null | The loader's own words when the scaler did not go in |
+
+`display`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `current` | object or null | How the main screen is driven now: `width`, `height`, `bitsPerPixel`, `refreshRate`. `null` when it cannot be read |
+| `modes` | array | Every mode the screen offers, each with the same four fields. Empty when it cannot be read |
+
+## `doctor` and `verify`
+
+Both print the same shape (`src/Relight.Core/Doctor/CheckResult.cs`). Exit code 0 when
+`healthy`, otherwise 1.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `checks` | array | One entry per check, in the order shown on screen |
+| `healthy` | boolean | True when no check has the status `Fail` |
+
+Each check:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | A stable short name, below |
+| `title` | string | The name shown on screen |
+| `status` | string | `Pass`, `Warn`, `Fail` or `Skip` (could not be checked, for example because the game was not found) |
+| `detail` | string | What was found |
+| `advice` | string or null | What to do. Always present for `Warn` and `Fail` |
+
+The ids of `doctor`, in order: `platform`, `this-copy`, `game-found`, `exe-build`,
+`game-closed`, `other-mods`, `video-library`, `compat-mode`, `settings-file`, `game-path`,
+`screen`, `relight`, `last-run`.
+
+The ids of `verify`, in order: `install`, then, only when an install record can be read,
+`files`, `payload`, `backups`, `exe`, `settings`, `last-run`.
+
+## `install`, `uninstall`, `restore`
+
+`result` is the plan and what came of it (`ChangeReport` in `src/Relight.Cli/ChangeFlow.cs`).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `outcome` | string | One of the values below |
+| `summary` | string | One line for people |
+| `plan` | array | The steps, in order: `text` (string) and `alreadyDone` (boolean: the PC is already in that state) |
+| `notes` | array of strings | Things worth knowing (the "Good to know" list) |
+| `refusals` | array of strings | Why nothing was done; empty when it could be done |
+| `done` | array of strings | What was done, step by step |
+| `problems` | array of strings | What could not be done or put back |
+
+| `outcome` | Exit code | Means |
+|---|---|---|
+| `done` | 0 | Everything in the plan was done |
+| `nothing-to-do` | 0 | The PC is already in the wanted state |
+| `dry-run` | 0 | `--dry-run`: the plan only; nothing was changed |
+| `refused` | 3 | Nothing was changed: see `refusals`, or stderr (not confirmed; another Relight is working on this game) |
+| `cancelled` | 130 | The question was answered with no. Cannot happen with `--json`, which never asks |
+| `rolled-back` | 1 | A step failed and every change was undone |
+| `incomplete` | 4 | Something could not be put back; see `problems`. The record is kept, and the command can be run again |
+
+## `about`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | string | The tool's version |
+| `developerBuild` | boolean | True for a build made without the loader. Such a build cannot install anything |
+| `bundled` | array | The files inside the exe that it installs into the game folder, below |
+| `credits` | array | Whose work Relight builds on: `who`, `work`, `licence`, `use`, `link` |
+
+Each `bundled` entry:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | `k1dc` (the graphics fix) or `loader` |
+| `name` | string | What it is |
+| `sha256` | string | The fingerprint it must have, upper-case hex |
+| `size` | number | Bytes |
+| `version` | string | Its version (for the loader: its log format number) |
+| `licence` | string | Its licence |
+| `origin` | string | Where it comes from: a URL, or that it is built from this source |
+
+`about --licenses` prints text, not JSON.

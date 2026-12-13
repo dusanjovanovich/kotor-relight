@@ -1,7 +1,10 @@
 # 10. How the game draws its interface, and how Relight enlarges it
 
-*First wave, built on 2026-12-13 without seeing the game. Everything here about the game comes
-from other people's notes; what Relight does with it has only been tested against made-up data.*
+*Status, 2026-12-13 (M5): built in M4 without seeing the game, and never run. In version 1 the
+scaler is experimental and opt-in (`--ui-scale auto`). Everything here about the game comes
+from other people's notes; what Relight does with it has only been tested against made-up data.
+"First wave" below means what is built; no second wave is planned before the first test on a
+real PC (milestone M6) has shown what the game really does.*
 
 ## Menus are small drawings on a big sheet
 
@@ -93,7 +96,8 @@ some screens have large text in boxes of the original size:
 - frames and scrollbars of enlarged parts keep their original thickness.
 
 These wait for a real run. The log lists every panel the game loaded, its size, its layout file
-and whether it was enlarged or why not: that list is what the second wave is built from.
+and whether it was enlarged or why not: that list is what any further work would be built from.
+Whether there is any is decided after the first test (milestone M6).
 
 ## How we know
 

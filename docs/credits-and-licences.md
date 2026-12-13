@@ -1,7 +1,8 @@
 # Credits and licences
 
 What Relight takes from whom, on what terms, and what it must not take. Checked on 2026-12-12
-against KMRP's `LICENSE`, `THIRD_PARTY_NOTICES.md` and the projects' own pages.
+against KMRP's `LICENSE`, `THIRD_PARTY_NOTICES.md` and the projects' own pages; brought up to
+date for version 1.0.0-rc.1 on 2026-12-13.
 
 ## The base: KMRP
 
@@ -10,20 +11,23 @@ as version 3 only, not "or later". A derivative is allowed if it is also GPL-3.0
 source, keeps the original notices, and says clearly what was changed. KMRP says nothing about its
 name, so Relight uses its own name and states that it is a separate project (`NOTICE.md`).
 
-Every source file reused from KMRP will carry a header: where it came from (path and snapshot
-date), that it was modified, and a summary of the changes. The first reused files arrive in M3.
+What Relight takes from KMRP in version 1 is its research: which places in the game to change,
+the documented addresses and original bytes, and the lessons of its installer's history. No
+KMRP source file and no KMRP asset is in the repository or in a release; the tool and the
+loader are written here. If a source file is ever reused, it will carry a header: where it came
+from (path and snapshot date), that it was modified, and a summary of the changes.
 
-## What may be reused
+## What is used, and what may be
 
-| Work | Author | Licence | Notes |
+| Work | Author | Licence | In version 1 |
 |---|---|---|---|
-| KMRP's own code and docs | RaymanGT | GPL-3.0 | The base |
-| Four crash guards (texture bucket x2, grass x2) and the list of Bink function names, from KotOR Patch Manager. Its runtime is **not** used (ADR 0009) | VexFlint (the guards); Lane Dibello and contributors | MIT | Keep the copyright notice: `third_party/kpm-patches/LICENSE`, shipped in the zip and in `relight\LICENSES.txt` |
-| K1 Modern Driver Compatibility 2.0.1, standalone build | Synchro | MPL-2.0 | Ship the binary unmodified, with the licence, its own third-party notices and a link to the source (done: `third_party/k1dc/`, ADR 0011) |
-| High FPS Fixes | D3M0 | MIT | Optional |
-| Menu layout rules derived from KotOR High Resolution Menus | ndix UR | GPL-3.0 | Via KMRP's layout table |
-| "HD Original" fonts | RaymanGT | SIL OFL 1.1 | Font images only |
-| LZMA SDK | Igor Pavlov | public domain | Only if needed |
+| KMRP's own code and docs | RaymanGT | GPL-3.0 | Research and documented addresses only; no code shipped |
+| Four crash guards (texture bucket x2, grass x2) and the list of Bink function names, from KotOR Patch Manager. Its runtime is **not** used (ADR 0009) | VexFlint (the guards); Lane Dibello and contributors | MIT | Used: the guards' bytes are in `native/loader/patches.c`. The copyright notice is kept: `third_party/kpm-patches/LICENSE`, shipped in the zip (`licenses/KotOR-Patch-Manager-MIT.txt`) and in `relight\LICENSES.txt` |
+| K1 Modern Driver Compatibility 2.0.1, standalone build | Synchro | MPL-2.0 | Used: the binary ships unmodified, with the licence, its own third-party notices and a link to the source (`third_party/k1dc/`, ADR 0011) |
+| High FPS Fixes | D3M0 | MIT | Not included |
+| KotOR High Resolution Menus | ndix UR | GPL-3.0 | Credited as the first working account of how the game lays out its menus at other sizes; no file of it is shipped |
+| "HD Original" fonts | RaymanGT | SIL OFL 1.1 | Not included (no sharp fonts in version 1) |
+| LZMA SDK | Igor Pavlov | public domain | Not needed |
 
 ## What must not be reused without asking each author
 
@@ -37,8 +41,13 @@ date), that it was modified, and a summary of the changes. The first reused file
 
 None of these are needed: Relight ships no art, icons, portraits or controller code.
 
-## Before publishing (M5)
+The .NET runtime and the NuGet packages inside `relight.exe` are listed in
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); their licence texts ship in the release
+zip under `licenses/`.
 
-Write to RaymanGT, Synchro and Lane Dibello: what Relight is, what it reuses, how they are
-credited, and ask whether they want anything worded differently. This is courtesy, not a legal
-requirement, and it is the owner's to send.
+## Before publishing (M6)
+
+Write to RaymanGT, Synchro and Lane Dibello (and VexFlint): what Relight is, what it reuses, how
+they are credited, and ask whether they want anything worded differently. This is courtesy, not
+a legal requirement, and it is the owner's to send. The drafts are in
+[outreach/](outreach/README.md); nothing has been sent.

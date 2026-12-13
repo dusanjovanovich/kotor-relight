@@ -160,11 +160,11 @@ This is the project's position, not legal advice.
 | You must own the game | Relight is useless without a legitimately installed Steam copy. |
 | Purpose: interoperability | The aim is to make a purchased program work correctly on current hardware and screens. |
 | No game files redistributed | The repository and releases contain no game exe, art, text or data. Tests use synthetic files. The only game-derived material is the short runs of expected bytes used as guards (a few bytes per site) and the addresses themselves. |
-| No DRM removal | The exe is never altered, decrypted to disk, or replaced. SteamStub is not stripped or bypassed; the planned patcher (M2, M3) waits until it has finished its normal work. The game still needs Steam to start. |
+| No DRM removal | The exe is never altered, decrypted to disk, or replaced. SteamStub is not stripped or bypassed; the loader waits until it has finished its normal work. The game still needs Steam to start. |
 | No cracked exe | Relight does not use, ship or point to the "editable" exe (chapter 3). |
 | Terms of service | The Steam Subscriber Agreement restricts modifying software obtained through Steam. In-memory mods for single-player games are common, but each user decides for themselves. KOTOR has no online play that a mod could affect. |
 | Licences | Relight derives from KMRP (GPL-3.0) and is GPL-3.0 itself, with source. Components by others keep their own licences and notices (KPM: MIT; K1 Modern Driver Compatibility: MPL-2.0, bundled unmodified). Material without a clear licence is left out. |
-| Credit | Everyone whose work this builds on is named: RaymanGT, Lane Dibello and KPM's contributors, VexFlint, Synchro, ndix UR, and the authors of the earlier tools. The plan is to contact the authors before any public release (M5). |
+| Credit | Everyone whose work this builds on is named: RaymanGT, Lane Dibello and KPM's contributors, VexFlint, Synchro, ndix UR, and the authors of the earlier tools. The plan is to contact the authors before any public release (M6; the drafts are in `docs/outreach/`). |
 | Not affiliated | Relight is unofficial and not connected with BioWare, LucasArts, Lucasfilm, Disney, Aspyr or Valve. |
 
 ## How we know

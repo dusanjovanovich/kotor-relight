@@ -1,20 +1,46 @@
 # Contributing
 
+The short version, the licence of contributions and the code of conduct are in
+[CONTRIBUTING.md](../CONTRIBUTING.md). This page is the detail for building and changing the code.
+
+As of 2026-12-13 the project builds and tests on macOS only in practice: the Windows side of
+the scripts and the GitHub workflows are written and have never run.
+
 ## Setup
 
 - .NET SDK 10 (the exact version is pinned in `global.json`; SDK 11 alongside is fine).
 - PowerShell 7 (`pwsh`) for the scripts in `eng/`.
-- Optional on macOS: `brew install llvm lld` for the native proof, `brew install vhs` for
-  screenshots. Without them those steps say "skipped" and pass.
+- LLVM (clang, lld-link and the llvm tools) for the loader. On macOS: `brew install llvm lld`.
+  `RELIGHT_LLVM_BIN` points the scripts at another folder.
+- Optional: `brew install vhs` for screenshots. Without it that step says "skipped" and passes.
+
+What you get depends on the LLVM you have:
+
+| LLVM on the machine | What `pwsh eng/native.ps1` gives | The tool built after it |
+|---|---|---|
+| Version 23.1.7, the one in `native/LOADER.lock` | The release loader: its SHA-256 must equal the lock, or the gate fails | Can install; `eng/pack.ps1` can pack it |
+| Another version | A loader with another fingerprint. The script says it is a developer build, not the release loader | Carries that loader. `eng/pack.ps1` refuses to pack it |
+| None | The cross-build is skipped with a message | A developer build without a loader: `relight about` and `relight doctor` say so, and `relight install` refuses |
+
+So LLVM 23.1.7 is required to build what a release contains. With `RELIGHT_REQUIRE_NATIVE=1`
+(set in CI on Windows and in the release workflow) the second and third rows are failures, not
+skips.
+
+If you change the loader on purpose, its fingerprint changes. Record it with
+`pwsh eng/native.ps1 -UpdateLock`, commit `native/LOADER.lock` with the change, and say why in
+the commit message. Never update the lock to make a gate pass.
 
 ## Everyday commands
 
 | Command | When | What it runs |
 |---|---|---|
 | `pwsh eng/check.ps1` | before each commit | format check, build with analyzers, unit and command-line tests |
-| `pwsh eng/verify.ps1` | before a merge | check + coverage floor, end-to-end tests, dependency audit, native build, docs check |
+| `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (80%), end-to-end tests, dependency audit, docs check |
+| `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
+| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, nineteen scenarios; on macOS it says SKIPPED |
+| `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file; every how-it-works chapter has a diagram and a "How we know" section |
 | `pwsh eng/verify-full.ps1` | before a release | verify + the Windows zip + fresh screenshots |
-| `pwsh eng/pack.ps1` | to try the tool on Windows | `artifacts/release/relight-<version>-win-x64.zip` and `SHA256SUMS` |
+| `pwsh eng/pack.ps1` | to try the tool on Windows | builds the loader, then `artifacts/release/`: the tool zip, the self-test zip, the diagnostic zip and `SHA256SUMS.txt` ([releasing.md](releasing.md)) |
 | `pwsh eng/screens.ps1` | after changing what the tool prints | re-renders `docs/screens/*.png` |
 | `dotnet run --project src/Relight.Cli -- status` | while developing | runs the tool from source |
 | `dotnet format Relight.slnx` | when `check` complains about format | fixes it |
@@ -38,6 +64,8 @@ The scripts are quiet when things pass. Read the last line and the exit code.
   `feat(cli): doctor warns about old-windows compatibility modes`.
 - The body says why, in two to four lines.
 - Nothing is pushed, tagged, released or uploaded without the owner asking for it each time.
+- Once the repository is public, changes arrive as pull requests, and a pull request is merged
+  only when `verify` passes on GitHub's Windows and macOS machines ([publishing.md](publishing.md)).
 
 ## Dependencies
 
@@ -49,4 +77,7 @@ library we tried first required a sponsorship declaration to build).
 ## Docs
 
 Docs change in the same commit as the behaviour they describe. Small decisions get a line in
-`docs/history.md`; decisions that are expensive to reverse get an ADR.
+`docs/history.md`; decisions that are expensive to reverse get an ADR. Write what is true: say
+"built", "checked by unit tests on a simulated PC" or "not yet run on a real PC". Nothing in
+the docs may claim that something works on real hardware before it has been seen to. Use the
+literal `OWNER` in GitHub links; no personal names or local paths.

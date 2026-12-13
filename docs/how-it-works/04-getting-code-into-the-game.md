@@ -198,13 +198,13 @@ does not pause or reach into other threads, and can load exactly one pinned file
 | Measure | What it means | Planned for |
 |---------|---------------|-------------|
 | Source in the open | Every line of the tool and of our DLLs is in the repository under GPL-3.0. | M1 onward |
-| Reproducible builds | The build is deterministic: building the same source again gives the same bytes, so anyone can confirm that a released file comes from the published source. | Not checked yet: deterministic settings are on for the tool, but nobody has compared two builds byte for byte (M5) |
+| Reproducible builds | The build is deterministic: building the same source again gives the same bytes, so anyone can confirm that a released file comes from the published source. | Partly. The loader is linked twice in every build and must come out the same, and its SHA-256 is recorded in `native/LOADER.lock` together with the compiler version (M5). For the tool, deterministic settings are on, but nobody has compared two builds byte for byte |
 | No packing | No compression, no self-extracting exe, no obfuscation, no trimming tricks. The files are plain and inspectable. | M1 onward |
 | Published hashes | Every release lists the SHA-256 of each file. The one third-party binary we bundle unmodified (Synchro's fix) is pinned by its SHA-256 in `third_party/k1dc/MANIFEST.json`; the tool checks it before installing and the loader checks it again before loading. | In place (M2) |
 | No network code | The tool never downloads, updates, or reports anything. There is no network code in it at all. | M1 onward |
 | No administrator rights | It never asks for elevation and never writes to system folders (chapter 9). | M1 onward |
-| Builds made by public automation, with a provenance record | Releases are to be built by GitHub's build servers from a tagged commit, with a signed statement of which commit produced which file. | M5 |
-| Code signing | Planned: an application to a free signing programme for open-source projects, with a paid certificate as fallback. Not certain to succeed. | M5 |
+| Builds made by public automation, with a provenance record | Releases are to be built by GitHub's build servers from a tagged commit, with a signed statement of which commit produced which file. | The workflow is written (M5) and has never run; first use in M6 |
+| Code signing | Version 1 is unsigned. Planned after the first release: an application to a free signing programme for open-source projects, with a paid certificate as fallback. Not certain to succeed (ADR 0015). | after M6 |
 | Honest instructions | Relight will never tell anyone to add an antivirus exclusion. If a scanner flags a release, the right response is to report the false positive to the vendor. | always |
 
 A false alarm remains possible, especially for the first releases. That is stated here so that nobody is

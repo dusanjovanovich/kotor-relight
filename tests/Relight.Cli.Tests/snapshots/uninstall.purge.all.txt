@@ -32,6 +32,6 @@ DONE
        ({PC}/RelightData/games/{id}/backups/saves-{time})
   [ok] Removed Relight's data folder for this game
 
-Relight is removed. The game is as it was before. Nothing of Relight is left on this PC.
+Relight is removed. The game is as it was before. Nothing of Relight is left for this game.
 
 --- exit 0

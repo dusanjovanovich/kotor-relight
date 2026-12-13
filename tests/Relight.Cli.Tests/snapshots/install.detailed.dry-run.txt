@@ -31,7 +31,7 @@ EXACTLY
 
 GOOD TO KNOW
   - The game's own menus and HUD keep their size for now: at 1920x1200 they are small and centred.
-    Rescaling them comes in a later version.
+    '--ui-scale auto' enlarges the full-screen menus (experimental).
 
 The game's exe is not touched. 'relight uninstall' undoes every step.
 

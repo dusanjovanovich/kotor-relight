@@ -242,12 +242,13 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         try
         {
             var games = files.Path.Combine(dataFolder, "games");
-            if (files.Directory.Exists(games) && files.Directory.EnumerateFileSystemEntries(games).Any())
+            if (files.Directory.Exists(games) && files.Directory.EnumerateFiles(games, "journal.json", SearchOption.AllDirectories).Any())
             {
-                return; // another game folder still has its record or a saves copy here
+                return; // another game is still installed: its record and the logs are needed
             }
 
-            foreach (var name in new[] { "games", "logs" })
+            var kept = files.Directory.Exists(games) && files.Directory.EnumerateFileSystemEntries(games).Any(); // saves copies
+            foreach (var name in kept ? ["logs"] : new[] { "games", "logs" })
             {
                 var path = files.Path.Combine(dataFolder, name);
                 if (files.Directory.Exists(path))

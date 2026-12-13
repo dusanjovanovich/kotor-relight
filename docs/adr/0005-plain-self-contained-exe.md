@@ -8,7 +8,7 @@ The owner wants a no-install tool and as few antivirus false positives as possib
 
 ## Decision
 
-Publish self-contained, single-file, win-x64; not trimmed, not compressed, no self-extraction, no packer or obfuscation; with an asInvoker and long-path manifest. Release as a zip with licence files, SHA256SUMS, a bill of materials and a build-provenance attestation. Release builds come from GitHub's Windows machines; macOS can produce a test build without the icon and version resource. Signing is staged (docs/releasing.md).
+Publish self-contained, single-file, win-x64; not trimmed, not compressed, no self-extraction, no packer or obfuscation; with an asInvoker and long-path manifest. Release as a zip with licence files, SHA256SUMS.txt, a bill of materials and a build-provenance attestation. Release builds come from GitHub's Windows machines; macOS can produce a test build without the icon and version resource. Signing is staged (docs/releasing.md).
 
 ## Consequences
 

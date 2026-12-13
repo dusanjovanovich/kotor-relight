@@ -25,8 +25,9 @@ files", then delete `relight_bink.dll` and the `relight` folder from the game fo
 
 ## What to attach
 
-Run `relight report`. It makes one zip with `relight.log`, `K1DriverCompat.log`, and what
-`relight status` and `relight doctor` print. The user-name part of folder paths is replaced.
+Run `relight report`. It makes one zip with `relight.log`, `relight.cfg`, `K1DriverCompat.log`,
+Relight's own record and logs, and what `relight status`, `relight doctor` and `relight verify`
+print. Your user name, home folder and PC name are replaced by `<user>`, `<home>` and `<pc>`.
 Open the zip and look inside before you attach it: you decide what leaves your PC. Relight never
 sends anything anywhere by itself.
 
@@ -47,10 +48,10 @@ Never attach game files, and never the game's exe.
 
 ## The interface scaler is experimental
 
-`relight install --ui-scale auto` enlarges the game's full-screen menus and text. It is a first
-version with known limits; these are not faults to report:
+`relight install --ui-scale auto` enlarges the game's full-screen menus and text. It is
+experimental, has never been run in the game, and has known limits; these are not faults to report:
 
-- Not enlarged yet: the main menu, the in-game HUD, popups, tooltips and dialogue. With the
+- Not enlarged: the main menu, the in-game HUD, popups, tooltips and dialogue. With the
   scaler on, they look small next to the parts that are enlarged.
 - Only whole-number sizes: twice at 1920x1080 and 1920x1200, four times at 3840x2160.
 - With the scaler on, change the screen size with `relight install --resolution`, not in the

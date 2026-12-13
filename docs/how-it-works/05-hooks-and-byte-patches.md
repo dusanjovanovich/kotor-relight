@@ -447,7 +447,7 @@ owner's first test.
 | The diagnostic build is separate and not in the shipped loader | `native/diag/README.md`; `eng/native.ps1` ("the shipped loader has no diagnostic code") | Built and inspected; never run |
 | The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; not yet run inside a game |
 | `relight install` resets the guard; read-only commands do not | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
-| The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c` | Built and inspected; a stand-in game that exercises it exists (`native/testgame/`) but has not been run: no Wine on the development Mac |
+| The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c`, `apply.c`, `log.c` | Built and inspected; a stand-in game that exercises it exists (`native/testgame/`) but has not been run: it runs on Windows only |
 | Our four sites share no byte or page with the graphics fix's 28 | `native/tests/host_tests.c`, from the site list in `third_party/k1dc/MANIFEST.json` | Unit-tested |
 | Upstream's two patches list only the GOG and CD builds; KMRP applies copies on Steam; the save-leak fix's ownership analysis was not redone | KPM patch manifests; KMRP: `docs/kpm-edition.md` (section 5), `src/controller-native/kotor1.hooks.toml`, `docs/audit-2026-12-findings.md` | No - from upstream docs |
 | The graphics fix writes its sites without pausing threads | Its import list (no `SuspendThread`), read with `llvm-readobj`; its source | No - code reading only |

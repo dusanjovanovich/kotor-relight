@@ -3,14 +3,19 @@
 The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); the reasons behind
 the big choices are in [docs/adr](docs/adr/README.md).
 
+State on 2026-12-13 (version 1.0.0-rc.1): everything on this page is built. The tool is checked
+by unit tests on a simulated PC; the native code has never been run.
+
 ## What it is
 
 Two things that ship together:
 
 1. **`relight`**, a portable console tool (C#, .NET 10) that inspects the game install and
    installs, verifies and removes the mod.
-2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory. Today
-   that is a small loader, `native/loader`, built as `binkw32.dll`; M3 adds the widescreen engine.
+2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
+   small loader, `native/loader`, built as `binkw32.dll` (about 32 KB). It forwards the game's
+   video calls, loads the pinned graphics fix, and applies the crash guards, widescreen and the
+   experimental interface scaler.
 
 The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
 
@@ -36,21 +41,25 @@ The tool carries the loader and one pinned third-party file (Synchro's graphics 
                          │  Program.cs      wires the real machine in │
                          │  RelightApp.cs   commands + services       │
                          │  Terminal/       all drawing (Spectre)     │
-                         │  Output/         --json                    │
+                         │  Output/         --json (docs/json.md)     │
+                         │  ChangeFlow.cs   plan, show, ask, apply    │
+                         │  ReportWriter.cs the report zip            │
                          └───────────────┬────────────────────────────┘
                                          │ calls
                                          ▼
                          ┌────────────────────────────────────────────┐
                          │ Relight.Core     no OS, no console         │
                          │  Games/    profile, locator, inspector     │
-                         │  Changes/  journal, planner, engine, state │
+                         │  Changes/  journal, two planners, engine   │
                          │  Doctor/   health checks                   │
+                         │  Reports/  what goes into a report zip     │
+                         │  About/    credits                         │
                          │  Ports/    what Core needs from outside    │
                          └───────────────▲────────────────────────────┘
                                          │ implement the ports
               ┌──────────────────────────┴───────────────┐
               │ Relight.Infrastructure                   │ Relight.Infrastructure.Windows
-              │  environment, log, payload, lock, sims   │  registry, process list
+              │  environment, log, payload, lock, sims   │  registry, process list, screen modes
               └──────────────────────────────────────────┘
 ```
 
@@ -82,6 +91,14 @@ relight install
    └─ ChangeEngine     backups ──► journal on disk ──► steps (staged, flushed, read back, swapped)
                        the loader over binkw32.dll LAST   ──►  journal "installed"
 
+relight uninstall | restore   the same path, with RemovalPlanner instead of InstallPlanner and
+                              ChangeEngine.Remove (the video library back FIRST); with --purge,
+                              ChangeEngine.Purge then removes Relight's record and logs
+
+relight report                GameInspector ──► ReportBuilder (reads the logs and the record,
+                              replaces user, home and PC names) ──► ReportWriter (one zip;
+                              nothing is sent)
+
 then, each time the game starts:
    Windows loads binkw32.dll (ours) ──► video calls are forwarded to relight_bink.dll
         ├─ DllEntry: read relight.cfg; with widescreen on, set the START GATE
@@ -96,6 +113,22 @@ then, each time the game starts:
                            (read back by status, doctor, verify)
 ```
 
+## The loader's files
+
+| File | Holds |
+|---|---|
+| `loader.c`, `loader.h` | The entry point and the one thread: the order of everything |
+| `log.c` | `relight\relight.log` |
+| `gate.c` | The start gate |
+| `apply.c` | Checking and writing a patch group, all or none |
+| `interface.c` | Switching the interface scaler on; writing its notes to the log |
+| `diag.c` | Only in the separate diagnostic build |
+| `patches.c`, `ui.c`, `cfg.c`, `guard.c`, `imports.c`, `sha256.c`, `crt.c` | The portable parts: the patch groups as data (the crash guards among them), what the game calls, the settings file, the crash guard's rule, import lookup, fingerprinting, two compiler helpers. Unit-tested on the build machine |
+
+The loader that ships is the one recorded in `native/LOADER.lock` (its SHA-256 and the LLVM
+version that produces it). A loader change needs `pwsh eng/native.ps1 -UpdateLock` and a reason
+in the commit message.
+
 ## Where do I put...?
 
 | Thing | Where | How |
@@ -107,7 +140,8 @@ then, each time the game starts:
 | Code the game should call | a call site in `patches.c` and a function in `native/loader/ui.c`, with unit tests of every refusal against made-up memory | ADR 0014 |
 | Something that touches Windows | a port in `Core/Ports`, an adapter in `Infrastructure.Windows`, a fake in `tests/Relight.TestKit` | |
 | Colours, symbols | `src/Relight.Cli/Terminal/Theme.cs` only | |
-| A command that changes something | as above, through `ChangeFlow` and `ChangeEngine`; new steps are `JournalOp`s | never write any other way |
+| A command that changes something | as above, through a planner in `Core/Changes` (`InstallPlanner`, `RemovalPlanner`), `ChangeFlow` and `ChangeEngine`; new steps are `JournalOp`s | never write any other way |
+| Something a bug report should contain | `src/Relight.Core/Reports/ReportBuilder.cs` | everything goes through `Redactor` |
 | Code that runs inside the game | `native/loader` (portable logic in its own file, with a unit test) | |
 | A file we ship but did not write | `third_party/<name>/` with a manifest | ADR 0011 |
 | A decision that is expensive to undo | `docs/adr/NNNN-title.md` | `write-adr` skill |
@@ -118,8 +152,8 @@ Core and the command line are tested in-process against `FakeGame`, a pretend PC
 synthetic exe. `tests/Relight.E2E` runs the built program as a process against the same pretend PC
 written to a temp folder. Output is pinned by text snapshots. Changes are tested by crashing the
 engine at every step and demanding a byte-identical PC after undo. The loader's logic is
-unit-tested on the build machine and the built DLL is inspected; running it needs Windows or Wine.
-See [docs/testing.md](docs/testing.md).
+unit-tested on the build machine and the built DLL is inspected; running it needs Windows, and
+as of 2026-12-13 it has not been run. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true
 

@@ -1,7 +1,7 @@
 # 1. How an old PC game is modded
 
-Status: written 2026-12-12 (M1). Describes how this kind of modding works in general. Relight itself has only
-read-only commands so far.
+Status: written 2026-12-12 (M1), status brought up to date 2026-12-13 (M5). Describes how this kind of
+modding works in general. Relight's own parts are built and have not yet been run on a real PC.
 
 Star Wars: Knights of the Old Republic (KOTOR) came out for Windows in 2003. Nobody outside the original
 studio has its source code. Every mod for it works by changing what the finished program reads or does. This
@@ -119,13 +119,15 @@ Chapter 5 explains.)
 Relight is mainly kind 4, with a little of kind 1:
 
 - **Kind 4** for everything that needs new behaviour: the graphics fix for modern Intel and AMD chips
-  and the memory-safety fixes (built in M2), widescreen for the engine (built in M3) and the scaling
-  of menus and text (M4). None of the built parts has been run in the game yet (2026-12-12).
+  and the memory-safety fixes (built in M2), widescreen for the engine (built in M3) and an experimental
+  scaler for full-screen menus and their text (built in M4). None of these has been run in the game yet
+  (2026-12-13).
 - **Kind 1** for the few settings that go with them, such as the screen size in `swkotor.ini` (M2 onward).
 - **No kind 3.** Relight will never write to `swkotor.exe` on disk.
 - **Kind 2 is avoided where possible.** The upstream project KMRP showed that menus can be laid out at run
   time from the game's own GUI files, so no replacement menu files need to be placed in `Override`
-  (chapter 7). The one planned exception is a set of high-resolution fonts (M4).
+  (chapter 7). Version 1 places no files in `Override` at all; a set of high-resolution fonts was
+  considered and left out.
 
 ## Why in memory
 

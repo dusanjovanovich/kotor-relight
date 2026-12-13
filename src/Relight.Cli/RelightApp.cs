@@ -188,7 +188,7 @@ public static class RelightApp
                 {
                     var state = inspector.Inspect(parsed.GetValue(gameDir));
                     plan = services.GetRequiredService<RemovalPlanner>().Plan(state, options, host.Version);
-                    var left = options.Purge ? " Nothing of Relight is left on this PC." : string.Empty;
+                    var left = plan.LeavesNothing ? " Nothing of Relight is left for this game." : options.Purge ? " Only the copy of your saves is kept." : string.Empty;
                     return new Proposal(
                         restore ? "Restore" : "Uninstall",
                         state.Location.Path,
@@ -198,7 +198,7 @@ public static class RelightApp
                         plan.Refusals,
                         plan.NothingToDo ? "Relight is not installed in this game. Nothing to do." : null,
                         restore ? "Afterwards the game folder is as it was before Relight." : "Settings you changed yourself since install are left as they are.",
-                        plan.DataOnly ? "Relight's data for this game is removed." : plan.Orphan ? "Relight's files are removed." + left : "Relight is removed. The game is as it was before." + left,
+                        plan.DataOnly ? "Relight's data for this game is removed." + left : plan.Orphan ? "Relight's files are removed." + left : "Relight is removed. The game is as it was before." + left,
                         Signature(plan.Journal) + $"|purge:{options.Purge}:{options.DeleteSavesBackup}:{plan.Steps.Count}",
                         Details(plan.Journal));
                 }

@@ -46,7 +46,10 @@ Signing is prepared as one switch so that turning it on later changes no code:
 - `eng/sign.ps1 -Path <files>` does nothing and prints "signing: not configured (unsigned
   build)" unless the environment variable `RELIGHT_SIGN_COMMAND` is set. When it is set, the
   command is run once per file, and on Windows the result must be a signature Windows accepts.
-- `eng/pack.ps1` calls it for `relight.exe` and the loader before zipping.
+- `eng/pack.ps1` calls it for `relight.exe` before zipping. Today that is the only file it signs.
+  The loader is not signed: it would have to be signed before it is embedded in `relight.exe`,
+  and signing would change its fingerprint against `native/LOADER.lock`. Signing the loader is
+  therefore a follow-up decision (see Consequences), not something the switch does.
 - `.github/workflows/release.yml` passes the repository variable `RELIGHT_SIGN_COMMAND` through.
   It is not defined, so releases are unsigned.
 
@@ -107,7 +110,7 @@ Not sent. The owner sends it, after the first public release, through SignPath's
 > **Uninstall.** Every change is written to a journal before it is made. `relight uninstall`
 > restores everything from that journal; tests compare the whole folder before and after.
 >
-> **The loader.** Plain C, under 20 KB, no C runtime, not packed. It imports nineteen functions
+> **The loader.** Plain C, about 32 KB, no C runtime, not packed. It imports nineteen functions
 > from kernel32.dll and nothing else; the build fails on any other import. It loads exactly one
 > other file, and only if its SHA-256 equals a value compiled in. It never touches another process.
 >

@@ -18,7 +18,8 @@ public sealed record RemovalOptions(bool RestoreSettingsFile, bool Purge = false
 /// <param name="Orphan">True when Relight's files were found without a record.</param>
 /// <param name="DataOnly">True when nothing is installed but data is left to remove (purge).</param>
 /// <param name="GamePath">The game folder.</param>
-public sealed record RemovalPlan(Journal? Journal, IReadOnlyList<PlanStep> Steps, IReadOnlyList<string> Notes, IReadOnlyList<string> Refusals, bool Orphan, bool DataOnly, string? GamePath)
+/// <param name="LeavesNothing">True when, after this, nothing of Relight is left for this game: purge, and no saves copy kept.</param>
+public sealed record RemovalPlan(Journal? Journal, IReadOnlyList<PlanStep> Steps, IReadOnlyList<string> Notes, IReadOnlyList<string> Refusals, bool Orphan, bool DataOnly, string? GamePath, bool LeavesNothing = false)
 {
     /// <summary>True when there is nothing installed and nothing to clean up.</summary>
     public bool NothingToDo => Journal is null && !DataOnly && Refusals.Count == 0;
@@ -124,7 +125,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             notes.Add("Relight's own logs stay in its data folder. 'relight uninstall --purge' removes them as well.");
         }
 
-        return new RemovalPlan(journal, steps, notes, refusals, orphan, dataOnly, game);
+        return new RemovalPlan(journal, steps, notes, refusals, orphan, dataOnly, game, options.Purge && (options.DeleteSavesBackup || saves.Count == 0));
     }
 
     /// <summary>The copies of the saves folder kept for a game, oldest first.</summary>
