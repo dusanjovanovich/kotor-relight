@@ -113,7 +113,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             steps.Add(new PlanStep("Remove the log and settings files that were written while the game ran", false));
             if (options.RestoreSettingsFile)
             {
-                steps.Add(new PlanStep($"Put {profiles.Profile.IniName} back exactly as it was before install (settings changed since are lost)", false));
+                steps.Add(new PlanStep($"Put {profiles.Profile.IniName} back as it was before Relight changed it (settings changed since are lost)", false));
             }
         }
 

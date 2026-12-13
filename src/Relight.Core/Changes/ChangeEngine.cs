@@ -767,7 +767,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         if (reader.Fingerprint(target) != GameFiles.Fingerprint(bytes))
         {
             AtomicFile.Write(files, target, bytes);
-            done.Add($"Put {name} back exactly as it was before install");
+            done.Add($"Put {name} back exactly as it was before Relight changed it");
         }
     }
 

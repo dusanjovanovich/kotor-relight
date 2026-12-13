@@ -10,7 +10,7 @@ PLAN
    5 Remove relight\relight.cfg
    6 Remove relight\k1-modern-driver-compatibility.asi
    7 Remove the log and settings files that were written while the game ran
-   8 Put swkotor.ini back exactly as it was before install (settings changed since are lost)
+   8 Put swkotor.ini back as it was before Relight changed it (settings changed since are lost)
 
 GOOD TO KNOW
   - Your saves in the game folder are not touched. The copy Relight made stays at

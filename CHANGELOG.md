@@ -20,6 +20,8 @@ their tags are never pushed.
 - `restore` finishes after a first install made before the game had written `swkotor.ini`
   (the tool's own advice, "start the game once, then run install again", led there): the install
   that first changes the file now backs it up first, as a step of its plan (H-C3).
+- `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
+  "as it was before install", which was not true when the file was backed up at a later install.
 
 ## [1.0.0-rc.2] - 2026-12-13
 
