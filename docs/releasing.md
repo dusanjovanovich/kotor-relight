@@ -112,7 +112,13 @@ Done once, by the owner, when the repository goes on GitHub:
 
 - [ ] The repository is published with its history cleaned of internal notes: every commit and tag
       checked for internal paths, private addresses and secrets before anything is pushed; only
-      `main` and the `vX.Y.Z` release tags are pushed.
+      `main` and the `vX.Y.Z` release tags are pushed. `eng/clean-history.ps1` makes the clean
+      copy and never changes the repository it reads: it clones it, removes every path listed in
+      `eng/internal-paths.txt` from every commit and tag, sets every author, committer and tagger
+      address to the given noreply address, and checks the copy (no listed path in any commit, no
+      other address, no local user or host name, gitleaks, `eng/check.ps1`).
+      `pwsh eng/clean-history.ps1 -Email <id>+<login>@users.noreply.github.com` is a dry run in a
+      temporary folder; `-DryRun:$false -Target <new folder>` leaves the copy there.
 - [ ] `pwsh eng/setup-repo.ps1`, read the dry run, then `pwsh eng/setup-repo.ps1 -Apply`: the
       description, topics, merge rules, secret scanning with push protection, private
       vulnerability reporting, Dependabot, immutable releases, the Actions policy, the rulesets
