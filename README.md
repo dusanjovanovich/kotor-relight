@@ -62,7 +62,7 @@ install, no administrator rights, no internet connection.
 ## Download and check
 
 Nothing is published yet. When it is, releases will be at
-https://github.com/OWNER/kotor-relight/releases . Download `relight-<version>-win-x64.zip` and
+https://github.com/dusanjovanovich/kotor-relight/releases . Download `relight-<version>-win-x64.zip` and
 `SHA256SUMS.txt`, then check the zip before you unpack it. In PowerShell:
 
 ```
@@ -74,7 +74,7 @@ make no difference). For a published release you can also check where it was bui
 GitHub's command-line tool:
 
 ```
-gh attestation verify relight-<version>-win-x64.zip -R OWNER/kotor-relight
+gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight
 ```
 
 ## How to use
@@ -173,7 +173,7 @@ and what enforces each promise, is in [docs/safety.md](docs/safety.md).
 Run `relight doctor` and `relight verify` first; they change nothing and give advice. For a
 fault, run `relight report`: it writes one zip with the logs and the state of the game, with
 your user name, home folder and PC name replaced. Look inside, then attach it to the
-"Something does not work" form at https://github.com/OWNER/kotor-relight/issues/new/choose .
+"Something does not work" form at https://github.com/dusanjovanovich/kotor-relight/issues/new/choose .
 Where to ask what, and what is out of scope: [SUPPORT.md](SUPPORT.md). Security problems:
 [SECURITY.md](SECURITY.md).
 

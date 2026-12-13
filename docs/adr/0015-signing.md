@@ -37,7 +37,7 @@ ways that do not depend on a certificate:
 | Check | What it proves | How |
 |---|---|---|
 | `SHA256SUMS.txt` | The file arrived whole | Compare the SHA-256 of the zip with the line in the file |
-| Build provenance attestation | The file was built by this repository's release workflow, on GitHub's machine, from the tagged commit | `gh attestation verify <zip> -R OWNER/kotor-relight` |
+| Build provenance attestation | The file was built by this repository's release workflow, on GitHub's machine, from the tagged commit | `gh attestation verify <zip> -R dusanjovanovich/kotor-relight` |
 | Software bill of materials | Which packages are inside | `relight-<version>.spdx.json` next to the zips; it is in `SHA256SUMS.txt` and attested too |
 | Immutable releases | Nobody, the owner included, can swap a file or move the tag after publishing | A repository setting (docs/publishing.md) |
 
@@ -94,7 +94,7 @@ or switch off Smart App Control.
 
 Not sent. The owner sends it, after the first public release, through SignPath's own form.
 
-> **Project:** Relight - https://github.com/OWNER/kotor-relight
+> **Project:** Relight - https://github.com/dusanjovanovich/kotor-relight
 >
 > **Licence:** GPL-3.0-only. All source is in the repository; there are no closed parts.
 >

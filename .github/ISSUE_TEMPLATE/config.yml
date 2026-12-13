@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security problem (private)
-    url: https://github.com/OWNER/kotor-relight/security/advisories/new
+    url: https://github.com/dusanjovanovich/kotor-relight/security/advisories/new
     about: Anything that could harm other players' PCs. Only the maintainer sees it. See SECURITY.md.
   - name: Ask a question
-    url: https://github.com/OWNER/kotor-relight/discussions
+    url: https://github.com/dusanjovanovich/kotor-relight/discussions
     about: How to use Relight, whether it fits your PC, anything that is not a fault. See SUPPORT.md.

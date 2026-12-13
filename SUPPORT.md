@@ -7,8 +7,8 @@ but a clear report usually gets one.
 
 | You have | Go to |
 |---|---|
-| A question: how to use it, whether it fits your PC | Discussions: https://github.com/OWNER/kotor-relight/discussions |
-| A fault: the tool misbehaves, or the game has a problem with Relight installed | A new issue, "Something does not work": https://github.com/OWNER/kotor-relight/issues/new/choose |
+| A question: how to use it, whether it fits your PC | Discussions: https://github.com/dusanjovanovich/kotor-relight/discussions |
+| A fault: the tool misbehaves, or the game has a problem with Relight installed | A new issue, "Something does not work": https://github.com/dusanjovanovich/kotor-relight/issues/new/choose |
 | An idea | A new issue, "Idea" |
 | Something that could harm other players' PCs | Privately: [SECURITY.md](SECURITY.md) |
 

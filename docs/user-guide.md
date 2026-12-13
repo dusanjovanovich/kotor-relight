@@ -56,7 +56,7 @@ Relight are in [known-issues.md](known-issues.md); other mods in [compatibility.
 ## 2. Download and check
 
 Download `relight-<version>-win-x64.zip` and `SHA256SUMS.txt` from
-https://github.com/OWNER/kotor-relight/releases (nothing is published there yet).
+https://github.com/dusanjovanovich/kotor-relight/releases (nothing is published there yet).
 In PowerShell, in the folder with the download:
 
 ```
@@ -64,7 +64,7 @@ Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
 ```
 
 Compare the number with the line for that zip in `SHA256SUMS.txt`. If they differ, do not use
-the file. For a published release, `gh attestation verify relight-<version>-win-x64.zip -R OWNER/kotor-relight`
+the file. For a published release, `gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight`
 also shows that the zip was built by the project's release workflow.
 
 ## 3. Unzip and open a terminal

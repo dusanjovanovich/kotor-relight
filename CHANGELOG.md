@@ -455,10 +455,9 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Eight health checks with advice.
 
 <!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
-     1.0.0-rc.2 and 1.0.0-rc.3 are local candidates whose tags are not pushed. OWNER is replaced by
-     eng/set-owner.ps1. -->
-[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.4...HEAD
-[1.0.0-rc.4]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.4
-[1.0.0-rc.3]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.3
-[1.0.0-rc.2]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.2
-[1.0.0-rc.1]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.1
+     1.0.0-rc.2 and 1.0.0-rc.3 are local candidates whose tags are not pushed. -->
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.4...HEAD
+[1.0.0-rc.4]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.4
+[1.0.0-rc.3]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.3
+[1.0.0-rc.2]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.2
+[1.0.0-rc.1]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.1
