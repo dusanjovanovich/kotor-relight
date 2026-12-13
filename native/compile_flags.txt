@@ -1,0 +1,10 @@
+--target=i686-pc-windows-msvc
+-ffreestanding
+-fms-extensions
+-fno-stack-protector
+-mno-sse
+-mno-mmx
+-msoft-float
+-std=c11
+-Wall
+-Wextra
