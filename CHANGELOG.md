@@ -52,6 +52,9 @@ their tags are never pushed.
 - Two Relight commands in quick succession with a scanner holding the first one's lock file no
   longer end in "access denied" (exit 1): Relight waits about a second for Windows to finish
   deleting it, then says another Relight is at work (exit 3).
+- The console's output encoding, which Relight sets to UTF-8 for its run, is put back when it
+  ends (it stayed changed in the `cmd.exe` window that started it), and a console that refuses
+  the change no longer stops Relight before it can say anything.
 
 ### Changed
 

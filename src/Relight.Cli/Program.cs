@@ -8,7 +8,8 @@ using Relight.Infrastructure;
 using Relight.Infrastructure.Windows;
 
 // Composition root: the one place where the real machine is wired in.
-Console.OutputEncoding = Encoding.UTF8;
+// UTF-8 for this run only: the console's code page is the shell's too, and it is put back at the end (H-C36).
+using var encoding = ConsoleEncoding.UseUtf8(() => Console.OutputEncoding, e => Console.OutputEncoding = e);
 
 IRegistryStore registry;
 IProcessInspector processes;
