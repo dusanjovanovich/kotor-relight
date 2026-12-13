@@ -68,7 +68,8 @@
       "relight.infrastructure.windows": {
         "type": "Project",
         "dependencies": {
-          "Relight.Core": "[1.0.0, )"
+          "Relight.Core": "[1.0.0, )",
+          "System.Diagnostics.EventLog": "[10.0.16, )"
         }
       },
       "relight.testkit": {
@@ -110,6 +111,12 @@
         "requested": "[3.0.1, )",
         "resolved": "3.0.1",
         "contentHash": "lkqtQZGPFAeKvizrKh+j8VXebU3eKAPLx/Va1mgWuljZ5960DzoaqSoX6rSLxANFAboA0J2Le0Y0We1gXh1Lyw=="
+      },
+      "System.Diagnostics.EventLog": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "GXiV+e8OfUV0IKyZc103jnnL4UR3t8c1iTopRLO5/vrtI7SvtsdLhLwz94GU7fDT1Z+t9slpfqmj8PDunjUTeA=="
       },
       "System.IO.Abstractions": {
         "type": "CentralTransitive",

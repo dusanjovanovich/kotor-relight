@@ -97,7 +97,7 @@ public sealed partial class Redactor
 /// Relight's own record and logs. Only reads. Nothing is sent anywhere: the result is a file the
 /// user can look into and then attach to a bug report themselves.
 /// </summary>
-public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, IPayloadStore payload, JournalStore journals, StateReader reader, TimeProvider clock)
+public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, IPayloadStore payload, JournalStore journals, StateReader reader, TimeProvider clock, ICrashLog crashes, IGameProfileProvider profiles)
 {
     private const int MaxChars = 1_000_000;
 
@@ -132,6 +132,24 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
             Add(entries, redactor, "game/K1DriverCompat.log", reader.InGame(game, GameFiles.FixLog), "the graphics fix's log of the last game start");
             var folder = journals.FolderFor(game);
             Add(entries, redactor, "relight/journal.json", files.Path.Combine(folder, "journal.json"), "Relight's record of what it changed");
+        }
+
+        if (crashes.Available)
+        {
+            var records = crashes.Recent(profiles.Profile.ExeName, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7));
+            var text = new StringBuilder();
+            text.AppendLine("What Windows recorded about the game in the last seven days (Application log event 1000; code-integrity events 3033/3077):");
+            foreach (var record in records)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"{record.When:yyyy-MM-dd HH:mm} UTC  {(record.Blocked ? "Windows refused to load " + record.Module : "crash in " + record.Module + ", code " + record.Code)}");
+            }
+
+            if (records.Count == 0)
+            {
+                text.AppendLine("nothing");
+            }
+
+            entries.Add(new ReportEntry("windows-record.txt", redactor.Clean(text.ToString()), "what Windows itself recorded about crashes of the game"));
         }
 
         var logs = files.Path.Combine(environment.DataFolder, "logs");

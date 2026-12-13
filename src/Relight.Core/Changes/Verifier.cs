@@ -9,7 +9,7 @@ namespace Relight.Core.Changes;
 /// `relight verify`: compares an install with its journal, its backups and this tool's own
 /// payload, and reads what the loader reported the last time the game started. It only reads.
 /// </summary>
-public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles)
+public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles, ICrashLog crashes, TimeProvider clock)
 {
     /// <summary>Runs every check. The report is healthy when none failed.</summary>
     public DoctorReport Verify(GameState state)
@@ -40,7 +40,50 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         checks.Add(Exe(state, journal));
         checks.Add(Settings(journal));
         checks.Add(LastRun.Check(state));
+        checks.Add(WindowsRecord(state));
         return new DoctorReport(checks);
+    }
+
+    /// <summary>The newest thing Windows itself recorded about the game crashing, or about refusing Relight's loader.</summary>
+    public CheckResult WindowsRecord(GameState state)
+    {
+        const string id = "windows-record";
+        const string title = "Windows crash record";
+        if (!crashes.Available)
+        {
+            return new CheckResult(id, title, CheckStatus.Skip, "Not on Windows.");
+        }
+
+        var exe = profiles.Profile.ExeName;
+        var recent = crashes.Recent(exe, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7));
+        if (recent.Count == 0)
+        {
+            return new CheckResult(id, title, CheckStatus.Pass, "Windows has recorded no crash of the game in the last seven days (as far as its log can be read).");
+        }
+
+        var last = recent[0];
+        var when = last.When.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var more = recent.Count > 1 ? $" ({recent.Count} records in seven days.)" : string.Empty;
+        if (last.Blocked)
+        {
+            return new CheckResult(id, title, CheckStatus.Fail, $"On {when} Windows refused to load {last.Module} into the game: it is not signed and Windows does not know it yet (Smart App Control or a similar rule).{more}",
+                "Relight cannot work on this PC while that rule is on. 'relight uninstall' puts the game back as it was. See the user guide, \"Windows blocks the loader\".");
+        }
+
+        var module = last.Module.ToLowerInvariant();
+        var whose = module == GameFiles.Proxy ? "Relight's loader"
+            : module == GameFiles.Original ? "the game's own video library"
+            : module.EndsWith(".asi", StringComparison.Ordinal) ? "the graphics fix (Synchro's file)"
+            : string.Equals(module, exe, StringComparison.OrdinalIgnoreCase) ? "the game's own code"
+            : module.StartsWith("ig", StringComparison.Ordinal) || module.StartsWith("nvogl", StringComparison.Ordinal) || module.StartsWith("atio", StringComparison.Ordinal) || module.StartsWith("atig", StringComparison.Ordinal) ? "the graphics driver"
+            : module is "ntdll.dll" or "kernelbase.dll" or "kernel32.dll" ? "Windows itself (the fault only surfaced there)"
+            : "a file that is neither Relight's nor the game's";
+        var heap = last.Code == "c0000374";
+        var detail = $"On {when} the game crashed in {last.Module} ({whose}), code {last.Code}{(heap ? ": Windows found its memory bookkeeping damaged" : string.Empty)}.{more}";
+        var advice = heap && state.Relight.SaveFix == 1
+            ? "The save fix is ON and this is the kind of damage a wrong save fix would do. Switch it off now ('relight install --save-fix off'), check your newest saves, and send 'relight report'."
+            : "Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; " + (module == GameFiles.Proxy ? "this one is in Relight's loader." : "to compare, 'relight uninstall' and try the same place again.");
+        return new CheckResult(id, title, CheckStatus.Warn, detail, advice);
     }
 
     private static CheckResult InstallState(GameState state)

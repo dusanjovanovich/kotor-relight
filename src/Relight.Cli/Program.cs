@@ -13,6 +13,7 @@ Console.OutputEncoding = Encoding.UTF8;
 IRegistryStore registry;
 IProcessInspector processes;
 IDisplayModes display;
+ICrashLog crashes;
 var ownWindow = false;
 if (OperatingSystem.IsWindows())
 {
@@ -20,12 +21,14 @@ if (OperatingSystem.IsWindows())
     registry = new WindowsRegistryStore();
     processes = new WindowsProcessInspector();
     display = new WindowsDisplayModes();
+    crashes = new WindowsCrashLog();
 }
 else
 {
     registry = new SimulatedRegistryStore();
     processes = new SimulatedProcessInspector();
     display = new SimulatedDisplayModes();
+    crashes = new SimulatedCrashLog();
 }
 
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
@@ -60,7 +63,8 @@ var host = new AppHost(
     InIsTerminal: !Console.IsInputRedirected,
     display,
     OwnWindow: ownWindow,
-    Cancel: cancel.Token);
+    Cancel: cancel.Token,
+    Crashes: crashes);
 
 
 return await RelightApp.RunAsync(args, host, cancel.Token);

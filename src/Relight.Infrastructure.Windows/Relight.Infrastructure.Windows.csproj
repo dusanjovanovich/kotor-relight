@@ -5,5 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Relight.Core/Relight.Core.csproj" />
+    <!-- Reading Windows' own crash record (WindowsCrashLog.cs). Microsoft's package, MIT. -->
+    <PackageReference Include="System.Diagnostics.EventLog" />
   </ItemGroup>
 </Project>

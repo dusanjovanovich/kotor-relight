@@ -452,7 +452,7 @@ public class BehaviourTests
         Assert.Contains("Nothing was sent anywhere", result.Out, StringComparison.Ordinal);
         using var zip = new System.IO.Compression.ZipArchive(game.Files.File.OpenRead(target));
         var names = zip.Entries.Select(e => e.FullName).ToList();
-        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.cfg", "relight/journal.json"], names.Where(n => !n.StartsWith("relight/relight-", StringComparison.Ordinal)));
+        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.cfg", "relight/journal.json", "windows-record.txt"], names.Where(n => !n.StartsWith("relight/relight-", StringComparison.Ordinal)));
         foreach (var entry in zip.Entries)
         {
             await using var stream = await entry.OpenAsync(TestContext.Current.CancellationToken);
@@ -644,5 +644,49 @@ public class BehaviourTests
         Assert.DoesNotContain(game.Files.AllFiles, f => f.Contains("saves-", StringComparison.Ordinal));
         game.Stop = CancellationToken.None;
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode); // and the next try works
+    }
+
+    [Fact]
+    public async Task Verify_says_what_windows_recorded_about_a_crash_and_whose_file_it_was()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        game.Add("relight/relight.log", "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n\r\nexit\r\n");
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+
+        var none = await CliRunner.Run(game, ["verify", "--json"]); // JSON throughout: the text view wraps long lines
+        Assert.Equal(0, none.ExitCode);
+        Assert.Contains("no crash of the game", none.Out, StringComparison.Ordinal);
+
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-2), false, "ig9icd32.dll", "c0000005"));
+        var driver = await CliRunner.Run(game, ["verify", "--json"]);
+        Assert.Contains("ig9icd32.dll (the graphics driver)", driver.Out, StringComparison.Ordinal);
+        Assert.Equal(0, driver.ExitCode); // a warning, not a failure of the install
+
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), false, "binkw32.dll", "c0000005"));
+        Assert.Contains("crashed in binkw32.dll (Relight", (await CliRunner.Run(game, ["verify", "--json"])).Out, StringComparison.Ordinal);
+
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-1), true, "binkw32.dll", string.Empty));
+        var blocked = await CliRunner.Run(game, ["verify", "--json"]);
+        Assert.Equal(1, blocked.ExitCode);
+        Assert.Contains("Windows refused to load binkw32.dll", blocked.Out, StringComparison.Ordinal);
+
+        game.Crashes.Records.Clear();
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-30), false, "swkotor.exe", "c0000005"));
+        Assert.Contains("no crash of the game", (await CliRunner.Run(game, ["verify", "--json"])).Out, StringComparison.Ordinal); // too old to matter
+    }
+
+    [Fact]
+    public async Task A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), false, "ntdll.dll", "c0000374"));
+
+        var result = await CliRunner.Run(game, ["verify", "--json"]);
+
+        Assert.Contains("memory bookkeeping damaged", result.Out, StringComparison.Ordinal);
+        Assert.Contains("--save-fix off", result.Out, StringComparison.Ordinal);
     }
 }

@@ -126,6 +126,16 @@ public sealed class FakeLock : IInstanceLock
     }
 }
 
+/// <summary>A pretend Windows crash record.</summary>
+public sealed class FakeCrashLog : ICrashLog
+{
+    public bool Available { get; set; } = true;
+
+    public List<CrashRecord> Records { get; } = [];
+
+    public IReadOnlyList<CrashRecord> Recent(string exeName, string loaderName, DateTimeOffset since) => [.. Records.Where(r => r.When >= since).OrderByDescending(r => r.When)];
+}
+
 /// <summary>The Core services wired to a fake PC, as the tool wires them to the real one.</summary>
 public sealed class Rig
 {

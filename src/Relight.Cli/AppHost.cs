@@ -26,4 +26,5 @@ public sealed record AppHost(
     int? Width = null,
     bool ForceColor = false,
     bool OwnWindow = false,
+    ICrashLog? Crashes = null,
     CancellationToken Cancel = default);

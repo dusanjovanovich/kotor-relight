@@ -246,11 +246,11 @@ public class RemovalTests
         var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
         game.Files.Directory.CreateDirectory(logs);
         game.Files.File.WriteAllText(game.Files.Path.Combine(logs, "relight-20261213.log"), "install: exit=0\n");
-        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System);
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System, game.Crashes, game.Profiles);
 
         var entries = builder.Build(rig.Inspector.Inspect(null), "9.9.9", [new ReportEntry("status.json", "{ \"user\": \"Jane Doe\" }", "status")]);
 
-        Assert.Equal(["about.txt", "status.json", "game/relight.log", "game/relight.cfg", "game/K1DriverCompat.log", "relight/journal.json", "relight/relight-20261213.log"], entries.Select(e => e.Name));
+        Assert.Equal(["about.txt", "status.json", "game/relight.log", "game/relight.cfg", "game/K1DriverCompat.log", "relight/journal.json", "windows-record.txt", "relight/relight-20261213.log"], entries.Select(e => e.Name));
         Assert.All(entries, e => Assert.DoesNotContain("Jane", e.Text, StringComparison.Ordinal));
         Assert.Contains("Relight 9.9.9", entries[0].Text, StringComparison.Ordinal);
         Assert.Contains(game.Payload.Items.First(i => i.Id == "loader").Sha256, entries[0].Text, StringComparison.Ordinal);
@@ -262,11 +262,11 @@ public class RemovalTests
     {
         var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
         var rig = game.Rig();
-        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System);
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System, game.Crashes, game.Profiles);
 
         var entries = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []);
 
-        Assert.Equal("about.txt", Assert.Single(entries).Name);
+        Assert.Equal(["about.txt", "windows-record.txt"], entries.Select(e => e.Name));
     }
 
     [Fact]

@@ -98,6 +98,7 @@ public static class RelightApp
         services.AddSingleton(host.Payload);
         services.AddSingleton(host.Lock);
         services.AddSingleton(host.Display);
+        services.AddSingleton(host.Crashes ?? new SimulatedCrashLog());
         services.AddSingleton<GameLocator>();
         services.AddSingleton<JournalStore>();
         services.AddSingleton<StateReader>();

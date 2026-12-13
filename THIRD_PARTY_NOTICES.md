@@ -11,6 +11,7 @@ Relight's own code is GPL-3.0-only. This file lists everything else that ships i
 | Spectre.Console | MIT | https://github.com/spectreconsole/spectre.console |
 | System.IO.Abstractions | MIT | https://github.com/TestableIO/System.IO.Abstractions |
 | Microsoft.Extensions.DependencyInjection, Logging.Abstractions | MIT | https://github.com/dotnet/runtime |
+| System.Diagnostics.EventLog (to read Windows' own crash record; reading only) | MIT | https://github.com/dotnet/runtime |
 
 Build and test only (not shipped): MinVer (Apache-2.0), xunit.v3 (Apache-2.0),
 Microsoft.CodeAnalysis.BannedApiAnalyzers (MIT), Microsoft.Testing.Extensions.CodeCoverage

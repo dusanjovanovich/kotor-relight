@@ -80,6 +80,8 @@ public sealed class FakeGame
 
     public FakeLock Lock { get; } = new();
 
+    public FakeCrashLog Crashes { get; } = new();
+
     /// <summary>The user's Ctrl+C, for tests that press it.</summary>
     public CancellationToken Stop { get; set; }
 

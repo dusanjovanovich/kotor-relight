@@ -42,3 +42,13 @@ public sealed class SimulatedDisplayModes : IDisplayModes
     /// <inheritdoc />
     public IReadOnlyList<DisplayMode> Modes => [];
 }
+
+/// <summary>Stand-in for Windows' crash record on other systems: there is none.</summary>
+public sealed class SimulatedCrashLog : ICrashLog
+{
+    /// <inheritdoc />
+    public bool Available => false;
+
+    /// <inheritdoc />
+    public IReadOnlyList<CrashRecord> Recent(string exeName, string loaderName, DateTimeOffset since) => [];
+}
