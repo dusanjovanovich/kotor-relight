@@ -28,8 +28,9 @@ internal static class ReportWriter
         else
         {
             var home = host.Environment.GetVariable("USERPROFILE") ?? host.Environment.GetVariable("HOME");
-            var desktop = home is null ? null : files.Path.Combine(home, "Desktop");
-            path = files.Path.Combine(desktop is not null && files.Directory.Exists(desktop) ? desktop : files.Directory.GetCurrentDirectory(), name);
+            // The Desktop may have been moved into OneDrive; if neither is there, this folder will do.
+            string[] desktops = home is null ? [] : [files.Path.Combine(home, "Desktop"), files.Path.Combine(home, "OneDrive", "Desktop")];
+            path = files.Path.Combine(desktops.FirstOrDefault(files.Directory.Exists) ?? files.Directory.GetCurrentDirectory(), name);
         }
 
         if (files.File.Exists(path))

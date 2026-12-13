@@ -13,6 +13,8 @@ PLAN
    8 Remove Relight's record and logs for this game ({PC}/RelightData/games/{id})
    9 Delete the copy of your saves made before install
      ({PC}/RelightData/games/{id}/backups/saves-{time})
+  10 Remove Relight's own daily logs (relight-*.log in its data folder), unless another game is
+     still set up
 
 GOOD TO KNOW
   - Your saves in the game folder are not touched.

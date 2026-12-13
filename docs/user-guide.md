@@ -263,8 +263,8 @@ Limits: a crash after the first half minute is not noticed by the guard.
 .\relight report --output D:\somewhere\report.zip
 ```
 
-It writes one zip, `relight-report-<date>-<time>.zip`, to the Desktop folder of your user
-profile if there is one, otherwise to the current folder, and lists what is inside:
+It writes one zip, `relight-report-<date>-<time>.zip`, to your Desktop if it finds it (also when
+OneDrive holds it), otherwise to the current folder. It prints where, and lists what is inside:
 
 | In the zip | What it is |
 |---|---|
@@ -301,11 +301,11 @@ To leave nothing behind:
 
 `--purge` also removes Relight's record and logs for this game. `--delete-saves-backup` (only
 together with `--purge`) also deletes the copy of your saves made before install. Your saves in
-the game folder are never touched. The last line then reads "Nothing of Relight is left on this
-PC." Delete the folder with `relight.exe` yourself; that is all there is.
+the game folder are never touched. The last line then reads "Nothing of Relight is left for this
+game." Delete the folder with `relight.exe` yourself; that is all there is.
 
-With `--purge` alone the copy of your saves is kept, and the plan says where; Relight's own
-daily logs then stay next to it in `%LOCALAPPDATA%\Relight\logs`.
+With `--purge` alone the copy of your saves is kept, and the plan says where. It is then the
+only thing of Relight's left under `%LOCALAPPDATA%\Relight`.
 
 If the tool cannot run at all, the manual way is in
 [testing.md](testing.md#backing-out-completely).

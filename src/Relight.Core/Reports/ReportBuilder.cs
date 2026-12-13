@@ -51,22 +51,29 @@ public sealed partial class Redactor
     /// <summary>The text with every personal name replaced.</summary>
     public string Clean(string text)
     {
+        // Longest first, so the home folder goes as a whole before the bare name is looked for.
+        // Whole words only: a name must not be cut out of the middle of another word ("User" out
+        // of "Users", "Tru" out of "true", "C:\Users\Al" out of "C:\Users\Alice").
         foreach (var (find, put) in swaps.OrderByDescending(s => s.Find.Length))
         {
-            text = text.Replace(find, put, StringComparison.OrdinalIgnoreCase);
+            text = Regex.Replace(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(find) + @"(?![\p{L}\p{N}])", put.Replace("$", "$$", StringComparison.Ordinal), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
         }
 
-        // Any other account's folder that happens to be named (a second user, a redirected Documents).
-        return UsersFolder().Replace(text, "$1<user>");
+        // Folders of any other account that happens to be named (a second user, a redirected Documents).
+        text = UsersFolder().Replace(text, "$1<user>");
+        return text;
     }
 
     private void Add(string find, string put)
     {
-        if (!swaps.Any(s => string.Equals(s.Find, find, StringComparison.OrdinalIgnoreCase)))
+        // The three words JSON itself is made of are never treated as a name.
+        if (find is { Length: > 0 } && !Reserved.Contains(find, StringComparer.OrdinalIgnoreCase) && !swaps.Any(s => string.Equals(s.Find, find, StringComparison.OrdinalIgnoreCase)))
         {
             swaps.Add((find, put));
         }
     }
+
+    private static readonly string[] Reserved = ["true", "false", "null"];
 
     [GeneratedRegex(@"([\\/]+(?:Users|home)[\\/]+)(?!<user>)[^\\/""<>|\r\n]+", RegexOptions.IgnoreCase)]
     private static partial Regex UsersFolder();

@@ -17,7 +17,7 @@ if ($Owner -cnotmatch '^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$' -or 
 }
 
 # Where the placeholder may live. Files git ignores are left alone; so is this script.
-$globs = ':(glob).github/**', ':(glob)*.md', ':(glob)docs/**', 'eng/pack.ps1', ':(glob)src/**/*.cs', ':(glob)src/**/*.csproj', 'Directory.Build.props'
+$globs = ':(glob).github/**', ':(glob)*.md', ':(glob)docs/**', ':(glob)native/**/*.md', 'eng/pack.ps1', ':(glob)src/**/*.cs', ':(glob)src/**/*.csproj', 'Directory.Build.props'
 $text = '.md', '.yml', '.yaml', '.cs', '.csproj', '.props', '.ps1', '.json', '.txt', ''
 $files = @(git ls-files --cached --others --exclude-standard -- @globs | Sort-Object -Unique)
 if ($LASTEXITCODE -ne 0) { Write-Output 'set-owner: git ls-files failed.'; exit 1 }

@@ -116,10 +116,11 @@ and install removes the loader's log.
 
 **Removal.** `uninstall` and `restore` take `--purge` and, only with it,
 `--delete-saves-backup`. Without `--purge` the copy of the saves and Relight's logs stay in the
-data folder, and the plan's notes say where. With `--purge` alone the saves copy stays, and
-with it the tool's daily logs (`TidyDataFolder` leaves the data folder alone while any game has
-something in it). With both, nothing of Relight is left on the PC; the command's own log line
-is then not written, so that nothing is created after the tidy-up.
+data folder, and the plan's notes say where. With `--purge` alone only the saves copy stays. After a
+purge that was confirmed and carried out, `TidyDataFolder` deletes the tool's daily logs
+(`relight-*.log`, nothing else) and then each of its folders that is empty, unless another game
+still has a record. The command's own log line is then not written, so nothing is created after
+the tidy-up.
 
 Relight's states:
 

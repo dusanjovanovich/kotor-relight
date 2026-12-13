@@ -31,12 +31,19 @@ StopIfFailed
 
 Step 'publish' {
     Remove-Item -Recurse -Force $Output -ErrorAction SilentlyContinue
+    $locks = @{}
+    Get-ChildItem src -Recurse -Filter packages.lock.json | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } | ForEach-Object { $locks[$_.FullName] = [IO.File]::ReadAllBytes($_.FullName) }
     dotnet publish src/Relight.Cli -c Release -r $Runtime --self-contained true `
         -p:PublishSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=false `
-        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -p:ContinuousIntegrationBuild=true -o $stage --nologo -v q
-    if ($LASTEXITCODE -ne 0) { return }
-    # Publishing adds publish-only entries to the lock files; put them back to the build state.
-    dotnet restore Relight.slnx -v q --nologo | Out-Null
+        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -p:ContinuousIntegrationBuild=true `
+        -p:RestoreLockedMode=false -o $stage --nologo -v q
+    $code = $LASTEXITCODE
+    # A single-file publish needs one package more than a build (the SDK's own ILLink tasks, same
+    # version as the SDK), so that one restore is not held to the lock files, and it rewrites
+    # them. They are put back exactly as they were: the committed lock files describe a build.
+    foreach ($entry in $locks.GetEnumerator()) { [IO.File]::WriteAllBytes($entry.Key, $entry.Value) }
+    if ($code -ne 0) { throw "dotnet publish failed ($code)." }
+    $global:LASTEXITCODE = 0
 }
 StopIfFailed
 Step 'the exe carries the locked loader' {
@@ -56,13 +63,11 @@ Step 'licence texts' {
 
     # The .NET runtime inside the exe: its licence and notices, from the very runtime pack that was used.
     $assets = Get-Content "src/Relight.Cli/obj/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
-    $runtimePack = $assets['libraries'].Keys | Where-Object { $_ -like "Microsoft.NETCore.App.Runtime.$Runtime/*" } | Select-Object -First 1
-    if (-not $runtimePack) {
-        $folder = Get-ChildItem (Join-Path $packages "microsoft.netcore.app.runtime.$Runtime") -Directory | Sort-Object { [version]($_.Name -replace '-.*$', '') } | Select-Object -Last 1
-    } else {
-        $folder = Get-Item (Join-Path $packages $runtimePack.ToLowerInvariant())
-    }
-    if (-not $folder -or -not (Test-Path (Join-Path $folder 'LICENSE.TXT'))) { throw 'The .NET runtime pack with its licence files was not found.' }
+    $pack = $assets['project']['frameworks']['net10.0']['downloadDependencies'] | Where-Object { $_['name'] -eq "Microsoft.NETCore.App.Runtime.$Runtime" } | Select-Object -First 1
+    if (-not $pack) { throw "The build does not name its runtime pack (Microsoft.NETCore.App.Runtime.$Runtime)." }
+    $packVersion = ($pack['version'] -replace '[\[\]\s]', '' -split ',')[0]
+    $folder = Join-Path $packages "microsoft.netcore.app.runtime.$Runtime/$packVersion".ToLowerInvariant()
+    if (-not (Test-Path $folder) -or -not (Test-Path (Join-Path $folder 'LICENSE.TXT'))) { throw 'The .NET runtime pack with its licence files was not found.' }
     Copy-Item (Join-Path $folder 'LICENSE.TXT') (Join-Path $licences 'dotnet-runtime-LICENSE.txt')
     Copy-Item (Join-Path $folder 'THIRD-PARTY-NOTICES.TXT') (Join-Path $licences 'dotnet-runtime-THIRD-PARTY-NOTICES.txt')
 
@@ -83,8 +88,8 @@ Step 'licence texts' {
         if ($licence -ne 'MIT') { throw "$name declares the licence '$licence', not MIT: update THIRD_PARTY_NOTICES.md and this script." }
         [void]$text.AppendLine("$name $($entry['resolved'])")
         [void]$text.AppendLine("  Authors:   $($meta.authors)")
-        if ($meta.copyright) { [void]$text.AppendLine("  Copyright: $($meta.copyright)") }
-        if ($meta.projectUrl) { [void]$text.AppendLine("  Source:    $($meta.projectUrl)") }
+        if ($meta['copyright']) { [void]$text.AppendLine("  Copyright: $($meta['copyright'].InnerText)") }
+        if ($meta['projectUrl']) { [void]$text.AppendLine("  Source:    $($meta['projectUrl'].InnerText)") }
         [void]$text.AppendLine()
     }
     [void]$text.AppendLine((Get-Content 'third_party/licenses/MIT.txt' -Raw))
@@ -96,6 +101,12 @@ Step 'zip and checksums' {
     if (-not (Test-Path $exe)) { throw 'relight.exe was not produced.' }
     $version = (dotnet msbuild src/Relight.Cli -t:MinVer -getProperty:MinVerVersion -p:Configuration=Release | Select-Object -Last 1).Trim()
     $commit = (git rev-parse HEAD).Trim()
+    # SOURCE.txt names a commit as the source of this build. That is only true for a clean tree.
+    $dirty = @(git status --porcelain)
+    if ($dirty.Count -gt 0) {
+        if ($env:RELIGHT_REQUIRE_NATIVE -eq '1') { throw "There are uncommitted changes ($($dirty.Count) files): a release is built from a commit." }
+        $commit += '  (plus uncommitted changes: a developer build, not a release)'
+    }
     # The GPL asks that whoever gets the program can get its source. Say exactly which source.
     Set-Content (Join-Path $stage 'SOURCE.txt') @"
 Relight $version is free software under the GNU General Public License, version 3 (see LICENSE).
@@ -105,8 +116,9 @@ relight.exe installs into the game folder, is commit
   $commit
 of the Relight repository:
   https://github.com/OWNER/kotor-relight
-(tag v$version once that version is published there). If you received this file before the
-repository was public, ask whoever gave it to you: they must give you the source as well.
+(tag v$version once that version is published there). If you received this program before the
+repository was public: whoever gave it to you offers, for at least three years and at no
+charge, to give you that complete source on request, as the licence requires.
 
 Third-party parts and their licences: THIRD_PARTY_NOTICES.md and the licenses folder.
 "@

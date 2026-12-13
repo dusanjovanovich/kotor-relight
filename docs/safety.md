@@ -214,9 +214,11 @@ Relight's to delete unasked.
 `--purge` also removes Relight's record and logs for the game. `--delete-saves-backup`, which
 is only accepted together with `--purge`, also deletes that copy of the saves. Both are shown
 as steps of the plan and need the same yes as every change. After both, nothing of Relight is
-left on the PC: once no game has a record or a saves copy in the data folder, the tool's own
-daily logs and the empty folder go last, and nothing is written after that. With `--purge`
-alone the saves copy stays, and so do those daily logs. The saves in the
+left for the game. The tool's own daily logs go last, as a step of the same plan, once no game
+is on record any more: only files named `relight-*.log` in its `logs` folder are deleted, and a
+folder is removed only if it is then empty, so anything else found there is left alone. Nothing
+is written after that. With `--purge` alone only the saves copy stays. None of this happens
+unless the plan was shown, confirmed and carried out: "nothing to do" deletes nothing. The saves in the
 game folder are never touched by any command. Purge refuses to remove the record of a game in
 which Relight is still installed.
 

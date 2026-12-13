@@ -419,6 +419,25 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Purge_with_nothing_to_do_or_without_a_yes_deletes_nothing()
+    {
+        var game = FakeGame.Create();
+        var log = game.Files.Path.Combine(game.Environment.DataFolder, "logs", "relight-20200101.log");
+        game.Files.Directory.CreateDirectory(game.Files.Path.GetDirectoryName(log)!);
+        await game.Files.File.WriteAllTextAsync(log, "an old log", TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--purge"])).ExitCode);            // nothing installed: nothing to do
+        Assert.True(game.Files.File.Exists(log));
+
+        game.Rig().Install();
+        Assert.Equal(3, (await CliRunner.Run(game, ["uninstall", "--purge"])).ExitCode);            // nobody to ask
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--purge", "--dry-run"])).ExitCode);
+        Assert.Equal(130, (await CliRunner.Run(game, ["uninstall", "--purge"], typed: "n\n")).ExitCode);
+        Assert.True(game.Files.File.Exists(log));
+        Assert.NotNull(game.Rig().Journals.Read(game.GameFolder));
+    }
+
+    [Fact]
     public async Task Report_writes_one_zip_with_the_names_taken_out()
     {
         var game = FakeGame.Create();

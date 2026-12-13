@@ -181,6 +181,45 @@ public class RemovalTests
         Assert.Contains("on <pc>", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("User")]
+    [InlineData("Tru")]
+    [InlineData("true")]
+    [InlineData("al")]
+    public void Awkward_names_neither_leak_others_nor_break_the_json(string name)
+    {
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = name;
+        game.Environment.Variables["USERPROFILE"] = @"C:\Users\" + name;
+        var json = "{ \"found\": true, \"lastRun\": null, \"value\": false, \"path\": \"C:\\\\Users\\\\" + name + "\\\\Saved\", \"other\": \"D:/Users/Other Person/game\" }";
+
+        var text = new Redactor(game.Environment).Clean(json);
+
+        using var parsed = System.Text.Json.JsonDocument.Parse(text);
+        Assert.True(parsed.RootElement.GetProperty("found").GetBoolean());
+        Assert.DoesNotContain("Other Person", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Users\\\\" + name + "\\", text, StringComparison.Ordinal);
+        Assert.Contains("lastRun", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Tidying_touches_only_relights_own_logs_and_empty_folders()
+    {
+        var game = FakeGame.Create();
+        var data = game.Environment.DataFolder;
+        var mine = game.Files.Path.Combine(data, "logs", "mine", "my-notes.txt");
+        game.Files.Directory.CreateDirectory(game.Files.Path.GetDirectoryName(mine)!);
+        game.Files.File.WriteAllText(mine, "not Relight's");
+        game.Files.File.WriteAllText(game.Files.Path.Combine(data, "logs", "relight-20261213.log"), "x");
+        game.Files.File.WriteAllText(game.Files.Path.Combine(data, "logs", "other.log"), "not Relight's either");
+
+        ChangeEngine.TidyDataFolder(game.Files, data);
+
+        Assert.True(game.Files.File.Exists(mine));
+        Assert.True(game.Files.File.Exists(game.Files.Path.Combine(data, "logs", "other.log")));
+        Assert.False(game.Files.File.Exists(game.Files.Path.Combine(data, "logs", "relight-20261213.log")));
+    }
+
     [Fact]
     public void A_report_holds_the_logs_the_record_and_what_is_bundled()
     {

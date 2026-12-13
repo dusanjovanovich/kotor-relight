@@ -234,8 +234,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     }
 
     /// <summary>
-    /// After the last game's data is gone: removes the tool's own logs and its data folder, if
-    /// nothing else is left in it. Never throws; what cannot be removed simply stays.
+    /// After a purge, when no game is on record any more: removes the tool's own daily logs
+    /// (files named relight-*.log in its logs folder, nothing else) and then each of its folders
+    /// that is empty. A folder with anything else in it is left exactly as it is. Never throws.
     /// </summary>
     public static void TidyDataFolder(IFileSystem files, string dataFolder)
     {
@@ -247,23 +248,43 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 return; // another game is still installed: its record and the logs are needed
             }
 
-            var kept = files.Directory.Exists(games) && files.Directory.EnumerateFileSystemEntries(games).Any(); // saves copies
-            foreach (var name in kept ? ["logs"] : new[] { "games", "logs" })
+            var logs = files.Path.Combine(dataFolder, "logs");
+            if (files.Directory.Exists(logs))
             {
-                var path = files.Path.Combine(dataFolder, name);
-                if (files.Directory.Exists(path))
+                foreach (var log in files.Directory.EnumerateFiles(logs, "relight-*.log").ToList())
                 {
-                    files.Directory.Delete(path, recursive: true);
+                    files.File.Delete(log);
                 }
             }
 
-            if (files.Directory.Exists(dataFolder) && !files.Directory.EnumerateFileSystemEntries(dataFolder).Any())
+            RemoveEmptyFolders(files, games);
+            foreach (var folder in new[] { games, logs, dataFolder })
             {
-                files.Directory.Delete(dataFolder);
+                if (files.Directory.Exists(folder) && !files.Directory.EnumerateFileSystemEntries(folder).Any())
+                {
+                    files.Directory.Delete(folder);
+                }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    private static void RemoveEmptyFolders(IFileSystem files, string folder)
+    {
+        if (!files.Directory.Exists(folder))
+        {
+            return;
+        }
+
+        foreach (var child in files.Directory.EnumerateDirectories(folder).ToList())
+        {
+            RemoveEmptyFolders(files, child);
+            if (!files.Directory.EnumerateFileSystemEntries(child).Any())
+            {
+                files.Directory.Delete(child);
+            }
         }
     }
 

@@ -203,22 +203,30 @@ public static class RelightApp
                         Details(plan.Journal));
                 }
 
+                var purged = false;
                 ChangeResult Apply()
                 {
                     var result = plan!.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : engine.Remove(plan.Journal, restore);
-                    return result.Outcome == ChangeOutcome.Done && options.Purge ? engine.Purge(plan.GamePath!, options.DeleteSavesBackup, result) : result;
+                    if (result.Outcome != ChangeOutcome.Done || !options.Purge)
+                    {
+                        return result;
+                    }
+
+                    result = engine.Purge(plan.GamePath!, options.DeleteSavesBackup, result);
+                    purged = result.Outcome == ChangeOutcome.Done;
+                    return result;
                 }
 
                 var code = ChangeFlow.Run(host, name, Switches(parsed), Propose, Apply, host.Environment.DataFolder);
-                if (code == (int)ExitCode.Ok && options.Purge && !parsed.GetValue(dryRun))
+                if (purged)
                 {
-                    // The last thing left is this tool's own log. With no other game on record it goes too,
-                    // and nothing is written after it.
+                    // Only after the plan was shown, confirmed and carried out (never on "nothing to do").
                     ChangeEngine.TidyDataFolder(host.Files, host.Environment.DataFolder);
-                    if (!host.Files.Directory.Exists(host.Files.Path.Combine(host.Environment.DataFolder, "logs")))
-                    {
-                        return code;
-                    }
+                }
+
+                if (options.Purge && !host.Files.Directory.Exists(host.Files.Path.Combine(host.Environment.DataFolder, "logs")))
+                {
+                    return code; // a purge was asked for and there is no log: do not start one
                 }
 
                 log.LogInformation("{Command}: exit={Code}", name, code);
