@@ -1,14 +1,30 @@
 # Runs when a version tag from v1.0.0 upwards is pushed (v1.2.3 or v1.2.3-rc.1). Tags that start
-# with v0 never start it. Builds on Windows, runs the full gate, makes the zips, a software bill
-# of materials and a signed statement of where each file was built (build provenance), then
-# opens a DRAFT release. It never publishes: a person reviews the draft (docs/publishing.md).
+# with v0 never start it. Two jobs (docs/releasing.md):
 #
-# This workflow has never run. The job waits for approval in the "release" environment.
+#   build    read-only, on Windows: the tag checks, the full gate (gitleaks over the whole history
+#            included), the zips, a software bill of materials, the release notes. It uploads them
+#            as one workflow artifact and can write nothing to the repository.
+#   publish  small, on Linux, after build, waiting for the owner's approval in the "release"
+#            environment: a signed statement of where each file was built (build provenance) for
+#            every file, the bill of materials attested to the zips, then a DRAFT release. It runs
+#            no code from the repository. It never publishes: a person reviews the draft.
+#
+# Run by hand (Actions > release > Run workflow) it is a dry run: build only, from any branch or
+# tag; publish never runs, nothing is attested and no release is made. The zips are kept for
+# seven days as a workflow artifact.
+#
+# This workflow has never run. Every job starts with Harden-Runner in audit mode.
 name: release
 
 on:
   push:
     tags: ['v[1-9]*.*.*', 'v[1-9]*.*.*-*']
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build and check only (a run started by hand is always a dry run; untick it and the run fails)
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -21,24 +37,37 @@ defaults:
     shell: pwsh
 
 jobs:
-  release:
+  build:
+    name: build
     runs-on: windows-2025
     timeout-minutes: 60
-    environment: release
     permissions:
-      contents: write # create the draft release
-      id-token: write # sign the provenance statement
-      attestations: write # store it
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
-      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock; a step below checks
+      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock and the pin in eng/tools.ps1; a step below checks
       RELIGHT_REQUIRE_NATIVE: '1' # a skipped native build or loader run is a failure, not a skip
+      RELIGHT_REQUIRE_TOOLS: gitleaks # a missing gitleaks fails the secret scan instead of skipping it
+      EVENT: ${{ github.event_name }}
+      DRY_RUN_INPUT: ${{ inputs.dry-run }}
       TAG: ${{ github.ref_name }}
     steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: A run started by hand is a dry run
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if ($env:DRY_RUN_INPUT -ne 'true') { throw 'A release starts only from a pushed version tag. A run started by hand is always a dry run: leave dry-run ticked.' }
+          Write-Output "Dry run of ${env:TAG}: build only; nothing is attested or released."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # all branches and tags: needed for the check below and for MinVer
+          fetch-depth: 0 # all branches and tags: for the check below, MinVer and gitleaks
           persist-credentials: false
       - name: The tag is a version and its commit is on main
+        if: github.event_name == 'push'
         run: |
           if ($env:TAG -cnotmatch '^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$') { throw "Not a release tag: $env:TAG" }
           git rev-parse --verify --quiet origin/main | Out-Null
@@ -48,32 +77,34 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Install LLVM (pinned)
-        run: |
-          choco install llvm --version=$env:LLVM_VERSION --allow-downgrade -y --no-progress
-          if ($LASTEXITCODE -ne 0) { throw "choco failed ($LASTEXITCODE)" }
-          $bin = 'C:\Program Files\LLVM\bin'
-          if (-not (Test-Path "$bin\clang.exe")) { throw "No clang.exe in $bin" }
-          "RELIGHT_LLVM_BIN=$bin" >> $env:GITHUB_ENV
-          $bin >> $env:GITHUB_PATH
+      # LLVM from its own release, checked by SHA-256 and unpacked under artifacts/tools (the copy
+      # the runner image has stays, behind it on PATH); gitleaks the same way.
+      - name: LLVM and gitleaks (pinned, checksum checked)
+        run: ./eng/tools.ps1 -Name llvm,gitleaks
       - name: Check the LLVM version
         run: |
           $lock = (Select-String -Path native/LOADER.lock -Pattern '^llvm=(.+)$').Matches[0].Groups[1].Value.Trim()
-          if ($lock -ne $env:LLVM_VERSION) { throw "native/LOADER.lock says llvm=$lock, this workflow installs $env:LLVM_VERSION." }
+          if ($lock -ne $env:LLVM_VERSION) { throw "native/LOADER.lock says llvm=$lock, this workflow expects $env:LLVM_VERSION." }
           $wanted = '(?<![0-9.])' + [regex]::Escape($env:LLVM_VERSION) + '(?![0-9.])'
           foreach ($tool in 'clang', 'lld-link') {
-            $text = (& $tool --version | Out-String).Trim()
-            Write-Host "$tool ($((Get-Command $tool).Source)):`n$text"
+            $path = Join-Path $env:RELIGHT_LLVM_BIN "$tool.exe"
+            $text = (& $path --version | Out-String).Trim()
+            Write-Host "$tool ($path):`n$text"
             if ($text -notmatch $wanted) { throw "$tool is not version $env:LLVM_VERSION." }
+            if ((Get-Command $tool).Source -ne $path) { throw "$tool on PATH is $((Get-Command $tool).Source), not the pinned one." }
           }
-          foreach ($tool in 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump') { Get-Command $tool | Out-Null }
+          foreach ($tool in 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump') {
+            if (-not (Test-Path (Join-Path $env:RELIGHT_LLVM_BIN "$tool.exe"))) { throw "No $tool in $env:RELIGHT_LLVM_BIN." }
+          }
       - name: Restore (locked)
         run: dotnet restore Relight.slnx --locked-mode
-      - name: The tag is the version the build gives itself
+      - name: The version the build gives itself (a tag must be exactly that version)
+        id: version
         run: |
           $version = (dotnet msbuild src/Relight.Cli -t:MinVer -getProperty:MinVerVersion -p:Configuration=Release | Select-Object -Last 1).Trim()
-          if ("v$version" -cne $env:TAG) { throw "The tag is $env:TAG but the build calls itself $version." }
+          if ($env:EVENT -eq 'push' -and "v$version" -cne $env:TAG) { throw "The tag is $env:TAG but the build calls itself $version." }
           "VERSION=$version" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Verify
         run: ./eng/verify.ps1
       # Signing is one switch (docs/adr/0015-signing.md). With no repository variable called
@@ -86,10 +117,10 @@ jobs:
       - name: Collect exactly the files to publish
         run: |
           $names = "relight-$env:VERSION-win-x64.zip", "relight-selftest-$env:VERSION-win-x86.zip", "relight-diag-saveleak-$env:VERSION-win-x86.zip", 'SHA256SUMS.txt'
-          New-Item -ItemType Directory -Force artifacts/upload | Out-Null
+          New-Item -ItemType Directory -Force artifacts/publish/files | Out-Null
           foreach ($name in $names) {
             if (-not (Test-Path "artifacts/release/$name")) { throw "Missing: artifacts/release/$name" }
-            Copy-Item "artifacts/release/$name" artifacts/upload/
+            Copy-Item "artifacts/release/$name" artifacts/publish/files/
           }
       # The bill of materials lists the NuGet packages of the shipped projects, read from their
       # committed lock files under src/. It does not list the .NET runtime inside the exe or the
@@ -99,40 +130,105 @@ jobs:
         with:
           path: src
           format: spdx-json
-          output-file: artifacts/upload/relight-${{ env.VERSION }}.spdx.json
+          output-file: artifacts/publish/files/relight-${{ steps.version.outputs.version }}.spdx.json
           upload-artifact: false
           upload-release-assets: false
       - name: Add the bill of materials to the checksums
         run: |
-          $file = Get-Item "artifacts/upload/relight-$env:VERSION.spdx.json"
+          $file = Get-Item "artifacts/publish/files/relight-$env:VERSION.spdx.json"
           if ($file.Length -eq 0) { throw 'The bill of materials is empty.' }
           $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          $sums = (Resolve-Path artifacts/upload/SHA256SUMS.txt).Path
+          $sums = (Resolve-Path artifacts/publish/files/SHA256SUMS.txt).Path
           [IO.File]::AppendAllText($sums, ("{0}  {1}`n" -f $hash, $file.Name)) # Unix line ends, like the rest of the file
-          Get-Content artifacts/upload/SHA256SUMS.txt
-      - name: Build provenance for every file
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: artifacts/upload/*
+          Get-Content $sums
       - name: Release notes from CHANGELOG.md
         run: |
           $pattern = '(?ms)^## \[' + [regex]::Escape($env:VERSION) + '\][^\n]*\n(.*?)(?=^## \[|\z)'
           $match = [regex]::Match((Get-Content CHANGELOG.md -Raw), $pattern)
-          if (-not $match.Success -or -not $match.Groups[1].Value.Trim()) { throw "CHANGELOG.md has no section for [$env:VERSION]." }
+          if ($match.Success -and $match.Groups[1].Value.Trim()) {
+            $body = $match.Groups[1].Value.Trim()
+          } elseif ($env:EVENT -eq 'push') {
+            throw "CHANGELOG.md has no section for [$env:VERSION]."
+          } else {
+            Write-Output "::warning::CHANGELOG.md has no section for [$env:VERSION]; a dry run goes on with a placeholder."
+            $body = "(dry run: CHANGELOG.md has no section for $env:VERSION)"
+          }
+          $repo = $env:GITHUB_REPOSITORY
           $check = @(
             '', '## Checking the download', '',
-            'Compare the file with `SHA256SUMS.txt`, or ask GitHub where it was built:', '',
-            '```', "gh attestation verify relight-$env:VERSION-win-x64.zip -R $env:GITHUB_REPOSITORY", '```', '',
-            'The files are not code-signed, so Windows may show "Windows protected your PC" the first time. Why, and what to do, is in docs/adr/0015-signing.md.'
+            'Every file is listed in `SHA256SUMS.txt`. GitHub can also confirm that a file was built by this', 'repository''s release workflow from the tagged commit, and which packages are inside it:', '',
+            '```',
+            "gh attestation verify relight-$env:VERSION-win-x64.zip -R $repo",
+            "gh attestation verify relight-$env:VERSION-win-x64.zip -R $repo --predicate-type https://spdx.dev/Document/v2.3",
+            '```', '',
+            "The files are not code-signed, so Windows may show ""Windows protected your PC"" the first time. Why, what to do, and how each release is scanned before it is published: https://github.com/$repo/blob/v$env:VERSION/docs/releasing.md"
           ) -join "`n"
-          Set-Content artifacts/notes.md ($match.Groups[1].Value.Trim() + "`n" + $check)
-          Get-Content artifacts/notes.md
+          Set-Content artifacts/publish/notes.md ($body + "`n" + $check)
+          Get-Content artifacts/publish/notes.md
+      - name: Keep the files for the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: artifacts/publish/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write # create the draft release
+      id-token: write # sign the attestations
+      attestations: write # store them
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: The files the build job made
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: publish
+      - name: Exactly the five files, each matching SHA256SUMS.txt
+        run: |
+          if ("v$env:VERSION" -cne $env:TAG) { throw "The build made $env:VERSION, the tag is $env:TAG." }
+          $expected = @("relight-$env:VERSION-win-x64.zip", "relight-selftest-$env:VERSION-win-x86.zip", "relight-diag-saveleak-$env:VERSION-win-x86.zip", "relight-$env:VERSION.spdx.json", 'SHA256SUMS.txt') | Sort-Object
+          $present = @(Get-ChildItem publish/files -File | ForEach-Object Name | Sort-Object)
+          if (Compare-Object $expected $present) { throw "Files: $($present -join ', '); expected: $($expected -join ', ')." }
+          $listed = @{}
+          foreach ($line in Get-Content publish/files/SHA256SUMS.txt) {
+            if ($line -notmatch '^([0-9a-f]{64})  (\S+)$') { throw "Not a checksum line: $line" }
+            $listed[$Matches[2]] = $Matches[1]
+          }
+          foreach ($name in $expected | Where-Object { $_ -ne 'SHA256SUMS.txt' }) {
+            $hash = (Get-FileHash "publish/files/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($listed[$name] -cne $hash) { throw "$name does not match SHA256SUMS.txt." }
+          }
+          Write-Output 'Five files, every checksum matches.'
+      - name: Build provenance for every file
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: publish/files/*
+      - name: The bill of materials, attested to the zips
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: publish/files/*.zip
+          sbom-path: publish/files/relight-${{ needs.build.outputs.version }}.spdx.json
       - name: Draft release (never published from here)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $files = Get-ChildItem artifacts/upload -File | ForEach-Object FullName
-          $options = @('--draft', '--verify-tag', '--title', "Relight $env:VERSION", '--notes-file', 'artifacts/notes.md')
+          $files = Get-ChildItem publish/files -File | ForEach-Object FullName
+          $options = @('--draft', '--verify-tag', '--title', "Relight $env:VERSION", '--notes-file', 'publish/notes.md')
           if ($env:TAG.Contains('-')) { $options += '--prerelease' }
           gh release create $env:TAG @files @options
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }

@@ -79,5 +79,6 @@ Step 'dependency audit' {
 Step 'docs' { & "$PSScriptRoot/docs-check.ps1" }
 Step 'package age' { & "$PSScriptRoot/supply-chain.ps1" -Check age }
 Step 'secret scan' { & "$PSScriptRoot/supply-chain.ps1" -Check secrets }
+Step 'workflows' { & "$PSScriptRoot/supply-chain.ps1" -Check workflows }
 if ($NoExit) { Write-Summary; if ($Failures.Count -gt 0) { exit 1 }; return }
 Complete 'verify'

@@ -3,7 +3,7 @@
 ## Reporting a problem
 
 Use GitHub's private vulnerability reporting: the repository's Security tab > "Report a
-vulnerability", or directly https://github.com/OWNER/kotor-relight/security/advisories/new .
+vulnerability", or directly https://github.com/dusanjovanovich/kotor-relight/security/advisories/new .
 Only the maintainer sees the report. Please do not open a public issue for something that could
 harm other players' PCs.
 

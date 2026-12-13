@@ -82,5 +82,5 @@ library we tried first required a sponsorship declaration to build).
 Docs change in the same commit as the behaviour they describe. Small decisions get a line in
 `docs/history.md`; decisions that are expensive to reverse get an ADR. Write what is true: say
 "built", "checked by unit tests on a simulated PC" or "not yet run on a real PC". Nothing in
-the docs may claim that something works on real hardware before it has been seen to. Use the
-literal `OWNER` in GitHub links; no personal names or local paths.
+the docs may claim that something works on real hardware before it has been seen to. GitHub
+links point at `github.com/dusanjovanovich/kotor-relight`; no personal names or local paths.

@@ -128,7 +128,7 @@ The complete source code of this exact build, including the loader (binkw32.dll)
 relight.exe installs into the game folder, is commit
   $commit
 of the Relight repository:
-  https://github.com/OWNER/kotor-relight
+  https://github.com/dusanjovanovich/kotor-relight
 (tag v$version once that version is published there). If you received this program before the
 repository was public: whoever gave it to you offers, for at least three years and at no
 charge, to give you that complete source on request, as the licence requires.

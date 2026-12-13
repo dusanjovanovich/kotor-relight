@@ -1,21 +1,68 @@
 #!/usr/bin/env pwsh
-# Supply-chain checks, run by verify. Both need what the dependency audit already needs (the network,
-# or gitleaks installed); what cannot be checked says SKIPPED, never passes silently.
-#   -Check age      every NuGet package in the committed lock files was published at least
-#                   3 days ago (a fresh, possibly hijacked release gets time to be noticed)
-#   -Check secrets  gitleaks over the whole git history (brew install gitleaks)
-#   $env:RELIGHT_PACKAGE_MIN_DAYS   another minimum, for proving the check fails
-param([Parameter(Mandatory)][ValidateSet('age', 'secrets')][string]$Check)
+# Supply-chain checks, run by verify. They need the network or a tool; what cannot be checked says
+# SKIPPED, never passes silently.
+#   -Check age        every NuGet package in the committed lock files was published at least
+#                     3 days ago (a fresh, possibly hijacked release gets time to be noticed)
+#   -Check secrets    gitleaks over the whole git history
+#   -Check workflows  actionlint and zizmor over .github (zizmor's online audits too when GH_TOKEN is set)
+# Each tool is taken from artifacts/tools/<name>/ first (the pinned, checksum-checked copy that
+# `pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor` unpacks), then from PATH.
+#   $env:RELIGHT_REQUIRE_TOOLS      tools that must be found (comma-separated, e.g. gitleaks): a missing
+#                                   one fails instead of SKIPPED. CI sets it.
+#   $env:RELIGHT_PACKAGE_MIN_DAYS   another minimum, for proving the age check fails
+param([Parameter(Mandatory)][ValidateSet('age', 'secrets', 'workflows')][string]$Check)
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 
+function Find-Tool([string]$Tool) {
+    $file = if ($IsWindows) { "$Tool.exe" } else { $Tool }
+    $pinned = Join-Path $RepoRoot "artifacts/tools/$Tool"
+    if (Test-Path -LiteralPath $pinned) {
+        $found = Get-ChildItem -LiteralPath $pinned -Recurse -File -Filter $file | Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    $command = Get-Command $Tool -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command) { return $command.Source }
+    return $null
+}
+
+# A tool that is not there: SKIPPED, unless RELIGHT_REQUIRE_TOOLS names it.
+function Skip-Missing([string]$Tool, [string]$What) {
+    $required = @("$env:RELIGHT_REQUIRE_TOOLS" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($Tool -in $required) { throw "${What}: $Tool is required here (RELIGHT_REQUIRE_TOOLS) and was not found. Run: pwsh eng/tools.ps1 -Name $Tool" }
+    Write-Output "${What}: SKIPPED ($Tool is not installed: pwsh eng/tools.ps1 -Name $Tool)"
+}
+
 if ($Check -eq 'secrets') {
-    if (-not (Get-Command gitleaks -ErrorAction SilentlyContinue)) { Write-Output 'secret scan: SKIPPED (gitleaks is not installed: brew install gitleaks)'; exit 0 }
-    gitleaks git --help *> $null
-    if ($LASTEXITCODE -ne 0) { Write-Output 'secret scan: SKIPPED (this gitleaks has no "git" command: brew upgrade gitleaks)'; exit 0 }
-    $output = gitleaks git . --redact --no-banner --exit-code 1 2>&1 | Out-String
+    $gitleaks = Find-Tool 'gitleaks'
+    if (-not $gitleaks) { Skip-Missing 'gitleaks' 'secret scan'; exit 0 }
+    & $gitleaks git --help *> $null
+    if ($LASTEXITCODE -ne 0) { throw "secret scan: $gitleaks has no ""git"" command; use the pinned one: pwsh eng/tools.ps1 -Name gitleaks" }
+    Write-Output "secret scan: $gitleaks ($((& $gitleaks version 2>&1 | Out-String).Trim()))"
+    $output = & $gitleaks git . --redact --no-banner --exit-code 1 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { Write-Output $output; throw 'gitleaks found something that looks like a secret (shown redacted above).' }
     Write-Output 'secret scan: no leaks in the history'
+    exit 0
+}
+
+if ($Check -eq 'workflows') {
+    $failed = @()
+    $actionlint = Find-Tool 'actionlint'
+    if ($actionlint) {
+        Write-Output "actionlint: $actionlint ($((& $actionlint -version 2>&1 | Select-Object -First 1)))"
+        & $actionlint -no-color 2>&1 | ForEach-Object { Write-Output "$_" }
+        if ($LASTEXITCODE -ne 0) { $failed += 'actionlint' } else { Write-Output 'actionlint: no problems' }
+    } else { Skip-Missing 'actionlint' 'actionlint' }
+    $zizmor = Find-Tool 'zizmor'
+    if ($zizmor) {
+        # Online (known-vulnerable actions, impostor commits) only with a token: CI passes github.token.
+        [string[]]$mode = @()
+        if (-not $env:GH_TOKEN) { $mode = @('--offline') }
+        Write-Output "zizmor: $zizmor ($((& $zizmor --version 2>&1 | Out-String).Trim()), $(if ($mode) { 'offline' } else { 'online' }))"
+        & $zizmor @mode --no-progress --color never .github 2>&1 | ForEach-Object { Write-Output "$_" }
+        if ($LASTEXITCODE -ne 0) { $failed += 'zizmor' }
+    } else { Skip-Missing 'zizmor' 'zizmor' }
+    if ($failed) { throw "Workflow problems found by $($failed -join ' and ') (above)." }
     exit 0
 }
 

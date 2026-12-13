@@ -1,9 +1,10 @@
 # Releasing
 
-As of 2026-12-13 nothing has been released, the repository is not on GitHub, and the release
-workflow has never run. This page says what a release consists of, how a release candidate is
-made locally, and where the procedure for a public release is. Releases are the owner's to
-make: an agent prepares, the owner tags, pushes and publishes.
+How a Relight release is made, checked and published, and how anyone can check a download. As of
+2026-12-13 nothing has been released: the repository is not on GitHub yet
+(`https://github.com/dusanjovanovich/kotor-relight` once it is) and the workflows in
+`.github/workflows` have never run. Releases are the owner's to make: an agent may prepare a
+change, but only the owner tags, pushes, approves and publishes.
 
 ## What a release consists of
 
@@ -14,10 +15,13 @@ make: an agent prepares, the owner tags, pushes and publishes.
 | `relight-<version>-win-x64.zip` | The tool, below |
 | `relight-selftest-<version>-win-x86.zip` | The loader self-test: a stand-in game, `run-all.cmd` and a README. Needs no game and touches nothing outside its folder |
 | `relight-diag-saveleak-<version>-win-x86.zip` | An optional diagnostic build of the loader and its README (`native/diag/README.md`). Not part of Relight as installed |
-| `SHA256SUMS.txt` | The SHA-256 of each zip |
+| `SHA256SUMS.txt` | The SHA-256 of each file |
 
-The public release workflow adds `relight-<version>.spdx.json` (a software bill of materials),
-adds its fingerprint to `SHA256SUMS.txt`, and attaches a build-provenance attestation to every file.
+The release workflow adds `relight-<version>.spdx.json` (a software bill of materials: the NuGet
+packages compiled into the exe) and its line in `SHA256SUMS.txt`, and stores two kinds of signed
+statement with GitHub (attestations): **build provenance** for every one of the five files (which
+repository, workflow and commit built it, on GitHub's machine) and the **bill of materials**
+attested to each of the three zips.
 
 Inside `relight-<version>-win-x64.zip`:
 
@@ -34,15 +38,20 @@ Inside `relight-<version>-win-x64.zip`:
 The exe is deliberately plain: not trimmed, not compressed, not self-extracting, not packed or
 obfuscated ([ADR 0005](adr/0005-plain-self-contained-exe.md)). It has an icon and the same
 manifest (run as the invoking user, long paths, UTF-8) on every build machine, and a release
-build carries no paths of the machine it was built on. It is not code-signed
-([ADR 0015](adr/0015-signing.md)).
+build carries no paths of the machine it was built on. It is not code-signed (see
+[Signing](#signing)).
 
-## Versions
+## Versions and tags
 
-Versions come from git tags (MinVer): the tag `v1.0.0-rc.1` gives version `1.0.0-rc.1`; commits
-after a tag get a `-dev.N` version. The local tags `v0.1.0`, `v0.2.0`, `v0.3.0` and any local
-release-candidate tag mark versions that were never released. They are never pushed
-([publishing.md](publishing.md), step 4).
+Versions come from git tags (MinVer): the tag `v1.2.3` gives version `1.2.3`, `v1.2.3-rc.1` gives
+`1.2.3-rc.1`, and commits after a tag get a `-dev.N` version. Only tags from `v1.0.0` upwards start
+the release workflow. The local tags from development (`v0.x`, and the release candidates up to
+the first public release) are never pushed: the first push sends `main` and the `vX.Y.Z` release
+tags only.
+
+On GitHub a pushed `v*` tag can never be moved or deleted (the "version tags" ruleset), and with
+immutable releases a published release and its files cannot be changed. A mistake in a release is
+fixed by the next patch version, never by editing the old one.
 
 ## The loader lock
 
@@ -56,70 +65,164 @@ and the LLVM version that produces it (23.1.7).
 | The loader that was built must be the one in the lock, or nothing is packed | `eng/pack.ps1` |
 | The exe must contain exactly that loader | `eng/pack.ps1`, step "the exe carries the locked loader" |
 | A loader change is a decision: `pwsh eng/native.ps1 -UpdateLock` records the new fingerprint, and the commit message says why | `eng/native.ps1`; review |
-| In CI and in the release workflow `RELIGHT_REQUIRE_NATIVE=1` turns a skipped native build, another LLVM version or a skipped loader run into a failure | `.github/workflows/ci.yml`, `release.yml` |
+| On Windows in CI and in the release workflow, LLVM comes from LLVM's own release, checked by SHA-256 (`eng/tools.ps1`), and `RELIGHT_REQUIRE_NATIVE=1` turns a skipped native build, another LLVM version or a skipped loader run into a failure | `.github/workflows/ci.yml`, `release.yml` |
+
+## How the release workflow works
+
+`.github/workflows/release.yml` starts when a version tag is pushed. It has two jobs, so that the
+part that runs the repository's code can write nothing, and the part that can write runs none of
+it:
+
+```
+ push tag vX.Y.Z (on main)
+        │
+        ▼
+ build    Windows, read-only token
+          the tag is a version, its commit is on main, the build calls itself that version
+          LLVM and gitleaks: pinned downloads, checked by SHA-256 (eng/tools.ps1)
+          eng/verify.ps1 (the full gate; gitleaks reads the whole history and must run)
+          eng/pack.ps1 ─► the three zips + SHA256SUMS.txt ─► bill of materials (.spdx.json)
+          release notes: the CHANGELOG section for the version + how to check the download
+          ─► one workflow artifact
+        │
+        ▼
+ publish  Linux, waits for the owner's approval (the "release" environment, v* tags only)
+          exactly five files, each matching SHA256SUMS.txt
+          build provenance for every file; the bill of materials attested to the zips
+          gh release create --draft --verify-tag   (--prerelease for vX.Y.Z-rc.N)
+        │
+        ▼
+ a DRAFT release: nothing is public until the owner presses Publish
+```
+
+- **A dry run:** Actions > release > Run workflow, from any branch or tag. Only `build` runs:
+  everything above up to the workflow artifact, which holds the zips for seven days. Nothing is
+  attested and no release, draft or tag is made. A run started by hand cannot publish: unticking
+  "dry-run" makes it fail.
+- Every action is pinned to a commit SHA; every job starts with Harden-Runner in audit mode (it
+  records the network connections, blocks nothing); `actionlint` and `zizmor` check the workflows
+  on every pull request (the `workflows` job of `ci.yml`, and the `workflows` step of
+  `eng/verify.ps1` when the tools are installed: `pwsh eng/tools.ps1 -Name actionlint,zizmor`).
+- The published exe is built by GitHub's Windows machine, so it is not byte for byte the exe of a
+  local build. The loader inside must be: same source, same LLVM version, same lock.
+
+## The first public release
+
+Done once, by the owner, when the repository goes on GitHub:
+
+- [ ] The repository is published with its history cleaned of internal notes: every commit and tag
+      checked for internal paths, private addresses and secrets before anything is pushed; only
+      `main` and the `vX.Y.Z` release tags are pushed. `eng/clean-history.ps1` makes the clean
+      copy and never changes the repository it reads: it clones it, removes every path listed in
+      `eng/internal-paths.txt` from every commit and tag, sets every author, committer and tagger
+      address to the given noreply address, and checks the copy (no listed path in any commit, no
+      other address, no local user or host name, gitleaks, `eng/check.ps1`).
+      `pwsh eng/clean-history.ps1 -Email <id>+<login>@users.noreply.github.com` is a dry run in a
+      temporary folder; `-DryRun:$false -Target <new folder>` leaves the copy there.
+- [ ] `pwsh eng/setup-repo.ps1`, read the dry run, then `pwsh eng/setup-repo.ps1 -Apply`: the
+      description, topics, merge rules, secret scanning with push protection, private
+      vulnerability reporting, Dependabot, immutable releases, the Actions policy, the rulesets
+      (main: a pull request and a green `ci passed`, no force push, no deletion; version tags:
+      never moved or deleted), the `release` environment with the owner as required reviewer, and
+      the labels from `.github/labels.yml`. It lists whatever GitHub refuses.
+- [ ] The first `ci` run is green from top to bottom (fixes go through pull requests; a failing
+      check is never weakened to pass).
+- [ ] A rehearsal with a release-candidate tag (`vX.Y.Z-rc.N`) on `main`: the draft pre-release it
+      makes is checked as below, then deleted or published as a pre-release.
+- [ ] `v1.0.0`, as in the next section.
+
+## A patch release (and every release after the first)
+
+- [ ] **Branch** from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
+- [ ] **Fix**, with a test that fails before the fix and passes after it. `pwsh eng/check.ps1`
+      before each commit; `pwsh eng/verify.ps1` before the pull request.
+- [ ] **CHANGELOG.md:** a section `## [X.Y.Z] - <date>` with what changed, in the words a player
+      would use, and the link line `[X.Y.Z]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/vX.Y.Z`.
+      The release workflow refuses a tag without its section. Bump the patch number for fixes, the
+      minor number for new features.
+- [ ] **Pull request** into `main`; it merges (squash) once `ci passed` is green.
+- [ ] **Tag** the merged commit on `main`, and push **only that tag**:
+
+```
+git switch main && git pull --ff-only
+git tag -a vX.Y.Z -m "Relight X.Y.Z"
+git push origin vX.Y.Z
+```
+
+  Never `git push --tags`, `--all` or `--mirror`: they would send the old local tags.
+- [ ] **Approve:** Actions > the `release` run > "Review deployments" > approve, once `build` is green.
+- [ ] **Review the draft** (next section). If anything is wrong: delete the draft
+      (`gh release delete vX.Y.Z -R dusanjovanovich/kotor-relight`), fix through a pull request,
+      and release `vX.Y.(Z+1)`; the tag stays.
+- [ ] **Publish** the draft. Download the zip once more from the public page, as a stranger would,
+      and check its hash.
+
+## Checking a draft before publishing
+
+```
+gh release download vX.Y.Z -R dusanjovanovich/kotor-relight -D release-check
+cd release-check
+tr -d '\r' < SHA256SUMS.txt | shasum -a 256 -c -
+gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight
+gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight --predicate-type https://spdx.dev/Document/v2.3
+gh attestation verify relight-selftest-X.Y.Z-win-x86.zip -R dusanjovanovich/kotor-relight
+gh attestation verify relight-diag-saveleak-X.Y.Z-win-x86.zip -R dusanjovanovich/kotor-relight
+```
+
+- [ ] The draft lists exactly five files: three zips, `SHA256SUMS.txt`, `relight-X.Y.Z.spdx.json`.
+- [ ] Every line of `shasum` says OK; every `gh attestation verify` succeeds and names this
+      repository and `.github/workflows/release.yml`.
+- [ ] **VirusTotal:** upload each zip and `relight.exe` from inside the tool zip to
+      https://www.virustotal.com (the files are about to be public anyway; an upload is shared
+      with the antivirus vendors). A few detections by unknown engines are common for an
+      unsigned exe that writes into a game folder. A detection by Microsoft Defender or by
+      several major engines: do not publish; report a false positive to each vendor (Microsoft:
+      https://www.microsoft.com/wdsi/filesubmission , "Software developer") and wait for the
+      answer.
+- [ ] **On a Windows PC:** scan the unzipped folders with Microsoft Defender; run the self-test
+      and the first-run walk ([testing.md](testing.md#first-run-on-a-real-pc)) with these files.
+- [ ] The notes read well and promise nothing that was not tried.
+
+## How anyone can check a download
+
+Every published file is listed in `SHA256SUMS.txt`, and GitHub can confirm where each one was
+built and what is in it (requires the GitHub command-line tool, `gh`):
+
+```
+gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight
+gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight --predicate-type https://spdx.dev/Document/v2.3
+```
+
+The first command proves the zip was built by this repository's release workflow from the tagged
+commit; the second shows the bill of materials attested to it. The steps for players are in the
+[README](../README.md#download-and-check).
+
+## Signing
+
+**Now:** version 1 is unsigned. Windows may show "Windows protected your PC" (SmartScreen) the
+first time, and Smart App Control may block an unsigned exe; the README says what to do. The
+provenance attestation and the checksums are what prove a file is genuine.
+
+**Ready for it:** signing is one switch. `eng/pack.ps1` calls `eng/sign.ps1` for `relight.exe`
+before zipping; it does nothing unless `RELIGHT_SIGN_COMMAND` is set. In the release workflow that
+value comes from a repository variable of the same name, so signing starts the day the owner sets
+that variable to a signing command (for example a SignPath or Azure Trusted Signing client) and
+pushes the next tag. No signing command has ever been run through it. What signing would cost, who
+may get a certificate, what happens to the loader, and the plan after the first release are in
+[ADR 0015](adr/0015-signing.md).
 
 ## A local release candidate
 
-This is how a candidate such as `1.0.0-rc.2` is made, on the development Mac, for the owner's
-first test. It is not a public release: it is not attested, and it is built on macOS, not by the
-release workflow.
+A candidate such as `1.0.0-rc.5` is made on the development Mac for a test on a real PC. It is
+not a public release: it is not attested, and it is built on macOS, not by the release workflow.
 
 - [ ] `CHANGELOG.md` has a section for the version, with its date.
 - [ ] `THIRD_PARTY_NOTICES.md` matches what ships.
 - [ ] `pwsh eng/verify-full.ps1` passes, by exit code (verify, then pack, then screenshots).
-- [ ] The owner tags the commit locally: `git tag -a v1.0.0-rc.2 -m "Relight 1.0.0-rc.2"`. The tag is not pushed.
+- [ ] The owner tags the commit locally: `git tag -a v1.0.0-rc.5 -m "Relight 1.0.0-rc.5"`. The tag is not pushed.
 - [ ] `pwsh eng/pack.ps1` once more, so the file names and the exe carry the tagged version.
 - [ ] `artifacts/release/` holds three zips and `SHA256SUMS.txt`; the loader's fingerprint
       printed by `eng/native.ps1` is the one in `native/LOADER.lock`; the tool zip holds
       `first-test.ps1`; the self-test zip holds `run-all.cmd` and four `run-selftest*.cmd`.
 - [ ] The owner copies the files to the PC and follows
       [testing.md](testing.md#first-run-on-a-real-pc), self-test first.
-
-What the candidates have and have not been through is in
-[milestones/m5-release.md](milestones/m5-release.md) and
-[milestones/m5a-refinement.md](milestones/m5a-refinement.md). In short: built and checked by unit
-tests on a simulated PC; never run on Windows.
-
-## A public release
-
-The ordered list for the day the repository goes on GitHub and a version is published is
-[publishing.md](publishing.md). It is the owner's list. In outline:
-
-```
- CHANGELOG.md has the version ──► tag v1.x.y on main ──► the owner pushes that one tag
-                                                           │
-                                                           ▼  .github/workflows/release.yml (Windows)
-   waits for the owner's approval ─► verify ─► pack ─► bill of materials ─► provenance ─► DRAFT release
-                                                           │
-                                                           ▼
-        the owner downloads the files, checks them, scans them, then publishes the draft
-```
-
-- The workflow starts only for tags from `v1.0.0` upwards (also `v1.2.3-rc.1`), and refuses a
-  tag whose commit is not on `main` or whose name is not the version the build gives itself.
-- It always ends with a draft. Publishing is done by a person, never by the workflow.
-- With release immutability switched on, a published release and its tag cannot be changed.
-- The published exe is built by GitHub's Windows machine, so it is not byte for byte the exe of
-  a local candidate. The loader inside must be: same source, same LLVM version, same lock.
-
-How a user checks a download (checksums, `gh attestation verify`) is in the
-[README](../README.md#download-and-check).
-
-## Signing
-
-Version 1 is unsigned. `eng/pack.ps1` calls `eng/sign.ps1` for `relight.exe`; it does nothing
-unless `RELIGHT_SIGN_COMMAND` is set, and no signing command has ever been run through it.
-What signing would cost, who may have a certificate, what happens to the loader, and the plan
-after the first release are in [ADR 0015](adr/0015-signing.md).
-
-## After the workflow has made a draft
-
-The full list is step 12 of [publishing.md](publishing.md). The short one:
-
-- [ ] Download every file; every line of `SHA256SUMS.txt` checks; `gh attestation verify` succeeds for each zip.
-- [ ] On the PC: the self-test, then the first-run walk, with these files.
-- [ ] Scan with Microsoft Defender. If it flags a file, do not publish; report a false positive
-      at https://www.microsoft.com/wdsi/filesubmission . Uploading to VirusTotal makes a file
-      public and is the owner's decision.
-- [ ] The notes promise nothing that was not tried.
-- [ ] Publish the draft.

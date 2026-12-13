@@ -3,8 +3,11 @@
 #
 # Rules the Scorecard job must keep, or its results are refused when published
 # (https://github.com/ossf/scorecard-action#workflow-restrictions): no "env" or "defaults" at
-# the top of this file, no write permission at the top of this file, and in that job only the
-# actions it uses now.
+# the top of this file, no write permission at the top of this file, "id-token: write" in that job
+# only, and in that job only the actions it uses now (Harden-Runner is on the allowed list).
+#
+# Every job starts with Harden-Runner in audit mode: it records what the job reached on the network
+# and blocks nothing.
 name: security
 
 on:
@@ -24,6 +27,7 @@ jobs:
   # Both languages are read without building ("build-mode: none"), so no compiler or SDK is
   # installed here. Use this workflow, not GitHub's "default setup": the two cannot both be on.
   codeql:
+    name: codeql (${{ matrix.language }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -34,6 +38,10 @@ jobs:
       matrix:
         language: [csharp, c-cpp]
     steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -46,12 +54,17 @@ jobs:
           category: /language:${{ matrix.language }}
 
   dependency-review:
+    name: dependency-review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -60,15 +73,20 @@ jobs:
   # Scores the repository's own habits (pinned actions, branch rules, token permissions...) and
   # publishes the result, which is what the badge in the README reads. Only on main.
   scorecard:
+    name: scorecard
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read
+      actions: read # read this repository's workflow runs, which the Scorecard checks
       security-events: write # upload the findings to code scanning
       id-token: write # prove to the Scorecard service which repository sent the result
     steps:
+      - name: Harden the runner (audit only)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

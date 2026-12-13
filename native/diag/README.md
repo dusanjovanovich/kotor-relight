@@ -30,7 +30,7 @@ Nothing else is different. It does not change the game any more than the normal 
 2. Copy `binkw32.dll` from this folder over the one in the game folder.
 3. Start the game from Steam, wait for the main menu, quit.
 4. Send `relight\diag-saveleak.txt` from the game folder: attach it to an issue at
-   https://github.com/OWNER/kotor-relight/issues/new/choose , or send it together with the zip
+   https://github.com/dusanjovanovich/kotor-relight/issues/new/choose , or send it together with the zip
    that `relight report` makes. The file is not put into that zip by itself.
 5. Run `relight install` again: it puts the normal loader back. (`relight verify` will say the
    install is not as recorded until you do.) Delete `relight\diag-saveleak.txt`.
