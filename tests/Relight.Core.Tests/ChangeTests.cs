@@ -722,6 +722,19 @@ public class ChangeTests
         Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
         Assert.Equal("0", rig.Journals.Read(game.GameFolder)!.Ops.Single(o => o.Key == "V-Sync").Before);
 
+        // Kept records are shown as already in place, so a second install has nothing to do; also when the
+        // file is gone and the record cannot be compared with it.
+        var again = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Contains(again.Steps, s => s.Text == "Keep the record of V-Sync in swkotor.ini" && s.AlreadyDone);
+        Assert.True(again.NothingToDo);
+        var text = game.Files.File.ReadAllBytes(ini);
+        game.Files.File.SetAttributes(ini, FileAttributes.Normal);
+        game.Files.File.Delete(ini);
+        var gone = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Contains(gone.Steps, s => s.Text == "Keep the record of V-Sync in swkotor.ini" && s.AlreadyDone);
+        Assert.True(gone.NothingToDo);
+        game.Files.File.WriteAllBytes(ini, text);
+
         game.Files.File.SetAttributes(ini, FileAttributes.Normal);
         Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
         Assert.Equal(before, game.Snapshot());

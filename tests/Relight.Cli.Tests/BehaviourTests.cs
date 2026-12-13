@@ -484,6 +484,28 @@ public class BehaviourTests
         Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--purge", "--yes"])).ExitCode); // nothing to do
     }
 
+    [Theory]
+    [InlineData("damaged", "Relight's record of this install cannot be read.", "Run 'relight uninstall --forget-record', then 'relight install'.")]
+    [InlineData("newer", "This install was made by a newer Relight.", "Use that newer version of Relight to change or remove this install.")]
+    public async Task Verify_names_the_way_out_for_a_record_it_cannot_use(string how, string summary, string advice)
+    {
+        // Pins the advice verify gives for each kind of unusable record (before it was chosen by matching words of the summary).
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        var journal = game.Files.Directory.EnumerateFiles(game.Files.Path.Combine(game.Environment.DataFolder, "games"), "journal.json", SearchOption.AllDirectories).Single();
+        var text = await game.Files.File.ReadAllTextAsync(journal, TestContext.Current.CancellationToken);
+        await game.Files.File.WriteAllTextAsync(journal, how == "newer" ? text.Replace("\"schema\": 1", "\"schema\": 2", StringComparison.Ordinal) : "{ not json", TestContext.Current.CancellationToken);
+
+        var verify = await CliRunner.Run(game, ["verify", "--json"]);
+
+        Assert.Equal(1, verify.ExitCode);
+        using var json = JsonDocument.Parse(verify.Out);
+        var install = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "install");
+        Assert.Equal("Fail", install.GetProperty("status").GetString());
+        Assert.StartsWith(summary, install.GetProperty("detail").GetString()!.Replace("/u0027", "'", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(advice, install.GetProperty("advice").GetString());
+    }
+
     [Fact]
     public async Task Purge_with_nothing_to_do_or_without_a_yes_deletes_nothing()
     {
