@@ -716,6 +716,14 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     {
         var name = profiles.Profile.IniName;
         var backup = journals.BackupPath(journal.GamePath, name);
+        if (!files.File.Exists(backup) && !journal.Ops.Any(o => o.Kind == OpKind.IniKey))
+        {
+            // The game had not written its settings file yet when Relight was installed, so
+            // Relight never changed it and there is nothing of ours in it to take back.
+            done.Add($"{name} did not exist at install: nothing to put back");
+            return;
+        }
+
         if (!files.File.Exists(backup))
         {
             problems.Add($"There is no backup of {name} to restore from.");
