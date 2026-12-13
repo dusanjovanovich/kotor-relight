@@ -55,6 +55,10 @@ guard (below), and two in a row switch Relight off.
   source; a KOTOR 2 player reported that it did not. If the movies still play, it proves nothing. "If you disable movies and you're still crashing, the fullscreen
   bug isn't the problem" (FAQ). Set it back to `0` afterwards. Relight keeps a key you set by
   hand, through install and uninstall.
+- A screen that offers no 640x480 mode can crash the game when a movie starts, since the game
+  switches the screen to 640x480 for each one. `relight doctor` warns about it (check `screen`):
+  in the graphics driver's settings, let the graphics card do the scaling, or add 640x480 as a
+  custom resolution.
 - When you report a start that died, say whether a movie was playing.
 
 ### Windows' Fault Tolerant Heap outlives an uninstall

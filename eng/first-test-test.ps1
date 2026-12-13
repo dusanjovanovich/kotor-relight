@@ -88,6 +88,20 @@ Expect (Test-FaultTolerantHeap '~ HIGHDPIAWARE FaultTolerantHeap WINXPSP3') 'Fau
 Expect (-not (Test-FaultTolerantHeap '~ HIGHDPIAWARE')) 'FaultTolerantHeap was seen where there is none'
 Expect (-not (Test-FaultTolerantHeap $null)) 'an absent value was taken for FaultTolerantHeap'
 
+# M5e A6: an application control policy can force PowerShell into ConstrainedLanguage mode, where this script
+# cannot work. It says the mode first and stops with advice, before it touches anything.
+Expect ((Get-LanguageModeProblem 'FullLanguage') -eq '') 'FullLanguage was refused'
+foreach ($mode in 'ConstrainedLanguage', 'RestrictedLanguage', 'NoLanguage') {
+    $problem = Get-LanguageModeProblem $mode
+    Expect ($problem -match $mode -and $problem -match 'Nothing was changed' -and $problem -match 'testing\.md') "the mode $mode gave: '$problem'"
+}
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-first-test-clm-' + [Guid]::NewGuid().ToString('N'))
+$script = Join-Path $PSScriptRoot 'first-test.ps1'
+$said = & (Get-Process -Id $PID).Path -NoProfile -Command "`$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; & '$script' -Stage Prepare -Work '$scratch' -SteamGame '$scratch'" 2>&1 | Out-String
+Expect ($LASTEXITCODE -eq 1) "in ConstrainedLanguage mode the script ended with exit code $LASTEXITCODE"
+Expect ($said -match 'PowerShell language mode: ConstrainedLanguage') "in ConstrainedLanguage mode the script did not say the mode: $said"
+Expect (-not (Test-Path -LiteralPath $scratch)) 'in ConstrainedLanguage mode the script made its work folder'
+
 if ($bad.Count -gt 0) {
     $bad | ForEach-Object { Write-Output "FAIL $_" }
     throw "first-test.ps1: $($bad.Count) case(s) failed"

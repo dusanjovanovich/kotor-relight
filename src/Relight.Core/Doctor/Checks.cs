@@ -374,6 +374,7 @@ public sealed class ScreenCheck : IDoctorCheck
 
         return state.Display.Offers(640, 480)
             ? new CheckResult(Id, Title, CheckStatus.Pass, $"{size} is offered by this screen.")
-            : new CheckResult(Id, Title, CheckStatus.Warn, $"{size} is offered, but this screen does not offer 640x480, which the game switches to for its movies.", "Movies may not show. Nothing else is affected.");
+            : new CheckResult(Id, Title, CheckStatus.Warn, $"{size} is offered, but this screen does not offer 640x480, which the game switches to for its movies. Without it the movies may not show, and the game can crash when one starts.",
+                "Give the screen a 640x480 mode: in the graphics driver's settings, let the graphics card do the scaling (Intel Graphics Command Center: Display, Scale; NVIDIA Control Panel: Adjust desktop size and position, Perform scaling on GPU; AMD Software: Display, GPU Scaling), or add 640x480 as a custom resolution there. Then run 'relight doctor' again.");
     }
 }

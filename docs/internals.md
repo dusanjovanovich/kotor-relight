@@ -174,7 +174,7 @@ Eighteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `video-library` | `binkw32.dll` is missing, another mod's proxy, or not a 32-bit library | - |
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
 | `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
-| `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (skipped where the screen cannot be read) |
+| `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (they may not show, and the game can crash when one starts; the advice names the driver's GPU scaling or a custom 640x480 resolution) (skipped where the screen cannot be read) |
 
 `other-mods` also fails on a second copy of the graphics fix in the game folder.
 

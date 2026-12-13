@@ -34,6 +34,23 @@ param(
     [string]$Resolution = ''
 )
 $ErrorActionPreference = 'Stop'
+# An application control policy (Smart App Control, App Control for Business, AppLocker) can run PowerShell in
+# ConstrainedLanguage mode, where this script cannot work (it calls .NET methods). Say the mode first, and stop
+# with advice before anything is touched. Only plain commands here: they work in every mode.
+function Get-LanguageModeProblem {
+    param([string]$Mode)
+    if ($Mode -eq 'FullLanguage') { return '' }
+    return "PowerShell runs in $Mode mode on this PC (an application control policy such as Smart App Control, App Control for Business or AppLocker sets that), and this script needs full PowerShell. Nothing was changed. relight.exe itself is not affected: run the first test's steps by hand as docs/testing.md lists them, or ask whoever manages this PC."
+}
+if ($Stage -ne 'None') {
+    $languageMode = "$($ExecutionContext.SessionState.LanguageMode)"
+    Write-Host "PowerShell language mode: $languageMode"
+    $languageProblem = Get-LanguageModeProblem $languageMode
+    if ($languageProblem) {
+        Write-Host "  FAIL  $languageProblem" -ForegroundColor Red
+        exit 1
+    }
+}
 # [IO.Path]::Combine, not Join-Path: Join-Path wants the drive to exist, and the tests of this script run on macOS.
 $relight = [IO.Path]::Combine($PSScriptRoot, 'relight.exe')
 $copy = [IO.Path]::Combine($Work, 'swkotor')

@@ -67,6 +67,12 @@ their tags are never pushed.
 - The start screen says that `run --resolution` changes something too; `relight --help` says
   that exit code 1 also means something on the PC blocked the command; `--ui-scale`'s help says
   it needs a widescreen size and which screens stay small.
+- `doctor`'s `screen` warning for a screen without 640x480 says the game can crash when a movie
+  starts (not only that movies may not show), and points to the driver's GPU scaling or a custom
+  640x480 resolution.
+- `first-test.ps1` prints PowerShell's language mode first, and in ConstrainedLanguage mode (set
+  by an application control policy) stops with advice before it touches anything; before, it
+  failed on its first .NET call with "Method invocation is supported only on core types".
 - `doctor`'s `compat-mode` check also sees the 640x480 and reduced-colour modes (`640X480`,
   `256COLOR`, `16BITCOLOR`), and says that `install` takes a per-user mode off.
 

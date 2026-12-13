@@ -355,6 +355,9 @@ public class WidescreenTests
         var movies = FakeGame.Create();
         movies.Display.Offered.RemoveAll(m => m.Width == 640);
         Assert.Contains("640x480", Screen(movies).Detail, StringComparison.Ordinal);
+        Assert.Contains("crash", Screen(movies).Detail, StringComparison.Ordinal); // M5e A6: not only "movies may not show"
+        Assert.Contains("scaling", Screen(movies).Advice, StringComparison.Ordinal);
+        Assert.Contains("custom resolution", Screen(movies).Advice, StringComparison.Ordinal);
 
         var unreadable = FakeGame.Create();
         unreadable.Display.Offered.Clear();
