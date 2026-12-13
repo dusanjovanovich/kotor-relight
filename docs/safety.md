@@ -242,6 +242,9 @@ written, including an older save being overwritten. So ([ADR 0016](adr/0016-fixe
 - A crash while saving comes after the crash guard has stopped watching. So `verify` flags a log
   with the fix on and no `exit` line, and a Windows crash record with code `c0000374` (heap
   damage) with the fix on gets the advice to switch it off now.
+- Every switch from off or observe to on makes a fresh copy, whatever older copies exist. Only
+  when it is on already and a copy from before it exists is none made; the plan then names that
+  copy and when it was made.
 - A `savefix=1` written into the file by hand gets no copy and no warning; `status` shows it as ON.
   Switching it on with `--save-fix on` afterwards still makes the copy, unless a copy from before
   the save fix already exists.

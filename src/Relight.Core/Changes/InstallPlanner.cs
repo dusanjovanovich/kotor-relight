@@ -216,14 +216,18 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         if (saveFix == 1)
         {
             notes.Add("THE SAVE FIX IS EXPERIMENTAL. It changes how the game writes saves. If it is wrong for this build of the game it can damage the save being written, including an older save that is being overwritten. 'relight install --save-fix off' switches it off.");
-            // A copy from before the save fix, unless there is one already (also when the fix was
-            // switched on by hand in the settings file, which made no copy).
+            // A fresh copy every time the save fix goes from not on to on (rule 8b, H-C19). Only while it
+            // is on already, and a copy from before it exists, is none made: the plan names that copy.
             var backups = files.Path.GetDirectoryName(journals.BackupPath(game, "x"))!;
-            var copied = files.Directory.Exists(backups) && files.Directory.EnumerateDirectories(backups, "saves-*-before-save-fix").Any();
-            if (!copied)
+            var newest = files.Directory.Exists(backups) ? files.Directory.EnumerateDirectories(backups, "saves-*-before-save-fix").Order(StringComparer.Ordinal).LastOrDefault() : null;
+            if (present?.SaveFix != 1 || newest is null)
             {
                 copySavesAs = "before-save-fix";
                 notes.Add("A copy of your saves as they are now is made first. Only those are copied: saves made later, and copies in Steam Cloud, are not protected.");
+            }
+            else
+            {
+                notes.Add($"The save fix is already on, so no new copy of your saves is made. The copy made before it was switched on is {newest}{Made(newest)}; saves made since then, and copies in Steam Cloud, are not protected.");
             }
         }
         else if (saveFix == 2)
@@ -305,6 +309,15 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
     }
 
     private static string OnOff(bool on) => on ? "on" : "off";
+
+    /// <summary>When a saves copy was made, from its name (saves-yyyyMMdd-HHmmss...), as ", made 2026-12-13 10:15 UTC".</summary>
+    private string Made(string copy)
+    {
+        var name = files.Path.GetFileName(copy);
+        return name.Length >= "saves-".Length + 15 && DateTime.TryParseExact(name.AsSpan("saves-".Length, 15), "yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var made)
+            ? ", made " + made.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC"
+            : string.Empty;
+    }
 
     private static InstallPlan Refused(IReadOnlyList<string> refusals) => new(null, [], refusals, [], new Dictionary<string, byte[]>(), false);
 

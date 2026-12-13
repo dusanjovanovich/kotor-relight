@@ -173,6 +173,34 @@ public class SaveFixTests
     }
 
     [Fact]
+    public void Switching_it_on_again_after_it_was_off_makes_a_fresh_copy_and_staying_on_names_the_copy()
+    {
+        // H-C19 (rule 8b): every switch from not-on to on makes a fresh copy; an old one does not count.
+        var game = WithSaves();
+        game.Clock = new SteppingClock();
+        var rig = game.Rig();
+        rig.Install();
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(Plan(rig, SaveFixChoice.On)).Outcome);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(Plan(rig, SaveFixChoice.Off)).Outcome);
+        game.Add("saves/000002 - Game2/savenfo.res", "weeks of play later");
+
+        var again = Plan(rig, SaveFixChoice.On);
+        Assert.Contains(again.Steps, s => s.Text.Contains("Copy your saves as they are now", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(again).Outcome);
+
+        var copies = rig.Removal.SavesBackups(game.GameFolder).Where(c => c.EndsWith("-before-save-fix", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, copies.Count);
+        Assert.Equal("weeks of play later", game.Files.File.ReadAllText(game.Files.Path.Combine(copies[^1], "000002 - Game2", "savenfo.res")));
+
+        // Already on: no new copy, and the plan says which copy protects the saves, and from when.
+        var stay = Plan(rig, SaveFixChoice.On);
+        Assert.DoesNotContain(stay.Steps, s => s.Text.Contains("Copy your saves", StringComparison.Ordinal));
+        var stamp = game.Files.Path.GetFileName(copies[^1])["saves-".Length..][..15];
+        var when = DateTime.ParseExact(stamp, "yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains(stay.Notes, n => n.Contains(copies[^1], StringComparison.Ordinal) && n.Contains(when + " UTC", StringComparison.Ordinal) && n.Contains("already on", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_save_fix_written_into_the_settings_by_hand_is_said_so()
     {
         var game = WithSaves();
