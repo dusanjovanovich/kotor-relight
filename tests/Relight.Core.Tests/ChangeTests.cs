@@ -255,6 +255,57 @@ public class ChangeTests
     }
 
     [Fact]
+    public void Restore_keeps_a_read_only_flag_the_player_set_on_the_settings_file()
+    {
+        var game = FakeGame.Create();
+        var ini = game.InGame("swkotor.ini");
+        var original = game.Files.File.ReadAllBytes(ini);
+        var rig = game.Rig();
+        rig.Install(new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200)));
+        game.Files.File.SetAttributes(ini, FileAttributes.ReadOnly); // the player's way to stop the game resetting it
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall(restoreSettingsFile: true).Outcome);
+
+        Assert.Equal(original, game.Files.File.ReadAllBytes(ini));
+        Assert.True(game.Files.File.GetAttributes(ini).HasFlag(FileAttributes.ReadOnly));
+    }
+
+    [Theory]
+    [InlineData("changed")]
+    [InlineData("not recorded")]
+    public void Restore_refuses_a_backup_of_the_settings_file_that_is_not_the_one_relight_recorded(string how)
+    {
+        // H-C17: the backup is checked against the fingerprint the record holds; a record without one (an
+        // older Relight) cannot vouch for it either. Uninstall, key by key, still works.
+        var game = FakeGame.Create();
+        var ini = game.InGame("swkotor.ini");
+        var original = game.Files.File.ReadAllBytes(ini);
+        var rig = game.Rig();
+        rig.Install(new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200)));
+        var backup = rig.Journals.BackupPath(game.GameFolder, "swkotor.ini");
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        Assert.Equal(GameFiles.Fingerprint(game.Files.File.ReadAllBytes(backup)), journal.IniBackupSha256);
+        if (how == "changed")
+        {
+            game.Files.File.WriteAllText(backup, "[Graphics Options]\r\nWidth=640\r\n");
+        }
+        else
+        {
+            rig.Journals.Write(journal with { IniBackupSha256 = null });
+        }
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(true), "t");
+        Assert.Contains(plan.Refusals, r => r.Contains("relight uninstall", StringComparison.Ordinal) && r.Contains("swkotor.ini", StringComparison.Ordinal));
+        var forced = rig.Engine.Remove(rig.Journals.Read(game.GameFolder)!, restoreSettingsFile: true);
+        Assert.Equal(ChangeOutcome.Incomplete, forced.Outcome);
+        Assert.Contains(forced.Problems, p => p.Contains("relight uninstall", StringComparison.Ordinal));
+        Assert.Contains("Width=1920", game.Files.File.ReadAllText(ini), StringComparison.Ordinal); // not put back from that backup
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(original, game.Files.File.ReadAllBytes(ini)); // Relight's values taken out key by key
+    }
+
+    [Fact]
     public void Restore_after_the_game_wrote_its_settings_later_puts_back_the_file_the_game_wrote()
     {
         // A first install before the game wrote swkotor.ini; a backup of it left from an older install whose

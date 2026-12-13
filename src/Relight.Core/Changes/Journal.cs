@@ -61,6 +61,10 @@ public sealed record JournalOp(OpKind Kind, string Target, string? Before, strin
 /// <param name="SavesBackup">Where the saves were copied before the first install, if they were.</param>
 /// <param name="Preexisting">Run-time files and folders that existed before install and must survive uninstall.</param>
 /// <param name="Ops">The changes, in the order they are made.</param>
+/// <param name="IniBackupSha256">
+/// Fingerprint of the backup of the game's settings file, written with the backup. `restore` puts back only a
+/// backup with this fingerprint. Null in a record without one (written before 1.0.0-rc.3, or no backup).
+/// </param>
 public sealed record Journal(
     int Schema,
     string Tool,
@@ -70,7 +74,8 @@ public sealed record Journal(
     string OriginalBinkSha256,
     string? SavesBackup,
     IReadOnlyList<string> Preexisting,
-    IReadOnlyList<JournalOp> Ops)
+    IReadOnlyList<JournalOp> Ops,
+    string? IniBackupSha256 = null)
 {
     /// <summary>The newest format this tool reads and writes.</summary>
     public const int CurrentSchema = 1;
@@ -156,9 +161,9 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
 
         // Fingerprints are SHA-256 in hex: anything else is damage, not a file someone could have (H-C20).
         static bool Fingerprint(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
-        if (!Fingerprint(journal.OriginalBinkSha256))
+        if (!Fingerprint(journal.OriginalBinkSha256) || (journal.IniBackupSha256 is not null && !Fingerprint(journal.IniBackupSha256)))
         {
-            throw new InvalidDataException("The journal's fingerprint of the game's own binkw32.dll is not a fingerprint.");
+            throw new InvalidDataException("A fingerprint in the journal is not a fingerprint.");
         }
 
         // A null change, or one without a target or the value Relight set, cannot be undone safely: the record

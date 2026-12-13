@@ -62,7 +62,8 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             {
                 try
                 {
-                    journal = journal with { SavesBackup = BackUp(journal, done, cancellation) };
+                    var (saves, ini) = BackUp(journal, done, cancellation);
+                    journal = journal with { SavesBackup = saves, IniBackupSha256 = ini };
                 }
                 catch (OperationCanceledException)
                 {
@@ -91,7 +92,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             {
                 // Before the journal that names the first change to the settings file: restore relies on it.
                 var name = profiles.Profile.IniName;
-                AtomicFile.Write(files, journals.BackupPath(journal.GamePath, name), files.File.ReadAllBytes(reader.InGame(journal.GamePath, name)));
+                journal = journal with { IniBackupSha256 = AtomicFile.Write(files, journals.BackupPath(journal.GamePath, name), files.File.ReadAllBytes(reader.InGame(journal.GamePath, name))) };
                 done.Add($"Backed up {name}");
                 Checkpoint?.Invoke("settings backup");
             }
@@ -194,6 +195,11 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     {
         var done = new List<string>();
         var problems = new List<string>();
+        if (restoreSettingsFile && SettingsBackupProblem(journal) is { } untrusted)
+        {
+            return new ChangeResult(ChangeOutcome.Incomplete, done, [untrusted]); // before anything is changed
+        }
+
         var recorded = TryRead(journal.GamePath) is not null;
         if (recorded)
         {
@@ -203,6 +209,11 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         Checkpoint?.Invoke("removing");
         foreach (var op in journal.Ops.Reverse())
         {
+            if (restoreSettingsFile && op.Kind == OpKind.IniKey)
+            {
+                continue; // the whole settings file is put back below
+            }
+
             try
             {
                 Undo(journal, op, done, problems);
@@ -488,7 +499,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
     }
 
-    private string? BackUp(Journal journal, List<string> done, CancellationToken cancellation)
+    private (string? Saves, string? Ini) BackUp(Journal journal, List<string> done, CancellationToken cancellation)
     {
         var game = journal.GamePath;
         var bink = files.File.ReadAllBytes(reader.InGame(game, GameFiles.Proxy));
@@ -499,9 +510,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         AtomicFile.Write(files, journals.BackupPath(game, GameFiles.Proxy), bink);
         var ini = reader.InGame(game, profiles.Profile.IniName);
+        string? iniBackup = null;
         if (files.File.Exists(ini))
         {
-            AtomicFile.Write(files, journals.BackupPath(game, profiles.Profile.IniName), files.File.ReadAllBytes(ini));
+            iniBackup = AtomicFile.Write(files, journals.BackupPath(game, profiles.Profile.IniName), files.File.ReadAllBytes(ini));
         }
         else
         {
@@ -512,7 +524,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         done.Add($"Backed up {GameFiles.Proxy} and {profiles.Profile.IniName}");
         Checkpoint?.Invoke("backups");
 
-        return CopySaves(game, string.Empty, done, cancellation);
+        return (CopySaves(game, string.Empty, done, cancellation), iniBackup);
     }
 
     /// <summary>
@@ -802,6 +814,26 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
     }
 
+    /// <summary>
+    /// Why the backup of the settings file must not be put back, or null when it may (or there is none, which
+    /// <see cref="RestoreSettingsFile"/> handles). Only a backup with the fingerprint the record holds is
+    /// Relight's own (H-C17).
+    /// </summary>
+    public string? SettingsBackupProblem(Journal journal)
+    {
+        var name = profiles.Profile.IniName;
+        var backup = journals.BackupPath(journal.GamePath, name);
+        if (!files.File.Exists(backup))
+        {
+            return null;
+        }
+
+        var advice = $"'relight uninstall' takes Relight's settings out of {name} one by one instead.";
+        return journal.IniBackupSha256 is null ? $"The record holds no fingerprint of the backup of {name} (an older Relight made it), so the backup cannot be checked and is not put back. {advice}"
+            : reader.Fingerprint(backup) != journal.IniBackupSha256 ? $"The backup of {name} is not the one Relight made (it has been changed since), so it is not put back. {advice}"
+            : null;
+    }
+
     private void RestoreSettingsFile(Journal journal, List<string> done, List<string> problems)
     {
         var name = profiles.Profile.IniName;
@@ -824,7 +856,14 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         var bytes = files.File.ReadAllBytes(backup);
         if (reader.Fingerprint(target) != GameFiles.Fingerprint(bytes))
         {
+            // A read-only flag the player set (to stop the game resetting the file) stays set (H-C17).
+            var readOnly = files.File.Exists(target) && files.File.GetAttributes(target).HasFlag(FileAttributes.ReadOnly);
             AtomicFile.Write(files, target, bytes);
+            if (readOnly)
+            {
+                files.File.SetAttributes(target, files.File.GetAttributes(target) | FileAttributes.ReadOnly);
+            }
+
             done.Add($"Put {name} back exactly as it was before Relight changed it");
         }
     }

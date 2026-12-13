@@ -80,7 +80,9 @@ only if it still holds Relight's value. The journal itself is not trusted blindl
 another folder, or any file that is not one of Relight's own, is rejected; so is one with an empty
 entry, a fingerprint that is not a SHA-256, or an ini change outside `swkotor.ini` or with a line
 break, `]` or `=` in a section or key name. A file is put back as the game's own video library only
-if it has the recorded fingerprint and is a library with its own code, never Relight's loader.
+if it has the recorded fingerprint and is a library with its own code, never Relight's loader. The
+backup of `swkotor.ini` is put back by `restore` only if it has the fingerprint recorded with it,
+and a read-only flag the user set on the file stays set.
 
 *Enforced by:* `ChangeTests.A_crash_at_any_moment_of_install_can_be_undone_exactly_and_the_game_can_always_start`
 (and the two tests beside it), `Install_then_uninstall_leaves_the_pc_byte_identical`,

@@ -104,9 +104,15 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             refusals.Add("This game was set up by a newer Relight. Use that version to remove it.");
         }
 
+        if (journal is not null && options.RestoreSettingsFile && engine.SettingsBackupProblem(journal) is { } untrusted)
+        {
+            refusals.Add(untrusted);
+        }
+
         // A setting that already had Relight's value before install is not Relight's to undo: leave it out.
+        // With restore the whole settings file comes back instead.
         var steps = journal is null ? [] : journal.Ops.Reverse()
-            .Where(op => op.Kind == OpKind.File || (op.Kind == OpKind.IniKey && op.Before != op.After) || (op.Kind == OpKind.RegistryToken && !StateReader.HasToken(op.Before, op.Key!)))
+            .Where(op => op.Kind == OpKind.File || (op.Kind == OpKind.IniKey && op.Before != op.After && !options.RestoreSettingsFile) || (op.Kind == OpKind.RegistryToken && !StateReader.HasToken(op.Before, op.Key!)))
             .Select(op => new PlanStep(ChangeEngine.DescribeUndo(op), false)).ToList();
         if (journal is not null)
         {

@@ -267,7 +267,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         var preexisting = existing?.Preexisting ?? [.. GameFiles.RuntimeFiles.Concat(["logs"]).Where(f => Exists(reader.InGame(game, f)))];
-        var journal = new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256!, existing?.Phase ?? JournalPhase.Installing, original, existing?.SavesBackup, preexisting, ops);
+        var journal = new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256!, existing?.Phase ?? JournalPhase.Installing, original, existing?.SavesBackup, preexisting, ops, existing?.IniBackupSha256);
         var steps = new List<PlanStep>();
         if (existing is null)
         {

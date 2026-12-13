@@ -38,6 +38,11 @@ their tags are never pushed.
   `relight_bink.dll` (or with `binkw32.dll` missing) puts the game's own `binkw32.dll` back, so the
   game starts, and names `relight uninstall`; before, it said the earlier install was in place
   (H-C2).
+- `restore` checks the backup of `swkotor.ini` against a fingerprint the record now keeps
+  (`iniBackupSha256`, schema still 1) and refuses, before changing anything, a backup that differs
+  or a record without the fingerprint (made before this version), naming `relight uninstall`. It
+  no longer clears a read-only flag the user set on `swkotor.ini`, and it no longer undoes the
+  ini settings one by one first (the whole file comes back) (H-C17).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

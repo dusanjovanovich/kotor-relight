@@ -31,6 +31,9 @@ a status that trusted its own record after Steam had put the game's files back.
 - A journal is a file and may be damaged or edited. It is believed only if it is about this game
   folder and names nothing but the five files Relight installs, the game's ini file and the exe's
   compatibility value. Anything else makes the install "damaged" and nothing is touched.
+  (M5c, 2026-12-13: also an empty entry, a fingerprint that is not SHA-256, an ini change outside
+  the ini file or with a line break, `]` or `=` in its names. The record holds the fingerprint of
+  the ini backup, and `restore` puts back only a backup that has it.)
 
 ## Consequences
 

@@ -251,8 +251,12 @@ to find out how far a run got, it compares the PC with the journal. The truth is
                                "key": "V-Sync", "before": "0", "after": "1" },
     { "kind": "RegistryToken", "target": "C:\\...\\swkotor.exe", "key": "HIGHDPIAWARE",
                                "before": null, "after": "~ HIGHDPIAWARE" },
-    { "kind": "File",          "target": "binkw32.dll", "before": "<sha-256>", "after": "<sha-256>" } ] }
+    { "kind": "File",          "target": "binkw32.dll", "before": "<sha-256>", "after": "<sha-256>" } ],
+  "iniBackupSha256": "<sha-256>" }
 ```
+
+`iniBackupSha256` is the fingerprint of the backup of `swkotor.ini`: `restore` puts back only a backup that
+still has it (since 1.0.0-rc.3; a record without it gets `restore` refused, and `uninstall` works).
 
 For files, "before" and "after" are fingerprints (SHA-256, chapter 2); `null` means "no such file". When
 `install` runs over an existing journal (a repair, an update, another screen size) it keeps the original

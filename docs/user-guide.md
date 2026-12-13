@@ -512,12 +512,15 @@ and what you did step by step. Never attach game files.
 
 ```
 .\relight uninstall     puts back what install changed
-.\relight restore       the same, and swkotor.ini back exactly as it was before install
+.\relight restore       the same, and swkotor.ini back exactly as it was before Relight changed it
 ```
 
 Both show a plan and ask first. `uninstall` leaves settings you changed yourself since install
 alone; `restore` returns the whole settings file, so changes made since are lost (it also
-undoes the two settings the graphics fix switches on by itself). Afterwards the copies of your
+undoes the two settings the graphics fix switches on by itself). A read-only flag you set on
+`swkotor.ini` stays set. `restore` refuses when the backup of `swkotor.ini` is not the one
+Relight made (changed since, or made by a version before 1.0.0-rc.3); `uninstall` then still
+takes Relight's settings out one by one. Afterwards the copies of your
 saves (the one made before install, and the one made before the save fix was switched on, if
 any), and Relight's logs, are still in `%LOCALAPPDATA%\Relight`; the output says where.
 
