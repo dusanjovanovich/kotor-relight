@@ -143,7 +143,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
 
             if (journal is not null || hasData)
             {
-                steps.Add(new PlanStep("Remove Relight's own daily logs (relight-*.log in its data folder), unless another game is still set up", false));
+                steps.Add(new PlanStep("Remove Relight's own daily logs and crash files (relight-*.log, crash-*.txt in its data folder), unless another game is still set up", false));
                 notes.Add("Your saves in the game folder are not touched.");
             }
         }

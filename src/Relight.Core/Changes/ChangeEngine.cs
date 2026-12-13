@@ -287,8 +287,8 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     }
 
     /// <summary>
-    /// After a purge, when no game is on record any more: removes the tool's own daily logs
-    /// (files named relight-*.log in its logs folder, nothing else) and then each of its folders
+    /// After a purge, when no game is on record any more: removes the tool's own daily logs and
+    /// crash files (relight-*.log and crash-*.txt in its logs folder, nothing else) and then each of its folders
     /// that is empty. A folder with anything else in it is left exactly as it is. Never throws.
     /// </summary>
     public static void TidyDataFolder(IFileSystem files, string dataFolder)
@@ -304,7 +304,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             var logs = files.Path.Combine(dataFolder, "logs");
             if (files.Directory.Exists(logs))
             {
-                foreach (var log in files.Directory.EnumerateFiles(logs, "relight-*.log").ToList())
+                foreach (var log in files.Directory.EnumerateFiles(logs, "relight-*.log").Concat(files.Directory.EnumerateFiles(logs, "crash-*.txt")).ToList())
                 {
                     files.File.Delete(log);
                 }

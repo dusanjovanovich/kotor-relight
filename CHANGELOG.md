@@ -9,6 +9,105 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-13
+
+A second release candidate, made before the first test on a real PC: bugs found by hunting
+through the whole code, tests of whole lifecycles, two small fixes recreated from KMRP's
+research, and the experimental save fix. Built and checked by unit tests on a simulated PC. Not
+yet run on a real PC: the part that runs inside the game has never been executed anywhere,
+`relight run` has never started a real game, and the reading of Windows' crash record has never
+run on Windows. Not published.
+
+### Added
+
+- `relight install --save-fix observe|on|off` (experimental; off by default). `observe` changes
+  nothing about saving: the loader logs the code around the place and counts what the game does
+  with the buffer it forgets on every save; `verify` judges the counts only over two saves or
+  more. `on` frees that buffer and can damage saves if it is
+  wrong for this game: it is refused on a first install, makes a fresh copy of the saves
+  (`saves-<time>-before-save-fix`) and shows the warning in the plan. `status` shows the mode.
+- `relight run [--no-wait]`: starts the game (through Steam for Steam's own install, directly for
+  a `--game-dir` copy), waits up to three minutes for it to appear and then until it is closed,
+  and shows what `verify` shows. Ctrl+C stops only the waiting. The game is recognised by the
+  path of its exe.
+- `verify` has a check "Windows crash record" (`windows-record`): on Windows it reads what Windows
+  recorded in the last seven days about a crash of the game (naming the file and whose it is) or
+  about refusing to load Relight's loader or the graphics fix. `report` adds `windows-record.txt`.
+- `relight uninstall --forget-record` (and `restore`, which refuses with it): for a record that
+  cannot be read; removes Relight's files by recognising them and sets the record aside.
+- `--graphics-fix on|off` and `--crash-fixes on|off`; a part that is not named keeps what is set
+  up.
+- `-q`/`--quiet`, `-v`/`--verbose`, and the verbosity names `q`, `n`, `d`, `minimal`, `diagnostic`.
+- Exit code 70: a fault in Relight itself, with a crash file `logs\crash-<time>.txt` in the data
+  folder (names taken out) and one sentence instead of a stack trace. In `--json` mode a failure
+  is printed as an `error` object (schema version still 1).
+- `about` shows the source commit the exe was built from (`commit` in its JSON).
+- A guard against the game's text line-breaker looping for ever (group `uiwrap`). It goes in
+  before the interface scaler's enlarged text; without it, the text is not enlarged.
+- `first-test.ps1` in the tool zip: a first run of Relight on a copy of the game, in three stages,
+  that checks the copy is byte for byte as before at the end.
+- The self-test zip runs four tests; the fourth is the save fix.
+- A start screen with an emblem and the first three commands to type; pictures for each step in
+  the README and the user guide.
+- `docs/known-issues.md` and `docs/compatibility.md`.
+
+### Changed
+
+- `relight\relight.cfg` is judged by what the loader will do with it: a hand edit the loader
+  honours is "installed" with a note; a line it would ignore or does not know is "damaged",
+  naming the line. A plain `install` keeps the switches set by hand. Uninstall removes the file
+  whatever it holds.
+- A start that died is reported at once: a warning the first time, a failure the second time in
+  a row; a crash guard that has switched Relight off is a failure that says to run
+  `relight install`.
+- `install` keeps the log it resets as `relight\relight.previous.log`; `report` includes it.
+- The loader's log is version 4. The loader reads `relight.cfg` exactly as the tool does (shared
+  test cases, read by both), up to 4 KB, and reads `swkotor.ini`'s size only in
+  `[Graphics Options]` (spaces inside the brackets allowed). When it cannot create its log, it
+  applies nothing. It writes the save fix's last counts when the game exits.
+- The saves are copied under a temporary name and renamed when complete; the drive is asked for
+  room first; a large copy shows progress, and Ctrl+C during it stops cleanly (exit 130).
+- A size the screen offers is named in the advice when a size is refused; `--resolution` help
+  names the three sizes.
+- Relight's own logs and crash files older than 30 days are deleted.
+- The start screen no longer lists every command; `relight --help` does.
+
+### Fixed
+
+- `restore` could never finish when the game had no `swkotor.ini` at install (found by the new
+  seeded test of undo over 300 random PCs).
+- Hand-editing `relight.cfg`, as the guide said to, made the install "damaged" and uninstall
+  "incomplete".
+- Uninstall could never finish after a game update brought a new `binkw32.dll`. It now leaves
+  the new file and finishes; another mod's file is left alone with the way on named; an emptied
+  or cut-short file is replaced by the game's own.
+- An unreadable or newer record sent `verify`, `install` and `uninstall` pointing at each other.
+- `install` refused, against the guide, to repair a missing `relight_bink.dll`; it now restores
+  it from the backup.
+- Removing files without a record could leave Relight's loader without its original and report
+  success.
+- With the game in two Steam libraries, removal silently took the first; it now asks.
+- `verify`, `doctor` and `status` said PASS right after a start that died.
+- `install` deleted the loader's log when it reset the crash guard.
+- A `HIGHDPIAWARE` flag was added next to a high-DPI setting the user had chosen; an empty
+  compatibility value came back as `~` after uninstall.
+- A UTF-16 `swkotor.ini` would have been corrupted; it is now refused with advice.
+- Advice suggested sizes that are then refused.
+- A user name with accents could stay in a report (JSON's escaped spelling).
+- A file in use made "another Relight is working" appear; a folder that may not be written
+  ended in a stack trace.
+- The tool's reader of `relight.cfg` missed a byte-order mark. The loader's reader switched
+  itself off on a byte-order mark, took any long line starting with `w` or `h` as a size, read
+  only 512 bytes, and disagreed with the tool on the last value of a key winning.
+- The loader's check of `swkotor.ini` accepted the size in any section but not as `Width =`.
+- Writes retry on access denied too, not only on other I/O errors.
+
+### Removed
+
+- From the plan: the "mouse stays in the game" and "input after the startup movies" fixes. They
+  would need Windows functions the loader does not import ([ADR 0016](docs/adr/0016-fixes-from-kmrp-research.md));
+  both are in `docs/known-issues.md` with a workaround.
+
 ## [1.0.0-rc.1] - 2026-12-13
 
 A release candidate for the first test on a real PC. Built and checked by unit tests on a
@@ -145,7 +244,8 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Finds the Steam game, identifies its exe by fingerprint, recognises other mods, reads settings.
 - Eight health checks with advice.
 
-<!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1 is a
-     local candidate whose tag is not pushed. OWNER is replaced by eng/set-owner.ps1. -->
-[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.1...HEAD
+<!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1 and
+     1.0.0-rc.2 are local candidates whose tags are not pushed. OWNER is replaced by eng/set-owner.ps1. -->
+[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.1

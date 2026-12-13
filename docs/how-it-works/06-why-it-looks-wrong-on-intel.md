@@ -1,6 +1,7 @@
 # 6. Why it looks wrong on Intel
 
-Status: written 2026-12-12 (M1), expanded the same day for M2. `relight install` now installs the fix and
+Status: written 2026-12-12 (M1), expanded the same day for M2, corrected 2026-12-13 for M5a (KMRP issue 15
+is closed; the mipmap workaround is not in version 1). `relight install` installs the fix and
 Relight's loader loads it. Neither has been run in the game by us yet: the first test is the owner's, on an
 Intel Arc 140V. Everything about what the fix does comes from its author (Synchro), its source and KMRP's
 notes. Nobody in either project reports a test on that chip.
@@ -138,7 +139,7 @@ The fix is an ordinary DLL. From its source (Rust), read on 2026-12-12:
 | How it is loaded | By Relight's loader (chapter 4). No ASI loader, no KOTOR Patch Manager: the file has no start-up function for an ASI loader to call, so loading it is all that is needed |
 | Next to Relight's crash guards | The guards' four sites share no byte and no 4 KB memory page with these 28 (unit-tested, chapter 5) |
 | A second copy | A player's own `k1-modern-driver-compatibility.asi` in the game folder is a conflict: `relight install` refuses until it is removed. Two copies must not run together |
-| Switching it off | `relight install --without-graphics-fix`, or `k1dc=0` in `relight\relight.cfg` |
+| Switching it off | `relight install --graphics-fix off`, or `k1dc=0` in `relight\relight.cfg` |
 
 ## A side effect: hardware mipmaps
 
@@ -156,10 +157,11 @@ stored answer back to "the chip can do it", but only if the driver really lists 
 really does not list the ATI extension. KMRP reported the finding to Synchro and intends to remove the
 workaround when K1DC fixes it.
 
-For Relight: the workaround is planned as part of our own DLL (M3). M2 ships the fix without it. How much
-the stall matters without KMRP's large art files is not established: slow texture loads (hitches when a menu
-or an area opens) are the thing to watch for in the first test. The fix's own documentation does not mention
-this side effect. The workaround itself is untested on Intel and AMD.
+For Relight: the workaround is **not in version 1**. Relight ships the fix without it. How much the stall
+matters without KMRP's large art files is not established: slow texture loads (hitches when a menu or an
+area opens) are the thing to watch for in the first test. If the owner sees them, the workaround is looked
+at again ([open question 11](../open-questions.md)), measured first. The fix's own documentation does not
+mention this side effect. The workaround itself is untested on Intel and AMD.
 
 ## The config-only fallback
 
@@ -182,11 +184,11 @@ in place these settings can be turned on again.
 | The fix under Relight's loader | Never run. The loader and the pinned file have each been inspected, not started together. |
 | K1DC arriving late on Steam (chapter 3) | It must be in place before the game sets up its renderer. Its guide says it works however the game is started; KMRP saw it take effect on Steam with an older version. Whether it always wins the race is not established. The `capability ... accepted` log line answers it for each run. |
 | The mipmap workaround on Intel | Untested upstream. |
-| K1DC with content mods | KMRP's maintainer reports crashes when loading some areas with certain mods, only with K1DC on (KMRP issue 15, open). Cause unmeasured. |
+| K1DC with content mods | KMRP's maintainer once reported crashes when loading some areas with certain mods, only with K1DC on (KMRP issue 15). The issue was closed on 2026-10-19. Relight has no measurement of it either way. |
 | Anti-aliasing with a non-default brightness setting | KMRP had a black screen in this combination and traced it to its own off-screen frame code, which Relight does not have. Not expected here; not tested. |
 | A scene hang on AMD | One upstream report (KMRP issue 78) suspects the fix's 2.0 changes. Unverified. |
 
-The first real test is the owner's, with the 1.0.0-rc.1 zip (`docs/testing.md`). Until then, treat this chapter as a description of
+The first real test is the owner's, with the 1.0.0-rc.2 zip (`docs/testing.md`). Until then, treat this chapter as a description of
 what should happen. The fix's own issue tracker had no entries, open or closed, on 2026-12-12.
 
 ## How we know
@@ -213,9 +215,9 @@ what should happen. The fix's own issue tracker had no entries, open or closed, 
 | `Grass=0` as the config-only cure; one report that it did not help | Research archive (Part 1, "Dantooine grass"; Steam discussions) | No - from upstream docs |
 | KMRP never tested AMD or Intel; only launched on an RTX 3080 | KMRP: `docs/third-party-driver-compat.md` (section 5, "Untested by us") | No - upstream says untested |
 | No Arc 140V report exists | Research archive (F3; "Not found" list in Part 1) | No - absence of evidence from our searches |
-| Issue 15: crashes with some mods only with K1DC on | KMRP: `docs/third-party-driver-compat.md` ("Reported mod interaction") | No - from upstream docs |
+| Issue 15: crashes with some mods only with K1DC on; closed 2026-10-19 | KMRP: `docs/third-party-driver-compat.md` ("Reported mod interaction"); KMRP's issue list, read for M5a | No - from upstream docs |
 | Relight installs the fix unmodified and its loader loads only the pinned file | Our own source (`third_party/k1dc/`, `native/loader/loader.c`, `src/Relight.Core/Changes/`) | Installer tested on a fake game; loader built and inspected, not yet run inside a game |
-| The mipmap workaround comes in M3 | Relight plan | Not built yet |
+| The mipmap workaround is not in version 1 | Relight plan; open question 11 | Not built |
 | AA + brightness black screen was KMRP's own off-screen frame; issue 78 | KMRP: `CHANGELOG.md`, `docs/windows-verification-1.6.md` | No - from upstream docs |
 
 Previous: [5. Hooks and byte patches](05-hooks-and-byte-patches.md) |

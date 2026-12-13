@@ -2,9 +2,10 @@
 
 Relight changes how another program runs on someone's daily PC. This page says what could go
 wrong, what the design does about it, and what enforces each rule. Every rule on this page is
-built. One thing no rule can replace: as of 2026-12-13 (version 1.0.0-rc.1) the part that runs
+built. One thing no rule can replace: as of 2026-12-13 (version 1.0.0-rc.2) the part that runs
 inside the game has never been run, inside the game or anywhere else, and the tool has only
-been tested against a simulated PC. See [testing.md](testing.md).
+been tested against a simulated PC. `relight run` has never started a real game, and the
+reading of Windows' crash record has never run on Windows. See [testing.md](testing.md).
 
 ## What could go wrong
 
@@ -17,6 +18,8 @@ been tested against a simulated PC. See [testing.md](testing.md).
 | A bug report gives a person away | A log with the user's name in a folder path, posted in public | `relight report` replaces user, home folder and PC names; nothing is ever sent by the tool |
 | The tool *is* a supply-chain risk | A dependency or bundled binary is swapped | Locked dependencies, pinned fingerprints, builds from tagged source in public |
 | Saves are lost | A crash loop after a bad patch corrupts a save | Saves are backed up before the first install; crash-loop guard |
+| Saves are damaged by a fix | The experimental save fix frees memory the game still uses, while a save is written | Off by default; observe before on; `on` refused on a first install; a fresh copy of the saves first; the warning shown in the plan (rule 8b) |
+| The user is left stuck | A state where every command points at another one, or the game cannot start | A way out of every state (rule 4a); `binkw32.dll` is never left missing or without its original |
 
 ## The rules
 
@@ -80,7 +83,48 @@ another folder, or any file that is not one of Relight's own, is rejected.
 (and the two tests beside it), `Install_then_uninstall_leaves_the_pc_byte_identical`,
 `A_setting_the_user_changed_after_install_is_left_alone`,
 `A_crash_at_any_moment_of_an_update_can_still_be_undone_exactly`,
-`A_journal_that_names_anything_but_relights_own_files_is_not_believed`, `RealDiskTests`.
+`A_journal_that_names_anything_but_relights_own_files_is_not_believed`, `RealDiskTests`;
+`UndoPropertyTests` (install then restore returns the exact starting PC on 300 seeded random
+cases, half of them with the install cut off at a random step).
+
+The saves are copied under the name `incomplete-saves-<time>` and renamed to `saves-<time>` only
+when the copy is complete, so a copy that was cut short is never offered as a backup; leftovers
+are removed by the next install. The drive is asked for room first. Ctrl+C is observed only
+between files of that copy, before anything in the game folder is touched: the copy and the two
+file backups are taken away again and the command ends with exit code 130. Once the game folder
+is being changed, Ctrl+C is not observed.
+
+*Enforced by:* `LifecycleTests.Ctrl_c_during_the_saves_copy_stops_with_130_and_leaves_the_game_folder_untouched`
+(a real signal to a real process); `SaveFixTests.Cancelling_the_copy_made_for_the_save_fix_changes_nothing`.
+
+### 4a. A way out of every state
+
+From every state Relight can be in, at least one of `install`, `uninstall` and `restore` makes
+progress, and none sends the user in a circle. After any removal, whichever path it took,
+`binkw32.dll` is the game's own file or another mod's untouched file: never missing, never
+invalid, and never Relight's loader without the game's file beside it. `relight_bink.dll` and the
+backup are deleted only after that holds.
+
+| Found at uninstall | What happens |
+|---|---|
+| A newer version of the game's own `binkw32.dll` (a game update) | Left as it is; uninstall finishes |
+| Another mod's `binkw32.dll` | Left alone; uninstall ends "incomplete" (exit 4) and names the way on: remove that mod, or Steam's "Verify integrity of game files" |
+| An emptied or cut-short `binkw32.dll` | Replaced by the game's own |
+| Relight's loader, and no copy of the game's file anywhere | Not reported as done: "incomplete", with Steam's file check named |
+| Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`: it removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder (never deleted). `restore` refuses with it: without the record the settings file cannot be restored |
+| The game in two Steam libraries and no `--game-dir` | Refused; neither copy is touched |
+
+`install` repairs a missing `relight_bink.dll` from the backup taken at install. A
+`swkotor.ini` saved as UTF-16 is refused, not rewritten. A high-DPI setting the user chose
+(`DPIUNAWARE`, `GDIDPISCALING`) is left alone and no flag is added next to it.
+
+*Enforced by:* `WaysOutTests` (among them `From_every_state_some_command_makes_progress`,
+`After_a_game_update_brought_a_new_video_library_uninstall_finishes_and_install_works_again`,
+`Another_mods_loader_is_left_alone_with_the_kept_original_and_the_way_on_is_said`,
+`A_video_library_emptied_or_cut_short_is_replaced_by_the_games_own`,
+`An_unreadable_record_no_longer_sends_the_user_in_a_circle`,
+`With_the_game_in_two_libraries_removal_asks_which_one_and_touches_neither`,
+`A_settings_file_saved_as_utf16_is_refused_not_wrecked`, `A_dpi_setting_the_user_chose_is_left_alone`).
 
 ### 5. Least privilege
 
@@ -96,6 +140,11 @@ to the place given with `--output`. It never overwrites a file that is already t
 
 No downloads, no update check, no telemetry, no crash upload. Everything the tool needs is inside
 the zip.
+
+`relight run` asks Windows to open `steam://rungameid/32370` when the game is Steam's own
+install. That starts Steam, which may then use the network as it always does; that is Steam's
+doing, not Relight's. Relight itself sends and receives nothing. For a copy named with
+`--game-dir` it starts `swkotor.exe` directly. It never ends the game: Ctrl+C only stops the waiting.
 
 *Enforced by:* `eng/banned/BannedSymbols.Network.txt` (build error on any use of HTTP, sockets or DNS types in
 shipped code) and `ArchitectureTests.No_shipped_assembly_references_networking`.
@@ -155,15 +204,65 @@ What this cannot guarantee: that the documented offsets are right for this game.
 wrong in a way the checks do not see, the game can crash in a menu. The scaler is therefore
 opt-in, has its own stricter crash guard, and is removed by one command.
 
-*Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring` in
+Before the enlarged text, the guard against the game's line-breaker looping for ever (group
+`uiwrap`, one site at `0x0045A5E0`) goes in, all or none, because enlarged text in a label that
+kept its size is what triggers that loop. If the guard cannot go in, the enlarged text stays out
+([ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
+
+*Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` in
 `native/tests/host_tests.c`; `eng/native.ps1` ("no floating-point or SSE instruction in the
 loader": the built DLL is disassembled and searched).
+
+### 8b. The save fix (experimental)
+
+The save fix is the one place where code of Relight's gives memory back to the game, inside the
+game's routine that writes a save. If it is wrong for this game it can damage the save being
+written, including an older save being overwritten. So ([ADR 0016](adr/0016-fixes-from-kmrp-research.md)):
+
+- It is off by default. It goes in only when `relight.cfg` says `savefix=2` (observe) or
+  `savefix=1` (on), as its own group, only if the six original bytes at `0x005DDE32` match.
+- **observe** frees nothing. It writes the evidence a person needs to judge the fix to the log
+  once, and counts what it sees.
+- **on** is refused on a first install: the game is to be observed first. Switching it on makes a
+  fresh copy of the saves, `saves-<time>-before-save-fix`, and the plan shows the warning in
+  plain words, including that saves made later and Steam Cloud copies are not protected.
+- In **on**, a pointer is freed only if it is not null, 8-aligned, outside the game's own image,
+  not within a megabyte of the current stack, and readable. The function it calls must lie in
+  the game's code and be called from at least fifty places, or the fix does not go in. The call
+  goes through generated bytes that put the stack back themselves; if the function does not
+  leave the stack as a one-argument C function does, the fix switches itself off for the rest
+  of the run and says so. The call into the game leaves the thread's last-error value as it was.
+- A crash while saving comes after the crash guard has stopped watching. So `verify` flags a log
+  with the fix on and no `exit` line, and a Windows crash record with code `c0000374` (heap
+  damage) with the fix on gets the advice to switch it off now.
+- A `savefix=1` written into the file by hand gets no copy and no warning; `status` shows it as ON.
+  Switching it on with `--save-fix on` afterwards still makes the copy, unless a copy from before
+  the save fix already exists.
+- `verify` calls observe's counts a sign of a forgotten buffer only when buffers were really
+  looked at over at least two separate saves; otherwise it says nothing could be judged yet. The
+  loader writes its last counts when the game exits, so a save made just before quitting counts.
+
+This handler is the one exception to the rule "no memory work in code the game calls"
+(`native/AGENTS.md`).
+
+*Enforced by:* `SaveFixTests` (among them `Switching_it_on_with_a_first_install_is_refused_but_observing_is_not`,
+`Switching_it_on_warns_in_plain_words_and_copies_the_saves_as_they_are_now`,
+`A_save_fix_written_into_the_settings_by_hand_is_said_so`); `test_savefix` and `test_cdecl_thunk`
+in `native/tests/host_tests.c` (each seen to fail with the fix never switching itself off, with
+one wrong original byte at the site, and with the stack check dropped);
+`BehaviourTests.A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice`; scenarios in
+`eng/loader-run.ps1` (not yet run).
 
 ### 9. Kill switch and crash guard
 
 `enabled=0` in `relight\relight.cfg` turns the loader off without uninstalling; a missing or
 unreadable file means off. `k1dc=0`, `memfix=0` and `ui=0` switch off the graphics fix, the
-crash guards and the interface scaler one by one.
+crash guards and the interface scaler one by one. The file is meant to be edited: the tool reads
+it exactly as the loader does (the same 24 contract cases are read by the tests of both), and a
+hand edit the loader honours counts as installed, with a note. A line the loader would ignore,
+or does not know, is reported as damage, naming that line. Uninstall removes the file whatever
+it holds. If the loader cannot create its log, it applies nothing on that start, so nothing is
+ever done that cannot be told afterwards.
 
 The loader also guards against a start that dies with its changes in. Before it changes anything
 it writes `applying` to its log; after half a minute `healthy`; on a normal close `exit`. If the
@@ -178,13 +277,45 @@ previous log has `applying` and neither of the others, that start died early. Th
 The interface scaler is judged on its own: a start that dies after `applying ui` switches only
 the scaler off, at once, and it stays off until `relight install`. Everything else keeps working.
 
-`relight status`, `doctor` and `verify` say which of these happened and what to do. Limits, said
-plainly: a crash after the first half minute is not noticed, and ending the game from Task
-Manager in its first half minute counts as a strike.
+`relight status`, `doctor` and `verify` say which of these happened and what to do, at once: a
+start that died (`applying`, then neither `healthy` nor `exit`, and the game not running) is a
+warning the first time and a failure the second time in a row, and a guard that has switched
+Relight off is a failure with "run relight install". When `install` resets the guard it keeps the
+old log as `relight\relight.previous.log` (one generation; the loader never reads it), so the
+evidence survives the repair; `report` includes it and uninstall removes it. Limits, said
+plainly: a crash after the first half minute is not noticed by the guard, and ending the game
+from Task Manager or with Steam's Stop button in its first half minute counts as a strike.
 
 *Enforced by:* `rl_guard` (`native/loader/guard.c`) with twelve cases in `native/tests/host_tests.c`;
-`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` and
-`Trouble_at_the_last_start_is_reported_with_advice`.
+`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
+`Trouble_at_the_last_start_is_reported_with_advice`,
+`A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and
+`A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`;
+`BehaviourTests.Editing_the_settings_file_as_the_guide_says_is_not_damage_and_install_keeps_it`;
+`ContractTests` and `test_cfg_contract`.
+
+### 9b. What Windows recorded is only read
+
+`verify` and `report` read, on Windows, the Application log (event 1000 of "Application Error"
+naming `swkotor.exe`) and the code-integrity log (events 3033 and 3077 naming `binkw32.dll` or the
+graphics fix), newest five within seven days. They only read, through the `System.Diagnostics.EventLog`
+package, never by starting another program. A log that cannot be read, which may be so for an
+ordinary user, gives an empty answer, never a failure of the command. Elsewhere the check says
+"Not on Windows". What is read goes into the report as `windows-record.txt`, with names replaced.
+
+*Enforced by:* `BehaviourTests.Verify_says_what_windows_recorded_about_a_crash_and_whose_file_it_was`
+against a stand-in record. The real reading has never run.
+
+### 9c. A fault in Relight itself
+
+Anything Relight did not expect ends in one sentence, not a stack trace: exit code 70, and the
+details in `logs\crash-<time>.txt` in its data folder, with the user's and the PC's names taken
+out. A file in use or a folder Relight may not write is exit code 1 with advice. In `--json` mode
+the same is printed as an `error` object ([json.md](json.md)). Relight's own logs and crash files
+older than 30 days are deleted when it next writes its log.
+
+*Enforced by:* `BehaviourTests.A_fault_in_relight_itself_writes_a_crash_file_without_names_and_exits_70`
+and `In_json_mode_an_error_is_an_object_too` (seen to fail with the handler removed).
 
 ### 9a. The screen is asked before the game's size is written
 
@@ -206,16 +337,17 @@ outside the repository. It is untrusted input: it is read, never built or run.
 
 ### 11. What is left behind, and what leaves the PC
 
-After `uninstall` or `restore`, two things of Relight's stay on the PC, in
-`%LOCALAPPDATA%\Relight`: the copy of the saves made before the first install, and Relight's
-own logs. The output says where they are. They stay because a copy of someone's saves is not
-Relight's to delete unasked.
+After `uninstall` or `restore`, these things of Relight's stay on the PC, in
+`%LOCALAPPDATA%\Relight`: the copy of the saves made before the first install (and the one made
+before the save fix was switched on, if it ever was), Relight's own logs and crash files, and a
+record set aside by `--forget-record`. The output says where they are. The copies stay because a
+copy of someone's saves is not Relight's to delete unasked.
 
 `--purge` also removes Relight's record and logs for the game. `--delete-saves-backup`, which
-is only accepted together with `--purge`, also deletes that copy of the saves. Both are shown
+is only accepted together with `--purge`, also deletes those copies of the saves. Both are shown
 as steps of the plan and need the same yes as every change. After both, nothing of Relight is
 left for the game. The tool's own daily logs go last, as a step of the same plan, once no game
-is on record any more: only files named `relight-*.log` in its `logs` folder are deleted, and a
+is on record any more: only files named `relight-*.log` and `crash-*.txt` in its `logs` folder are deleted, and a
 folder is removed only if it is then empty, so anything else found there is left alone. Nothing
 is written after that. With `--purge` alone only the saves copy stays. None of this happens
 unless the plan was shown, confirmed and carried out: "nothing to do" deletes nothing. The saves in the

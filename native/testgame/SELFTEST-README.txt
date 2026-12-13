@@ -38,7 +38,7 @@ What is in the folder (all built from Relight's own source, native/ in the repos
   relight\*.asi         a stand-in for the graphics fix: it only leaves a file called fake-asi-loaded.txt
   relight\relight.cfg   the loader's settings
   swkotor.ini           a stand-in for the game's settings file (the size the tests ask for)
-  run-selftest*.cmd     the three tests one at a time, with their full output on screen
+  run-selftest*.cmd     the four tests one at a time, with their full output on screen
 
 What a pass looks like inside the result files
 ----------------------------------------------
@@ -59,6 +59,7 @@ Test 2 adds:
 Test 3 adds:
   applying ui
   ui applied s=2
+  uiwrap applied
   uifonts applied
   uirows applied 16/16
   ...then lines starting "layout", "panel" and "font"

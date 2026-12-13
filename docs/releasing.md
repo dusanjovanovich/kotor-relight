@@ -60,22 +60,25 @@ and the LLVM version that produces it (23.1.7).
 
 ## A local release candidate
 
-This is how `1.0.0-rc.1` is made, on the development Mac, for the owner's first test. It is not
-a public release: it is not attested, and it is built on macOS, not by the release workflow.
+This is how a candidate such as `1.0.0-rc.2` is made, on the development Mac, for the owner's
+first test. It is not a public release: it is not attested, and it is built on macOS, not by the
+release workflow.
 
 - [ ] `CHANGELOG.md` has a section for the version, with its date.
 - [ ] `THIRD_PARTY_NOTICES.md` matches what ships.
 - [ ] `pwsh eng/verify-full.ps1` passes, by exit code (verify, then pack, then screenshots).
-- [ ] The owner tags the commit locally: `git tag -a v1.0.0-rc.1 -m "Relight 1.0.0-rc.1"`. The tag is not pushed.
+- [ ] The owner tags the commit locally: `git tag -a v1.0.0-rc.2 -m "Relight 1.0.0-rc.2"`. The tag is not pushed.
 - [ ] `pwsh eng/pack.ps1` once more, so the file names and the exe carry the tagged version.
 - [ ] `artifacts/release/` holds three zips and `SHA256SUMS.txt`; the loader's fingerprint
-      printed by `eng/native.ps1` is the one in `native/LOADER.lock`.
+      printed by `eng/native.ps1` is the one in `native/LOADER.lock`; the tool zip holds
+      `first-test.ps1`; the self-test zip holds `run-all.cmd` and four `run-selftest*.cmd`.
 - [ ] The owner copies the files to the PC and follows
       [testing.md](testing.md#first-run-on-a-real-pc), self-test first.
 
-What that candidate has and has not been through is in
-[milestones/m5-release.md](milestones/m5-release.md). In short: built and checked by unit tests
-on a simulated PC; never run on Windows.
+What the candidates have and have not been through is in
+[milestones/m5-release.md](milestones/m5-release.md) and
+[milestones/m5a-refinement.md](milestones/m5a-refinement.md). In short: built and checked by unit
+tests on a simulated PC; never run on Windows.
 
 ## A public release
 

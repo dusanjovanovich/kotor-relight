@@ -4,12 +4,12 @@
 
 | Level | Project | What it proves | Runs in |
 |---|---|---|---|
-| Unit | `tests/Relight.Core.Tests` | Parsers, locator, inspector, each doctor check, the layering rules; the change engine (`ChangeTests`), also on a real folder (`RealDiskTests`); the ini editor and the DLL reader (`FileFormatTests`) | `check` |
+| Unit | `tests/Relight.Core.Tests` | Parsers, locator, inspector, each doctor check, the layering rules; the change engine (`ChangeTests`), also on a real folder (`RealDiskTests`); the ini editor and the DLL reader (`FileFormatTests`); a way out of every state (`WaysOutTests`); undo on 300 random PCs (`UndoPropertyTests`); the shared reading of `relight.cfg` (`ContractTests`) | `check` |
 | Command line | `tests/Relight.Cli.Tests` | Real argument parsing and real drawing, in-process, against a fake PC; output pinned by snapshots | `check` |
-| End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes | `verify` |
-| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser (switches and numbers), the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input, the crash guard's rule, the interface handlers against made-up memory, no shared page with the graphics fix | `verify` |
+| End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once) | `verify` |
+| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input, the crash guard's rule, the interface handlers and the save-fix handler against made-up memory, the cdecl call thunk, no shared page with the graphics fix | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock` | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: nineteen scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: twenty-three scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -25,13 +25,16 @@ build or loader run is a failure instead of a skip.
 `FakeGame.Create(options)` (in `tests/Relight.TestKit`) builds, in memory: a Steam folder with its
 library list and app manifest, the game folder with a settings file and saves, a registry, a
 process list and an environment. Options add trouble: another mod, a running game, a
-compatibility mode, an unknown exe, a second Steam library, no Steam at all.
+compatibility mode, an unknown exe, a second Steam library, no Steam at all. `FakeCrashLog`
+stands in for Windows' crash record, `FakeLauncher` for starting the game.
 
 `FakeExe.Build` makes the stand-in for `swkotor.exe`: the real file's size, a valid 32-bit PE
 header with the documented layout (five sections ending in `.bind` for Steam, four for the
 unwrapped build), and the documented original bytes at the places patches will look at. It
 contains no byte of the real game. `FakeGame` teaches a test profile its fingerprint; the shipped
-program cannot be taught, so in end-to-end tests the fake exe is, correctly, "Unknown".
+program cannot be taught, so in `EndToEndTests` the fake exe is, correctly, "Unknown".
+`tests/Relight.E2E.Host` is a small separate program that runs the real command line with a test
+profile, so that `LifecycleTests` can install and remove as real processes; it is never shipped.
 
 `FakeDll` builds small 32-bit DLLs with a real export table: the game's video library, Relight's
 loader, another mod's proxy. `FakePayloadStore` is the bundled payload with real fingerprints.
@@ -41,18 +44,29 @@ one; `game.Snapshot()` is every file's fingerprint plus the registry, for "nothi
 
 ## Testing changes
 
-Every promise about install and undo is a test in `ChangeTests`:
+Every promise about install and undo is a test:
 
 | Promise | How it is tested |
 |---|---|
-| Undo is exact | Install, uninstall, compare `Snapshot()` with the one taken before |
+| Undo is exact | Install, uninstall, compare `Snapshot()` with the one taken before (`ChangeTests`) |
+| Undo is exact on any PC | `UndoPropertyTests`: 150 random starting PCs (ini contents, casing, line ends, BOM, read-only flag, an existing compatibility value, saves or none) with 1 to 3 installs of random options, and 150 with an install cut off at a random step; then `restore` and purge. Fixed seeds; a failure prints its seed |
 | A crash at any moment is recoverable | The engine calls `Checkpoint` after each step. The test counts the checkpoints, then, for each one, starts fresh, throws there, builds new services (nothing in memory survives a crash) and undoes or finishes |
 | The game can always start | After each simulated crash: `binkw32.dll` is the game's own, or it is the loader and `relight_bink.dll` is the game's own |
+| Every state has a way out | `WaysOutTests.From_every_state_some_command_makes_progress`, plus one test per dead end that was found (a newer game file, another mod's file, an emptied file, a lost kept original, an unreadable or newer record, two libraries) |
 | The exe is never written | Bytes and last-write time before and after |
 | Nothing happens without a yes | `BehaviourTests`: eight ways of not saying yes, each leaving the snapshot equal |
 
-`RealDiskTests` repeats the core of this on a real temporary folder, because the in-memory disk is
-forgiving about flushing, renaming over a file and read-only flags.
+`RealDiskTests` and `LifecycleTests` repeat the core of this on a real temporary folder, because
+the in-memory disk is forgiving about flushing, renaming over a file, read-only flags and signals.
+
+## The contract between the loader and the tool
+
+The loader (C) and the tool (C#) both read `relight\relight.cfg`. The files in
+`tests/contract/cfg` (24 cases: a BOM, Unix line ends, keys that only start like a real key,
+the last value of a key winning, a line without `=`, a file longer than 512 and one longer than
+4096 bytes, trailing spaces, and so on) are
+read by the tests of both sides: `ContractTests` and `host_tests.c`. Each case says what is in
+effect once the loader has read it. See [tests/contract/README.md](../tests/contract/README.md).
 
 ## The stand-in game
 
@@ -70,7 +84,7 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in nineteen scenarios, among them:
+ eng/loader-run.ps1 runs it in twenty-three scenarios, among them:
    everything on                 -> fix loaded, four guards in
    enabled=0 / no config         -> game untouched
    fix file changed / missing    -> not loaded, guards still in
@@ -81,19 +95,23 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
    a size not on the list        -> ignored
    last start died / two died    -> nothing applied / stays off
    last start ended well         -> count cleared
-   interface scaler on           -> panels and fonts enlarged, notes in the log
+   interface scaler on           -> line-breaker guarded first, then panels and fonts enlarged, notes in the log
    died with the scaler in       -> only the scaler stays off
+   save fix observing            -> evidence logged, counts kept, nothing freed
+   save fix on                   -> each buffer freed once, what is not a buffer left alone
+   save fix not asked / savefix=7 -> the site untouched
 ```
 
 The stand-in also starts the way the Steam build does: its entry point is in `.bind` and plays
 Steam's wrapper (it calls Windows functions the gate watches, which must pass through), then
 "unwraps" the game, and only then runs the game's own code, whose first act is the call the gate
-holds. It has a real-shaped size check at `0x005F0C60` to test widescreen against, and a pretend
-panel and fonts for the interface scaler.
+holds. It has a real-shaped size check at `0x005F0C60` to test widescreen against, a pretend
+panel and fonts for the interface scaler, the line-breaker's bytes, a pretend "write one
+resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
 As of 2026-12-13 this has **not been run**, on any machine. The same folder is packed as
 `relight-selftest-<version>-win-x86.zip` so it can be run on a Windows PC by double-clicking
-`run-all.cmd` (three tests, one PASS or FAIL line each). It touches nothing outside its own folder.
+`run-all.cmd` (four tests, one PASS or FAIL line each). It touches nothing outside its own folder.
 
 ## Snapshots
 
@@ -131,19 +149,23 @@ original is kept, the ini written as UTF-8, the confirmation rule dropped; for M
 builder no longer checking the size list, the crash guard never staying off, the loader's size
 list differing from the installer's, the refresh rate always 60; for M4: the wrapper replaying
 the original bytes before the flags are restored, a control of another panel accepted, the
-credits fonts scaled).
+credits fonts scaled; for M5a: the top-level error handler removed, the C parser matching keys
+by their beginning, the save fix never switching itself off, one wrong original byte at the save
+site, the save fix's stack check dropped).
 
 ## What cannot be tested here
 
-Anything that needs the real game, a real Windows registry, a real graphics driver, Steam, or
-Microsoft Defender. As of 2026-12-13 that includes every line of the loader running inside a
-process, and the tool itself on Windows. Those are tested by the owner on Windows.
+Anything that needs the real game, a real Windows registry, a real graphics driver, Steam,
+Windows' event logs, or Microsoft Defender. As of 2026-12-13 that includes every line of the
+loader running inside a process, the tool itself on Windows, `relight run` starting the game,
+the reading of Windows' crash record, and `first-test.ps1`. Those are tested by the owner on
+Windows.
 
 ## First run on a real PC
 
-This is the owner's walk for version 1.0.0-rc.1, on the laptop with the Intel Arc 140V. It is
-one list; do it in order. Each stage adds one layer, so the first line that is missing from a
-log names the layer that failed.
+This is the owner's walk for version 1.0.0-rc.2, on the laptop with the Intel Arc 140V (and,
+for some steps, the 16:9 monitor). It is one list; do it in order. Each stage adds one layer, so
+the first line that is missing from a log names the layer that failed.
 
 Nothing below has been done before. The tool has only run against a simulated PC on macOS, and
 the loader has never run at all. Expect surprises, and treat every one as a finding.
@@ -157,9 +179,9 @@ Do not go on to the next stage.
 | # | Do | What you should see |
 |---|---|---|
 | 1 | On the PC: Windows 11, the game installed from Steam with no other mods, started once and closed | The game's main menu appeared once, so `swkotor.ini` exists |
-| 2 | Copy to the PC: `relight-1.0.0-rc.1-win-x64.zip`, `relight-selftest-1.0.0-rc.1-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Four files in one folder |
+| 2 | Copy to the PC: `relight-1.0.0-rc.2-win-x64.zip`, `relight-selftest-1.0.0-rc.2-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
 | 3 | In that folder, right-click an empty place > "Open in Terminal". For each zip: `Get-FileHash .\<name>.zip -Algorithm SHA256` | Each number equals its line in `SHA256SUMS.txt` (capital or small letters make no difference) |
-| 4 | Unzip the two zips into two folders of their own, anywhere outside the game folder | A folder with `relight.exe`; a folder with `run-all.cmd` |
+| 4 | Unzip the two zips into two folders of their own, anywhere outside the game folder | A folder with `relight.exe` and `first-test.ps1`; a folder with `run-all.cmd` |
 
 **What Windows may show, from here on.** The files are new and unsigned. SmartScreen may say
 "Windows protected your PC": choose "More info", then "Run anyway", and note that it happened.
@@ -171,32 +193,54 @@ never add an exclusion for this test.
 
 | # | Do | What you should see |
 |---|---|---|
-| 5 | In the self-test folder, double-click `run-all.cmd` | Three lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; interface scaler |
-| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt` | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs have `k1dc loaded` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uirows applied 16/16` |
+| 5 | In the self-test folder, double-click `run-all.cmd` | Four lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; interface scaler; save fix |
+| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 4` and have `k1dc loaded` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0` |
 
-Any `FAIL`, or an error window from Windows: stop here. Keep the three result files and send
+Any `FAIL`, or an error window from Windows: stop here. Keep the four result files and send
 them; the game has not been touched. This is the first time the loader runs anywhere, so a
 failure here is the most likely one of the whole walk, and the cheapest.
 
-### Stage A: the graphics fix and the crash guards
+### Stage 1: a first run on a copy of the game
 
-Open a terminal in the folder with `relight.exe` (as in step 3). Commands are typed as `.\relight ...`.
+`first-test.ps1` (in the folder with `relight.exe`) copies the Steam game folder to
+`C:\RelightTest\swkotor`, keeps Relight's data in `C:\RelightTest\relight-data`, and runs every
+`relight` command with `--game-dir` on that copy. The Steam install is only read. At the end it
+checks that the copy is byte for byte as it was. It needs about as much free space as the game
+(it checks first), no administrator rights and no network. Another place on a local drive (not a
+network path): add `-Work D:\Somewhere` to each of the three calls. The game not found: add `-SteamGame "<game folder>"` to step 7.
 
 | # | Do | What you should see |
 |---|---|---|
-| 7 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.1`. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
-| 8 | `.\relight doctor` | No `[FAIL]` lines; "This copy of Relight" says "Whole" |
-| 9 | `.\relight status --json > status-before.json` and keep the file | It contains `"kind": "Original"` under `bink`, and `bink.sha256` (needed again in step 38) |
-| 10 | `.\relight install --dry-run` | A nine-step plan; nothing changed (`.\relight verify` says not installed) |
-| 11 | `.\relight install`, answer `y` | Ends with "Relight is installed."; `echo $LASTEXITCODE` prints 0 |
-| 12 | Wait ten seconds, `.\relight verify` | "The install is whole." Windows Security > Protection history shows nothing new |
-| 13 | Start the game from Steam, load a save, look around, quit | It starts. Walls and characters are lit; grass on Dantooine has no streaks; a movie plays; saving and loading work |
-| 14 | `.\relight verify` | "Last game start": graphics fix loaded, crash guards applied, `hooks installed=28/28`, accepted by the game |
-| 15 | In the game folder, `relight\relight.cfg`: change `enabled=1` to `enabled=0`, start the game | Looks as it did before Relight; `.\relight verify` says the loader stopped ("switched off in relight.cfg"). Change it back |
-| 16 | Steam > the game > Properties > Installed Files > "Verify integrity of game files", then `.\relight status` | It says the game's own video library is back (reverted by Steam). `.\relight install` puts the loader back; `.\relight verify` is whole again |
+| 7 | In a terminal in the folder with `relight.exe`: `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Prepare`, and type `yes` when asked | The game folder, the copy and the data folder are named; "Copying (a few minutes)...", "Taking fingerprints..."; then `relight doctor`, `install --yes` and `verify`, each followed by `ok    exit code ...`; no `FAIL` line; it ends with "NOW IT IS YOUR TURN" |
+| 8 | Make sure Steam is running. Double-click `C:\RelightTest\swkotor\swkotor.exe`, wait for the main menu, quit the game normally | The game starts. `C:\RelightTest\swkotor\relight\relight.log` now exists. If it does not, Steam started its own install instead of the copy: that is a finding, not a mistake of yours. Note it, do step 10, then go on with stage A |
+| 9 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage AfterGame` | `ok    the loader left a log in the copy:` and its lines, among them `relight-loader 4 strikes=0`, `k1dc loaded`, `applying`, `memfix applied 4/4`, `savefix off` and, at the end, `exit`; `relight verify` with exit code 0; a report zip written to `C:\RelightTest` (keep it) |
+| 10 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Finish` | `relight restore --purge --delete-saves-backup --yes` with exit code 0; "every file of the copy is exactly as it was" (or: nothing of Relight is left, and only files the game wrote itself differ, listed); the compatibility setting as it was; Relight's data folder gone; `RESULT: PASS` |
 
-If step 13 fails (no start, a crash, a wrong picture): start the game once more, then
-`.\relight verify` (it says what the crash guard did), then `.\relight report`.
+Optional, after a pass: steps 7 to 10 again with `-Resolution 1920x1200` added to step 7, to try
+widescreen on the copy first. Then delete `C:\RelightTest` (keep the report zips).
+
+### Stage A: the graphics fix and the crash guards
+
+From here on Relight works on the Steam install itself. Open a terminal in the folder with
+`relight.exe` (as in step 3). Commands are typed as `.\relight ...`.
+
+| # | Do | What you should see |
+|---|---|---|
+| 11 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.2`. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
+| 12 | `.\relight doctor` | No `[FAIL]` lines; "This copy of Relight" says "Whole" |
+| 13 | `.\relight status --json > status-before.json` and keep the file | It contains `"kind": "Original"` under `bink`, and `bink.sha256` (needed again in step 51) |
+| 14 | `.\relight install --dry-run` | A nine-step plan; nothing changed (`.\relight verify` says not installed) |
+| 15 | `.\relight install`, answer `y` | Ends with "Relight is installed."; `echo $LASTEXITCODE` prints 0 |
+| 16 | Wait ten seconds, `.\relight verify` | "The install is whole." Windows Security > Protection history shows nothing new |
+| 17 | `.\relight run`. When the game is up, load a save, look around, quit the game | "Asked Steam to start the game.", then "Waiting for the game to appear...". The game starts. Walls and characters are lit; grass on Dantooine has no streaks; a movie plays. After you quit: "The game has been closed." and the verify screen. If `run` says the game did not appear, start the game from Steam yourself, note it, and use `.\relight verify` afterwards |
+| 18 | `.\relight verify` | "Last game start": graphics fix loaded, crash guards applied, `hooks installed=28/28`, accepted by the game. "Windows crash record": no crash recorded |
+| 19 | [The saving routine](#the-saving-routine) at the game's own size | Every check of the routine as written there |
+| 20 | In the game folder, `relight\relight.cfg`: change `enabled=1` to `enabled=0`, start the game, quit | Looks as it did before Relight. `.\relight status` shows a note: switched off in its settings file. `.\relight verify`: "The loader stopped: switched off in relight.cfg" (`[warn]`, nothing broken). Then `.\relight install`: its notes say it switches Relight on again |
+| 21 | Steam > the game > Properties > Installed Files > "Verify integrity of game files", then `.\relight status` | It says the game's own video library is back (reverted by Steam). `.\relight install` puts the loader back; `.\relight verify` is whole again |
+
+If step 17 fails (no start, a crash, a wrong picture): start the game once more, then
+`.\relight verify` (it says what the crash guard did, and what Windows recorded), then
+`.\relight report`.
 
 ### Stage B: widescreen
 
@@ -204,20 +248,70 @@ Only after stage A has passed.
 
 | # | Do | What you should see |
 |---|---|---|
-| 17 | `.\relight status --json` | `exe.startCalls` lists at least one function (keep the list); `display.modes` lists your screen's modes |
-| 18 | On the laptop screen: `.\relight install --resolution native --dry-run`, then without `--dry-run` | The plan sets Width=1920, Height=1200 and a RefreshRate your screen offers; exit code 0 |
-| 19 | Start the game from Steam | It runs at 1920x1200. Menus and HUD are small and centred; the mouse lands where it points; the 3D view fills the screen |
-| 20 | `.\relight verify` | "Last game start": `widescreen 1920x1200 in place`. In `relight\relight.log`: `gate reached`, `wide applied 1920x1200`, `gate released held=N ms` (note N) |
-| 21 | On the monitor: `.\relight install --resolution native` at 1920x1080 and at 3840x2160 | Same as 19 and 20 at each size. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
-| 22 | In the game: anti-aliasing on; watch a movie (it switches the screen to 640x480 and back, as the original game does) | Note anything odd: a black rectangle, a wrong size after the movie, a movie that does not show. Do not change the size in the game's options: that is a documented limit, not part of this test |
-| 23 | Quit within 30 seconds of starting, then start again | Normal start: quitting cleanly is not a strike |
-| 24 | End the game from Task Manager within 30 seconds, twice in a row; then `.\relight verify` | After the first: the next start runs without Relight (verify explains). After the second: "switched off until 'relight install' is run". `.\relight install` clears it |
-| 25 | Close Steam, start `swkotor.exe` from the game folder | Steam starts the game; widescreen still applies (or verify says "too late") |
-| 26 | `.\relight verify` | "The install is whole." |
+| 22 | `.\relight status --json` | `exe.startCalls` lists at least one function (keep the list); `display.modes` lists your screen's modes |
+| 23 | On the laptop screen: `.\relight install --resolution 1920x1200 --dry-run`, then without `--dry-run`. Name the size; do not use `native`: the panel may run at a size that is not one of the three (2880x1800, for example), and `native` would then be refused | The plan sets Width=1920, Height=1200 and a RefreshRate your screen offers; exit code 0 |
+| 24 | Start the game from Steam | It runs at 1920x1200. Menus and HUD are small and centred; the mouse lands where it points; the 3D view fills the screen |
+| 25 | `.\relight verify` | "Last game start": `widescreen 1920x1200 in place`. In `relight\relight.log`: `gate reached`, `wide applied 1920x1200`, `gate released held=N ms` (note N) |
+| 26 | [The saving routine](#the-saving-routine) at 1920x1200, with the memory check | Every check of the routine; note the two memory numbers |
+| 27 | In the game, in full screen: Alt-Tab to the desktop and back, twice | Note how long the game takes to come back, and any freeze or black picture. A slow return is the game's own (it reloads everything; [known-issues.md](known-issues.md)) |
+| 28 | Connect the monitor. On it: `.\relight install --resolution <size>` for each of 1920x1080, 1920x1200 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
+| 29 | With the laptop panel and the monitor both on, play a few minutes on one of them | Note whether the mouse can leave the game onto the other screen (expected: it can; [known-issues.md](known-issues.md)) and whether the picture goes black |
+| 30 | In the game: anti-aliasing on; watch a movie (it switches the screen to 640x480 and back, as the original game does) | Note anything odd: a black rectangle, a wrong size after the movie, a movie that does not show. Do not change the size in the game's options: that is a documented limit, not part of this test |
+| 31 | Quit within 30 seconds of starting, then start again | Normal start: quitting cleanly is not a strike |
+| 32 | End the game from Task Manager within 30 seconds of starting; `.\relight verify` | `[warn]` "The last start did not finish"; it says the next start runs once without Relight's changes |
+| 33 | Start the game, wait for the main menu, quit normally. Start it again and end it from Task Manager within 30 seconds; `.\relight verify` | The first of these starts runs without Relight's changes (its log says `stopped: the last start did not finish`). After the second: `[FAIL]` "That is the second time in a row" |
+| 34 | `.\relight report`, then `.\relight install` | The plan has the step "Reset the crash guard"; afterwards `relight\relight.previous.log` holds the old log, and `.\relight verify` says the game has not been started since install |
+| 35 | Close Steam, start `swkotor.exe` from the game folder | Steam starts the game; widescreen still applies (or verify says "too late") |
+| 36 | `.\relight verify` | "The install is whole." |
 
-If step 20 says `gate missed` or "too late": widescreen did not apply on that start and the
+If step 25 says `gate missed` or "too late": widescreen did not apply on that start and the
 game ran small. Nothing is broken. Send the report; that is open question 4, and the answer
 decides the next step.
+
+### The saving routine
+
+Done at each size the walk names (steps 19, 26, 28). It looks for the save problem described in
+[known-issues.md](known-issues.md), first without the save fix.
+
+1. Look up the quick-save key in the game's own options (the keyboard settings) first; do not
+   assume which key it is.
+2. Save by hand into a **new** slot. Give it a name with the size, for example `1200 manual`.
+3. Save by hand again, **over** that same slot.
+4. Quick-save with the key from point 1.
+5. Make an autosave: walk through an area transition (a door or exit that loads another area).
+6. Quit the game to Windows. Start it again.
+7. Load each of the four saves in turn: the overwritten manual save, the quick-save, the autosave
+   (and any older save you care about).
+8. In the save list, each save's picture shows the scene where it was saved: not black, not
+   garbled, not another save's picture.
+9. In the game folder, `saves`: each save's folder holds `SAVEGAME.sav`, `savenfo.res` and
+   `Screen.tga`.
+10. **The memory check** (where the walk asks for it): Task Manager > Details, find `swkotor.exe`
+    and note its memory. Make 20 saves (quick-saves are fine). Note the memory again. Write down
+    both numbers and the size.
+
+A save that does not load, a missing `SAVEGAME.sav`, or a crash while saving: stop, and
+`.\relight verify` (it reads what Windows recorded), then `.\relight report`.
+
+### The save fix: observe first
+
+Only after stages A and B, with widescreen on. The save fix is experimental and can damage saves
+if it is wrong for this game ([ADR 0016](adr/0016-fixes-from-kmrp-research.md)). This stage only
+**watches**; it changes nothing about saving.
+
+| # | Do | What you should see |
+|---|---|---|
+| 37 | `.\relight install --save-fix observe` (keep the widescreen size: it is kept when not named) | The plan says "save fix observing", and under "Good to know" that it changes nothing about saving. `.\relight status`: "Save fix: observing (changes nothing)" |
+| 38 | One session: play, make about 20 saves of all four kinds from the saving routine, at least two of them a minute or more apart, then quit normally | Saving behaves as before |
+| 39 | `.\relight verify` | "Last game start" has "save fix observing: N save buffer(s) looked at over M saves, ..." (M at least 2). In `relight\relight.log`: `savefix code after the site 0x005DDE32:` with lines of hex, `savefix function 0x006FB7B2 callers=N`, `savefix other function 0x006FA390 ...`, `savefix applied mode=observe`, and `savefix observed saves= hits= distinct= repeats= changed= refused=` lines, the last one just before `exit` |
+| 40 | `.\relight report`, and send it | The zip holds that log. This is the log that decides open question 12 |
+| 41 | `.\relight install --save-fix off` | "Save fix: off" |
+
+**`--save-fix on` comes only after the developer has read that log and said so.** It is not
+part of this walk. When it comes: the plan shows the warning in full, a copy of the saves is made
+first (`saves-<date>-<time>-before-save-fix`), then the saving routine with the memory check
+again; verify should say "save fix ON: N buffer(s) given back". Any crash while saving, or a
+verify warning about the save fix: `.\relight install --save-fix off` at once, and send a report.
 
 ### Stage C: the interface scaler (experimental)
 
@@ -226,12 +320,14 @@ seeing the game, and it is expected to look unfinished.
 
 | # | Do | What you should see |
 |---|---|---|
-| 27 | `.\relight install --resolution native --ui-scale auto` | The plan says "interface x2" (x4 on the 4K monitor) and, under "Good to know", that it is EXPERIMENTAL and what is not covered |
-| 28 | Start the game. Expect the main menu to look wrong (large text, original-size boxes). Load a save | The game starts and a save loads |
-| 29 | Open inventory, character sheet, journal, map, options, equipment; click buttons, scroll lists | These full-screen menus are twice the size, centred, readable; clicks land on what they point at |
-| 30 | Play a few minutes: a conversation, a fight, a level-up if one is due; save, quit, start, load | Note every screen that looks wrong or misbehaves; take a screenshot of each |
-| 31 | `.\relight verify` | "interface x2 with text: N menu(s) enlarged, M panel(s) left at original size" |
-| 32 | To see the menus without the enlarged text: set `uifonts=0` in `relight\relight.cfg`, start the game, look, set it back to 1 | Larger menus with text at its original size |
+| 42 | `.\relight install --resolution 1920x1200 --ui-scale auto` | The plan says "interface x2" (x4 at 3840x2160) and, under "Good to know", that it is EXPERIMENTAL and what is not covered |
+| 43 | Start the game. Expect the main menu to look wrong (large text, original-size boxes). Load a save | The game starts and a save loads |
+| 44 | Open inventory, character sheet, journal, map, options, equipment; click buttons, scroll lists; read long item descriptions in the inventory | These full-screen menus are twice the size, centred, readable; clicks land on what they point at; no freeze on a long description |
+| 45 | Play a few minutes: a conversation, a fight, a level-up if one is due; save, quit, start, load. Then `.\relight verify` | Note every screen that looks wrong or misbehaves; take a screenshot of each. Verify: "interface x2 with text: N menu(s) enlarged, M panel(s) left at original size"; the log has `uiwrap applied` before `uifonts applied` |
+
+To see the menus without the enlarged text: set `uifonts=0` in `relight\relight.cfg` (a hand
+edit the loader honours: status shows it as a note), start the game, look, then set it back to
+`1` by hand.
 
 If the game crashes with the scaler on: start it again. `.\relight verify` then says the scaler
 was switched off by the crash guard; the rest of Relight keeps working. `.\relight install --ui-scale off`
@@ -241,22 +337,23 @@ removes it for good; `.\relight install` alone switches it back on for another t
 
 | # | Do | What you should see |
 |---|---|---|
-| 33 | `.\relight report` | A list of what is in the zip, and "Written to ...": `relight-report-<date>-<time>.zip`, on the Desktop if there is one, otherwise in the current folder |
-| 34 | Open the zip and look through it | User name, home folder and PC name read `<user>`, `<home>`, `<pc>` |
-| 35 | Collect what to send | The report zip; `status-before.json` from step 9; the three `result-*.txt` files from the self-test; every screenshot; a note of each step that did not match, with its number; anything Windows or an antivirus program said |
+| 46 | `.\relight report` | A list of what is in the zip, and "Written to ...": `relight-report-<date>-<time>.zip`, on the Desktop if there is one, otherwise in the current folder |
+| 47 | Open the zip and look through it | User name, home folder and PC name read `<user>`, `<home>`, `<pc>` |
+| 48 | Collect what to send | The report zips (this one, the one from step 40, and those from stage 1); `status-before.json` from step 13; the four `result-*.txt` files from the self-test; the memory numbers from the saving routine; every screenshot; a note of each step that did not match, with its number; anything Windows or an antivirus program said |
 
 Make the report while Relight is still installed, and after the last game start you want
-looked at: the zip holds the loader's log of the last start only. On a problem in the middle of
-the walk, do steps 33 to 35 at once, before backing out.
+looked at: the zip holds the loader's log of the last start (and the one before the crash guard
+was last reset). On a problem in the middle of the walk, do steps 46 to 48 at once, before
+backing out.
 
 ### Taking it out again
 
 | # | Do | What you should see |
 |---|---|---|
-| 36 | `.\relight install --ui-scale off --resolution off`, start the game | Back to the 4:3 size it had, menus at their original size |
-| 37 | `.\relight uninstall`, answer `y` | "Relight is removed. The game is as it was before." It names where the copy of the saves and the logs stay |
-| 38 | `.\relight status --json` | `bink.sha256` equals the value in `status-before.json` (step 9); `"kind": "Original"`; in the game folder, `relight_bink.dll` and the `relight` folder are gone |
-| 39 | Start the game from Steam | It runs as it did before Relight |
+| 49 | `.\relight install --ui-scale off --resolution off --save-fix off`, start the game | Back to the 4:3 size it had, menus at their original size |
+| 50 | `.\relight uninstall`, answer `y` | "Relight is removed. The game is as it was before." It names where the copy of the saves and the logs stay |
+| 51 | `.\relight status --json` | `bink.sha256` equals the value in `status-before.json` (step 13); `"kind": "Original"`; in the game folder, `relight_bink.dll` and the `relight` folder are gone |
+| 52 | Start the game from Steam | It runs as it did before Relight |
 
 ### Backing out completely
 
@@ -268,10 +365,15 @@ At any point, whatever state the install is in:
 
 It shows its plan and asks. It puts the game's own `binkw32.dll` back first, removes Relight's
 files, removes the compatibility flag, returns `swkotor.ini` byte for byte to what it was before
-install, then removes Relight's record and logs and the copy of the saves made before install.
-The last line reads "Nothing of Relight is left for this game." What it leaves: nothing. Your
-saves in the game folder are never touched. Leave out `--delete-saves-backup` to keep the copy of
-the saves; the output then says where it is. The folder with `relight.exe` is yours to delete.
+install, then removes Relight's record and logs and the copies of the saves. The last line reads
+"Nothing of Relight is left for this game." What it leaves: nothing. Your saves in the game
+folder are never touched. Leave out `--delete-saves-backup` to keep the copies of the saves; the
+output then says where they are. The folder with `relight.exe` is yours to delete.
+
+If it refuses because Relight's record cannot be read, use
+`.\relight uninstall --forget-record --purge` instead (see the user guide). Whatever path it takes,
+afterwards `binkw32.dll` is the game's own file, or another mod's file left untouched; it is never
+missing and never Relight's loader without the game's file beside it.
 
 **If the tool itself fails or cannot run**, the same by hand. `<game>` is the game folder
 (in Steam: the game > Manage > Browse local files).
@@ -279,11 +381,11 @@ the saves; the output then says where it is. The folder with `relight.exe` is yo
 | # | By hand | Why |
 |---|---|---|
 | a | Steam > the game > Properties > Installed Files > "Verify integrity of game files". Or, without Steam: delete `<game>\binkw32.dll` and rename `<game>\relight_bink.dll` to `binkw32.dll` (it is the game's own file) | The game's own video library is back; nothing of Relight loads any more |
-| b | Delete `<game>\relight_bink.dll` (if still there) and the folder `<game>\relight` | Relight's files: the kept original, the graphics fix, `relight.cfg`, `LICENSES.txt`, `relight.log` |
+| b | Delete `<game>\relight_bink.dll` (if still there) and the folder `<game>\relight` | Relight's files: the kept original, the graphics fix, `relight.cfg`, `LICENSES.txt`, `relight.log`, `relight.previous.log` |
 | c | Delete, if they were not there before Relight: `<game>\logs\K1DriverCompat.log`, `<game>\K1DriverCompat.ini`, `<game>\K1DriverCompat.toml`, `<game>\K1DriverCompat Troubleshooting.toml`; and any file in `<game>` whose name ends in `.relight-new` | Written by the graphics fix while the game ran; a half-written file of an interrupted install |
 | d | Settings: copy `%LOCALAPPDATA%\Relight\games\<id>\backups\swkotor.ini` over `<game>\swkotor.ini`. Or set the screen size in the game's own options | Install changed `V-Sync`, `RefreshRate` and, with widescreen, `Width` and `Height` under `[Graphics Options]` |
 | e | Registry Editor: `HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`. Find the value named after the full path of `swkotor.exe`. Remove the word `HIGHDPIAWARE` from it; if nothing but `~` is left, delete the value | The one per-user compatibility flag install added |
-| f | Look into `%LOCALAPPDATA%\Relight` (the copy of your saves is under `games\<id>\backups\saves-<date>-<time>`; keep it if you want it), then delete the folder | Relight's record, backups and logs |
+| f | Look into `%LOCALAPPDATA%\Relight` (the copies of your saves are under `games\<id>\backups\saves-<date>-<time>` and, if the save fix was ever switched on, `saves-<date>-<time>-before-save-fix`; keep them if you want them), then delete the folder | Relight's record, backups, logs and crash files |
 
 After a to f nothing of Relight is on the PC. Step a alone is enough to play: the rest are
 leftovers that do nothing. That Steam's file check restores `binkw32.dll` and leaves the other
@@ -292,9 +394,10 @@ files is taken from other projects' notes; it has not been observed by us.
 ### The save-leak diagnostic (optional)
 
 `relight-diag-saveleak-<version>-win-x86.zip` holds a separate build of the loader and a README.
-It is not part of Relight as installed, and the save-leak fix is not in version 1. It writes
-about 10 KB of the running game's code, as text, to `relight\diag-saveleak.txt`, so the question
-"is that fix safe?" can be answered from evidence if it is ever taken up again
+It is not part of Relight as installed. Since rc.2 the normal loader's observe mode (above) logs
+the most important part of the same evidence itself; the diagnostic build writes more (about
+10 KB of the running game's code around every caller, as text, to `relight\diag-saveleak.txt`).
+Run it only if the developer asks for it after reading the observe log
 ([open question 12](open-questions.md)). Send the file with an issue, or next to the zip from
 `relight report`.
 
@@ -302,8 +405,10 @@ about 10 KB of the running game's code, as text, to `relight\diag-saveleak.txt`,
 
 | Question | Where the answer is | Yes looks like | No looks like |
 |---|---|---|---|
-| [4](open-questions.md): does the start gate work on the real game? | Step 17: `exe.startCalls` in `status --json`. Steps 19 and 20: `relight\relight.log` | `exe.startCalls` is not empty; the log has `gate reached`, then `wide applied 1920x1200`, then `gate released held=N ms`; verify says `widescreen 1920x1200 in place` | `exe.startCalls` is empty; or the log has `gate missed` and `wide not applied: ...`; verify says "too late" |
-| [19](open-questions.md): are the documented offsets of the interface right? | Steps 28 to 31: `relight\relight.log` | `ui applied s=2`; then for each full-screen menu a line `panel 0x... l,t,w,h controls=N scaled`, and `font <name> scaled` lines | `ui not applied: ...`; or `panel ... left: a control is not as documented`, `left: memory not readable or writable`, or `the set-rectangle function is not as documented; scaler stopped` |
+| [4](open-questions.md): does the start gate work on the real game? | Step 22: `exe.startCalls` in `status --json`. Steps 24 and 25: `relight\relight.log` | `exe.startCalls` is not empty; the log has `gate reached`, then `wide applied 1920x1200`, then `gate released held=N ms`; verify says `widescreen 1920x1200 in place` | `exe.startCalls` is empty; or the log has `gate missed` and `wide not applied: ...`; verify says "too late" |
+| [12](open-questions.md): does the game free the save buffer itself? | Steps 38 to 40: `relight\relight.log` | `savefix observed` lines with `saves=` 2 or more and `repeats=0 changed=0`; `callers=` large for `0x006FB7B2`; nothing in the 160 bytes after the site that uses the buffer again (read by the developer) | `repeats=` or `changed=` above 0; verify says "do NOT switch the save fix on" |
+| [19](open-questions.md): are the documented offsets of the interface right? | Steps 43 to 45: `relight\relight.log` | `ui applied s=2`; then for each full-screen menu a line `panel 0x... l,t,w,h controls=N scaled`, and `font <name> scaled` lines | `ui not applied: ...`; or `panel ... left: a control is not as documented`, `left: memory not readable or writable`, or `the set-rectangle function is not as documented; scaler stopped` |
+| [21](open-questions.md): do the two new groups go in on the real game? | Steps 39 and 45: `relight\relight.log` | `savefix applied mode=observe`; `uiwrap applied` | `savefix not applied: ...`; `uiwrap not applied: ...` followed by `uifonts not applied: the line-breaker fix did not go in` |
 
 A panel line `left: not 640x480` is not a "no": it is a panel the scaler leaves alone on
 purpose. Those lines, with the `layout 0x... <name>` lines before them, are the list of what

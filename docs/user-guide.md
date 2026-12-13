@@ -2,10 +2,45 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-Status, 2026-12-13: this guide describes version 1.0.0-rc.1 **as built**. The tool is checked by
+Status, 2026-12-13: this guide describes version 1.0.0-rc.2 **as built**. The tool is checked by
 unit tests on a simulated PC; it has not yet been run on a real PC, and the part that runs
-inside the game has never been executed. The screens quoted here are the tool's real output
-from those tests. What the game then looks like is what the design intends, not something seen.
+inside the game has never been executed. `relight run` has never started a real game, and the
+reading of Windows' crash record has never run on Windows. The screens quoted and shown here are
+the tool's real output against a simulated PC. What the game then looks like is what the design
+intends, not something seen.
+
+## How to use, in six steps
+
+The rest of this guide explains each step and every option.
+
+**1. Unzip, and open a terminal there.** In File Explorer, right-click an empty place in the
+folder and choose "Open in Terminal". `.\relight` shows the start screen.
+
+![The relight start screen](screens/home.png)
+
+**2. Look first.** `.\relight doctor` checks the game and this PC and changes nothing.
+
+![relight doctor: every check passes](screens/doctor.png)
+
+**3. Install.** `.\relight install` shows exactly what it will change, asks, and only then does
+it. Add `--resolution 1920x1200` (or one of the other two sizes) for widescreen.
+
+![relight install: the plan, then what was done](screens/install.png)
+
+**4. Play.** Start the game from Steam as always, or let Relight do it: `.\relight run` starts the
+game, waits until you have closed it, and then shows what Relight did in that session.
+
+![relight run: the game was started, closed, and every check passed](screens/run.png)
+
+**5. If something is wrong, collect a report.** `.\relight report` writes one zip with the logs,
+with your user name and PC name taken out. Nothing is sent anywhere.
+
+![relight report: what went into the zip](screens/report.png)
+
+**6. Undo.** `.\relight uninstall` puts everything back. With `--purge --delete-saves-backup`
+nothing of Relight is left on the PC.
+
+![relight uninstall --purge: everything put back and removed](screens/uninstall-purge.png)
 
 ## 1. Before you start
 
@@ -15,7 +50,8 @@ close it. You do not need administrator rights, .NET or an internet connection.
 
 What Relight will and will not do is on one page: [safety.md](safety.md). The short version:
 it never edits the game's exe, never uses the network, shows a plan and asks before every
-change, and records every change so it can be undone.
+change, and records every change so it can be undone. Problems the game has with or without
+Relight are in [known-issues.md](known-issues.md); other mods in [compatibility.md](compatibility.md).
 
 ## 2. Download and check
 
@@ -34,8 +70,9 @@ also shows that the zip was built by the project's release workflow.
 ## 3. Unzip and open a terminal
 
 Unzip anywhere you like. The folder holds `relight.exe`, this project's licence and notices, a
-`licenses` folder and `SOURCE.txt` (which source the exe was built from). Nothing is installed
-by unzipping.
+`licenses` folder, `SOURCE.txt` (which source the exe was built from) and `first-test.ps1` (a
+script for a first trial on a copy of the game; [testing.md](testing.md#first-run-on-a-real-pc)).
+Nothing is installed by unzipping.
 
 Relight is a command-line tool. In File Explorer, right-click an empty place in the folder and
 choose "Open in Terminal". Commands are typed as `.\relight <command>`. If you double-click
@@ -88,16 +125,106 @@ The screen has these parts:
 
 `REFUSED` instead of a plan means nothing was changed; each reason is listed with what to do
 (an exe that is not Steam's own, the game running, another mod that loads through the same
-file, and so on).
+file, a `swkotor.ini` saved as UTF-16 by an editor, and so on).
 
 What a plain install does: copies the game's `binkw32.dll`, `swkotor.ini` and your saves to
 Relight's data folder; adds a `relight` folder with the graphics fix, a settings file and
 licence texts; keeps the game's own video library as `relight_bink.dll`; sets V-Sync and a
-refresh rate your screen offers; adds one per-user compatibility flag; and last, replaces
+refresh rate your screen offers; adds one per-user compatibility flag (unless you already chose
+a high-DPI setting of your own for the game: that is left alone); and last, replaces
 `binkw32.dll` with Relight's loader. The complete list is
 [chapter 9](how-it-works/09-what-relight-changes-on-your-pc.md).
 
-Then start the game from Steam, look around, quit, and run:
+A large saves folder takes a moment to copy; the tool prints how far it has come. Ctrl+C during
+that copy stops the install before anything in the game folder is touched (exit code 130), and
+the half-made copy is removed. Before copying, it checks that the drive has room.
+
+Run `install` again at any time: it repairs what is missing (for example a `relight_bink.dll`
+an antivirus program removed, from the backup), updates Relight's files, and keeps every part as
+it is set up unless you name it.
+
+### Choosing the parts
+
+Every part follows one rule: **named = set it; not named = keep what is set up** (for a first
+install: graphics fix and crash guards on, everything else off).
+
+```
+.\relight install --graphics-fix off      Synchro's graphics fix off (on switches it back)
+.\relight install --crash-fixes off       the four crash guards off
+```
+
+`--without-graphics-fix` and `--without-crash-fixes` still work and mean the same as `off`.
+
+### Widescreen (optional)
+
+```
+.\relight install --resolution 1920x1200    a size by name
+.\relight install --resolution native       the size the main screen runs at now
+.\relight install --resolution off          back to the size the game had
+```
+
+Only 1920x1080, 1920x1200 and 3840x2160 are accepted, and only if the screen offers them.
+Naming the size is the safer choice: a laptop panel may run at a size that is not one of the
+three (2880x1800, for example), and then `native` is refused. The refusal names the sizes this
+screen does offer. Menus and HUD keep their original size: small and centred. If you move
+between a laptop panel and a monitor, run the command again on the screen you play on.
+
+### Interface scaler (optional, experimental)
+
+```
+.\relight install --resolution 1920x1200 --ui-scale auto
+.\relight install --ui-scale off
+```
+
+It enlarges the game's full-screen menus and their text by two (1920x1080, 1920x1200) or four
+(3840x2160). The main menu, the in-game HUD, popups, tooltips and dialogue are not enlarged
+and will look mismatched: large text in small boxes. That is the known state, not a fault.
+Before the enlarged text goes in, a guard against an endless loop in the game's line-breaker goes
+in (large text in a small box can trigger it; [ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
+If that guard cannot go in, the text keeps its original size.
+
+While widescreen or the scaler is on, do not change the screen size in the game's own options.
+Use `relight install --resolution`.
+
+### The save fix (optional, experimental: it can damage saves)
+
+The game forgets a little memory every time it saves, and Steam's version can use at most 2 GB.
+In long sessions with many saves, more at 3840x2160, that can end in a crash while saving
+([known-issues.md](known-issues.md)). The save fix has two modes:
+
+| Command | What it does |
+|---|---|
+| `.\relight install --save-fix observe` | Changes nothing about saving. The loader watches what the game does with that memory and writes counts to its log |
+| `.\relight install --save-fix on` | Gives that memory back. **If the fix is wrong for this game, it can damage the save being written, including an older save that is being overwritten** |
+| `.\relight install --save-fix off` | Off (the default) |
+
+The order is fixed on purpose:
+
+1. Install without it first. `--save-fix on` is refused on a first install.
+2. `--save-fix observe`, then play and save at least twice in one session, a minute or more
+   apart (one save alone proves nothing), then quit normally.
+3. `.\relight verify`. The "Last game start" line says, for example, "save fix observing: 24 save
+   buffer(s) looked at over 2 saves, none handed out again and none changed". Then
+   `.\relight report`, and send it. If verify says any were handed out again or changed, the
+   game frees that memory itself: do **not** switch the fix on. If it says one save is not
+   enough, or that nothing could be judged, do not switch it on either.
+4. Only after that log has been read: `--save-fix on`. The plan then shows the warning in full,
+   and before anything else Relight copies your saves as they are now to its data folder, as
+   `saves-<date>-<time>-before-save-fix`. Only those saves are copied: saves made later, and
+   copies in Steam Cloud, are not protected.
+
+`relight status` shows the mode: "Save fix: off", "observing (changes nothing)" or "ON
+(experimental; it can damage saves if it is wrong for this game)". With the fix on, verify warns
+when the game did not end normally, and when the fix stopped itself (it does that for the rest of
+a session when the game's function does not behave as expected). A `savefix=1` written into
+`relight.cfg` by hand gets no warning and no copy; status still shows it as ON. Switching it on
+with `--save-fix on` later still makes the copy, unless one from before the save fix exists.
+
+Why the fix exists, and how it was judged: [ADR 0016](adr/0016-fixes-from-kmrp-research.md).
+
+## 6. Play, and see what happened
+
+Start the game from Steam as always. Afterwards:
 
 ```
 .\relight verify
@@ -106,33 +233,43 @@ Then start the game from Steam, look around, quit, and run:
 "The install is whole." is the good ending. The line "Last game start" says what the loader
 reported: graphics fix loaded, crash guards applied, and what the fix itself logged.
 
-### Widescreen (optional)
+Or let Relight start the game and check afterwards:
 
 ```
-.\relight install --resolution native       the size the main screen runs at now
-.\relight install --resolution 1920x1200    or a size by name
-.\relight install --resolution off          back to the size the game had
+.\relight run              starts the game, waits until you close it, then shows what verify shows
+.\relight run --no-wait    starts the game and returns at once
 ```
 
-Only 1920x1080, 1920x1200 and 3840x2160 are accepted, and only if the screen offers them.
-Menus and HUD keep their original size: small and centred. If you move between a laptop panel
-and a monitor, run the command again on the screen you play on.
+`run` asks Steam to start the game (`steam://rungameid/32370`) when the game is Steam's own
+install, and starts `swkotor.exe` directly for a copy named with `--game-dir`. It waits up to
+three minutes for the game to appear (a cold Steam is slow), then until you close it. Ctrl+C
+stops the waiting, never the game. It recognises the game by the path of its exe, so another copy
+of the game that happens to run does not count. It refuses (exit code 3) when Relight is not
+installed or not in order, when the game is already running, and on anything but Windows. If
+Windows cannot start the game, it says so (exit code 1). After the game has closed, its exit
+code is verify's.
 
-### Interface scaler (optional, experimental)
+### What Windows recorded
 
-```
-.\relight install --resolution native --ui-scale auto
-.\relight install --ui-scale off
-```
+`verify` also reads, on Windows, what Windows itself wrote down in the last seven days: a crash
+of `swkotor.exe` (the Application log, event 1000), or Windows refusing to load Relight's loader
+or the graphics fix it loads (code-integrity events 3033 and 3077). The line "Windows crash record" names the file the crash
+happened in and whose it is:
 
-It enlarges the game's full-screen menus and their text by two (1920x1080, 1920x1200) or four
-(3840x2160). The main menu, the in-game HUD, popups, tooltips and dialogue are not enlarged
-and will look mismatched: large text in small boxes. That is the known state, not a fault.
+| File named | Whose |
+|---|---|
+| `binkw32.dll` | Relight's loader |
+| `relight_bink.dll` | the game's own video library |
+| `*.asi` | the graphics fix (Synchro's file) |
+| `swkotor.exe` | the game's own code |
+| `ig*`, `nvogl*`, `atio*`, `atig*` | the graphics driver |
+| `ntdll.dll`, `kernelbase.dll`, `kernel32.dll` | Windows; the fault only surfaced there |
 
-While widescreen or the scaler is on, do not change the screen size in the game's own options.
-Use `relight install --resolution`.
+A crash is a `[warn]` with advice. Code `c0000374` means Windows found its memory bookkeeping
+damaged; with the save fix on, verify says to switch it off now. Windows refusing the loader or
+the graphics fix is a `[FAIL]` (see "Windows blocks the loader" below). Relight only reads this record.
 
-## 6. The options
+## 7. The options
 
 | Option | Where | What it does |
 |---|---|---|
@@ -142,10 +279,14 @@ Use `relight install --resolution`.
 | `--dry-run` | install, uninstall, restore | Show the plan, change nothing |
 | `--yes`, `-y` | install, uninstall, restore | Do not ask |
 | `--no-input` | install, uninstall, restore | Never ask; refuse instead |
-| `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints |
-| `--without-graphics-fix`, `--without-crash-fixes` | install | Install with that part switched off |
-| `--resolution`, `--ui-scale` | install | See above |
+| `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d` and the names `minimal` and `diagnostic` are understood too |
+| `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
+| `--graphics-fix on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off; not given = keep what is set up |
+| `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
+| `--resolution`, `--ui-scale`, `--save-fix` | install | See above |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
+| `--forget-record` | uninstall, restore | When Relight's record cannot be read; see troubleshooting |
+| `--no-wait` | run | Start the game and return at once |
 | `--output <file>`, `-o` | report | Where to write the zip |
 | `--licenses` | about | Print the licence texts of what Relight installs |
 
@@ -154,29 +295,42 @@ An option used where it does not apply is an error (exit code 2).
 | Exit code | Means |
 |---|---|
 | 0 | Done, nothing to do, or a dry run |
-| 1 | A check failed; or a change failed and was undone |
+| 1 | A check failed; a change failed and was undone; or something on the PC stopped the command (a file in use, a folder it may not write) |
 | 2 | The command line was not understood |
 | 3 | Refused; nothing changed |
 | 4 | Incomplete: something could not be put back; the output lists it |
+| 70 | A fault in Relight itself; a crash file was written (see troubleshooting) |
 | 130 | Cancelled |
 
-## 7. Troubleshooting, by symptom
+## 8. Changing a switch by hand: `relight\relight.cfg`
 
-Two commands come first each time; both change nothing: `.\relight verify` and `.\relight doctor`.
+The loader's settings are a small text file in the game folder, `relight\relight.cfg`. You may
+edit it with Notepad. Relight judges the file by what the loader will make of it:
 
-The switches named below are in `relight\relight.cfg` in the game folder, a small text file
-(open it with Notepad; change `1` to `0`; start the game). `relight install` writes the file
-afresh.
-
-| Line in `relight.cfg` | Set to 0, it switches off |
+| Line | Set to 0 (or removed), it switches off |
 |---|---|
 | `enabled=1` | everything: the game runs as if Relight were not there |
 | `k1dc=1` | the graphics fix |
 | `memfix=1` | the crash guards |
 | `ui=2` (or 4) | the interface scaler |
-| `uifonts=1` | the enlarged text only |
+| `uifonts=1` | the enlarged text only (and the line-breaker guard that goes in before it) |
+| `savefix=2` (observe) or `1` (on) | the save fix |
 
-Do not edit `width=` and `height=` by hand; use `--resolution`, which also sets the game's own settings.
+- A change the loader honours is fine: `status` and `verify` show the install as installed, with
+  a note "edited by hand" and what is in effect.
+- A line the loader would ignore, or does not know, makes the install "damaged", and `verify`
+  names that line. `relight install` writes a clean file.
+- A plain `relight install` keeps what you set by hand for `k1dc`, `memfix`, `ui` and
+  `savefix`. Name the part to change it (`--graphics-fix on`, for example). It switches
+  `enabled` back on, and writes `uifonts` and `uirows` afresh.
+- `relight uninstall` removes the file whatever it holds.
+
+Do not edit `width=` and `height=` by hand; use `--resolution`, which also sets the game's own
+settings. A switch is on only when it is exactly `1`; the last line for a key wins.
+
+## 9. Troubleshooting, by symptom
+
+Two commands come first each time; both change nothing: `.\relight verify` and `.\relight doctor`.
 
 ### The game does not start
 
@@ -186,10 +340,37 @@ Do not edit `width=` and `height=` by hand; use `--resolution`, which also sets 
   when a start dies in its first half minute with Relight's changes in, the next start applies
   nothing. Then run `.\relight verify`; it says what happened. If the game runs without
   Relight's changes but not with them, switch parts off one at a time (`--ui-scale off`, then
-  `--resolution off`, then `k1dc=0`), and send a report.
+  `--resolution off`, then `--graphics-fix off`), and send a report.
 - **It does not start even with `enabled=0`.** Then Relight's changes are not the cause of that
   start. `.\relight uninstall`, try again, and check the game itself with Steam's "Verify
   integrity of game files".
+
+### Windows blocks the loader
+
+On a PC with Smart App Control (or a similar rule) switched on, Windows may refuse to load
+Relight's `binkw32.dll`, or the graphics fix it loads, because neither is code-signed and Windows
+does not know them yet. The game then does not start, or starts without Relight. `.\relight verify`
+shows "Windows crash record" as `[FAIL]`: "Windows refused to load binkw32.dll into the game" (or
+`k1-modern-driver-compatibility.asi`).
+
+Relight cannot work on that PC while the rule is on, and offers no way around it. It never asks
+you to switch protection off. `.\relight uninstall` puts the game back as it was. Please report
+it (label "false-positive"), with the Windows edition. Why Relight is unsigned:
+[ADR 0015](adr/0015-signing.md).
+
+### Saving crashed, or a save is damaged
+
+1. Start the game again and load the newest save that still works.
+2. `.\relight verify`. If the save fix is on and it reports a crash with code `c0000374`, or says
+   the game did not end normally, switch the fix off at once: `.\relight install --save-fix off`.
+3. `.\relight report` and send it.
+4. Relight's copies of your saves are in its data folder (`.\relight status` shows where):
+   `saves-<date>-<time>` from the first install, and `saves-<date>-<time>-before-save-fix` from
+   when the save fix was switched on. Copy a save folder from there back into the game's `saves`
+   folder yourself if you need it; Relight never writes into your saves.
+
+Without the save fix, a crash while saving is the game's own known problem: quit and restart the
+game now and then in long sessions ([known-issues.md](known-issues.md)).
 
 ### A black screen
 
@@ -199,7 +380,8 @@ Close the game (Alt+F4, or Task Manager), then:
 1. `.\relight verify` and `.\relight doctor`. Look at the "Screen" check: the saved size and
    refresh rate must be something the connected screen offers.
 2. `.\relight install --resolution off`, start again.
-3. Set `k1dc=0` in `relight.cfg`, start again. If the picture is back, the graphics fix is involved.
+3. `.\relight install --graphics-fix off`, start again. If the picture is back, the graphics
+   fix is involved.
 4. `.\relight report` and send it, whatever the result.
 
 ### The game runs in a small 4:3 picture instead of widescreen
@@ -208,7 +390,7 @@ The game does not check what it is told: given a size or refresh rate the screen
 it silently falls back to a small size. Two causes are known from the design:
 
 - The screen changed since install (laptop panel against monitor). `doctor` warns under
-  "Screen". Run `.\relight install --resolution native` on the screen in use.
+  "Screen". Run `.\relight install --resolution <size>` on the screen in use.
 - `verify` says `wide not applied: too late, the game had already started`. The loader did not
   get in before the game's own code; it then leaves the size alone on purpose. Nothing is
   broken. Please send a report: whether this happens on the real game is an open question.
@@ -216,8 +398,9 @@ it silently falls back to a small size. Two causes are known from the design:
 ### With the scaler on, menus look mismatched
 
 Expected for now: only full-screen menus are enlarged. `.\relight install --ui-scale off`
-switches it off. To keep the larger menus but the original text, set `uifonts=0`. Useful to
-report: a menu that is cut off, overlaps, or where clicks miss.
+switches it off. To keep the larger menus but the original text, set `uifonts=0` in
+`relight.cfg` (the next `relight install` sets it back to 1). Useful to report: a menu that is
+cut off, overlaps, or where clicks miss.
 
 ### An antivirus program removed `binkw32.dll` (or another file)
 
@@ -225,13 +408,46 @@ The game cannot start without `binkw32.dll`. `.\relight status` then says the in
 damaged, and `.\relight install` puts the file back. If it is removed again, note the
 product's name and the exact detection name, and report it (label "false-positive").
 Relight never asks you to switch protection off or to add an exclusion; that decision is yours
-alone. `.\relight uninstall` returns the game's own file.
+alone. `.\relight uninstall` returns the game's own file. If the file was emptied or cut short
+rather than removed, uninstall replaces it with the game's own as well.
 
 ### Steam's "Verify integrity of game files" put the original file back
 
 Steam then replaces Relight's loader with the game's own `binkw32.dll`. Relight is switched
 off and the game runs unmodified; `status`, `doctor` and `verify` say "reverted by Steam".
 Run `.\relight install` again: it puts the loader back. Or `.\relight uninstall` to remove the rest.
+
+### A game update brought a new `binkw32.dll`, or another mod replaced it
+
+- **A new version of the game's own file:** `install` refuses and says to uninstall first.
+  `.\relight uninstall` leaves the new file as it is (it is the game's), removes the rest and
+  finishes. Then install again.
+- **Another mod's loader:** `uninstall` leaves that file alone, removes what it can and ends
+  "incomplete" (exit code 4), naming the way on: remove that mod, or use Steam's "Verify
+  integrity of game files", then run uninstall again.
+
+After any uninstall, `binkw32.dll` is the game's own file or another mod's untouched file. It is
+never missing, and never Relight's loader without the game's file beside it.
+
+### Relight's record cannot be read
+
+`status` says "Relight's record of this install cannot be read" (or that a newer Relight made
+it). Then `install` and plain `uninstall` refuse, and say to run:
+
+```
+.\relight uninstall --forget-record
+```
+
+It removes Relight's files by recognising them, and sets the record aside in the data folder as
+`journal.set-aside-<date>-<time>.json` instead of deleting it. Settings changed at install
+(V-Sync, refresh rate, size) cannot be put back that way: set them in the game's options. The
+copy of your saves is kept. `restore --forget-record` is refused, because without the record
+the settings file cannot be restored. Afterwards `.\relight install` works again.
+
+### The game is in two Steam libraries
+
+`install`, `uninstall`, `restore` and `run` refuse and ask which copy you mean. Add
+`--game-dir "<folder>"`.
 
 ### You moved the game folder
 
@@ -246,17 +462,27 @@ until you delete it by hand.
 
 That is the crash guard reporting. Before the loader changes anything it writes `applying` to
 `relight\relight.log`; after half a minute `healthy`; on a normal close `exit`. A log with
-`applying` and neither of the others means that start died early.
+`applying` and neither of the others, while the game is not running, means that start died early.
 
-| What happened | What the loader does | What you do |
-|---|---|---|
-| One start did not finish | The next start applies nothing; the one after tries again | Usually nothing. Ending the game from Task Manager in its first half minute also counts |
-| Two in a row | Stays off until `relight install` is run | `.\relight install` to try again; `--resolution off`, `--ui-scale off` or `uninstall` if it keeps happening |
-| A start died with the scaler in | Only the scaler is switched off, at once; the rest keeps working | `.\relight install` switches it back on; `--ui-scale off` removes it |
+| What happened | What verify says | What the loader does next | What you do |
+|---|---|---|---|
+| One start did not finish | `[warn]` | The next start applies nothing; the one after tries again | Usually nothing. Ending the game from Task Manager or Steam's Stop button in its first half minute also counts |
+| The second in a row | `[FAIL]` | Stays off until `relight install` is run | `.\relight report` first (it keeps the log), then `.\relight install` to try again; `--resolution off`, `--ui-scale off` or `uninstall` if it keeps happening |
+| A start died with the scaler in | `[warn]` | Only the scaler is switched off, at once; the rest keeps working | `.\relight install` switches it back on; `--ui-scale off` removes it |
 
-Limits: a crash after the first half minute is not noticed by the guard.
+When `install` resets the guard, it keeps the old log as `relight\relight.previous.log`, so the
+evidence survives the repair; `relight report` includes it. Limits: a crash after the first half
+minute (while saving, for example) is not noticed by the guard; verify's Windows crash record
+covers that case.
 
-## 8. Sending a report
+### Relight itself failed (exit code 70)
+
+"Relight failed in a way it did not expect. This is a fault in Relight, not something you did."
+The details are in a crash file, `%LOCALAPPDATA%\Relight\logs\crash-<date>-<time>.txt`, with your
+user name and PC name taken out; the message names it. Please attach it to a bug report.
+Relight's own logs and crash files older than 30 days are deleted when the tool next runs.
+
+## 10. Sending a report
 
 ```
 .\relight report
@@ -268,11 +494,13 @@ OneDrive holds it), otherwise to the current folder. It prints where, and lists 
 
 | In the zip | What it is |
 |---|---|
-| `about.txt` | Relight's version and what is bundled in it |
+| `about.txt` | Relight's version (and the source commit) and what is bundled in it |
 | `status.json`, `doctor.json`, `verify.json` | What those three commands show |
 | `game/relight.log`, `game/relight.cfg` | The loader's log of the last game start, and its settings |
+| `game/relight.previous.log` | The loader's log from before the crash guard was last reset, if there is one |
 | `game/K1DriverCompat.log` | The graphics fix's log of the last game start |
 | `relight/journal.json` | Relight's record of what it changed |
+| `windows-record.txt` | What Windows recorded about crashes of the game in the last seven days (on Windows only) |
 | `relight/relight-<date>.log` | Relight's own logs, the last five days |
 
 Your user name, home folder and PC name are replaced by `<user>`, `<home>` and `<pc>`. Nothing
@@ -280,7 +508,7 @@ is sent anywhere: open the zip, look, and attach it yourself to an issue
 ([SUPPORT.md](../SUPPORT.md)). Also useful: screenshots, your graphics chip and driver version,
 and what you did step by step. Never attach game files.
 
-## 9. Uninstall, and remove everything
+## 11. Uninstall, and remove everything
 
 ```
 .\relight uninstall     puts back what install changed
@@ -289,9 +517,9 @@ and what you did step by step. Never attach game files.
 
 Both show a plan and ask first. `uninstall` leaves settings you changed yourself since install
 alone; `restore` returns the whole settings file, so changes made since are lost (it also
-undoes the two settings the graphics fix switches on by itself). Afterwards the copy of your
-saves made before install, and Relight's logs, are still in `%LOCALAPPDATA%\Relight`; the
-output says where.
+undoes the two settings the graphics fix switches on by itself). Afterwards the copies of your
+saves (the one made before install, and the one made before the save fix was switched on, if
+any), and Relight's logs, are still in `%LOCALAPPDATA%\Relight`; the output says where.
 
 To leave nothing behind:
 
@@ -300,12 +528,12 @@ To leave nothing behind:
 ```
 
 `--purge` also removes Relight's record and logs for this game. `--delete-saves-backup` (only
-together with `--purge`) also deletes the copy of your saves made before install. Your saves in
-the game folder are never touched. The last line then reads "Nothing of Relight is left for this
-game." Delete the folder with `relight.exe` yourself; that is all there is.
+together with `--purge`) also deletes the copies of your saves. Your saves in the game folder
+are never touched. The last line then reads "Nothing of Relight is left for this game." Delete
+the folder with `relight.exe` yourself; that is all there is.
 
-With `--purge` alone the copy of your saves is kept, and the plan says where. It is then the
-only thing of Relight's left under `%LOCALAPPDATA%\Relight`.
+With `--purge` alone the copies of your saves are kept, and the plan says where. They are then
+the only thing of Relight's left under `%LOCALAPPDATA%\Relight`.
 
 If the tool cannot run at all, the manual way is in
 [testing.md](testing.md#backing-out-completely).

@@ -6,8 +6,8 @@ same names (a test keeps the two in step). Details of what is reused under which
 
 | Who | Work | Licence | How Relight uses it |
 |---|---|---|---|
-| RaymanGT (RayesDiyab) | [KMRP - KOTOR Modern Restoration Patch](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch) | GPL-3.0 | The research Relight rests on: which places in the game to change, and why. Relight's own code follows its published notes and documented addresses. No KMRP code is shipped. |
-| Lane Dibello and contributors | [KotOR Patch Manager](https://github.com/LaneDibello/Kotor-Patch-Manager) | MIT | The patch format and proxy idea Relight's loader follows, the list of video functions it forwards, and the home of the crash guards below. |
+| RaymanGT (RayesDiyab) | [KMRP - KOTOR Modern Restoration Patch](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch) | GPL-3.0 | The research Relight rests on: which places in the game to change, and why, including the cause of the line-breaker crash that Relight's `uiwrap` guard answers. Relight's own code follows its published notes and documented addresses. No KMRP code is shipped. |
+| Lane Dibello and contributors | [KotOR Patch Manager](https://github.com/LaneDibello/Kotor-Patch-Manager) | MIT | The patch format and proxy idea Relight's loader follows, the list of video functions it forwards, the home of the crash guards below, and the save-buffer leak fix whose place and bytes Relight's own experimental save fix follows (the code is Relight's). |
 | VexFlint | Texture Bucket Memory Safety and Grass Buffer Double Free (in KotOR Patch Manager) | MIT | The four crash guards Relight's loader applies, byte for byte. |
 | Synchro | [K1 Modern Driver Compatibility](https://codeberg.org/Synchro/kotor-modern-driver-compatibility) | MPL-2.0 | The graphics fix for modern Intel and AMD drivers, bundled unmodified (version 2.0.1). |
 | ndix UR | [KotOR High Resolution Menus](https://deadlystream.com/files/file/1159-kotor-high-resolution-menus/) | GPL-3.0 | The first working account of how the game lays out its menus at other sizes. No file of it is shipped. |

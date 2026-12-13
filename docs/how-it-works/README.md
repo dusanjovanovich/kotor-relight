@@ -1,7 +1,7 @@
 # How it works: a learning series
 
 Status: written 2026-12-12 during milestone M1, updated for M2 to M4, and brought up to date on 2026-12-13
-for M5 (version 1.0.0-rc.1). Ten chapters. The command-line tool is built: it installs, verifies and removes
+for M5 (version 1.0.0-rc.1) and M5a (version 1.0.0-rc.2). Ten chapters. The command-line tool is built: it installs, verifies and removes
 the loader, the Intel graphics fix and four crash guards, can make the engine run at one of three screen
 sizes (`--resolution`), and has an experimental scaler for the game's full-screen menus (`--ui-scale`).
 Everything else in this series is "how this kind of modding works". The installer is tested against a fake
@@ -53,6 +53,7 @@ If you only want to know whether the tool is safe to run, read chapter 9 first a
 | M3 | Widescreen engine: the size check, the start gate, the crash guard, `--resolution` | built; not yet run on Windows |
 | M4 | The interface scaler for full-screen menus, `--ui-scale` (experimental). HUD, main menu, popups, dialogue and sharp fonts are not built | built; not yet run on Windows |
 | M5 | Release candidate 1.0.0-rc.1: `relight report`, `--purge`, the release files, everything for publishing | built; not yet run on Windows; nothing published |
+| M5a | Release candidate 1.0.0-rc.2: a way out of every state, the experimental save fix (observe, then on), the line-breaker guard, `relight run`, Windows' crash record | built; not yet run on Windows; nothing published |
 | M6 | The owner's first test on a real PC, fixes from it, publishing | planned |
 
 Where a chapter says "planned for M4" or "M5" about something in this table's "not built" lists (the HUD,

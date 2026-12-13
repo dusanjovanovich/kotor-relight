@@ -2,7 +2,7 @@
 
 What Relight takes from whom, on what terms, and what it must not take. Checked on 2026-12-12
 against KMRP's `LICENSE`, `THIRD_PARTY_NOTICES.md` and the projects' own pages; brought up to
-date for version 1.0.0-rc.1 on 2026-12-13.
+date for version 1.0.0-rc.2 on 2026-12-13.
 
 ## The base: KMRP
 
@@ -23,6 +23,8 @@ from (path and snapshot date), that it was modified, and a summary of the change
 |---|---|---|---|
 | KMRP's own code and docs | RaymanGT | GPL-3.0 | Research and documented addresses only; no code shipped |
 | Four crash guards (texture bucket x2, grass x2) and the list of Bink function names, from KotOR Patch Manager. Its runtime is **not** used (ADR 0009) | VexFlint (the guards); Lane Dibello and contributors | MIT | Used: the guards' bytes are in `native/loader/patches.c`. The copyright notice is kept: `third_party/kpm-patches/LICENSE`, shipped in the zip (`licenses/KotOR-Patch-Manager-MIT.txt`) and in `relight\LICENSES.txt` |
+| The save-buffer leak fix (KotOR Patch Manager's SaveGameMemoryLeak patch: the place `0x005DDE32`, its six original bytes, the buffer in `ESI`, the game's `free` at `0x006FB7B2`) | KotOR Patch Manager contributors; shipped by KMRP | MIT (KPM) | The idea and the documented addresses and bytes only. The code, its observe mode, its checks and its thunk are Relight's own (`native/loader/savefix.c`, `save.c`; ADR 0016) |
+| The line-breaker fix (KMRP's `tools/build_wrap_progress_fix.py`: the cause, the place `0x0045A5E0` and its 16 original bytes) | RaymanGT | GPL-3.0 | The analysis and the documented bytes only; the 29 bytes of new code are Relight's own, laid out for its own stubs (`native/loader/patches.c`, group `uiwrap`; ADR 0016) |
 | K1 Modern Driver Compatibility 2.0.1, standalone build | Synchro | MPL-2.0 | Used: the binary ships unmodified, with the licence, its own third-party notices and a link to the source (`third_party/k1dc/`, ADR 0011) |
 | High FPS Fixes | D3M0 | MIT | Not included |
 | KotOR High Resolution Menus | ndix UR | GPL-3.0 | Credited as the first working account of how the game lays out its menus at other sizes; no file of it is shipped |

@@ -37,7 +37,7 @@ the commit message. Never update the lock to make a gate pass.
 | `pwsh eng/check.ps1` | before each commit | format check, build with analyzers, unit and command-line tests |
 | `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (80%), end-to-end tests, dependency audit, docs check |
 | `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
-| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, nineteen scenarios; on macOS it says SKIPPED |
+| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, twenty-three scenarios; on macOS it says SKIPPED |
 | `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file; every how-it-works chapter has a diagram and a "How we know" section |
 | `pwsh eng/verify-full.ps1` | before a release | verify + the Windows zip + fresh screenshots |
 | `pwsh eng/pack.ps1` | to try the tool on Windows | builds the loader, then `artifacts/release/`: the tool zip, the self-test zip, the diagnostic zip and `SHA256SUMS.txt` ([releasing.md](releasing.md)) |

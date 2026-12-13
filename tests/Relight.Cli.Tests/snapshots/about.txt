@@ -14,10 +14,13 @@ INSIDE THIS COPY
 BUILT ON THE WORK OF
   RaymanGT (RayesDiyab)           KMRP - KOTOR Modern Restoration Patch (GPL-3.0)
                                   The research Relight rests on: which places in the game to change,
-                                  and why. Relight's own code follows its published notes.
+                                  and why. Relight's own code follows its published notes. Its notes
+                                  also documented the line-breaker fix and the save-buffer leak that
+                                  Relight's own fixes for them follow.
   Lane Dibello and contributors   KotOR Patch Manager (MIT)
-                                  The patch format and proxy idea the loader follows, and the home
-                                  of the crash guards.
+                                  The patch format and proxy idea the loader follows, the home of
+                                  the crash guards, and the first fix for the memory the game loses
+                                  when it saves.
   VexFlint                        Texture Bucket Memory Safety and Grass Buffer Double Free (MIT)
                                   The four crash guards the loader applies, byte for byte.
   Synchro                         K1 Modern Driver Compatibility (MPL-2.0)

@@ -212,12 +212,14 @@ public class RemovalTests
         game.Files.File.WriteAllText(mine, "not Relight's");
         game.Files.File.WriteAllText(game.Files.Path.Combine(data, "logs", "relight-20261213.log"), "x");
         game.Files.File.WriteAllText(game.Files.Path.Combine(data, "logs", "other.log"), "not Relight's either");
+        game.Files.File.WriteAllText(game.Files.Path.Combine(data, "logs", "crash-20261213-101010.txt"), "Relight's");
 
         ChangeEngine.TidyDataFolder(game.Files, data);
 
         Assert.True(game.Files.File.Exists(mine));
         Assert.True(game.Files.File.Exists(game.Files.Path.Combine(data, "logs", "other.log")));
         Assert.False(game.Files.File.Exists(game.Files.Path.Combine(data, "logs", "relight-20261213.log")));
+        Assert.False(game.Files.File.Exists(game.Files.Path.Combine(data, "logs", "crash-20261213-101010.txt")));
     }
 
     [Fact]

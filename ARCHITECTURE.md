@@ -3,8 +3,9 @@
 The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); the reasons behind
 the big choices are in [docs/adr](docs/adr/README.md).
 
-State on 2026-12-13 (version 1.0.0-rc.1): everything on this page is built. The tool is checked
-by unit tests on a simulated PC; the native code has never been run.
+State on 2026-12-13 (version 1.0.0-rc.2): everything on this page is built. The tool is checked
+by unit tests on a simulated PC; the native code has never been run; the Windows adapters
+(registry, screen modes, event logs, starting the game) have never run on Windows.
 
 ## What it is
 
@@ -13,9 +14,9 @@ Two things that ship together:
 1. **`relight`**, a portable console tool (C#, .NET 10) that inspects the game install and
    installs, verifies and removes the mod.
 2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
-   small loader, `native/loader`, built as `binkw32.dll` (about 32 KB). It forwards the game's
-   video calls, loads the pinned graphics fix, and applies the crash guards, widescreen and the
-   experimental interface scaler.
+   small loader, `native/loader`, built as `binkw32.dll` (about 38 KB). It forwards the game's
+   video calls, loads the pinned graphics fix, and applies the crash guards, widescreen, the
+   experimental interface scaler (with its line-breaker guard) and the experimental save fix.
 
 The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
 
@@ -59,7 +60,8 @@ The tool carries the loader and one pinned third-party file (Synchro's graphics 
                                          │ implement the ports
               ┌──────────────────────────┴───────────────┐
               │ Relight.Infrastructure                   │ Relight.Infrastructure.Windows
-              │  environment, log, payload, lock, sims   │  registry, process list, screen modes
+              │  environment, log, payload, lock, sims   │  registry, process list, screen modes,
+              │                                          │  event logs (read only), game launcher
               └──────────────────────────────────────────┘
 ```
 
@@ -95,20 +97,31 @@ relight uninstall | restore   the same path, with RemovalPlanner instead of Inst
                               ChangeEngine.Remove (the video library back FIRST); with --purge,
                               ChangeEngine.Purge then removes Relight's record and logs
 
-relight report                GameInspector ──► ReportBuilder (reads the logs and the record,
-                              replaces user, home and PC names) ──► ReportWriter (one zip;
-                              nothing is sent)
+relight report                GameInspector ──► ReportBuilder (reads the logs, the record and
+                              Windows' crash record, replaces user, home and PC names)
+                              ──► ReportWriter (one zip; nothing is sent)
+
+relight run                   GameInspector (refuse unless installed and whole) ──► IGameLauncher
+                              (steam://rungameid/32370, or the exe of a --game-dir copy)
+                              ──► wait for the process to appear and to end ──► Verifier
+
+any command, anything unexpected   RelightApp.RunAsync catches it once: one sentence, exit 70,
+                                   CrashFile writes logs\crash-<time>.txt (names replaced)
 
 then, each time the game starts:
    Windows loads binkw32.dll (ours) ──► video calls are forwarded to relight_bink.dll
-        ├─ DllEntry: read relight.cfg; with widescreen on, set the START GATE
+        ├─ DllEntry: read relight.cfg (as Core's LoaderConfig does: tests/contract/cfg);
+        │            with widescreen on, set the START GATE
         │            (a few of the game's Windows import slots point at our wrappers)
-        └─ one thread: crash guard ──► check the game ──► load the pinned fix
+        └─ one thread: open the log (none: release the gate, apply nothing)
+                       ──► crash guard ──► check the game ──► load the pinned fix
                        ──► wait: the game's first own call is held at the gate
                            (or, without a gate, until Steam has unwrapped the code)
                        ──► patch groups, each all or none: crash guards, widescreen,
                            and (opt-in) the interface scaler, whose three hooks the game
-                           then calls itself when it loads a panel or a font
+                           then calls itself when it loads a panel or a font, with the
+                           line-breaker guard; and (opt-in) the save fix, whose handler
+                           the game calls each time it writes part of a save
                        ──► release the gate ──► relight\relight.log
                            (read back by status, doctor, verify)
 ```
@@ -121,9 +134,10 @@ then, each time the game starts:
 | `log.c` | `relight\relight.log` |
 | `gate.c` | The start gate |
 | `apply.c` | Checking and writing a patch group, all or none |
-| `interface.c` | Switching the interface scaler on; writing its notes to the log |
+| `interface.c` | Switching the interface scaler on (the line-breaker guard first, then the enlarged text); writing its notes to the log |
+| `save.c` | Switching the save fix on; the evidence it logs once; the call into the game's `free`; flushing its counts |
 | `diag.c` | Only in the separate diagnostic build |
-| `patches.c`, `ui.c`, `cfg.c`, `guard.c`, `imports.c`, `sha256.c`, `crt.c` | The portable parts: the patch groups as data (the crash guards among them), what the game calls, the settings file, the crash guard's rule, import lookup, fingerprinting, two compiler helpers. Unit-tested on the build machine |
+| `patches.c`, `ui.c`, `savefix.c`, `cfg.c`, `guard.c`, `imports.c`, `sha256.c`, `crt.c` | The portable parts: the patch groups as data (the crash guards, `uiwrap` and `savefix` among them), what the game calls, the save fix's decisions, the settings file and the ini size, the crash guard's rule, import lookup, fingerprinting, two compiler helpers. Unit-tested on the build machine |
 
 The loader that ships is the one recorded in `native/LOADER.lock` (its SHA-256 and the LLVM
 version that produces it). A loader change needs `pwsh eng/native.ps1 -UpdateLock` and a reason
@@ -137,7 +151,8 @@ in the commit message.
 | A new health check | `src/Relight.Core/Doctor/Checks.cs`, registered in `RelightApp.BuildServices` | `add-check` skill |
 | A new exe build or mod signature | `src/Relight.Core/Profiles/kotor1-steam.json` | data only; add a test |
 | A new engine patch | a site in a group in `native/loader/patches.c`, with a unit test of its bytes | all-or-nothing per group |
-| Code the game should call | a call site in `patches.c` and a function in `native/loader/ui.c`, with unit tests of every refusal against made-up memory | ADR 0014 |
+| Code the game should call | a call site in `patches.c` and a function in its own portable file (`ui.c`, `savefix.c`), with unit tests of every refusal against made-up memory | ADR 0014, ADR 0016 |
+| A new key in `relight.cfg`, or a change to how it is read | `native/loader/cfg.c` and `src/Relight.Core/Changes/LoaderConfig.cs` together, with a case in `tests/contract/cfg` | both test suites read the case |
 | Something that touches Windows | a port in `Core/Ports`, an adapter in `Infrastructure.Windows`, a fake in `tests/Relight.TestKit` | |
 | Colours, symbols | `src/Relight.Cli/Terminal/Theme.cs` only | |
 | A command that changes something | as above, through a planner in `Core/Changes` (`InstallPlanner`, `RemovalPlanner`), `ChangeFlow` and `ChangeEngine`; new steps are `JournalOp`s | never write any other way |
@@ -150,8 +165,11 @@ in the commit message.
 
 Core and the command line are tested in-process against `FakeGame`, a pretend PC in memory with a
 synthetic exe. `tests/Relight.E2E` runs the built program as a process against the same pretend PC
-written to a temp folder. Output is pinned by text snapshots. Changes are tested by crashing the
-engine at every step and demanding a byte-identical PC after undo. The loader's logic is
+written to a temp folder, and whole install-to-purge lifecycles as real processes on a real disk
+(through `tests/Relight.E2E.Host`). Output is pinned by text snapshots. Changes are tested by
+crashing the engine at every step and demanding a byte-identical PC after undo, and by a seeded
+test of install-then-restore over 300 random PCs. The tool and the loader read the same contract
+files for `relight.cfg`. The loader's logic is
 unit-tested on the build machine and the built DLL is inspected; running it needs Windows, and
 as of 2026-12-13 it has not been run. See [docs/testing.md](docs/testing.md).
 

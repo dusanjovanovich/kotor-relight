@@ -3,9 +3,9 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State on 2026-12-13 (version 1.0.0-rc.1): the .NET side is checked by unit tests on a simulated
+State on 2026-12-13 (version 1.0.0-rc.2): the .NET side is checked by unit tests on a simulated
 PC; the native side is built, inspected and unit-tested in its portable parts, and has never
-been run.
+been run. The Windows adapters (event logs, starting the game) have never run on Windows.
 
 ## Solution layout
 
@@ -90,12 +90,13 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 |---|---|
 | `GameFiles` | The names of everything Relight puts in the game folder, in one place |
 | `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game path |
-| `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file |
-| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`. Reads the loader's and the fix's logs |
+| `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
+| `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `ui` must go with the size, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest. Both readers are driven by `tests/contract/cfg` |
+| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number and the save fix's counts |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal |
-| `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copy and the logs, and with `--purge` the data to remove. Only reads |
-| `ChangeEngine` | `Install`, `Remove` (undo, newest first), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copy for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
-| `Verifier`, `LastRun` | What `relight verify` checks |
+| `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
+| `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
+| `Verifier`, `LastRun` | What `relight verify` checks, including the Windows crash record (`ICrashLog`) |
 | `IniEditor` | Changes one value and keeps every other byte: handled as bytes, line endings kept |
 
 The steps of an install, in order: the graphics fix, the settings file, the licences, the game's
@@ -112,7 +113,14 @@ ask for. When widescreen is switched off, the earlier install's `Width`/`Height`
 them, and only then writes the new journal. A step whose value an earlier install wrote
 differently carries that value as `Prior`, for files and for settings, so a crash between two
 versions leaves nothing unowned. If the loader's crash guard has a strike, the plan gains a step
-and install removes the loader's log.
+and install renames the loader's log to `relight.previous.log`.
+
+**Parts.** `InstallOptions.GraphicsFix` and `CrashFixes` are `bool?`: null keeps what the
+present `relight.cfg` says (on for a first install). `SaveFix` is `Keep`, `Off`, `Observe` or
+`On`; `On` is refused on a first install, and adds the warning and, unless a copy from before the
+save fix exists, `CopySavesAs = "before-save-fix"`. A UTF-16 ini is refused
+(`IniEditor.IsPlainText`); a DPI override of the user's (`DPIUNAWARE`, `GDIDPISCALING`) is left
+alone with a note; a missing kept original is repaired from the backup.
 
 **Removal.** `uninstall` and `restore` take `--purge` and, only with it,
 `--delete-saves-backup`. Without `--purge` the copy of the saves and Relight's logs stay in the
@@ -130,7 +138,7 @@ Relight's states:
 | Installed | every file as recorded | nothing | removes |
 | RevertedBySteam | `binkw32.dll` is the game's own again | puts the loader back | removes the rest |
 | Interrupted | a journal that says installing or removing | finishes | undoes |
-| Damaged | a recorded file is missing or changed, or the journal is unreadable or newer | repairs what is ours | removes what is still ours, lists the rest |
+| Damaged | a recorded file is missing or changed, `relight.cfg` has a line the loader ignores or does not know, or the journal is unreadable or newer | repairs what is ours; refuses an unreadable or newer journal and names `uninstall --forget-record` | removes what is still ours, lists the rest; an unreadable or newer journal only with `--forget-record` |
 | Orphaned | files without a journal | refuses | removes the recognisable files |
 
 ## Doctor checks
@@ -157,7 +165,7 @@ Thirteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `game-path` | - | very long path, non-ASCII path, or inside OneDrive/Documents |
 | `video-library` | `binkw32.dll` is missing, another mod's proxy, or not a 32-bit library | - |
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
-| `last-run` | the crash guard has switched Relight off (two bad starts in a row) | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
+| `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
 | `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (skipped where the screen cannot be read) |
 
 `other-mods` also fails on a second copy of the graphics fix in the game folder.
@@ -172,8 +180,9 @@ list.
 |---|---|
 | `about.txt` | The version, whether this is a developer build, each bundled file with its SHA-256 |
 | `status.json`, `doctor.json`, `verify.json` | The same JSON as `--json` prints |
-| `game/relight.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | The game folder |
+| `game/relight.log`, `game/relight.previous.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | The game folder |
 | `relight/journal.json` | The data folder for this game |
+| `windows-record.txt` | `ICrashLog`, the last seven days (only where it is available: Windows) |
 | `relight/relight-YYYYMMDD.log` | The tool's own logs, the last five |
 
 `Redactor` replaces the user name, the home folder and the PC name (from the environment) by
@@ -193,16 +202,18 @@ version and whether stdout is a terminal. `Program.cs` builds the real one; test
 |---|---|
 | `relight` | none: the start screen. Started by a double-click (its own console window), it adds how to open a terminal and waits for Enter |
 | `status`, `doctor`, `verify` | `--json` |
-| `install` | `--resolution native\|WxH\|off`, `--ui-scale auto\|off` (experimental; needs widescreen), `--without-graphics-fix`, `--without-crash-fixes`, and the options of a changing command |
-| `uninstall`, `restore` | `--purge`, `--delete-saves-backup` (only with `--purge`), and the options of a changing command |
+| `install` | `--graphics-fix on\|off`, `--crash-fixes on\|off` (`--without-graphics-fix`, `--without-crash-fixes` as aliases), `--resolution native\|WxH\|off`, `--ui-scale auto\|off` (experimental; needs widescreen), `--save-fix observe\|on\|off` (experimental), and the options of a changing command |
+| `uninstall`, `restore` | `--purge`, `--delete-saves-backup` (only with `--purge`), `--forget-record`, and the options of a changing command |
+| `run` | `--no-wait`. Through `AppHost.Launcher` (`IGameLauncher`) and `AppHost.Delay`; waits up to 180 s for the game's exe path to appear, then until it ends; Ctrl+C (`AppHost.Cancel`) stops the waiting only |
 | `report` | `--output <file>`, `-o` |
 | `about` | `--licenses`, `--json` |
 
 Options are accepted only where they mean something. `--game-dir` and `--no-color` are
 recursive, so they work on every command, before or after its name. `--json` is on `status`,
 `doctor`, `verify`, `about` and the three changing commands. The options of a changing command
-(`install`, `uninstall`, `restore`) are `--json`, `--dry-run`, `--yes`/`-y`, `--no-input` and
-`--verbosity quiet|normal|detailed`; `detailed` adds an "Exactly" block with every recorded
+(`install`, `uninstall`, `restore`) are `--json`, `--dry-run`, `--yes`/`-y`, `--no-input`,
+`--verbosity quiet|normal|detailed` (also `q`, `n`, `d`, `minimal`, `diagnostic`) and `-q`/`-v`;
+`detailed` adds an "Exactly" block with every recorded
 change and its fingerprints. Anywhere else these options are a parse error. Parse errors go to
 stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`, and
 `relight --help` lists them:
@@ -214,7 +225,12 @@ stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`,
 | 2 | the command line was not understood |
 | 3 | refused: unknown or unsafe state, or not confirmed |
 | 4 | something could not be put back; the output lists it and the journal is kept |
+| 70 | a fault in Relight itself: caught once in `RelightApp.RunAsync`, `CrashFile` writes `logs\crash-<stamp>.txt` (redacted). (`relight --help` does not list this code yet) |
 | 130 | Ctrl+C, or the question was answered with no |
+
+An `IOException`, `UnauthorizedAccessException` or `InvalidDataException` that reaches
+`RunAsync` is exit code 1 with one sentence and advice ("blocked"); anything else is 70
+("internal"). In `--json` mode both also print a `JsonError` object on stdout.
 
 `install`, `uninstall` and `restore` all run through `ChangeFlow.Run`. The plan goes to stdout,
 the question to stderr. `AppHost` also carries stdin, whether it is a terminal, the payload store
@@ -227,7 +243,9 @@ Only `src/Relight.Cli/Terminal/` references Spectre.Console.
 - `Theme.cs`: the six colours and the two symbol sets (rich and plain). Nowhere else names a colour.
 - `Screen.cs`: decides once per command whether output is rich. Rich needs a real terminal and no
   `--no-color`, no `NO_COLOR`, and `TERM` not `dumb`. Plain output is ASCII only (a test checks).
-- `Views.cs`: one static class per screen. `Banner` fades the block letters from blue to gold.
+- `Views.cs`: one static class per screen. `HomeView` draws the start screen: on a wide rich
+  terminal the emblem (`emblem.txt`, made by `eng/make-icon.py --ascii`) coloured by character,
+  then the name and the first three commands; narrow or plain, the name and the commands only.
 
 When stdout is not a terminal the width is fixed at 100 columns so piped output is stable.
 
@@ -236,12 +254,14 @@ When stdout is not a terminal the width is fixed at 100 columns so piped output 
 `--json` wraps the result in `{ schemaVersion, relightVersion, command, result }`. Property names
 are camelCase and enums are strings. Serialisation uses source generation
 (`Output/JsonOutput.cs`), which keeps the door open for ahead-of-time compilation. Every field,
-and the rule for changing the format, is in [json.md](json.md).
+and the rule for changing the format, is in [json.md](json.md). A command that cannot finish
+prints `{ schemaVersion, relightVersion, error: { kind, exitCode, message, advice } }` instead.
 
 ## Logging
 
 `FileLog` appends one line per event to `%LOCALAPPDATA%\Relight\logs\relight-YYYYMMDD.log`
-(`RELIGHT_HOME` moves the folder). A log that cannot be written never fails a command.
+(`RELIGHT_HOME` moves the folder). A log that cannot be written never fails a command. The first
+write of a run deletes `relight-*.log` and `crash-*.txt` there that are older than 30 days.
 
 ## The payload
 
@@ -264,42 +284,54 @@ each bundled file with its SHA-256, so a user can compare the loader with `nativ
 | `log.c` | The log file and the paths |
 | `gate.c` | The start gate: the borrowed import slots and their wrappers |
 | `apply.c` | Checking a group's original bytes and writing it, all or none |
-| `interface.c` | Switching the interface scaler on, and writing the notes from the ring to the log |
+| `interface.c` | Switching the interface scaler on (the line-breaker guard `uiwrap` before the enlarged text), and writing the notes from the ring to the log |
+| `save.c` | The save fix's Windows side: the cdecl thunk to the game's `free`, readable memory, the evidence logged once, switching the group on, flushing the counts (every few seconds and at exit) |
 | `diag.c` | The extra step of the diagnostic build; not in the shipped loader |
-| `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `ui`, `uifonts`, `uirows`, `uinames` (the interface), and the builder that turns a group into bytes, including the call-site wrapper |
+| `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `ui`, `uifonts`, `uirows`, `uinames` (the interface), `uiwrap` (one stub site), `savefix` (one call site), and the builder that turns a group into bytes, including the call-site wrapper and the cdecl thunk |
+| `savefix.c`, `savefix.h` | The save fix's handler: observe (a ring of 64 pointers with their first bytes; counts of saves, hits, distinct, repeats, changed) and on (the checks, the free, disarming) |
 | `ui.c`, `ui.h` | What the game calls: the panel, font and layout-name functions, and the ring their notes go to |
-| `cfg.c` | `relight.cfg`: switches and numbers; the list of sizes the loader accepts |
+| `cfg.c` | `relight.cfg`: switches and numbers, read as `LoaderConfig` reads them (contract files); the list of sizes the loader accepts; `rl_ini_size` for `swkotor.ini` |
 | `imports.c` | Finds an import slot by name in a program mapped in memory |
 | `guard.c` | The crash guard's rule, from the previous log |
 | `sha256.c` | Fingerprinting |
 | `k1dc_pin.h` | The fingerprint of the one file the loader may load |
 | `win.h`, `kernel32.def`, `crt.c` | Hand-written declarations and the two functions a compiler may call behind your back, so no SDK and no C runtime are needed |
 
-The first six talk to Windows. The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`,
-`guard.c`, `ui.c`) are portable C with unit tests in `native/tests/host_tests.c`. The built
-loader is about 32 KB and imports exactly nineteen `kernel32.dll` functions.
+`loader.c`, `log.c`, `gate.c`, `apply.c`, `interface.c`, `save.c` and `diag.c` talk to Windows.
+The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `savefix.c`) are
+portable C with unit tests in `native/tests/host_tests.c`. The built loader is about 38 KB and
+imports exactly nineteen `kernel32.dll` functions.
 
-The log, `relight\relight.log` (version 3), is what `StateReader` parses. In order:
+The log, `relight\relight.log` (version 4), is what `StateReader` parses. If it cannot be created,
+the loader releases the gate and applies nothing. In order:
 
 ```
-relight-loader 3 strikes=N ui=on|off
+relight-loader 4 strikes=N ui=on|off
 stopped: <why>                          (then nothing else but "done")
 k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg
 gate reached | gate missed              (only when widescreen is on)
 applying
 memfix applied 4/4 waited=N ms | memfix not applied: ... | memfix off in relight.cfg
+savefix off | savefix not applied: ... | then, once:
+  savefix code after the site 0x005DDE32: <160 bytes as hex>
+  savefix function 0x006FB7B2: <32 bytes>      savefix function 0x006FB7B2 callers=N
+  savefix other function 0x006FA390: <32 bytes> savefix other function 0x006FA390 callers=N
+  savefix applied mode=observe|on
 wide applied WxH | wide not applied: ... | wide off
 ui off | ui skipped: ... | ui not applied: ... | applying ui, then:
   ui applied s=2|4
-  uifonts applied | uifonts off         uirows context 0x...: <12 bytes>  (x16)
+  uiwrap applied, uifonts applied | uifonts off | uifonts not applied: the line-breaker fix ...
+  uirows context 0x...: <12 bytes>  (x16)
   uirows applied 16/16 | uirows off     uinames applied
 gate released held=N ms                 (only after "gate reached")
 done
 layout 0xPANEL <name>                   (every few seconds, as the game loads panels)
 panel 0xPANEL l,t,w,h controls=N scaled | left: <why>
 font <name> scaled
+savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
+savefix freed= saves= hits= refused= disarmed=0|1                    (on, when it changed)
 healthy                                 (30 s after start, if the game is still running)
-exit                                    (when the game closes normally)
+exit                                    (when the game closes normally; the save fix's counts first)
 ```
 
 **Call sites.** A site of kind `RL_CALL` is replaced by a jump to a wrapper built at run time:
@@ -309,7 +341,8 @@ rl_frame`: the saved registers, with the game's stack right behind. It may read;
 nothing there.
 
 `native/diag/` documents a separate build of the same source with one extra step
-(`-DRELIGHT_DIAG`), for the save-leak question. `eng/native.ps1` builds it apart and checks the
+(`-DRELIGHT_DIAG`), for the save-leak question; since loader version 4 observe mode logs the core
+of the same evidence in the normal loader. `eng/native.ps1` builds it apart and checks the
 shipped loader does not contain it.
 
 `eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result,

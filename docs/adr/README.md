@@ -22,3 +22,9 @@ the old one's status to `superseded by NNNN`; do not rewrite it. Small calls go 
 | [0014](0014-interface-first-wave.md) | The interface is enlarged per control, by a whole number, in a first wave built unseen |
 | [0015](0015-signing.md) | Version 1 is unsigned; integrity comes from checksums, provenance and immutable releases; signing is one switch |
 | [0016](0016-fixes-from-kmrp-research.md) | Which of KMRP's small fixes are recreated; the save fix is off by default and observes before it frees |
+
+## Decided without an ADR
+
+| Decision | When | Why it needs no ADR |
+|---|---|---|
+| The C# types stay `public`; analyzer rule CA1515 ("make types internal") stays switched off, with its reason in `.editorconfig` | M5, closed in M5a (2026-12-13) | The tool is an exe; no one builds against its types, so making them internal changes no behaviour and costs churn across four assemblies. Cheap to reverse at any time. Recorded in [../history.md](../history.md) (M5) and [../open-questions.md](../open-questions.md) (closed) |

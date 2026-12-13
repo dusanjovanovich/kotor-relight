@@ -2,9 +2,10 @@
 
 `--json` prints a command's result as one JSON document on stdout, for scripts. It is accepted
 by `status`, `doctor`, `verify`, `about`, `install`, `uninstall` and `restore`. `report` has no
-`--json`: it writes a zip that contains the JSON of `status`, `doctor` and `verify`.
+`--json`: it writes a zip that contains the JSON of `status`, `doctor` and `verify`. `run` has
+no `--json` either.
 
-Status, 2026-12-13: this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
+Status, 2026-12-13 (version 1.0.0-rc.2): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
 and the types it serialises). The output is checked by tests on a simulated PC; it has not yet
 been produced on a real Windows PC.
 
@@ -12,9 +13,12 @@ been produced on a real Windows PC.
 
 - The JSON document is the only thing on stdout. Questions, refusals to ask and parse errors go
   to stderr. A command line that cannot be understood prints no JSON and exits with 2.
+- A command that cannot finish because something on the PC stopped it, or because of a fault in
+  Relight itself, prints an [error](#errors) object instead of a result.
 - Property names are camelCase. Every property is always present; a missing value is `null`.
 - Enum values are strings, written as in the tables below (for example `"Original"`).
-- The exit code means the same as without `--json` (`relight --help` lists the codes).
+- The exit code means the same as without `--json` (`relight --help` lists the codes; one more,
+  70, means a fault in Relight itself: see [Errors](#errors)).
 - A changing command with `--json` never asks: without `--yes` it refuses (outcome `refused`,
   exit code 3). Add `--yes` to act, or `--dry-run` to get the plan only.
 
@@ -25,7 +29,7 @@ Every result is wrapped the same way:
 ```json
 {
   "schemaVersion": 1,
-  "relightVersion": "1.0.0-rc.1",
+  "relightVersion": "1.0.0-rc.2",
   "command": "status",
   "result": { }
 }
@@ -108,6 +112,8 @@ New values may also be added to the string lists below; treat a value you do not
 | `dataFolder` | string or null | Where the record and backups for this game are |
 | `wide` | string or null | The widescreen size this install was set up for, as `"1920x1200"`; `null` when off |
 | `interfaceScale` | number | The interface scale this install was set up for: 2 or 4; 0 when the scaler is off |
+| `saveFix` | number | The save fix as set up in `relight.cfg`: 0 off, 1 on, 2 observing |
+| `notes` | array of strings | Things worth knowing that are not problems, such as `relight.cfg` edited by hand |
 
 `relight.lastRun` (read from `relight\relight.log` and `logs\K1DriverCompat.log` in the game folder):
 
@@ -123,6 +129,22 @@ New values may also be added to the string lists below; treat a value you do not
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 4`); 0 when unknown |
+| `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
+
+`relight.lastRun.saveFix`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mode` | string or null | `observe` or `on` when it went in; `null` when it did not |
+| `problem` | string or null | The loader's own words when it did not go in |
+| `hits` | number | How often the game came by (one for each resource of each save) |
+| `freed` | number | `on`: buffers given back |
+| `repeats` | number | `observe`: buffers the game handed out again (so it frees them itself) |
+| `changed` | number | `observe`: earlier buffers that no longer held what they held |
+| `refused` | number | Pointers that did not look like a buffer and were left alone |
+| `disarmed` | boolean | `on`: the game's function did not behave like `free()`; the fix stopped itself |
+| `saves` | number | Separate saves in that session (a pause of more than two seconds starts a new one). Observe's verdict needs at least 2 |
 
 `relight.lastRun.interface`:
 
@@ -168,7 +190,10 @@ The ids of `doctor`, in order: `platform`, `this-copy`, `game-found`, `exe-build
 `screen`, `relight`, `last-run`.
 
 The ids of `verify`, in order: `install`, then, only when an install record can be read,
-`files`, `payload`, `backups`, `exe`, `settings`, `last-run`.
+`files`, `payload`, `backups`, `exe`, `settings`, `last-run`, `windows-record`. The last one
+("Windows crash record") is `Skip` when not on Windows, `Pass` when Windows recorded no crash of
+the game in seven days, `Warn` for a crash (naming the file and whose it is) and `Fail` when
+Windows refused to load Relight's loader or the graphics fix.
 
 ## `install`, `uninstall`, `restore`
 
@@ -199,6 +224,7 @@ The ids of `verify`, in order: `install`, then, only when an install record can 
 | Field | Type | Meaning |
 |---|---|---|
 | `version` | string | The tool's version |
+| `commit` | string | The source commit the exe was built from (its first twelve characters); empty when unknown |
 | `developerBuild` | boolean | True for a build made without the loader. Such a build cannot install anything |
 | `bundled` | array | The files inside the exe that it installs into the game folder, below |
 | `credits` | array | Whose work Relight builds on: `who`, `work`, `licence`, `use`, `link` |
@@ -216,3 +242,31 @@ Each `bundled` entry:
 | `origin` | string | Where it comes from: a URL, or that it is built from this source |
 
 `about --licenses` prints text, not JSON.
+
+## Errors
+
+When a command with `--json` cannot finish, stdout holds this object instead of a result. The
+same message and advice also go to stderr as text. It is an addition to schema version 1 (a
+command that fails used to print nothing on stdout), so `schemaVersion` stays `1`.
+
+```json
+{
+  "schemaVersion": 1,
+  "relightVersion": "1.0.0-rc.2",
+  "error": {
+    "kind": "blocked",
+    "exitCode": 1,
+    "message": "Relight could not go on: ...",
+    "advice": "Nothing more was changed. ..."
+  }
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `error.kind` | string | `blocked`: something on the PC stopped it (a file in use, a folder it may not read or write); exit code 1. `internal`: a fault in Relight itself; exit code 70, and a crash file was written |
+| `error.exitCode` | number | The process exit code that goes with it |
+| `error.message` | string | One sentence |
+| `error.advice` | string | What to do next; for `internal`, where the crash file is |
+
+A script tells a result from an error by which of `result` and `error` is present.

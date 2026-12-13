@@ -1,10 +1,11 @@
 # 5. Hooks and byte patches
 
-Status: written 2026-12-12 (M1), updated the same day for M2 and M3. Most byte values and addresses are
-upstream's, quoted to teach the method. Relight's own patches now exist in its loader
-(`native/loader/patches.c`): four crash guards (M2) and the widescreen change (M3). They are built and
-inspected and unit-tested, and **not yet run inside a game**, on Windows or under Wine. The owner tests on
-the PC.
+Status: written 2026-12-12 (M1), updated the same day for M2 and M3, and on 2026-12-13 for M5a (version
+1.0.0-rc.2: the save fix and the line-breaker guard). Most byte values and addresses are upstream's, quoted
+to teach the method. Relight's own patches exist in its loader (`native/loader/patches.c`): four crash
+guards (M2), the widescreen change (M3), the interface scaler's hooks (M4), and in M5a the save fix and the
+line-breaker guard. They are built and inspected and unit-tested, and **not yet run inside a game**, on
+Windows or anywhere else. The owner tests on the PC.
 
 Chapter 4 got our code into the game's process. This chapter explains what that code then does to the
 game's code, and the rules that keep it from breaking the game.
@@ -167,6 +168,9 @@ routine that applies any table (`rl_build_group` in `native/loader/patches.c`, `
    ├─ stub site  004A847C                        fixup: height at byte 11
    └─ stub site  004A8380
 
+   group "uiwrap"  (line-breaker guard)    group "savefix"  (save fix, opt-in)
+   └─ stub site  0045A5E0                   └─ call site  005DDE32  (our function is called)
+
    for each group:   every site holds its original bytes?
                         │ yes                      │ no
                         ▼                          ▼
@@ -174,7 +178,8 @@ routine that applies any table (`rl_build_group` in `native/loader/patches.c`, `
                  (put back on a failure)     log "<group> not applied: ..."
 ```
 
-Two groups are independent: if widescreen cannot go in, the crash guards still do, and the log says both.
+Groups are independent: if widescreen cannot go in, the crash guards still do, and the log says both.
+The interface scaler's groups (`ui`, `uifonts`, `uirows`, `uinames`) are described in chapter 10.
 
 ## Relight's first patches: the four crash guards
 
@@ -298,31 +303,103 @@ code for loading textures and tearing down grass: not running in the first secon
 re-checks the bytes immediately before writing and reads them back after. This is a judgement, and none of
 it has been tested in a real game yet.
 
-## The save-leak fix: still not shipped
+## The line-breaker guard (M5a)
 
-Upstream has a fifth patch, a detour at `0x005DDE32` that frees a buffer the game seems to forget each time
-it saves. It was looked at again for M3. What turned up: upstream published no analysis of who owns that
-buffer. No note says which code allocates it, how large it is, whether anything else uses or frees it
-afterwards, or how the fix was tested. The fix frees a copy of a pointer and clears nothing. KMRP's own
-audit says the analysis was "not re-derived", and warns that on another platform the game frees that buffer
-itself, where an extra free would be a double free.
+The game breaks text into lines in a function at `0x0045A2F0`. When a line has no space to break at, it
+steps back one character and tries again, and it only gives up when it is back at the start of the whole
+string. If it lands on the start of the current **line** instead, the line restarts where it began and the
+loop never ends: every turn adds a line-break entry until memory runs out. It needs a label narrower than
+its text with no space in it, which the original fonts avoid by a pixel and enlarged fonts do not. So the
+guard (group `uiwrap`) goes in just before the interface scaler's enlarged text, and only then; if the guard
+cannot go in, the enlarged text stays out (`uifonts not applied: the line-breaker fix did not go in`).
 
-A wrong free while a save is being written is the worst bug a mod could have; the gain is one small leak per
-save. So it stays out.
+It is one stub site at `0x0045A5E0`. The 16 original bytes are checked as always; the new code compares
+with the start of the line, and when there was no progress takes the rest of the text as one line and
+jumps to the game's own "append this line and go on" at `0x0045A785`, by absolute address:
 
-To decide with evidence, someone has to read the function it sits in, the game's two "free" routines and
-the code around every caller. That code exists unwrapped only inside the running game. Relight therefore has
-a separate **diagnostic build** of the loader (`native/diag/`, its own small zip, never inside
-`relight.exe`): used once on the owner's PC, it writes those pieces of code as text to one file, for
-analysis. A gate check makes sure the shipped loader does not contain it. If the code looks safe, the next
-step is a test build run through many saves with Windows' memory checking on. Until both pass, no fix.
+```
+  BEFORE  0045A5E0  8B 46 14           mov eax,[esi+14]     ; start of the string
+          0045A5E3  4B                 dec ebx              ; back one character
+          0045A5E4  3B D8              cmp ebx,eax
+          0045A5E6  89 4C 24 10        mov [esp+10],ecx
+          0045A5EA  0F 84 44 02 00 00  je  0045A834         ; give up only at the string's start
+
+  STUB    4B                dec ebx
+          3B 5C 24 18       cmp ebx,[esp+18]     ; the LINE's start
+          89 4C 24 10       mov [esp+10],ecx     ; what the original also did
+          77 12             ja  (jump back)      ; progress: carry on as before at 0045A5F0
+          8B 5C 24 18       mov ebx,[esp+18]     ; no progress: from the line's start ...
+          80 3B 00    scan: cmp byte [ebx],0     ; ... to the end of the text
+          74 03             je  done
+          43                inc ebx
+          EB F8             jmp scan
+          68 85 A7 45 00 done: push 0045A785      ; the game's own "append and go on"
+          C3                ret
+```
+
+The cause and the cure are documented by KMRP (`tools/build_wrap_progress_fix.py`); the bytes are ours,
+decoded by hand and fixed in a unit test. KMRP also removes two earlier checks so that very short texts
+still show in a too-narrow label; that is about looks, not the crash, and is not taken.
+
+## The save fix (M5a): observe first, then free
+
+Every time the game writes a save, `CERFFile::WriteResource` (`0x005DDBC0`) hands a buffer to the file
+writer and, as far as anyone has published, never frees it. Upstream (KotOR Patch Manager, then KMRP)
+ships a detour at `0x005DDE32` that frees the pointer still held in `ESI` with the game's `free` at
+`0x006FB7B2`. Nobody published who owns that buffer, and KMRP's own audit says that analysis was "not
+re-derived". If the game frees it too, the fix frees it twice, while a save is being written. Relight
+therefore builds its own version in two modes, both off by default
+([ADR 0016](../adr/0016-fixes-from-kmrp-research.md)).
+
+```
+   005DDE32  8B 8B C0 00 00 00   mov ecx,[ebx+0C0]       the call site (group "savefix")
+                │
+                ▼  our wrapper saves every register, calls Relight's function with them,
+                   restores them, runs the 6 original bytes unchanged, and jumps back
+   rl_save_buffer_written(frame)
+        observe (savefix=2): remember ESI and the first 16 bytes it points to (a ring of 64);
+                             count hits, distinct pointers, pointers seen again, snapshots
+                             that changed. Never frees.
+        on      (savefix=1): free ESI only if it is not null, 8-aligned, outside the game's
+                             image, not within 1 MB of the stack, and readable. The call goes
+                             through a small generated thunk:
+                               56 8B F4 FF 76 0C FF 56 08 8B C6 2B C4 8B E6 5E C3
+                             which puts the stack back itself and returns how many bytes the
+                             function left on it. A one-argument C function leaves 4; anything
+                             else switches the fix off for the rest of the run ("disarmed").
+```
+
+Before the site is patched, in either mode, the loader writes the evidence a person needs to judge the fix
+to the log once: the 160 bytes after the site, the first 32 bytes of `0x006FB7B2` and of `0x006FA390` (the
+`free` the crash guards already call), and how many `call` instructions in the game's code go to each. In
+`on` it goes in only if `0x006FB7B2` lies in the game's code and is called from at least fifty places. The
+counts are written every few seconds by the loader's own thread, and once more when the game exits. A
+pause of more than two seconds between calls starts a new save; a buffer the game keeps until a save is over
+would only show itself at the next save, so the tool judges observe's counts only over two saves or more:
+
+```
+savefix applied mode=observe
+savefix observed saves=2 hits=24 distinct=24 repeats=0 changed=0 refused=0
+savefix applied mode=on
+savefix freed=24 saves=2 hits=24 refused=0 disarmed=0
+```
+
+This handler is the one exception to "code the game calls does no memory work": it calls the game's own
+`free`. A crash while saving comes long after the crash guard's half minute, so the tool looks for it
+afterwards instead: a log with the fix on and no `exit` line, or a Windows crash record with code
+`c0000374` (heap damage).
+
+A separate **diagnostic build** of the loader (`native/diag/`, its own small zip, never inside
+`relight.exe`) writes much more of the surrounding code to a file. It is optional now that observe mode
+logs the core of the same evidence; a gate check makes sure the shipped loader does not contain it.
 
 ## The crash guard (M3)
 
 A patch that makes the game die at start could make it unstartable. The loader guards against that with
 its own log, and nothing else: no extra file, no extra Windows function.
 
-The log (`relight\relight.log`) now starts with `relight-loader 2 strikes=N`, and three lines matter:
+The log (`relight\relight.log`) starts with `relight-loader 4 strikes=N ui=on|off` (the number is the log
+format, 4 since M5a), and three lines matter:
 
 | Line | Written when |
 |------|--------------|
@@ -343,13 +420,15 @@ At the next start the loader reads the previous log before replacing it:
 
 A start that skipped everything keeps the strike count, so "crash, skip, crash" counts as two in a row and
 stops. A good start (applied, then `healthy` or `exit`) clears the count. `relight verify`, `status` and
-`doctor` say what happened and what to do; `relight install` removes the log, which resets the guard.
+`doctor` say what happened and what to do; `relight install` moves the log aside to
+`relight\relight.previous.log`, which resets the guard and keeps the evidence.
 
 Limits, stated plainly: a crash after the first half minute is not caught. Ending the game from Task Manager
 in its first half minute looks like a crash (one start then runs without Relight; harmless). A power cut
 does too.
 
-Our sites (the four guards and the size check) share no byte and no 4 KB page of memory with the 28 sites
+Our sites (the four guards, the size check, the interface's sites, the line-breaker guard and the save fix's
+call site) share no byte and no 4 KB page of memory with the 28 sites
 of the graphics fix (chapter 6), so the two can change page protection at the same moment without
 disturbing each other. A unit test holds both lists and checks this.
 
@@ -417,7 +496,7 @@ Two further guards sit on top:
 Upstream's own audit says that for most of its recent fixes "nothing was built, run, or tried in the game".
 The four crash guards are in the same position on the Steam exe: upstream's two patches list only the GOG and
 CD builds, KMRP applies copies of them on Steam, and neither reports a play-test there. That is why they are
-byte-guarded, switchable (`relight install --without-crash-fixes`), and treated as unproven until the
+byte-guarded, switchable (`relight install --crash-fixes off`), and treated as unproven until the
 owner's first test.
 
 ## How we know
@@ -445,6 +524,9 @@ owner's first test.
 | KMRP's applier pauses threads and never recorded a thread found inside a site | KMRP: `src/controller-native/K1KpmApplier.cpp` and its audits, read only | No - code reading only |
 | The save-leak fix: frees a copy of a register through the game's `free`, clears nothing; no published ownership analysis | KPM `Patches/SaveGameMemoryLeak` (manifest, hooks, `main.cpp`) and its merge request, read 2026-12-12; KMRP: `docs/audit-2026-12-findings.md` | No - code reading only |
 | The diagnostic build is separate and not in the shipped loader | `native/diag/README.md`; `eng/native.ps1` ("the shipped loader has no diagnostic code") | Built and inspected; never run |
+| The line-breaker's endless loop, its cause and the place `0x0045A5E0` with 16 original bytes | KMRP: `tools/build_wrap_progress_fix.py`, read only, 2026-12-13; [ADR 0016](../adr/0016-fixes-from-kmrp-research.md) | Our stub bytes decoded by hand and fixed in `test_uiwrap`; the original bytes never compared with a real exe |
+| The save fix's site `0x005DDE32` (`8B 8B C0 00 00 00`), the buffer in `ESI`, `free` at `0x006FB7B2` | KPM `Patches/SaveGameMemoryLeak`; KMRP's hook table and audit | No - from upstream source and docs. Whether the game frees the buffer itself is open question 12 |
+| The save fix's two modes, its checks, the cdecl thunk and disarming | Our own source, `native/loader/savefix.c`, `save.c`, `patches.c`; `native/tests/host_tests.c` (`test_savefix`, `test_cdecl_thunk`) | Unit-tested against made-up memory; deliberate faults (no disarm, a wrong original byte, no stack check) seen to fail; not yet run inside a game |
 | The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; not yet run inside a game |
 | `relight install` resets the guard; read-only commands do not | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
 | The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c`, `apply.c`, `log.c` | Built and inspected; a stand-in game that exercises it exists (`native/testgame/`) but has not been run: it runs on Windows only |

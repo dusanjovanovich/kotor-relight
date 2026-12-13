@@ -11,8 +11,8 @@ PLAN
    6 Remove relight\k1-modern-driver-compatibility.asi
    7 Remove the log and settings files that were written while the game ran
    8 Remove Relight's record and logs for this game ({PC}/RelightData/games/{id})
-   9 Remove Relight's own daily logs (relight-*.log in its data folder), unless another game is
-     still set up
+   9 Remove Relight's own daily logs and crash files (relight-*.log, crash-*.txt in its data
+     folder), unless another game is still set up
 
 GOOD TO KNOW
   - The copy of your saves that Relight made is kept:
