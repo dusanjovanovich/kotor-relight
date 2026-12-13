@@ -13,6 +13,11 @@ public sealed class FakeRegistry : IRegistryStore
 
     public bool IsSimulated { get; set; }
 
+    /// <summary>Values of the machine-wide registry, which the tool may only read.</summary>
+    public Dictionary<string, string> Machine { get; } = [];
+
+    public string? ReadMachineString(string keyPath, string valueName) => Machine.GetValueOrDefault(keyPath + "|" + valueName);
+
     public string? ReadString(string keyPath, string valueName) =>
         values.TryGetValue(keyPath + "|" + valueName, out var value) ? value : null;
 

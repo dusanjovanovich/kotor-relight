@@ -21,6 +21,20 @@ public sealed class WindowsRegistryStore : IRegistryStore
     }
 
     /// <inheritdoc />
+    public string? ReadMachineString(string keyPath, string valueName)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(keyPath, writable: false);
+            return key?.GetValue(valueName) as string;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null; // not allowed to look: the same as nothing set
+        }
+    }
+
+    /// <inheritdoc />
     public void WriteString(string keyPath, string valueName, string value)
     {
         using var key = Registry.CurrentUser.CreateSubKey(keyPath, writable: true);

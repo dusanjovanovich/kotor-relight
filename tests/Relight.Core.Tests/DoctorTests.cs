@@ -6,17 +6,17 @@ namespace Relight.Core.Tests;
 
 public class DoctorTests
 {
-    private static readonly IDoctorCheck[] AllChecks =
+    private static IDoctorCheck[] AllChecks(FakeGame game) =>
     [
         new PlatformCheck(), new GameFoundCheck(), new ExeBuildCheck(), new GameNotRunningCheck(),
-        new ConflictsCheck(), new CompatibilityModeCheck(), new SettingsFileCheck(), new GamePathCheck(),
+        new ConflictsCheck(), new CompatibilityModeCheck(game.Registry, game.Profiles), new SettingsFileCheck(), new GamePathCheck(),
     ];
 
     private static DoctorReport Run(FakeGameOptions? options = null, string? gameDir = null)
     {
         var game = FakeGame.Create(options);
         var inspector = game.Rig().Inspector;
-        return new DoctorRunner(AllChecks).Run(inspector.Inspect(gameDir));
+        return new DoctorRunner(AllChecks(game)).Run(inspector.Inspect(gameDir));
     }
 
     private static CheckStatus Status(DoctorReport report, string id) => report.Checks.Single(c => c.Id == id).Status;
@@ -87,5 +87,10 @@ public class DoctorTests
     }
 
     [Fact]
-    public void Check_ids_are_unique() => Assert.Equal(AllChecks.Length, AllChecks.Select(c => c.Id).Distinct().Count());
+    public void Check_ids_are_unique()
+    {
+        var checks = AllChecks(FakeGame.Create());
+
+        Assert.Equal(checks.Length, checks.Select(c => c.Id).Distinct().Count());
+    }
 }

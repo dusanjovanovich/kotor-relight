@@ -221,6 +221,22 @@ public class RemovalTests
     }
 
     [Fact]
+    public void A_name_with_accents_is_taken_out_of_json_too()
+    {
+        var name = "Ren" + (char)0xE9 + "e Dupont";
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = name;
+        var json = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["note"] = "saved by " + name, ["path"] = "D:/Games/" + name + "/kotor" });
+        Assert.DoesNotContain(name, json, StringComparison.Ordinal); // the serializer escaped it: that is the trap
+
+        var text = new Redactor(game.Environment).Clean(json + " and plainly: " + name);
+
+        Assert.DoesNotContain("Ren", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dupont", text, StringComparison.Ordinal);
+        Assert.Contains("saved by <user>", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_report_holds_the_logs_the_record_and_what_is_bundled()
     {
         var (game, rig) = Installed();

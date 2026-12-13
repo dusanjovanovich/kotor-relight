@@ -11,8 +11,9 @@ HEALTH CHECKS
   [ok]   Folder location              Nothing unusual about the folder.
   [warn] Screen                       The game is set to 1920x1200, which this screen does not
                                       offer. It will fall back to a small 4:3 size.
-                                      Connect the screen it was set up for, or run 'relight install
-                                      --resolution native' for this one.
+                                      Connect the screen it was set up for, or set a size for this
+                                      one. Run 'relight install --resolution 3840x2160' (this screen
+                                      also offers 1920x1080).
   [ok]   Relight                      Installed.
   [ok]   Last game start              Graphics fix loaded; crash guards applied; widescreen
                                       1920x1200 in place; the fix reports: hooks installed=28/28

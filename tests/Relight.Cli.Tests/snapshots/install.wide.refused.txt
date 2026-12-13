@@ -1,6 +1,7 @@
 REFUSED
-  [FAIL] 2560x1440 is not a size Relight sets yet. Until the game's menus are rescaled (a later
-         version) it is limited to 1920x1080, 1920x1200, 3840x2160.
+  [FAIL] 2560x1440 is not a size Relight sets. Version 1 sets 1920x1080, 1920x1200, 3840x2160 and
+         nothing else. This screen offers 1920x1080 and 1920x1200: for example 'relight install
+         --resolution 1920x1200'.
 
 Nothing was changed.
 

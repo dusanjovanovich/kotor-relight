@@ -689,6 +689,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 {
                     registry.DeleteValue(GameFiles.LayersKey, op.Target);
                 }
+                else if (op.Before is not null && rest.All(t => t == "~") && !op.Before.Contains('~', StringComparison.Ordinal))
+                {
+                    registry.WriteString(GameFiles.LayersKey, op.Target, op.Before); // it was there, and empty: empty again
+                }
                 else
                 {
                     registry.WriteString(GameFiles.LayersKey, op.Target, string.Join(' ', rest));

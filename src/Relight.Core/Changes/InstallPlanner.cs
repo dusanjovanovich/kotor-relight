@@ -95,6 +95,12 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             refusals.Add("The game is in more than one Steam library. Say which one with --game-dir <folder>.");
         }
 
+        var settings = reader.InGame(game, profiles.Profile.IniName);
+        if (files.File.Exists(settings) && !IniEditor.IsPlainText(files.File.ReadAllBytes(settings)))
+        {
+            refusals.Add($"{profiles.Profile.IniName} is not a plain text file (it looks like it was saved as UTF-16 by an editor). Relight will not edit it in that form. Open it in Notepad, choose Save As with the encoding ANSI or UTF-8, then run this again.");
+        }
+
         if (state.Exe is not { Kind: ExeKind.Known, Supported: true })
         {
             refusals.Add($"The exe is not Steam's own ({state.Exe.Label}). Relight only changes a game it can identify. Steam's \"Verify integrity of game files\" restores the original.");
@@ -315,7 +321,10 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         if (size is not { IsAllowed: true })
         {
-            refusals.Add($"{size?.ToString() ?? "That"} is not a size Relight sets yet. Until the game's menus are rescaled (a later version) it is limited to {allowed}.");
+            var offered = ScreenSize.Allowed.Where(s => state.Display.Offers(s.Width, s.Height))
+                .OrderBy(s => state.Display.Current is { } current && current.Width == s.Width && current.Height == s.Height ? 1 : 0).ToList();
+            var hint = offered.Count == 0 ? " This screen offers none of them." : $" This screen offers {string.Join(" and ", offered)}: for example 'relight install --resolution {offered[^1]}'.";
+            refusals.Add($"{size?.ToString() ?? "That"} is not a size Relight sets. Version 1 sets {allowed} and nothing else.{hint}");
             return null;
         }
 
@@ -469,6 +478,15 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var name = reader.InGame(game, profiles.Profile.ExeName);
         var earlier = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.RegistryToken);
         var current = state.CompatibilityFlags;
+        // Windows offers three DPI overrides and they exclude each other. One the user chose
+        // themselves is theirs: adding ours next to it would leave the value contradicting itself.
+        var own = (current ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(t => t.Equals("DPIUNAWARE", StringComparison.OrdinalIgnoreCase) || t.Equals("GDIDPISCALING", StringComparison.OrdinalIgnoreCase));
+        if (own is not null && earlier is null)
+        {
+            notes.Add($"Windows already has a high-DPI setting of yours for {profiles.Profile.ExeName} ({own}); it is left as it is. If the game looks zoomed or blurred, choose 'Application' under Properties > Compatibility > Change high DPI settings.");
+            return;
+        }
+
         var before = earlier is not null ? earlier.Before : current;
         var after = StateReader.HasToken(current, GameFiles.DpiToken) ? current! : string.IsNullOrWhiteSpace(current) ? "~ " + GameFiles.DpiToken : current.TrimEnd() + " " + GameFiles.DpiToken;
         ops.Add(new JournalOp(OpKind.RegistryToken, name, before, after, null, GameFiles.DpiToken));

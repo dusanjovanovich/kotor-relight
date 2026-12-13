@@ -238,4 +238,86 @@ public class WaysOutTests
             }
         }
     }
+
+    [Fact]
+    public void A_settings_file_saved_as_utf16_is_refused_not_wrecked()
+    {
+        var game = FakeGame.Create();
+        var ini = game.InGame("swkotor.ini");
+        var utf16 = System.Text.Encoding.Unicode.GetPreamble().Concat(System.Text.Encoding.Unicode.GetBytes(FakeGame.Ini)).ToArray();
+        game.Files.File.WriteAllBytes(ini, utf16);
+        var rig = game.Rig();
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+
+        Assert.Contains(plan.Refusals, r => r.Contains("not a plain text file", StringComparison.Ordinal) && r.Contains("Save As", StringComparison.Ordinal));
+        Assert.Equal(utf16, game.Files.File.ReadAllBytes(ini));
+        Assert.True(IniEditor.IsPlainText(System.Text.Encoding.UTF8.GetBytes(FakeGame.Ini)));
+        Assert.True(IniEditor.IsPlainText([0xEF, 0xBB, 0xBF, (byte)'[', (byte)'a', (byte)']']));
+        Assert.False(IniEditor.IsPlainText([(byte)'a', 0, (byte)'b']));
+    }
+
+    [Theory]
+    [InlineData("~ DPIUNAWARE")]
+    [InlineData("~ GDIDPISCALING DPIUNAWARE")]
+    public void A_dpi_setting_the_user_chose_is_left_alone(string theirs)
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = theirs });
+        var rig = game.Rig();
+        var before = game.Snapshot();
+        var key = game.InGame("swkotor.exe");
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Contains(plan.Notes, n => n.Contains("left as it is", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Journal!.Ops, o => o.Kind == OpKind.RegistryToken);
+        rig.Engine.Install(plan);
+
+        Assert.Equal(theirs, game.Registry.ReadString(GameFiles.LayersKey, key));
+        rig.Uninstall();
+        Assert.Equal(theirs, game.Registry.ReadString(GameFiles.LayersKey, key));
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public void A_compatibility_value_that_was_there_and_empty_is_empty_again_after_uninstall()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = string.Empty });
+        var rig = game.Rig();
+        var key = game.InGame("swkotor.exe");
+
+        rig.Install();
+        Assert.Contains("HIGHDPIAWARE", game.Registry.ReadString(GameFiles.LayersKey, key), StringComparison.Ordinal);
+        rig.Uninstall();
+
+        Assert.Equal(string.Empty, game.Registry.ReadString(GameFiles.LayersKey, key));
+    }
+
+    [Fact]
+    public void A_screen_size_relight_does_not_set_gets_advice_that_can_be_followed()
+    {
+        var game = FakeGame.Create();
+        game.Display.Connect(new Relight.Core.Ports.DisplayMode(2560, 1440, 32, 60), new Relight.Core.Ports.DisplayMode(1920, 1080, 32, 60), new Relight.Core.Ports.DisplayMode(640, 480, 32, 60));
+        var rig = game.Rig();
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Native), "t");
+
+        var refusal = Assert.Single(plan.Refusals);
+        Assert.Contains("2560x1440 is not a size Relight sets", refusal, StringComparison.Ordinal);
+        Assert.Contains("relight install --resolution 1920x1080", refusal, StringComparison.Ordinal);
+        var followed = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1080)), "t");
+        Assert.Empty(followed.Refusals);
+    }
+
+    [Fact]
+    public void An_old_windows_mode_set_for_all_users_is_seen_by_doctor()
+    {
+        var game = FakeGame.Create();
+        game.Registry.Machine[GameFiles.LayersKey + "|" + game.InGame("swkotor.exe")] = "~ WINXPSP3";
+
+        var result = new Relight.Core.Doctor.CompatibilityModeCheck(game.Registry, game.Profiles).Run(game.Rig().Inspector.Inspect(null));
+
+        Assert.Equal(Relight.Core.Doctor.CheckStatus.Warn, result.Status);
+        Assert.Contains("for all users", result.Detail, StringComparison.Ordinal);
+        Assert.Contains("WINXPSP3", result.Detail, StringComparison.Ordinal);
+    }
 }

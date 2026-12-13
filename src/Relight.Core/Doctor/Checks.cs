@@ -121,7 +121,7 @@ public sealed class ConflictsCheck : IDoctorCheck
 }
 
 /// <summary>Is a Windows compatibility mode set on the exe? Those break in-memory patching.</summary>
-public sealed class CompatibilityModeCheck : IDoctorCheck
+public sealed class CompatibilityModeCheck(Ports.IRegistryStore registry, Ports.IGameProfileProvider profiles) : IDoctorCheck
 {
     private static readonly string[] ModePrefixes = ["WIN", "VISTA", "NT4", "WINSRV"];
 
@@ -133,10 +133,19 @@ public sealed class CompatibilityModeCheck : IDoctorCheck
 
     public CheckResult Run(GameState state)
     {
-        var modes = (state.CompatibilityFlags ?? string.Empty)
+        static List<string> Modes(string? flags) => [.. (flags ?? string.Empty)
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(token => ModePrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
+            .Where(token => ModePrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))];
+
+        // "Change settings for all users" in the same dialog writes to the machine-wide key.
+        var exe = state.Location.Path is null ? null : System.IO.Path.Combine(state.Location.Path, profiles.Profile.ExeName).Replace('/', System.IO.Path.DirectorySeparatorChar);
+        var forAll = exe is null ? [] : Modes(registry.ReadMachineString(Changes.GameFiles.LayersKey, exe));
+        if (forAll.Count > 0)
+        {
+            return new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe for all users of this PC: " + string.Join(", ", forAll) + ".", "Turn it off: right-click swkotor.exe > Properties > Compatibility > Change settings for all users (this needs an administrator; Relight never changes machine-wide settings). Old-Windows modes cause black screens with modern fixes.");
+        }
+
+        var modes = Modes(state.CompatibilityFlags);
         return modes.Count > 0
             ? new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe: " + string.Join(", ", modes) + ".", "Turn it off: right-click swkotor.exe > Properties > Compatibility. Old-Windows modes cause black screens with modern fixes.")
             : new CheckResult(Id, Title, CheckStatus.Pass, "No old-Windows compatibility mode is set.");
@@ -265,18 +274,24 @@ public sealed class ScreenCheck : IDoctorCheck
             return new CheckResult(Id, Title, CheckStatus.Skip, "No size is set in the game's settings yet.");
         }
 
+        // Advice may only name a size Relight would really set: one of its own that this screen offers.
+        var settable = ScreenSize.Allowed.Where(s => state.Display.Offers(s.Width, s.Height))
+            .OrderBy(s => state.Display.Current is { } now && now.Width == s.Width && now.Height == s.Height ? 1 : 0).ToList(); // the size in use now comes last = first choice
+        var widen = settable.Count == 0
+            ? "This screen offers none of the sizes Relight sets (" + string.Join(", ", ScreenSize.Allowed) + "); pick a size it offers in the game's options."
+            : $"Run 'relight install --resolution {settable[^1]}'" + (settable.Count > 1 ? $" (this screen also offers {string.Join(", ", settable.Take(settable.Count - 1))})." : ".");
         var wideSetUp = state.Relight.Wide == size.ToString();
         if (!state.Display.Offers(size.Width, size.Height))
         {
             return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which this screen does not offer. It will fall back to a small 4:3 size.", wideSetUp
-                ? "Connect the screen it was set up for, or run 'relight install --resolution native' for this one."
-                : "Pick a size this screen offers in the game's options, or run 'relight install --resolution native'.");
+                ? "Connect the screen it was set up for, or set a size for this one. " + widen
+                : "Pick a size this screen offers in the game's options. " + widen);
         }
 
         var fourByThree = size.Width * 3 == size.Height * 4 || size is { Width: 1280, Height: 1024 };
         if (!fourByThree && !wideSetUp)
         {
-            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which it only accepts with Relight's widescreen switched on. It will fall back to a small 4:3 size.", $"Run 'relight install --resolution {size}' if that is the size you want.");
+            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which it only accepts with Relight's widescreen switched on. It will fall back to a small 4:3 size.", size.IsAllowed ? $"Run 'relight install --resolution {size}' if that is the size you want." : $"{size} is not a size Relight sets. " + widen);
         }
 
         var rates = state.Display.RatesFor(size.Width, size.Height);

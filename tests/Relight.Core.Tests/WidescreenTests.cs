@@ -131,7 +131,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var before = game.Snapshot();
 
-        Assert.Contains(Plan(game, Exact(1366, 768)).Refusals, r => r.Contains("not a size Relight sets yet", StringComparison.Ordinal));
+        Assert.Contains(Plan(game, Exact(1366, 768)).Refusals, r => r.Contains("not a size Relight sets.", StringComparison.Ordinal));
         Assert.Contains(Plan(game, Exact(2560, 1440)).Refusals, r => r.Contains("1920x1080, 1920x1200, 3840x2160", StringComparison.Ordinal));
         Assert.Contains(Plan(game, Exact(3840, 2160)).Refusals, r => r.Contains("does not offer 3840x2160", StringComparison.Ordinal));
 
@@ -297,7 +297,8 @@ public class WidescreenTests
         game.Display.Connect(new DisplayMode(1920, 1080, 32, 60));
         var moved = Screen(game);
         Assert.Equal(CheckStatus.Warn, moved.Status);
-        Assert.Contains("--resolution native", moved.Advice, StringComparison.Ordinal);
+        Assert.Contains("relight install --resolution ", moved.Advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("native", moved.Advice, StringComparison.Ordinal);
 
         // A widescreen size typed into the ini by hand, without Relight's widescreen.
         var byHand = FakeGame.Create();

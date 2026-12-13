@@ -24,6 +24,13 @@ public sealed class IniEditor
         this.prefix = prefix;
     }
 
+    /// <summary>
+    /// False for a file this editor must not touch: one saved as UTF-16 (a two-byte mark at the
+    /// start) or holding zero bytes. Editing such a file as plain text would wreck it.
+    /// </summary>
+    public static bool IsPlainText(ReadOnlySpan<byte> file) =>
+        !(file.Length >= 2 && ((file[0] == 0xFF && file[1] == 0xFE) || (file[0] == 0xFE && file[1] == 0xFF))) && !file.Contains((byte)0);
+
     /// <summary>Reads a file's bytes. Every line keeps its own line ending.</summary>
     public static IniEditor Parse(byte[] file)
     {

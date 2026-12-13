@@ -66,6 +66,19 @@ public sealed partial class Redactor
 
     private void Add(string find, string put)
     {
+        // JSON writes letters outside ASCII as escapes (an accented e as a backslash, a u and four
+        // hex digits). A name must go in that spelling too.
+        var escaped = string.Concat(find.Select(c => c < 128 ? c.ToString() : "\\u" + ((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture)));
+        if (escaped != find)
+        {
+            AddOne(escaped, put);
+        }
+
+        AddOne(find, put);
+    }
+
+    private void AddOne(string find, string put)
+    {
         // The three words JSON itself is made of are never treated as a name.
         if (find is { Length: > 0 } && !Reserved.Contains(find, StringComparer.OrdinalIgnoreCase) && !swaps.Any(s => string.Equals(s.Find, find, StringComparison.OrdinalIgnoreCase)))
         {
