@@ -688,6 +688,7 @@ public class BehaviourTests
         game.Rig().Install();
         game.Add("relight/relight.log", "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n\r\nexit\r\n");
         game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddDays(-1)); // the session before the records below
 
         var none = await CliRunner.Run(game, ["verify", "--json"]); // JSON throughout: the text view wraps long lines
         Assert.Equal(0, none.ExitCode);
@@ -711,12 +712,58 @@ public class BehaviourTests
         Assert.Contains("no crash of the game", (await CliRunner.Run(game, ["verify", "--json"])).Out, StringComparison.Ordinal); // too old to matter
     }
 
+    private static void InstalledAt(FakeGame game, DateTime when) =>
+        game.Files.File.SetLastWriteTimeUtc(game.Files.Directory.EnumerateFiles(game.Files.Path.Combine(game.Environment.DataFolder, "games"), "journal.json", SearchOption.AllDirectories).Single(), when);
+
+    [Fact]
+    public async Task A_refusal_by_windows_from_before_the_loader_last_ran_is_over()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        InstalledAt(game, DateTime.UtcNow.AddDays(-3));
+        game.Add("relight/relight.log", GoodLog);
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddHours(-1));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "binkw32.dll", string.Empty));
+
+        var over = await CliRunner.Run(game, ["verify", "--json"]);
+
+        Assert.Equal(0, over.ExitCode);
+        using (var json = JsonDocument.Parse(over.Out))
+        {
+            var record = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "windows-record");
+            Assert.Equal("Pass", record.GetProperty("status").GetString());
+            Assert.StartsWith("Windows has recorded no crash of the game in the last seven days. On ", record.GetProperty("detail").GetString(), StringComparison.Ordinal);
+            Assert.EndsWith(" it refused to load binkw32.dll, but the loader has started since then, so that is over.", record.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        }
+
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), true, "binkw32.dll", string.Empty));
+        Assert.Equal(1, (await CliRunner.Run(game, ["verify", "--json"])).ExitCode); // refused after the loader last ran: still in force
+    }
+
+    [Fact]
+    public async Task The_heap_advice_follows_the_save_fix_as_it_was_when_the_game_crashed()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
+        InstalledAt(game, DateTime.UtcNow.AddMinutes(-1)); // installed (the fix switched on) after the crash below
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-5), false, "ntdll.dll", "c0000374"));
+
+        var result = await CliRunner.Run(game, ["verify", "--json"]);
+
+        Assert.Contains("memory bookkeeping damaged", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("--save-fix off", result.Out, StringComparison.Ordinal);
+        Assert.Contains("before the current install", result.Out, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice()
     {
         var game = FakeGame.Create();
         game.Rig().Install();
         await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
+        InstalledAt(game, DateTime.UtcNow.AddHours(-1)); // the crash below came after the install
         game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), false, "ntdll.dll", "c0000374"));
 
         var result = await CliRunner.Run(game, ["verify", "--json"]);

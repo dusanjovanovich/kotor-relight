@@ -268,8 +268,11 @@ happened in and whose it is:
 | `ntdll.dll`, `kernelbase.dll`, `kernel32.dll` | Windows; the fault only surfaced there |
 
 A crash is a `[warn]` with advice. Code `c0000374` means Windows found its memory bookkeeping
-damaged; with the save fix on, verify says to switch it off now. Windows refusing the loader or
-the graphics fix is a `[FAIL]` (see "Windows blocks the loader" below). Relight only reads this record.
+damaged; with the save fix on, verify says to switch it off now, unless the crash came before
+the current install (the setting may have been different then; verify says "before the current
+install"). Windows refusing the loader or the graphics fix is a `[FAIL]` (see "Windows blocks the
+loader" below) until the loader has started after it; from then on it is named as over. Relight
+only reads this record.
 
 ## 7. The options
 

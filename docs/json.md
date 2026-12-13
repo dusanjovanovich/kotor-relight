@@ -193,7 +193,8 @@ The ids of `verify`, in order: `install`, then, only when an install record can 
 `files`, `payload`, `backups`, `exe`, `settings`, `last-run`, `windows-record`. The last one
 ("Windows crash record") is `Skip` when not on Windows, `Pass` when Windows recorded no crash of
 the game in seven days, `Warn` for a crash (naming the file and whose it is) and `Fail` when
-Windows refused to load Relight's loader or the graphics fix.
+Windows refused to load Relight's loader or the graphics fix. A refusal older than the loader's
+latest log is over (the loader has run since): it is named in a `Pass`.
 
 ## `install`, `uninstall`, `restore`
 

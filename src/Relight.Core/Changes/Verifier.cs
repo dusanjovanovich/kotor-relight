@@ -55,14 +55,24 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         }
 
         var exe = profiles.Profile.ExeName;
-        var recent = crashes.Recent(exe, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7));
+        var all = crashes.Recent(exe, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7));
+
+        // A refusal is over once the loader has run after it: a refused start writes no log (H-C26).
+        var game = state.Location.Path;
+        var logTime = game is null ? null : LastWrite(reader.InGame(game, GameFiles.LoaderLog));
+        var installed = game is null ? null : LastWrite(files.Path.Combine(journals.FolderFor(game), "journal.json"));
+        var over = all.Where(r => r.Blocked && logTime > r.When).ToList();
+        var recent = all.Except(over).ToList();
+        static string When(CrashRecord record) => record.When.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         if (recent.Count == 0)
         {
-            return new CheckResult(id, title, CheckStatus.Pass, "Windows has recorded no crash of the game in the last seven days (as far as its log can be read).");
+            return new CheckResult(id, title, CheckStatus.Pass, over.Count == 0
+                ? "Windows has recorded no crash of the game in the last seven days (as far as its log can be read)."
+                : $"Windows has recorded no crash of the game in the last seven days. On {When(over[0])} it refused to load {over[0].Module}, but the loader has started since then, so that is over.");
         }
 
         var last = recent[0];
-        var when = last.When.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var when = When(last);
         var more = recent.Count > 1 ? $" ({recent.Count} records in seven days.)" : string.Empty;
         if (last.Blocked)
         {
@@ -79,12 +89,17 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
             : module is "ntdll.dll" or "kernelbase.dll" or "kernel32.dll" ? "Windows itself (the fault only surfaced there)"
             : "a file that is neither Relight's nor the game's";
         var heap = last.Code == "c0000374";
-        var detail = $"On {when} the game crashed in {last.Module} ({whose}), code {last.Code}{(heap ? ": Windows found its memory bookkeeping damaged" : string.Empty)}.{more}";
-        var advice = heap && state.Relight.SaveFix == 1
+        // The save fix as it was then: an install since the crash may have switched it (H-C26).
+        var before = installed is { } at && last.When < at;
+        var detail = $"On {when} the game crashed in {last.Module} ({whose}), code {last.Code}{(heap ? ": Windows found its memory bookkeeping damaged" : string.Empty)}{(before ? ", before the current install" : string.Empty)}.{more}";
+        var advice = heap && state.Relight.SaveFix == 1 && !before
             ? "The save fix is ON and this is the kind of damage a wrong save fix would do. Switch it off now ('relight install --save-fix off'), check your newest saves, and send 'relight report'."
             : "Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; " + (module == GameFiles.Proxy ? "this one is in Relight's loader." : "to compare, 'relight uninstall' and try the same place again.");
         return new CheckResult(id, title, CheckStatus.Warn, detail, advice);
     }
+
+    private DateTimeOffset? LastWrite(string path) =>
+        files.File.Exists(path) ? new DateTimeOffset(DateTime.SpecifyKind(files.File.GetLastWriteTimeUtc(path), DateTimeKind.Utc)) : null;
 
     private static CheckResult InstallState(GameState state)
     {

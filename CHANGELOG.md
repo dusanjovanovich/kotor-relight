@@ -20,6 +20,9 @@ their tags are never pushed.
   own reason with advice; the log's size-limit lines are not read as trouble, a panel count cut
   by the limit says so, and save-fix counts cut off by the limit of a start that did not exit
   are called missing.
+- "Windows crash record": a refusal of the loader older than the loader's latest log no longer
+  fails `verify` for seven days (the loader has run since); a heap crash from before the current
+  install no longer gets the "switch the save fix off" advice from today's setting (H-C26).
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
   counts at its end are no longer lost (H-C11).
 
