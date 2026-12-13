@@ -4,19 +4,21 @@ $ErrorActionPreference = 'Stop'
 $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 $script:Failures = [System.Collections.Generic.List[string]]::new()
 # What each step did, for artifacts/gates/<gate>/summary.json (read by agents instead of the scrollback).
-$script:Results = [System.Collections.Generic.List[object]]::new()
-$script:GateName = if ($MyInvocation.PSCommandPath) { [IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) } else { 'gate' }
-$script:OnlySteps = @()
+# The names start with Relight on purpose: the gate scripts share this scope, and PowerShell names are
+# not case-sensitive ($results in verify.ps1 once overwrote a list called Results).
+$script:RelightStepResults = [System.Collections.Generic.List[object]]::new()
+$script:RelightGateName = if ($MyInvocation.PSCommandPath) { [IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) } else { 'gate' }
+$script:RelightOnlySteps = @()
 
 # Runs only the named steps of this gate (for iterating on one failure). The last line then says so:
 # a run of some steps is never a pass of the gate.
 function Use-Only {
     param([string[]]$Names)
-    $script:OnlySteps = @($Names | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $script:RelightOnlySteps = @($Names | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
 
 function Get-GateFolder {
-    $folder = Join-Path $script:RepoRoot "artifacts/gates/$($script:GateName)"
+    $folder = Join-Path $script:RepoRoot "artifacts/gates/$($script:RelightGateName)"
     New-Item -ItemType Directory -Force $folder | Out-Null
     return $folder
 }
@@ -25,8 +27,8 @@ function Get-GateFolder {
 # Every step's full output goes to artifacts/gates/<gate>/<step>.log.
 function Step {
     param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Action)
-    if ($script:OnlySteps.Count -gt 0 -and $Name -notin $script:OnlySteps) {
-        $script:Results.Add([ordered]@{ name = $Name; status = 'not-run'; seconds = 0; log = $null; firstLines = $null })
+    if ($script:RelightOnlySteps.Count -gt 0 -and $Name -notin $script:RelightOnlySteps) {
+        $script:RelightStepResults.Add([ordered]@{ name = $Name; status = 'not-run'; seconds = 0; log = $null; firstLines = $null })
         return
     }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -54,17 +56,17 @@ function Step {
         $script:Failures.Add($Name)
     }
     $first = @(($output -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 12) -join "`n"
-    $script:Results.Add([ordered]@{ name = $Name; status = $status; seconds = $seconds; log = [IO.Path]::GetRelativePath($script:RepoRoot, $log); firstLines = $(if ($status -eq 'ok') { $null } else { $first }) })
+    $script:RelightStepResults.Add([ordered]@{ name = $Name; status = $status; seconds = $seconds; log = [IO.Path]::GetRelativePath($script:RepoRoot, $log); firstLines = $(if ($status -eq 'ok') { $null } else { $first }) })
 }
 
 # Writes artifacts/gates/<gate>/summary.json: the gate, whether it passed, and each step.
 function Write-Summary {
     $summary = [ordered]@{
-        gate = $script:GateName
-        passed = $script:Failures.Count -eq 0 -and $script:OnlySteps.Count -eq 0
-        only = $(if ($script:OnlySteps.Count -gt 0) { $script:OnlySteps } else { $null })
+        gate = $script:RelightGateName
+        passed = $script:Failures.Count -eq 0 -and $script:RelightOnlySteps.Count -eq 0
+        only = $(if ($script:RelightOnlySteps.Count -gt 0) { $script:RelightOnlySteps } else { $null })
         failed = @($script:Failures)
-        steps = @($script:Results)
+        steps = @($script:RelightStepResults)
     }
     $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path (Get-GateFolder) 'summary.json')
 }
@@ -77,8 +79,8 @@ function Complete {
         Write-Host ("{0}: FAILED ({1})" -f $Gate, ($script:Failures -join ', '))
         exit 1
     }
-    if ($script:OnlySteps.Count -gt 0) {
-        Write-Host ("{0}: the selected steps passed ({1}); this is not a pass of the whole gate" -f $Gate, ($script:OnlySteps -join ', '))
+    if ($script:RelightOnlySteps.Count -gt 0) {
+        Write-Host ("{0}: the selected steps passed ({1}); this is not a pass of the whole gate" -f $Gate, ($script:RelightOnlySteps -join ', '))
         exit 0
     }
     Write-Host ("{0}: passed" -f $Gate)
