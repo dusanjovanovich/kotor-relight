@@ -29,6 +29,12 @@ public static class GameFiles
     /// <summary>Written by the graphics fix each time the game starts.</summary>
     public const string FixLog = "logs/K1DriverCompat.log";
 
+    /// <summary>
+    /// The loader's log of an earlier start, kept (one generation) when install resets the crash
+    /// guard: the evidence of what went wrong must outlive the repair. The loader never reads it.
+    /// </summary>
+    public const string PreviousLog = "relight/relight.previous.log";
+
     /// <summary>The export by which Relight recognises its own loader.</summary>
     public const string MarkerExport = "RelightLoader";
 
@@ -45,6 +51,7 @@ public static class GameFiles
     public static readonly IReadOnlyList<string> RuntimeFiles =
     [
         LoaderLog,
+        PreviousLog,
         FixLog,
         "K1DriverCompat.ini",
         "K1DriverCompat.toml",

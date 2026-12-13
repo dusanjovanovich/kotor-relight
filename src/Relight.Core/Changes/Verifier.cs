@@ -145,6 +145,25 @@ public static class LastRun
                 : new CheckResult(id, title, CheckStatus.Warn, "The loader " + stopped, "Nothing was applied on that start. See relight\\relight.log in the game folder.");
         }
 
+        // The start that this very log describes began changing the game and never reported a good
+        // end. (A game still running is not judged: it may simply be younger than half a minute.)
+        var began = run.Lines.Contains("applying");
+        var ended = run.Lines.Contains("healthy") || run.Lines.Contains("exit");
+        if (began && !ended && !state.GameRunning)
+        {
+            var next = run.Strikes + 1;
+            return new CheckResult(id, title, next >= 2 ? CheckStatus.Fail : CheckStatus.Warn,
+                "The last start did not finish: the game ended within half a minute of starting, without a normal exit.",
+                next >= 2
+                    ? "That is the second time in a row. On the next start Relight's crash guard keeps every change out until you run 'relight install'. Before that, run 'relight report' so the log of what happened is kept. If it keeps happening: 'relight install --resolution off', or 'relight uninstall'."
+                    : "If you closed the game from Task Manager or Steam's Stop button, this is harmless. Either way the next start runs once without Relight's changes, and the one after tries again. 'relight report' collects the log.");
+        }
+
+        if (run.Strikes >= 2 && !began)
+        {
+            return new CheckResult(id, title, CheckStatus.Fail, "Relight is switched off by its crash guard: two starts in a row did not finish.", "Run 'relight report' (it keeps the logs), then 'relight install' to switch Relight back on. If it keeps happening: 'relight install --resolution off', or 'relight uninstall'.");
+        }
+
         var parts = new List<string>();
         var worries = new List<string>();
         Note(run.Lines, "k1dc", run.FixLoaded, "graphics fix loaded", parts, worries);

@@ -64,8 +64,15 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
             if (plan.ClearGuard)
             {
-                AtomicFile.Delete(files, reader.InGame(journal.GamePath, GameFiles.LoaderLog));
-                done.Add("Reset the crash guard");
+                // The crash guard reads relight.log. Moving it aside resets the guard and keeps
+                // the evidence for a report.
+                var log = reader.InGame(journal.GamePath, GameFiles.LoaderLog);
+                if (files.File.Exists(log))
+                {
+                    files.File.Move(log, reader.InGame(journal.GamePath, GameFiles.PreviousLog), overwrite: true);
+                }
+
+                done.Add($"Reset the crash guard (the log of the start that went wrong is kept as {GameFiles.PreviousLog.Replace('/', '\\')})");
             }
 
             journal = journal with { Phase = JournalPhase.Installing };
@@ -354,7 +361,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         // Without a record there is no telling which run-time files were the player's own: only the
         // loader's log, inside Relight's folder, is removed.
-        string[] keep = [.. GameFiles.RuntimeFiles.Where(f => f != GameFiles.LoaderLog), "logs"];
+        string[] keep = [.. GameFiles.RuntimeFiles.Where(f => f is not (GameFiles.LoaderLog or GameFiles.PreviousLog)), "logs"];
         return new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
     }
 

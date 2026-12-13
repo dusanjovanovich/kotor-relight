@@ -114,6 +114,7 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
         if (state.Location.Path is { } game)
         {
             Add(entries, redactor, "game/relight.log", reader.InGame(game, GameFiles.LoaderLog), "the loader's log of the last game start");
+            Add(entries, redactor, "game/relight.previous.log", reader.InGame(game, GameFiles.PreviousLog), "the loader's log of the start before the crash guard was last reset");
             Add(entries, redactor, "game/relight.cfg", reader.InGame(game, GameFiles.Config), "the loader's settings");
             Add(entries, redactor, "game/K1DriverCompat.log", reader.InGame(game, GameFiles.FixLog), "the graphics fix's log of the last game start");
             var folder = journals.FolderFor(game);

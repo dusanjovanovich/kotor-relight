@@ -157,7 +157,7 @@ public class SnapshotTests
         g =>
         {
             WideInstalledAndPlayed(g);
-            g.Add("relight/relight.log", "relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\ndone\r\n");
+            g.Add("relight/relight.log", "relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\ndone\r\nexit\r\n");
         },
         ["verify"]);
 

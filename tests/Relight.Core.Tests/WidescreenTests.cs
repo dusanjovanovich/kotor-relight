@@ -242,8 +242,8 @@ public class WidescreenTests
     }
 
     [Theory]
-    [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\ndone\r\n", CheckStatus.Warn, "too late")]
-    [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\ndone\r\n", CheckStatus.Warn, "did not report it")]
+    [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\ndone\r\nexit\r\n", CheckStatus.Warn, "too late")]
+    [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\ndone\r\nexit\r\n", CheckStatus.Warn, "did not report it")]
     [InlineData("relight-loader 2 strikes=1\r\nstopped: the last start did not finish; nothing is applied this time\r\ndone\r\n", CheckStatus.Warn, "did not finish")]
     [InlineData("relight-loader 2 strikes=2\r\nstopped: two starts in a row did not finish; switched off until 'relight install' is run\r\ndone\r\n", CheckStatus.Fail, "two starts in a row")]
     public void Trouble_at_the_last_start_is_reported_with_advice(string log, CheckStatus status, string says)
@@ -394,6 +394,57 @@ public class WidescreenTests
 
         Assert.Equal(reset, plan.ClearGuard);
         Assert.Equal(!reset, plan.NothingToDo);
+    }
+
+    [Theory]
+    [InlineData(0, false, CheckStatus.Warn, "harmless")]
+    [InlineData(1, false, CheckStatus.Fail, "second time in a row")]
+    [InlineData(0, true, CheckStatus.Pass, "")] // still running: too young to judge
+    public void A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair(int strikes, bool running, CheckStatus expected, string says)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var died = $"relight-loader 3 strikes={strikes} ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n";
+        game.Add("relight/relight.log", died);
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        if (running)
+        {
+            game.Processes.Running.Add("swkotor");
+        }
+
+        var check = LastRun.Check(rig.Inspector.Inspect(null));
+
+        Assert.Equal(expected, check.Status);
+        Assert.Contains(says, (check.Advice ?? string.Empty) + check.Detail, StringComparison.Ordinal);
+        if (running)
+        {
+            return;
+        }
+
+        Assert.Contains("did not finish", check.Detail, StringComparison.Ordinal);
+        var result = rig.Install(); // the repair: resets the guard
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.False(game.Files.File.Exists(game.InGame("relight/relight.log")));
+        Assert.Equal(died, game.Files.File.ReadAllText(game.InGame("relight/relight.previous.log")));
+        Assert.Contains(result.Done, d => d.Contains("relight.previous.log", StringComparison.Ordinal));
+
+        rig.Uninstall();
+        Assert.False(game.Files.Directory.Exists(game.InGame("relight"))); // the kept log goes with the rest
+    }
+
+    [Fact]
+    public void A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Add("relight/relight.log", "relight-loader 3 strikes=2 ui=on\r\nstopped: two starts in a row did not finish; switched off until 'relight install' is run\r\ndone\r\n\r\nexit\r\n");
+
+        var check = LastRun.Check(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Fail, check.Status);
+        Assert.Contains("relight install", check.Advice, StringComparison.Ordinal);
     }
 
     [Fact]
