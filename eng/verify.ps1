@@ -42,8 +42,9 @@ Step "coverage floor ($Floor%)" {
     $covered = 0; $valid = 0; $seen = @{}
     foreach ($file in Get-ChildItem $results -Filter *.xml) {
         foreach ($package in ([xml](Get-Content $file.FullName)).coverage.packages.package) {
-            # Shipped code only, and each assembly once (take the report that covers it best).
-            if ($package.name -notmatch '^(relight|Relight\.(Core|Infrastructure))') { continue }
+            # Shipped code only (the exact assembly names, case counts: Relight.TestKit is not shipped), and
+            # each assembly once (take the report that covers it best).
+            if ($package.name -cnotmatch '^(relight|Relight\.Core|Relight\.Infrastructure|Relight\.Infrastructure\.Windows)$') { continue }
             $lines = @($package.classes.class.lines.line)
             $hit = @($lines | Where-Object { [int]$_.hits -gt 0 }).Count
             if (-not $seen.ContainsKey($package.name) -or $seen[$package.name].Hit -lt $hit) {

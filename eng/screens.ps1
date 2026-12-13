@@ -5,7 +5,7 @@
 # at a fake PC. Look at every PNG before committing it.
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
-if (-not (Get-Command vhs -ErrorAction SilentlyContinue)) { Write-Output 'screens: skipped (vhs is not installed: brew install vhs)'; exit 0 }
+if (-not (Get-Command vhs -ErrorAction SilentlyContinue)) { Write-Output 'screens: SKIPPED (vhs is not installed: brew install vhs)'; exit 0 }
 dotnet build tests/Relight.Screens --nologo -v q | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'The screenshot driver did not build.' }
 $failed = $false

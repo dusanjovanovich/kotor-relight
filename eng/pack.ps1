@@ -12,6 +12,12 @@
 param([string]$Runtime = 'win-x64', [string]$Output = 'artifacts/release')
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
+# The output folder is deleted and made again: it must be a folder inside artifacts/, never any path.
+$artifacts = [IO.Path]::GetFullPath((Join-Path $RepoRoot 'artifacts')) + [IO.Path]::DirectorySeparatorChar
+if (-not [IO.Path]::GetFullPath($Output, $RepoRoot).StartsWith($artifacts, [StringComparison]::OrdinalIgnoreCase)) {
+    Write-Host "pack: -Output must be a folder inside artifacts/ (it is deleted first); '$Output' is not."
+    exit 2
+}
 $stage = Join-Path $Output 'stage'
 $packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
 

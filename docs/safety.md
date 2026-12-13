@@ -36,7 +36,7 @@ code (not another mod's proxy), and every function it offers must be one Relight
 
 *Enforced by:* `GameTests.One_changed_byte_makes_the_exe_unknown`; `ChangeTests.Install_refuses_and_touches_nothing`
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E
-test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `all_sites_stock`
+test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `group_is_stock`
 (exercised by `eng/loader-run.ps1`, scenario "one site is one byte off"; written, not yet run).
 
 ### 2. Read-only means read-only

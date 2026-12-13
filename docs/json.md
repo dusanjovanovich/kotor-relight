@@ -218,7 +218,7 @@ latest log is over (the loader has run since): it is named in a `Pass`.
 | `nothing-to-do` | 0 | The PC is already in the wanted state |
 | `dry-run` | 0 | `--dry-run`: the plan only; nothing was changed |
 | `refused` | 3 | Nothing was changed: see `refusals`, or stderr (not confirmed; another Relight is working on this game) |
-| `cancelled` | 130 | The question was answered with no. Cannot happen with `--json`, which never asks |
+| `cancelled` | 130 | The question was answered with no (never with `--json`, which never asks), or Ctrl+C stopped the copy of the saves before the game folder was touched (also with `--json`) |
 | `rolled-back` | 1 | A step failed and every change was undone |
 | `incomplete` | 4 | Something could not be put back; see `problems`. The record is kept, and the command can be run again |
 
