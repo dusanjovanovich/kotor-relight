@@ -695,6 +695,33 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_crash_file_never_overwrites_an_earlier_one_from_the_same_second()
+    {
+        // M5e A3: the crash file is created new, under a name not taken yet.
+        var game = FakeGame.Create();
+        game.Lock.Fault = new InvalidOperationException("thought impossible");
+        var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        var now = DateTimeOffset.Now;
+        var planted = Enumerable.Range(0, 3).Select(s => game.Files.Path.Combine(logs, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"crash-{now.AddSeconds(s):yyyyMMdd-HHmmss}.txt"))).ToList();
+        foreach (var file in planted)
+        {
+            game.Files.AddFile(file, new System.IO.Abstractions.TestingHelpers.MockFileData("an earlier crash"));
+        }
+
+        var result = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(70, result.ExitCode);
+        foreach (var file in planted)
+        {
+            Assert.Equal("an earlier crash", await game.Files.File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+        }
+
+        var written = Assert.Single(game.Files.Directory.GetFiles(logs, "crash-*.txt"), f => !planted.Contains(f));
+        Assert.Contains("InvalidOperationException", await game.Files.File.ReadAllTextAsync(written, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        Assert.Contains(game.Files.Path.GetFileName(written), result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task In_json_mode_an_error_is_an_object_too()
     {
         var game = FakeGame.Create();

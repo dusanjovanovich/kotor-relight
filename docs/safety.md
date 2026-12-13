@@ -371,13 +371,14 @@ against a stand-in record. The real reading has never run.
 ### 9c. A fault in Relight itself
 
 Anything Relight did not expect ends in one sentence, not a stack trace: exit code 70, and the
-details in `logs\crash-<time>.txt` in its data folder, with the user's and the PC's names taken
-out. A file in use or a folder Relight may not write is exit code 1 with advice. In `--json` mode
+details in `logs\crash-<time>.txt` in its data folder (created new: an earlier file of the same
+second is never overwritten, the next gets `-2`), with the user's and the PC's names taken out. A file in use or a folder Relight may not write is exit code 1 with advice. In `--json` mode
 the same is printed as an `error` object ([json.md](json.md)). Relight's own logs and crash files
 older than 30 days are deleted when it next writes its log.
 
 *Enforced by:* `BehaviourTests.A_fault_in_relight_itself_writes_a_crash_file_without_names_and_exits_70`
-and `In_json_mode_an_error_is_an_object_too` (seen to fail with the handler removed).
+and `In_json_mode_an_error_is_an_object_too` (seen to fail with the handler removed),
+`A_crash_file_never_overwrites_an_earlier_one_from_the_same_second`.
 
 ### 9a. The screen is asked before the game's size is written
 

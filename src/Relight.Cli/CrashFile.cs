@@ -17,7 +17,6 @@ internal static class CrashFile
             var redactor = new Redactor(host.Environment);
             var now = host.Clock.GetLocalNow();
             var folder = host.Files.Path.Combine(host.Environment.DataFolder, "logs");
-            var path = host.Files.Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"crash-{now:yyyyMMdd-HHmmss}.txt"));
             var text = new StringBuilder();
             text.AppendLine(CultureInfo.InvariantCulture, $"Relight {host.Version}{(host.Commit.Length == 0 ? string.Empty : " (commit " + host.Commit + ")")} failed unexpectedly on {now:yyyy-MM-dd HH:mm:ss}.");
             text.AppendLine(CultureInfo.InvariantCulture, $"Command: relight {string.Join(' ', args)}");
@@ -25,8 +24,25 @@ internal static class CrashFile
             text.AppendLine();
             text.AppendLine(error.ToString());
             host.Files.Directory.CreateDirectory(folder);
-            host.Files.File.WriteAllText(path, redactor.Clean(text.ToString()));
-            return path;
+            var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(redactor.Clean(text.ToString()));
+
+            // Created new, under a name not taken yet: an earlier crash in the same second is never overwritten (M5e A3).
+            for (var n = 1; n <= 100; n++)
+            {
+                var path = host.Files.Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"crash-{now:yyyyMMdd-HHmmss}{(n == 1 ? string.Empty : "-" + n)}.txt"));
+                try
+                {
+                    using var stream = host.Files.FileStream.New(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    stream.Write(bytes);
+                    return path;
+                }
+                catch (IOException) when (host.Files.File.Exists(path))
+                {
+                    // taken: the next name
+                }
+            }
+
+            return null;
         }
 #pragma warning disable CA1031 // Reporting a failure must not fail.
         catch (Exception)

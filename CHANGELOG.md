@@ -31,6 +31,8 @@ their tags are never pushed.
   a link and never touches what it points to (before, read-only flags were cleared through it).
 - A record whose registry change names anything but the game's exe exactly (another program in
   the game folder, say) is not believed; before, any file in the game folder passed.
+- A crash file is created new and never overwrites an earlier one written in the same second
+  (the next is named `crash-<time>-2.txt`).
 
 ### Changed
 
