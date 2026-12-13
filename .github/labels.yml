@@ -1,6 +1,7 @@
-# The labels this repository uses. GitHub does not read this file: it is the list to create by
-# hand, once, with `gh label create` (docs/publishing.md). `bug` and `idea` are set by the issue
-# forms; `dependencies` is set by Dependabot. Colours are six hex digits without the #.
+# The labels this repository uses. GitHub does not read this file: `pwsh eng/setup-repo.ps1 -Apply`
+# creates or updates each one (one "- name:" line, then "  color:" and "  description:"). `bug` and
+# `idea` are set by the issue forms; `dependencies` is set by Dependabot. Colours are six lowercase
+# hex digits without the #.
 - name: bug
   color: d73a4a
   description: Something does not work
