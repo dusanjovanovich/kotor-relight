@@ -31,6 +31,40 @@ public class DoctorTests
     }
 
     [Fact]
+    public void A_virtualstore_copy_of_the_settings_saves_or_relight_is_named_with_its_folder()
+    {
+        var game = FakeGame.Create();
+        var local = game.Files.Path.Combine(game.Root, "Users", "Jane", "AppData", "Local");
+        game.Environment.Variables["LOCALAPPDATA"] = local;
+        var check = new VirtualStoreCheck(game.Files, game.Environment, game.Profiles);
+        var state = game.Rig().Inspector.Inspect(null);
+        Assert.Equal(new CheckResult("virtualstore", "VirtualStore", CheckStatus.Pass, "No copies of the game's files in Windows' VirtualStore."), check.Run(state));
+
+        // The game folder without its drive, under VirtualStore.
+        var store = game.Files.Path.Combine(local, "VirtualStore", game.GameFolder[game.Files.Path.GetPathRoot(game.GameFolder)!.Length..]);
+        game.Files.Directory.CreateDirectory(game.Files.Path.Combine(store, "saves", "000001 - Game1"));
+        game.Files.File.WriteAllText(game.Files.Path.Combine(store, "swkotor.ini"), "[Graphics Options]\nWidth=640\n");
+        game.Files.Directory.CreateDirectory(game.Files.Path.Combine(store, "relight"));
+
+        var result = check.Run(state);
+
+        Assert.Equal(CheckStatus.Warn, result.Status);
+        Assert.Equal($"Windows keeps its own copies of swkotor.ini, saves, relight in {store}. The game may read those instead of the ones in the game folder, so settings, saves or Relight's files there win over what Relight installed.", result.Detail);
+        Assert.Equal("Do not delete that folder blindly: your newest saves may be there. Copy what you want to keep from it into the game folder, then move the VirtualStore folder away and start the game. See the user guide, \"VirtualStore\".", result.Advice);
+    }
+
+    [Fact]
+    public void Virtualstore_is_skipped_where_there_is_no_local_app_data()
+    {
+        var game = FakeGame.Create();
+        game.Environment.Variables.Remove("LOCALAPPDATA");
+
+        var result = new VirtualStoreCheck(game.Files, game.Environment, game.Profiles).Run(game.Rig().Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Skip, result.Status);
+    }
+
+    [Fact]
     public void No_game_fails_once_and_skips_the_rest()
     {
         var report = Run(new FakeGameOptions { NoSteam = true });
