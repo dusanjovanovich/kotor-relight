@@ -20,6 +20,8 @@
  *         corrupt   one site is one byte off: expects none, after the full wait
  *         wide      expects the size check to accept 1920x1200 and no longer 800x600
  *         late      the game's first call comes long after unwrapping: the gate is missed
+ *         ui        expects the interface scaler: a pretend 640x480 panel with three controls is
+ *                   scaled by two exactly once, a pretend font is doubled, the credits font is not
  * Exit code: number of failed expectations. */
 #include "../loader/win.h"
 #include "../loader/rl.h"
@@ -32,7 +34,7 @@ IMPORT const char *WINAPI BinkGetError(void);
 
 /* The arena: writable, executable memory inside the image that covers every address used below.
  * Its size is chosen so the whole image is exactly 0x4C3000 (eng/native.ps1 checks). */
-#define ARENA_SIZE 0x4BE000
+#define ARENA_SIZE 0x4BC000
 #pragma section(".game", read, write, execute)
 __declspec(allocate(".game")) volatile u8 arena[ARENA_SIZE] = { 0 };
 
@@ -138,6 +140,32 @@ static void unwrap(int corrupt)
     for (i = 0; i < (int)rl_memfix.count; i++) {
         put(rl_memfix.sites[i].va, rl_memfix.sites[i].orig, rl_memfix.sites[i].orig_len);
     }
+
+    /* The interface: every place the scaler patches gets its original bytes, and the three
+     * places it hooks get just enough code around them to be called from C.
+     *   0040B8F0  (panel finished loading)  <original 7 bytes> / pop esi / ret        ecx = panel
+     *   0040A680  (panel starts loading)    <original 6 bytes> / ret 4                ecx = panel, [esp+4] = name
+     *   00422CA8  push edi / mov edi,[esp+8] / sub esp,3000h / ... 00422CC1 <original 7 bytes>
+     *             / add esp,3000h / pop edi / ret                                     the argument = texture
+     *             (the original bytes read far up the stack, so the stack is made deep first) */
+    {
+        static const struct rl_group *const groups[4] = { &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames };
+        static const u8 stop_tail[] = { 0x5E, 0xC3 };
+        static const u8 start_tail[] = { 0xC2, 0x04, 0x00 };
+        static const u8 font_head[] = { 0x57, 0x8B, 0x7C, 0x24, 0x08, 0x81, 0xEC, 0x00, 0x30, 0x00, 0x00,
+            0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        static const u8 font_tail[] = { 0x81, 0xC4, 0x00, 0x30, 0x00, 0x00, 0x5F, 0xC3 };
+        int g;
+        for (g = 0; g < 4; g++) {
+            for (i = 0; i < (int)groups[g]->count; i++) {
+                put(groups[g]->sites[i].va, groups[g]->sites[i].orig, groups[g]->sites[i].orig_len);
+            }
+        }
+        put(0x0040B8F7, stop_tail, sizeof stop_tail);
+        put(0x0040A686, start_tail, sizeof start_tail);
+        put(0x00422CA8, font_head, sizeof font_head);
+        put(0x00422CC8, font_tail, sizeof font_tail);
+    }
     if (corrupt) {
         u8 wrong = (u8)(rl_memfix.sites[3].orig[1] ^ 0x01);
         put(rl_memfix.sites[3].va + 1, &wrong, 1);
@@ -145,10 +173,90 @@ static void unwrap(int corrupt)
     FlushInstructionCache(GetCurrentProcess(), (const void *)arena, ARENA_SIZE);
 }
 
+/* ---- A pretend panel, three controls, a manager, and two pretend fonts, laid out as the notes
+ * say the game's are (see native/loader/ui.c). */
+static u8 panel[0x60], manager[0x80], control[3][0x40], texture[2][0xB0];
+static u32 list[3], font[2][12];
+static u32 set_calls;
+
+static void __fastcall fake_set_extent(void *self, void *unused, const int *rect)
+{
+    (void)unused;
+    rl_copy((u8 *)self + 4, (const u8 *)rect, 16);
+    set_calls++;
+}
+
+static u32 table[2];    /* a control's function table: slot 1 = set rectangle */
+
+static void word(u8 *at, u32 value)
+{
+    at[0] = (u8)value; at[1] = (u8)(value >> 8); at[2] = (u8)(value >> 16); at[3] = (u8)(value >> 24);
+}
+
+static u32 read(const u8 *at)
+{
+    return (u32)at[0] | ((u32)at[1] << 8) | ((u32)at[2] << 16) | ((u32)at[3] << 24);
+}
+
+static void make_panel(void)
+{
+    static const char name0[] = "fnt_d16x16b", name1[] = "fnt_creditsa";
+    u32 i;
+    table[1] = (u32)fake_set_extent;
+    word(panel + 0x0C, 640); word(panel + 0x10, 480);
+    word(panel + 0x18, (u32)manager); word(panel + 0x20, (u32)list); word(panel + 0x24, 3);
+    panel[0x44] = 2;
+    manager[0x6C] = 0x80; manager[0x6D] = 0x07;     /* 1920 */
+    manager[0x6E] = 0xB0; manager[0x6F] = 0x04;     /* 1200 */
+    for (i = 0; i < 3; i++) {
+        list[i] = (u32)control[i];
+        word(control[i], (u32)table);
+        word(control[i] + 0x04, 10 + i); word(control[i] + 0x08, 20); word(control[i] + 0x0C, 100); word(control[i] + 0x10, 30);
+        word(control[i] + 0x34, (u32)panel);
+    }
+    for (i = 0; i < 2; i++) {
+        word(texture[i] + 0x38, (u32)font[i]);
+        font[i][0] = 256;
+        font[i][1] = 0x3E23D70A;    /* 0.16 */
+        font[i][3] = 0x4023D70A;    /* 2.56 */
+    }
+    rl_copy(texture[0] + 0x98, (const u8 *)name0, sizeof name0);
+    rl_copy(texture[1] + 0x98, (const u8 *)name1, sizeof name1);
+}
+
+static void check_interface(int ui)
+{
+    static const char layout[16] = "inventory";
+    make_panel();
+    say(ui ? "fakegame: expecting the interface scaler\r\n" : "fakegame: expecting the interface untouched\r\n");
+    expect(ui ? "the centring width is 1280" : "the centring width is 640", read((const u8 *)0x0040AA65), ui ? 1280u : 640u);
+    expect(ui ? "the mouse offset is -960" : "the mouse offset is -480", read((const u8 *)0x0040B6DA), ui ? 0xFFFFFC40u : 0xFFFFFE20u);
+    expect(ui ? "item rows are 112 high" : "item rows are 56 high", read((const u8 *)0x006B4FA9), ui ? 112u : 56u);
+
+    ((void (__fastcall *)(void *, void *, const char *))0x0040A680)(panel, 0, layout);   /* must simply return */
+    ((void (__fastcall *)(void *))0x0040B8F0)(panel);
+    expect(ui ? "three controls were given new rectangles" : "no control was touched", set_calls, ui ? 3u : 0u);
+    expect(ui ? "a control is twice as wide" : "a control keeps its width", read(control[2] + 0x0C), ui ? 200u : 100u);
+    expect(ui ? "a control is twice as far from the left" : "a control keeps its place", read(control[2] + 0x04), ui ? 24u : 12u);
+    expect(ui ? "the panel is 1280 wide" : "the panel is 640 wide", read(panel + 0x0C), ui ? 1280u : 640u);
+    ((void (__fastcall *)(void *))0x0040B8F0)(panel);
+    expect("a second call changes nothing more", set_calls, ui ? 3u : 0u);
+
+    ((void (__cdecl *)(void *))0x00422CA8)(texture[0]);
+    ((void (__cdecl *)(void *))0x00422CA8)(texture[1]);
+    expect(ui ? "the font is twice as high" : "the font keeps its height", font[0][1], ui ? 0x3EA3D70Au : 0x3E23D70Au);
+    expect(ui ? "its texture width doubled with it" : "its texture width is unchanged", font[0][3], ui ? 0x40A3D70Au : 0x4023D70Au);
+    ((void (__cdecl *)(void *))0x00422CA8)(texture[0]);
+    expect("the same font is not scaled again", font[0][1], ui ? 0x3EA3D70Au : 0x3E23D70Au);
+    expect("the credits font is left alone", font[1][1], 0x3E23D70A);
+}
+
 typedef u32 (__cdecl *fn1)(u32);
 typedef u32 (__cdecl *fn2)(u32, u32);
 
-static void game_main(void);
+/* Never inlined: the game's own code must stay in ".text", apart from the wrapper in ".bind",
+ * or its first call would not come from where the start gate looks for it. */
+__declspec(noinline) static void game_main(void);
 
 /* Steam's wrapper, played by us: it runs from ".bind", uses Windows functions the game also
  * imports, unwraps the game and jumps into it. */
@@ -164,7 +272,7 @@ __declspec(code_seg(".bind")) void Entry(void)
     game_main();
 }
 
-static void game_main(void)
+__declspec(noinline) static void game_main(void)
 {
     const char *line = GetCommandLineA();   /* the game's own first call: the gate holds it here */
     int corrupt = has(line, "corrupt");
@@ -217,6 +325,7 @@ static void game_main(void)
         expect("triangle bin: a different buffer is still freed", last_freed, 0x00CCCC00);
         expect("free was called four times", free_count, 4);
     }
+    check_interface(has(line, "ui"));
     say(failures == 0 ? "fakegame: PASS\r\n" : "fakegame: FAIL\r\n");
     ExitProcess((unsigned int)failures);
 }

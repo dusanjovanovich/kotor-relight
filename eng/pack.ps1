@@ -39,7 +39,7 @@ Step 'zip and checksums' {
     if (Test-Path 'native/build/selftest/fakegame.exe') {
         $self = Join-Path $Output 'selftest'
         Copy-Item -Recurse native/build/selftest $self
-        Copy-Item native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/SELFTEST-README.txt $self
+        Copy-Item native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-ui.cmd, native/testgame/SELFTEST-README.txt $self
         Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $Output "relight-selftest-$version-win-x86.zip")
         Remove-Item -Recurse -Force $self
     }

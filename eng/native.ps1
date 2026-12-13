@@ -116,6 +116,7 @@ $checks = [ordered]@{
     'fake game imports the decorated Bink name'          = $game -match 'Symbol: _BinkGetError@0'
     'fake game imports the calls the start gate watches' = $game -match 'Symbol: GetCommandLineA' -and $game -match 'Symbol: GetVersion'
     'fake game starts in .bind, its code is section one' = $entryInBind -and $firstSection -eq '.text'
+    'the fake wrapper in .bind is small (game code not inlined into it)' = $bind -and $bind.Size -lt 0x1000
 }
 $failed = $checks.GetEnumerator() | Where-Object { -not $_.Value }
 $checks.GetEnumerator() | ForEach-Object { Write-Output ("  {0} {1}" -f $(if ($_.Value) { 'ok  ' } else { 'FAIL' }), $_.Key) }
