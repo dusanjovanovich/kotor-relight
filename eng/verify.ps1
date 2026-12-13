@@ -46,7 +46,7 @@ Step 'no stray snapshots' {
     $received = Get-ChildItem -Recurse -Filter '*.received.txt' tests
     if ($received) { throw "Unreviewed snapshot output: $($received.Name -join ', ')" }
 }
-Step 'hook tests' { & "$PSScriptRoot/hooks-test.ps1" }
+Step 'hook tests' { & "$PSScriptRoot/hooks-test.ps1" -Full }
 Step 'dependency audit' {
     $report = dotnet list Relight.slnx package --vulnerable --include-transitive 2>&1 | Out-String
     if ($report -match 'has the following vulnerable packages') { throw $report }
