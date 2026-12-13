@@ -2,13 +2,22 @@
 # Builds and checks the native side:
 #   1. unit tests of the loader's portable parts, on this machine;
 #   2. the loader (binkw32.dll) for 32-bit Windows with clang + lld-link, no Windows SDK, no C runtime;
-#   3. a stand-in game, video library and graphics fix for testing the loader (eng/wine-test.ps1);
+#   3. a stand-in game, video library and graphics fix for testing the loader (eng/loader-run.ps1);
 #   4. inspection: exactly the exports and imports we wrote, and nothing else.
 # The finished loader is copied to artifacts/payload/, where the .NET build picks it up.
-# On a machine without LLVM steps 2-4 are skipped with a message; CI's Windows job builds the
-# same sources with Microsoft's compiler.
+# On a machine without LLVM steps 2-4 are skipped with a message, and the tool is then a
+# developer build that cannot install anything.
+#   pwsh eng/native.ps1               build, inspect, compare with native/LOADER.lock
+#   pwsh eng/native.ps1 -UpdateLock   the loader was changed on purpose: record its new fingerprint
+#   $env:RELIGHT_LLVM_BIN = 'dir'     where clang, lld-link and the llvm tools are
+#   $env:RELIGHT_REQUIRE_NATIVE = '1' no skipping: a missing tool or another compiler version fails (CI, releases)
+param([switch]$UpdateLock)
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
+$required = $env:RELIGHT_REQUIRE_NATIVE -eq '1'
+# Whatever happens below, an old loader must never be left where the .NET build would pick it up.
+Remove-Item -Recurse -Force (Join-Path $RepoRoot 'artifacts/payload') -ErrorAction SilentlyContinue
+if ($env:RELIGHT_LLVM_BIN) { $env:PATH = "$env:RELIGHT_LLVM_BIN$([IO.Path]::PathSeparator)$env:PATH" }
 foreach ($prefix in '/opt/homebrew/opt/llvm/bin', '/opt/homebrew/opt/lld/bin', '/usr/local/opt/llvm/bin', '/usr/local/opt/lld/bin') {
     if (Test-Path $prefix) { $env:PATH = "$prefix$([IO.Path]::PathSeparator)$env:PATH" }
 }
@@ -27,12 +36,16 @@ if (Get-Command cc -ErrorAction SilentlyContinue) {
         "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
     Run "$hostOut/host_tests" @($pinned)
 } else {
-    Write-Output 'native: host tests skipped (no C compiler)'
+    Write-Output 'native: host tests SKIPPED (no C compiler called cc on this machine)'
 }
 
 $tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump'
 $missing = $tools | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
-if ($missing) { Write-Output "native: cross-build SKIPPED (not installed: $($missing -join ', ')). Install with: brew install llvm lld"; exit 0 }
+if ($missing) {
+    Write-Output "native: cross-build SKIPPED (not installed: $($missing -join ', ')). Install with: brew install llvm lld"
+    if ($required) { Write-Output 'native: FAILED, because this run must build the loader (RELIGHT_REQUIRE_NATIVE=1).'; exit 1 }
+    exit 0
+}
 
 $out = Join-Path $RepoRoot 'native/build/x86-clang'
 Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
@@ -133,6 +146,31 @@ Copy-Item "$out/relight_bink.dll" $self
 Copy-Item "$out/fakeasi.dll" "$self/relight/k1-modern-driver-compatibility.asi"
 Set-Content "$self/relight/relight.cfg" "enabled=1`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline
 Set-Content "$self/swkotor.ini" "[Graphics Options]`r`nWidth=1920`r`nHeight=1200`r`n" -NoNewline
+
+# The loader's identity. A release carries exactly the loader that was reviewed and tested, so its
+# fingerprint is written down (native/LOADER.lock) together with the compiler version that
+# produces it. A different fingerprint from the same compiler means the source changed: that
+# must be a decision (-UpdateLock), never an accident.
+$lockFile = Join-Path $RepoRoot 'native/LOADER.lock'
+$llvm = if ((clang --version | Select-Object -First 1) -match 'version (\d+\.\d+\.\d+)') { $Matches[1] } else { 'unknown' }
+if ($UpdateLock) {
+    Set-Content $lockFile "sha256=$first`nllvm=$llvm"
+    Write-Output "native: native/LOADER.lock updated ($first, LLVM $llvm)"
+}
+$lock = @{}
+if (Test-Path $lockFile) { Get-Content $lockFile | ForEach-Object { if ($_ -match '^(\w+)=(.+)$') { $lock[$Matches[1]] = $Matches[2].Trim() } } }
+$official = $lock['sha256'] -eq $first
+if (-not $official) {
+    if ($lock['llvm'] -eq $llvm) {
+        Write-Output "  FAIL the loader is the one in native/LOADER.lock"
+        Write-Output "native: built $first, the lock says $($lock['sha256']). If the loader was changed on purpose, run: pwsh eng/native.ps1 -UpdateLock"
+        exit 1
+    }
+    Write-Output "native: this loader was built with LLVM $llvm; the lock is for LLVM $($lock['llvm']). It is a developer build, not the release loader."
+    if ($required) { Write-Output 'native: FAILED, because this run must produce the release loader (RELIGHT_REQUIRE_NATIVE=1).'; exit 1 }
+} else {
+    Write-Output '  ok   the loader is the one in native/LOADER.lock'
+}
 
 # The payload for the .NET build.
 $payload = Join-Path $RepoRoot 'artifacts/payload'

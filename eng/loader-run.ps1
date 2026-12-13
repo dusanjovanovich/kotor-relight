@@ -3,18 +3,24 @@
 # On Windows the programs run directly; elsewhere they need Wine (a 32-bit capable build).
 # Where neither is available the test says SKIPPED and succeeds, so it never hides as a pass.
 # Only our own stand-ins run here: never the real game, never Synchro's file.
-#   pwsh eng/wine-test.ps1            run every scenario
+# It has never run on the development Mac. Its first real run is on a Windows machine.
+#   pwsh eng/loader-run.ps1            run every scenario
+#   $env:RELIGHT_REQUIRE_NATIVE = '1'  on Windows: not being able to run is a failure
 #   $env:RELIGHT_WINE = '/path/wine'  use this Wine
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 $self = Join-Path $RepoRoot 'native/build/selftest'
-if (-not (Test-Path "$self/fakegame.exe")) { Write-Output 'wine-test: SKIPPED (no test folder; run eng/native.ps1 with LLVM installed first)'; exit 0 }
+if (-not (Test-Path "$self/fakegame.exe")) {
+    Write-Output 'loader-run: SKIPPED (no test folder; run eng/native.ps1 with LLVM installed first)'
+    if ($IsWindows -and $env:RELIGHT_REQUIRE_NATIVE -eq '1') { Write-Output 'loader-run: FAILED, because this run must execute the loader (RELIGHT_REQUIRE_NATIVE=1).'; exit 1 }
+    exit 0
+}
 
 $wine = $null
 if (-not $IsWindows) {
     $candidates = @($env:RELIGHT_WINE, 'wine', 'wine64', '/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine') | Where-Object { $_ }
     $wine = $candidates | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
-    if (-not $wine) { Write-Output 'wine-test: SKIPPED (no Wine on this machine; the loader has NOT been run here)'; exit 0 }
+    if (-not $wine) { Write-Output 'loader-run: SKIPPED (no Wine on this machine; the loader has NOT been run here)'; exit 0 }
 }
 
 $work = Join-Path $RepoRoot 'native/build/selftest-run'
@@ -64,4 +70,4 @@ Scenario 'scaler asked for but the gate was missed: nothing of it applied' 'patc
 Scenario 'the settings file asks for another size: the scaler stays out' 'patched wide' { Set-Content $cfg $uiCfg -NoNewline; Set-Content "$work/swkotor.ini" "[Graphics Options]`r`nWidth=1024`r`nHeight=768`r`n" -NoNewline } @('wide applied 1920x1200', 'ui not applied: swkotor.ini does not ask for 1920x1200') $true
 Scenario 'the game died with the scaler in: only the scaler stays off' 'patched wide' { Set-Content $cfg $uiCfg -NoNewline; Set-Content "$work/relight/relight.log" "relight-loader 3 strikes=0 ui=on`r`napplying`r`napplying ui`r`n" -NoNewline } @('ui=off', 'wide applied 1920x1200', 'ui skipped') $true
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-Complete 'wine-test'
+Complete 'loader-run'

@@ -1,58 +1,142 @@
 #!/usr/bin/env pwsh
-# Builds the portable Windows zip: one self-contained exe plus the licence files, and a second
-# small zip with the loader self-test (a stand-in game; see docs/testing.md).
-# The exe carries the loader built by eng/native.ps1; without it there is nothing to release.
+# Builds what a release consists of, into artifacts/release/:
+#   relight-<version>-win-x64.zip             the tool: one self-contained exe plus licence files
+#   relight-selftest-<version>-win-x86.zip    the loader self-test (a stand-in game; no game needed)
+#   relight-diag-saveleak-<version>-win-x86.zip   an optional diagnostic loader (native/diag/README.md)
+#   SHA256SUMS.txt                            the fingerprint of each zip
+# The exe carries the loader built by eng/native.ps1. If the loader cannot be built and checked,
+# nothing is packed: a release never falls back to an older loader.
 # No trimming, no compression, no self-extraction, no packer: the plainest possible exe gives
 # antivirus heuristics the least to object to (docs/adr/0005).
-# Built on macOS the exe has no icon or version resource; release builds come from Windows CI.
+# Signing is one switch (docs/adr/0015): see eng/sign.ps1.
 param([string]$Runtime = 'win-x64', [string]$Output = 'artifacts/release')
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 $stage = Join-Path $Output 'stage'
+$packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
 
-Step 'payload' {
-    & "$PSScriptRoot/native.ps1" | Out-Null
-    if (-not (Test-Path 'artifacts/payload/binkw32.dll')) { throw 'The loader has not been built (artifacts/payload/binkw32.dll). Install LLVM (brew install llvm lld) and run eng/native.ps1.' }
+Step 'loader' {
+    # Always built here, from the sources as they are now. native.ps1 removes any earlier
+    # payload first, so a failure cannot leave an old loader behind for the next step.
+    pwsh -NoProfile -File "$PSScriptRoot/native.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'The loader could not be built and checked.' }
+    if (-not (Test-Path 'artifacts/payload/binkw32.dll')) { throw 'There is no loader (artifacts/payload/binkw32.dll). Install LLVM (brew install llvm lld).' }
+    $lock = (Get-Content native/LOADER.lock | Where-Object { $_ -like 'sha256=*' }) -replace '^sha256=', ''
+    $built = (Get-FileHash artifacts/payload/binkw32.dll -Algorithm SHA256).Hash
+    if ($built -ne $lock) { throw "The loader built here ($built) is not the one in native/LOADER.lock ($lock). A release needs the locked compiler version." }
     $global:LASTEXITCODE = 0
 }
+function StopIfFailed { if ($Failures.Count -gt 0) { Remove-Item (Join-Path $Output '*.zip') -ErrorAction SilentlyContinue; Complete 'pack' } }
+StopIfFailed
+
 Step 'publish' {
     Remove-Item -Recurse -Force $Output -ErrorAction SilentlyContinue
     dotnet publish src/Relight.Cli -c Release -r $Runtime --self-contained true `
         -p:PublishSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=false `
-        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -o $stage --nologo -v q
+        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -p:ContinuousIntegrationBuild=true -o $stage --nologo -v q
     if ($LASTEXITCODE -ne 0) { return }
     # Publishing adds publish-only entries to the lock files; put them back to the build state.
     dotnet restore Relight.slnx -v q --nologo | Out-Null
 }
+StopIfFailed
+Step 'the exe carries the locked loader' {
+    $exe = [IO.File]::ReadAllBytes((Join-Path $stage 'relight.exe'))
+    $dll = [IO.File]::ReadAllBytes('artifacts/payload/binkw32.dll')
+    $latin = [Text.Encoding]::Latin1   # one character per byte, so a text search is a byte search
+    if ($latin.GetString($exe).IndexOf($latin.GetString($dll), [StringComparison]::Ordinal) -lt 0) { throw 'relight.exe does not contain the loader that was just built.' }
+}
+StopIfFailed
+Step 'licence texts' {
+    $licences = Join-Path $stage 'licenses'
+    New-Item -ItemType Directory -Force $licences | Out-Null
+    foreach ($doc in 'LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md', 'CREDITS.md', 'README.md') { Copy-Item $doc $stage }
+    Copy-Item third_party/k1dc/LICENSE (Join-Path $licences 'K1-Modern-Driver-Compatibility-MPL-2.0.txt')
+    Copy-Item third_party/k1dc/THIRD-PARTY-NOTICES (Join-Path $licences 'K1-Modern-Driver-Compatibility-THIRD-PARTY-NOTICES.txt')
+    Copy-Item third_party/kpm-patches/LICENSE (Join-Path $licences 'KotOR-Patch-Manager-MIT.txt')
+
+    # The .NET runtime inside the exe: its licence and notices, from the very runtime pack that was used.
+    $assets = Get-Content "src/Relight.Cli/obj/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
+    $runtimePack = $assets['libraries'].Keys | Where-Object { $_ -like "Microsoft.NETCore.App.Runtime.$Runtime/*" } | Select-Object -First 1
+    if (-not $runtimePack) {
+        $folder = Get-ChildItem (Join-Path $packages "microsoft.netcore.app.runtime.$Runtime") -Directory | Sort-Object { [version]($_.Name -replace '-.*$', '') } | Select-Object -Last 1
+    } else {
+        $folder = Get-Item (Join-Path $packages $runtimePack.ToLowerInvariant())
+    }
+    if (-not $folder -or -not (Test-Path (Join-Path $folder 'LICENSE.TXT'))) { throw 'The .NET runtime pack with its licence files was not found.' }
+    Copy-Item (Join-Path $folder 'LICENSE.TXT') (Join-Path $licences 'dotnet-runtime-LICENSE.txt')
+    Copy-Item (Join-Path $folder 'THIRD-PARTY-NOTICES.TXT') (Join-Path $licences 'dotnet-runtime-THIRD-PARTY-NOTICES.txt')
+
+    # The NuGet packages inside the exe: name, version, authors and copyright as each package
+    # declares them, read from the package itself. All must be MIT; anything else stops the pack.
+    $notShipped = 'MinVer', 'Microsoft.CodeAnalysis.BannedApiAnalyzers'
+    $lockFile = Get-Content 'src/Relight.Cli/packages.lock.json' -Raw | ConvertFrom-Json -AsHashtable
+    $text = [Text.StringBuilder]::new()
+    [void]$text.AppendLine("Packages compiled into relight.exe`n==================================`n")
+    [void]$text.AppendLine("Each of these is under the MIT License, whose text is at the end of this file.`n")
+    foreach ($name in ($lockFile['dependencies']['net10.0'].Keys | Sort-Object)) {
+        $entry = $lockFile['dependencies']['net10.0'][$name]
+        if ($entry['type'] -eq 'Project' -or $name -in $notShipped) { continue }
+        $nuspec = Join-Path $packages "$($name.ToLowerInvariant())/$($entry['resolved'])/$($name.ToLowerInvariant()).nuspec"
+        if (-not (Test-Path $nuspec)) { throw "No package description for $name $($entry['resolved'])." }
+        $meta = ([xml](Get-Content $nuspec -Raw)).package.metadata
+        $licence = if ($meta.license.'#text') { $meta.license.'#text' } else { "$($meta.license)" }
+        if ($licence -ne 'MIT') { throw "$name declares the licence '$licence', not MIT: update THIRD_PARTY_NOTICES.md and this script." }
+        [void]$text.AppendLine("$name $($entry['resolved'])")
+        [void]$text.AppendLine("  Authors:   $($meta.authors)")
+        if ($meta.copyright) { [void]$text.AppendLine("  Copyright: $($meta.copyright)") }
+        if ($meta.projectUrl) { [void]$text.AppendLine("  Source:    $($meta.projectUrl)") }
+        [void]$text.AppendLine()
+    }
+    [void]$text.AppendLine((Get-Content 'third_party/licenses/MIT.txt' -Raw))
+    Set-Content (Join-Path $licences 'NuGet-packages-MIT.txt') $text.ToString()
+}
+StopIfFailed
 Step 'zip and checksums' {
     $exe = Join-Path $stage 'relight.exe'
     if (-not (Test-Path $exe)) { throw 'relight.exe was not produced.' }
     $version = (dotnet msbuild src/Relight.Cli -t:MinVer -getProperty:MinVerVersion -p:Configuration=Release | Select-Object -Last 1).Trim()
-    foreach ($doc in 'LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md', 'CREDITS.md', 'README.md') { Copy-Item $doc $stage }
-    New-Item -ItemType Directory -Force (Join-Path $stage 'licenses') | Out-Null
-    Copy-Item third_party/k1dc/LICENSE (Join-Path $stage 'licenses/K1-Modern-Driver-Compatibility-MPL-2.0.txt')
-    Copy-Item third_party/k1dc/THIRD-PARTY-NOTICES (Join-Path $stage 'licenses/K1-Modern-Driver-Compatibility-THIRD-PARTY-NOTICES.txt')
-    Copy-Item third_party/kpm-patches/LICENSE (Join-Path $stage 'licenses/KotOR-Patch-Manager-MIT.txt')
+    $commit = (git rev-parse HEAD).Trim()
+    # The GPL asks that whoever gets the program can get its source. Say exactly which source.
+    Set-Content (Join-Path $stage 'SOURCE.txt') @"
+Relight $version is free software under the GNU General Public License, version 3 (see LICENSE).
+
+The complete source code of this exact build, including the loader (binkw32.dll) that
+relight.exe installs into the game folder, is commit
+  $commit
+of the Relight repository:
+  https://github.com/OWNER/kotor-relight
+(tag v$version once that version is published there). If you received this file before the
+repository was public, ask whoever gave it to you: they must give you the source as well.
+
+Third-party parts and their licences: THIRD_PARTY_NOTICES.md and the licenses folder.
+"@
     Get-ChildItem $stage -Filter *.pdb | Remove-Item
+    # Signing, when it is configured (docs/adr/0015). Unsigned otherwise, and it says so.
+    if (Test-Path "$PSScriptRoot/sign.ps1") {
+        pwsh -NoProfile -File "$PSScriptRoot/sign.ps1" -Path $exe
+        if ($LASTEXITCODE -ne 0) { throw 'Signing failed.' }
+    }
     $zip = Join-Path $Output "relight-$version-$Runtime.zip"
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
-    if (Test-Path 'native/build/selftest/fakegame.exe') {
-        $self = Join-Path $Output 'selftest'
-        Copy-Item -Recurse native/build/selftest $self
-        Copy-Item native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-ui.cmd, native/testgame/SELFTEST-README.txt $self
-        Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $Output "relight-selftest-$version-win-x86.zip")
-        Remove-Item -Recurse -Force $self
-    }
-    if (Test-Path 'native/build/x86-clang/diag/binkw32.dll') {
-        $diag = Join-Path $Output 'diag'
-        New-Item -ItemType Directory -Force $diag | Out-Null
-        Copy-Item native/build/x86-clang/diag/binkw32.dll $diag
-        Copy-Item native/diag/README.md (Join-Path $diag 'README.txt')
-        Compress-Archive -Path (Join-Path $diag '*') -DestinationPath (Join-Path $Output "relight-diag-saveleak-$version-win-x86.zip")
-        Remove-Item -Recurse -Force $diag
-    }
-    $lines = Get-ChildItem $Output -Filter *.zip | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
-    Set-Content (Join-Path $Output 'SHA256SUMS') $lines
+
+    if (-not (Test-Path 'native/build/selftest/fakegame.exe')) { throw 'The self-test folder was not built.' }
+    $self = Join-Path $Output 'selftest'
+    Copy-Item -Recurse native/build/selftest $self
+    Copy-Item native/testgame/run-all.cmd, native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-ui.cmd, native/testgame/SELFTEST-README.txt $self
+    Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $Output "relight-selftest-$version-win-x86.zip")
+    Remove-Item -Recurse -Force $self
+
+    if (-not (Test-Path 'native/build/x86-clang/diag/binkw32.dll')) { throw 'The diagnostic loader was not built.' }
+    $diag = Join-Path $Output 'diag'
+    New-Item -ItemType Directory -Force $diag | Out-Null
+    Copy-Item native/build/x86-clang/diag/binkw32.dll $diag
+    Copy-Item native/diag/README.md (Join-Path $diag 'README.txt')
+    Compress-Archive -Path (Join-Path $diag '*') -DestinationPath (Join-Path $Output "relight-diag-saveleak-$version-win-x86.zip")
+    Remove-Item -Recurse -Force $diag
+
+    $lines = Get-ChildItem $Output -Filter *.zip | Sort-Object Name | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
+    Set-Content (Join-Path $Output 'SHA256SUMS.txt') $lines
     Write-Output $lines
 }
+StopIfFailed
 Complete 'pack'

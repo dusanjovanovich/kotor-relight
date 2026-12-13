@@ -1,0 +1,18 @@
+@echo off
+rem Runs the three loader self-tests one after another and says PASS or FAIL for each.
+rem Nothing outside this folder is touched. The full output of each test is kept in a text file.
+cd /d "%~dp0"
+echo Relight loader self-test (this takes about ten seconds)
+echo.
+call run-selftest.cmd nopause > result-1-basic.txt 2>&1
+if errorlevel 1 (echo   1  crash guards and graphics fix ..... FAIL) else (echo   1  crash guards and graphics fix ..... PASS)
+call run-selftest-wide.cmd nopause > result-2-widescreen.txt 2>&1
+if errorlevel 1 (echo   2  widescreen and the start gate ..... FAIL) else (echo   2  widescreen and the start gate ..... PASS)
+call run-selftest-ui.cmd nopause > result-3-interface.txt 2>&1
+if errorlevel 1 (echo   3  interface scaler .................. FAIL) else (echo   3  interface scaler .................. PASS)
+echo.
+echo Details: result-1-basic.txt, result-2-widescreen.txt, result-3-interface.txt (in this folder).
+echo If anything says FAIL, or this window showed an error from Windows, keep those three files:
+echo they say exactly which step went wrong.
+echo.
+pause

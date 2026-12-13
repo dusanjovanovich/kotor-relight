@@ -5,7 +5,10 @@
     <RootNamespace>Relight.Cli</RootNamespace>
     <RelightPureLayer>true</RelightPureLayer>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
+    <!-- The same manifest and icon on every build machine: the exe tested is the exe released. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../../assets/relight.ico</ApplicationIcon>
+    <AssemblyTitle>Relight - fixes for Star Wars: KOTOR on modern PCs</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Relight.Core/Relight.Core.csproj" />

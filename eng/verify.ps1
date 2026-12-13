@@ -9,7 +9,7 @@ $results = Join-Path $RepoRoot 'artifacts/coverage'
 
 # The native build comes first: the .NET build embeds the loader it produces.
 Step 'native build' { & "$PSScriptRoot/native.ps1" }
-Step 'loader run test' { & "$PSScriptRoot/wine-test.ps1" }
+Step 'loader run test' { & "$PSScriptRoot/loader-run.ps1" }
 Step 'format' { dotnet format Relight.slnx --verify-no-changes --no-restore }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
 Step 'tests with coverage' {
