@@ -61,7 +61,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           if ($env:DRY_RUN_INPUT -ne 'true') { throw 'A release starts only from a pushed version tag. A run started by hand is always a dry run: leave dry-run ticked.' }
-          Write-Output "Dry run of $env:TAG: build only; nothing is attested or released."
+          Write-Output "Dry run of ${env:TAG}: build only; nothing is attested or released."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # all branches and tags: for the check below, MinVer and gitleaks
