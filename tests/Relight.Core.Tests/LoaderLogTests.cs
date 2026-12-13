@@ -28,6 +28,26 @@ public class LoaderLogTests
         return LastRun.Check(rig.Inspector.Inspect(null));
     }
 
+    [Theory]
+    [InlineData("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n", true)]
+    [InlineData("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n", false)]
+    [InlineData("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n\r\nexit\r\n", false)]
+    [InlineData("relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\n", false)]
+    public void Install_and_verify_read_a_start_that_died_alike(string log, bool died)
+    {
+        // Pins the one "start that died" rule (began applying, no healthy, no exit) that the install plan's
+        // crash-guard reset and verify's last-run check share.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Add("relight/relight.log", log);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+        var state = rig.Inspector.Inspect(null);
+
+        Assert.Equal(died, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
+        Assert.Equal(died, LastRun.Check(state).Detail.StartsWith("The last start did not finish", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_log_of_loader_5_with_applying_before_the_graphics_fix_is_a_normal_start()
     {

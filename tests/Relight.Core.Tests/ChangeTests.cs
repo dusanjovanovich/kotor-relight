@@ -244,6 +244,41 @@ public class ChangeTests
         Assert.Equal("~ WINXPSP3", game.Registry.ReadString(LayersKey, game.InGame("swkotor.exe")));
     }
 
+    [Theory]
+    [InlineData(null, "1")]
+    [InlineData(null, "0")]
+    [InlineData("~ HIGHDPIAWARE", "1")]
+    [InlineData("~ HIGHDPIAWARE", "0")]
+    public void Only_what_relight_changed_is_in_the_removal_plan_and_undone(string? flags, string vsync)
+    {
+        // Pins the "can this be undone" rule the removal plan and the undo share: a setting or flag that
+        // already had Relight's value before install is neither planned nor undone.
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = flags });
+        game.Files.File.WriteAllText(game.InGame("swkotor.ini"), FakeGame.Ini.Replace("V-Sync=1", "V-Sync=" + vsync, StringComparison.Ordinal));
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t");
+        var settings = plan.Steps.Select(s => s.Text).Where(t => t.Contains("swkotor.ini (if", StringComparison.Ordinal) || t.Contains("compatibility flag", StringComparison.Ordinal)).ToList();
+        var expected = new List<string>();
+        if (flags is null)
+        {
+            expected.Add("Remove the compatibility flag HIGHDPIAWARE");
+        }
+
+        if (vsync == "0")
+        {
+            expected.Add("Set V-Sync back to 0 in swkotor.ini (if it is still 1)");
+        }
+
+        Assert.Equal(expected, settings);
+        var result = rig.Engine.Remove(plan.Journal!, false);
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal(flags is null, result.Done.Contains("Removed the compatibility flag HIGHDPIAWARE"));
+        Assert.Equal(before, game.Snapshot());
+    }
+
     [Fact]
     public void A_compatibility_flag_that_was_already_there_stays()
     {
