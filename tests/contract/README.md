@@ -8,6 +8,35 @@ way. These files are that agreement, written down once and read by the tests of 
   read it: `enabled= k1dc= memfix= width= height= ui= uifonts= uirows= savefix=`.
 
 Readers: `tests/Relight.Core.Tests/ContractTests.cs` (through `LoaderConfig.Parse`) and
-`native/tests/host_tests.c` (through `rl_cfg_parse`; `eng/native.ps1` passes the folder).
+`native/tests/host_tests.c` (through `rl_cfg_parse`; `eng/native.ps1` passes the folder). Both
+list the folder, so every case is read by both; both read at most the first 4096 bytes, a
+byte-order mark among them, and skip the mark only after that cut (case 25).
 
 To add a case, add the two files. A case that one side reads differently fails that side's tests.
+Write a `.cfg` with a script that writes exact bytes (line ends, a mark, a length past 4096 are
+the point of most cases), never with an editor.
+
+## The random files
+
+`cfg/random-digest.txt` holds one SHA-256. Both test suites generate the same 10,000 settings
+files and must read them to it: `test_cfg_digest` (C) and
+`ContractTests.Ten_thousand_made_up_files_are_read_as_the_loader_reads_them` (C#). The two
+generators are the same, pick for pick:
+
+- SplitMix64 on an unsigned 64-bit state, seed `0x52454C4947485431`; `pick(n)` is the next number
+  `% n`.
+- A file: a byte-order mark if `pick(10) == 0`; then `1 + pick(400)` lines if `pick(4) == 0`, else
+  `1 + pick(16)`. Each line by `pick(10)`: 0-5 a setting (a near-miss key if `pick(4) == 0`, else
+  a real one; a space or tab before `=` if `pick(8) == 0`; no `=` if `pick(16) == 0`; the value by
+  `pick(4)`: 0 random digits, 1 a value from a fixed list, else one that makes sense for the key; a
+  trailing space, tab or carriage return if `pick(8) == 0`); 6-7 up to eleven junk tokens (`=`,
+  `#`, `;`, `x`, `1`, NUL, a high byte, a mark, space, tab, CR, `enabled`); 8 a comment of up to
+  299 `x`; 9 empty. Then the line end by `pick(8)`: 0-3 CR LF, 4-5 LF, 6 CR CR LF, 7 none.
+- What is read: the `.expect` line for each file (C# reads the bytes as Latin-1), joined by LF,
+  hashed as ASCII.
+
+Both also check that enough files go past 4096 bytes, start with a mark, and switch each setting
+on, so agreeing proves something. Each side writes what it read to `artifacts/contract/random-c.txt`
+or `random-cs.txt`; on a mismatch it names the first file the other side read differently. A
+change to either reader that changes the digest is a change of the contract: find out which side
+is wrong first, then fix it; the digest changes only with the generator, in both suites at once.

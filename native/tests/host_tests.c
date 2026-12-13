@@ -1,5 +1,7 @@
 /* Unit tests for the loader's portable parts, compiled and run on the build machine by
  * eng/native.ps1. The Windows-only part (loader.c) is not included here. */
+#include <dirent.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1120,18 +1122,36 @@ static void test_ini_size(void)
 }
 
 /* The agreement with the tool on how relight.cfg is read: every case in tests/contract/cfg
- * (see the README there). The folder comes on the command line. */
+ * (see the README there), found by listing the folder, so a new case cannot be left out on this
+ * side (finding H-T3). The folder comes on the command line. */
+static int by_name(const void *a, const void *b)
+{
+    return strcmp((const char *)a, (const char *)b);
+}
+
 static void test_cfg_contract(const char *folder)
 {
-    static const char *const names[] = {
-        "01-plain", "02-wide", "03-ui", "04-lf-only", "05-bom", "06-off", "07-last-wins", "08-not-exactly-1",
-        "09-size-not-listed", "10-half-a-size", "11-ui-wrong-for-size", "12-junk-lines", "13-too-many-digits",
-        "14-long-file", "15-empty", "16-trailing-space", "17-no-final-newline", "18-savefix-on",
-        "19-savefix-observe", "20-savefix-other", "21-key-prefixes", "22-switch-off-later", "23-bare-key",
-        "24-past-4096-bytes",
-    };
-    unsigned i;
-    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+    static char names[256][128];
+    unsigned count = 0, i;
+    DIR *dir = opendir(folder);
+    struct dirent *entry;
+    if (dir == NULL) {
+        printf("  FAIL cannot list the contract folder %s\n", folder);
+        failures++;
+        return;
+    }
+    while ((entry = readdir(dir)) != NULL) {
+        size_t len = strlen(entry->d_name);
+        if (len > 4 && len - 4 < sizeof names[0] && strcmp(entry->d_name + len - 4, ".cfg") == 0 && count < 256) {
+            memcpy(names[count], entry->d_name, len - 4);
+            names[count][len - 4] = 0;
+            count++;
+        }
+    }
+    closedir(dir);
+    qsort(names, count, sizeof names[0], by_name);
+    CHECK("the contract folder holds at least its 25 cases", count >= 25);
+    for (i = 0; i < count; i++) {
         char path[1024], text[8192], expect[256], got[256];
         struct rl_cfg c;
         size_t n, m;
@@ -1147,10 +1167,13 @@ static void test_cfg_contract(const char *folder)
         fclose(f);
         snprintf(path, sizeof path, "%s/%s.expect", folder, names[i]);
         f = fopen(path, "rb");
-        m = f == NULL ? 0 : fread(expect, 1, sizeof expect - 1, f);
-        if (f != NULL) {
-            fclose(f);
+        if (f == NULL) {
+            printf("  FAIL contract case %s: no file %s\n", names[i], path);
+            failures++;
+            continue;
         }
+        m = fread(expect, 1, sizeof expect - 1, f);
+        fclose(f);
         while (m > 0 && (expect[m - 1] == '\n' || expect[m - 1] == '\r' || expect[m - 1] == ' ')) {
             m--;
         }
@@ -1161,6 +1184,199 @@ static void test_cfg_contract(const char *folder)
         if (strcmp(got, expect) != 0) {
             printf("  FAIL contract case %s\n    expected %s\n    got      %s\n", names[i], expect, got);
             failures++;
+        }
+    }
+}
+
+/* ---- Ten thousand made-up relight.cfg files, read by both sides (tests/contract/README.md,
+ * "The random files"). The C# twin is ContractTests.Ten_thousand_made_up_files_are_read_as_the_loader_reads_them;
+ * the two generators must stay identical, pick for pick. The lines this side reads go to
+ * artifacts/contract/random-c.txt, so a mismatch can be found line by line. */
+#define DIGEST_SEED 0x52454C4947485431ull     /* "RELIGHT1" */
+#define DIGEST_FILES 10000u
+static unsigned long long digest_state;
+
+static unsigned long long splitmix64(void)
+{
+    unsigned long long z = (digest_state += 0x9E3779B97F4A7C15ull);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    return z ^ (z >> 31);
+}
+
+static u32 pick(u32 n)
+{
+    return (u32)(splitmix64() % n);
+}
+
+static u8 gen_out[131072];
+static u32 gen_len;
+
+static void emit(const char *text, u32 len)
+{
+    if (gen_len + len > sizeof gen_out) {
+        printf("  FAIL a made-up file is too long for its buffer\n");
+        failures++;
+        return;
+    }
+    memcpy(gen_out + gen_len, text, len);
+    gen_len += len;
+}
+
+static void emit_text(const char *text)
+{
+    emit(text, (u32)strlen(text));
+}
+
+static void gen_file(void)
+{
+    static const char *const keys[] = { "enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix" };
+    static const char *const near[] = { "Enabled", "enabledx", "xenabled", " enabled", "k1dc ", "ui2", "widt", "heightt", "savefix\t", "uiFonts", "MEMFIX", "" };
+    static const char *const values[] = { "0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", "" };
+    static const char *const before_equals[] = { " ", "\t" };
+    static const char *const trailing[] = { " ", "\t", "\r" };
+    static const char *const good[9][3] = { { "1", "1", "1" }, { "1", "1", "1" }, { "1", "1", "1" }, { "1920", "1920", "3840" },
+        { "1080", "1200", "2160" }, { "2", "2", "4" }, { "1", "1", "1" }, { "1", "1", "1" }, { "1", "2", "2" } };
+    u32 lines, i, j, n;
+    int big;
+    gen_len = 0;
+    if (pick(10) == 0) {
+        emit("\xEF\xBB\xBF", 3);
+    }
+    big = pick(4) == 0;
+    lines = 1 + pick(big ? 400 : 16);
+    for (i = 0; i < lines; i++) {
+        u32 kind = pick(10), end;
+        if (kind < 6) {
+            u32 key = 9, how;
+            if (pick(4) == 0) {
+                emit_text(near[pick(12)]);
+            } else {
+                key = pick(9);
+                emit_text(keys[key]);
+            }
+            if (pick(8) == 0) {
+                emit_text(before_equals[pick(2)]);
+            }
+            if (pick(16) != 0) {
+                emit_text("=");
+            }
+            how = pick(4);
+            if (how == 0) {
+                n = pick(7);
+                for (j = 0; j < n; j++) {
+                    char digit = (char)('0' + pick(10));
+                    emit(&digit, 1);
+                }
+            } else if (how == 1 || key == 9) {
+                emit_text(values[pick(16)]);
+            } else {
+                emit_text(good[key][pick(3)]);  /* a value that makes sense for this key */
+            }
+            if (pick(8) == 0) {
+                emit_text(trailing[pick(3)]);
+            }
+        } else if (kind < 8) {
+            n = pick(12);
+            for (j = 0; j < n; j++) {
+                u32 token = pick(12);
+                static const char *const junk[] = { "=", "#", ";", "x", "1", "", "", "\xEF\xBB\xBF", " ", "\t", "\r", "enabled" };
+                if (token == 5) {
+                    emit("\0", 1);
+                } else if (token == 6) {
+                    char high = (char)(0x80 + pick(128));
+                    emit(&high, 1);
+                } else {
+                    emit_text(junk[token]);
+                }
+            }
+        } else if (kind == 8) {
+            emit_text("; ");
+            n = pick(300);
+            for (j = 0; j < n; j++) {
+                emit_text("x");
+            }
+        }
+        end = pick(8);
+        emit_text(end < 4 ? "\r\n" : end < 6 ? "\n" : end == 6 ? "\r\r\n" : "");
+    }
+}
+
+static void test_cfg_digest(const char *folder)
+{
+    struct rl_sha256 sha;
+    u8 digest[32];
+    char hexed[65], expect[80] = { 0 }, path[1024], line[256];
+    u32 i, counts[9] = { 0 }, past = 0, marked = 0;
+    FILE *f, *mine, *theirs;
+    size_t m;
+
+    snprintf(path, sizeof path, "%s/../../../artifacts/contract", folder);
+    (void)mkdir(path, 0755);
+    snprintf(path, sizeof path, "%s/../../../artifacts/contract/random-c.txt", folder);
+    mine = fopen(path, "wb");
+    digest_state = DIGEST_SEED;
+    rl_sha256_init(&sha);
+    for (i = 0; i < DIGEST_FILES; i++) {
+        struct rl_cfg c;
+        gen_file();
+        past += gen_len > RL_CFG_MAX;
+        marked += gen_len >= 3 && gen_out[0] == 0xEF && gen_out[1] == 0xBB && gen_out[2] == 0xBF;
+        rl_cfg_parse((const char *)gen_out, gen_len > RL_CFG_MAX ? RL_CFG_MAX : gen_len, &c);
+        snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix);
+        if (i != 0) {
+            rl_sha256_update(&sha, (const u8 *)"\n", 1);
+        }
+        rl_sha256_update(&sha, (const u8 *)line, (u32)strlen(line));
+        if (mine != NULL) {
+            fprintf(mine, "%s\n", line);
+        }
+        counts[0] += c.enabled != 0; counts[1] += c.k1dc != 0; counts[2] += c.memfix != 0; counts[3] += c.width != 0;
+        counts[4] += c.ui != 0; counts[5] += c.uifonts != 0; counts[6] += c.uirows != 0; counts[7] += c.savefix == 1; counts[8] += c.savefix == 2;
+    }
+    if (mine != NULL) {
+        fclose(mine);
+    }
+    rl_sha256_final(&sha, digest);
+    hex(digest, 32, hexed);
+
+    /* Enough files of every kind, or agreeing on them proves little. */
+    CHECK("made-up files: some go past 4096 bytes, some start with a byte-order mark", past >= 500 && marked >= 500);
+    CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500);
+    CHECK("made-up files: a size, a scale and its parts in some", counts[3] >= 200 && counts[4] >= 50 && counts[5] >= 20 && counts[6] >= 20);
+
+    snprintf(path, sizeof path, "%s/random-digest.txt", folder);
+    f = fopen(path, "rb");
+    m = f == NULL ? 0 : fread(expect, 1, sizeof expect - 1, f);
+    if (f != NULL) {
+        fclose(f);
+    }
+    while (m > 0 && (expect[m - 1] == '\n' || expect[m - 1] == '\r' || expect[m - 1] == ' ')) {
+        m--;
+    }
+    expect[m] = 0;
+    if (strcmp(hexed, expect) != 0) {
+        printf("  FAIL the made-up files read to %s; tests/contract/cfg/random-digest.txt says %s\n", hexed, expect);
+        failures++;
+        snprintf(path, sizeof path, "%s/../../../artifacts/contract/random-cs.txt", folder);
+        theirs = fopen(path, "rb");
+        snprintf(line, sizeof line, "%s/../../../artifacts/contract/random-c.txt", folder);
+        mine = fopen(line, "rb");
+        if (theirs != NULL && mine != NULL) {
+            char a[256], b[256];
+            for (i = 0; fgets(a, sizeof a, mine) != NULL && fgets(b, sizeof b, theirs) != NULL; i++) {
+                if (strcmp(a, b) != 0) {
+                    printf("    first file read differently by the C# side: number %u\n    C   %s    C#  %s", i, a, b);
+                    break;
+                }
+            }
+        }
+        if (theirs != NULL) {
+            fclose(theirs);
+        }
+        if (mine != NULL) {
+            fclose(mine);
         }
     }
 }
@@ -1194,6 +1410,7 @@ int main(int argc, char **argv)
     }
     if (argc > 2) {
         test_cfg_contract(argv[2]);
+        test_cfg_digest(argv[2]);
     } else {
         printf("  FAIL the contract folder was not given (second argument)\n");
         failures++;

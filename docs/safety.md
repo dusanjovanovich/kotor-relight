@@ -258,7 +258,7 @@ one wrong original byte at the site, and with the stack check dropped);
 `enabled=0` in `relight\relight.cfg` turns the loader off without uninstalling; a missing or
 unreadable file means off. `k1dc=0`, `memfix=0` and `ui=0` switch off the graphics fix, the
 crash guards and the interface scaler one by one. The file is meant to be edited: the tool reads
-it exactly as the loader does (the same 24 contract cases are read by the tests of both), and a
+it exactly as the loader does (the same 25 contract cases, and 10,000 generated files checked by one digest, are read by the tests of both), and a
 hand edit the loader honours counts as installed, with a note. A line the loader would ignore,
 or does not know, is reported as damage, naming that line. Uninstall removes the file whatever
 it holds. If the loader cannot create its log, it applies nothing on that start, so nothing is
