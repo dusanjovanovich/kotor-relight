@@ -10,7 +10,7 @@ GAME
 RELIGHT
   State                [ok] Installed.
   Widescreen           1920x1200
-  Interface            x2 (first version: full-screen menus only)
+  Interface            x2 (experimental: full-screen menus only)
   Last game start      [ok] Graphics fix loaded; crash guards applied; widescreen 1920x1200 in
                        place; interface x2 with text: 2 menu(s) enlarged, 1 panel(s) left at
                        original size; the fix reports: hooks installed=28/28 waited=0.345, accepted

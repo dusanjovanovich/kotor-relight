@@ -9,6 +9,6 @@
 *.dll binary
 *.asi binary
 *.exe binary
-*.verified.txt text eol=lf
+native/testgame/SELFTEST-README.txt text eol=crlf
 # Third-party files are kept byte for byte as published.
 third_party/** -text

@@ -80,7 +80,7 @@ public class InterfaceTests
     {
         var plan = Plan(FakeGame.Create(), Scaled);
 
-        Assert.Contains(plan.Notes, n => n.Contains("first version", StringComparison.Ordinal) && n.Contains("HUD", StringComparison.Ordinal) && n.Contains("--ui-scale off", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n.Contains("EXPERIMENTAL", StringComparison.Ordinal) && n.Contains("HUD", StringComparison.Ordinal) && n.Contains("--ui-scale off", StringComparison.Ordinal));
         Assert.DoesNotContain(plan.Notes, n => n.Contains("small and centred", StringComparison.Ordinal));
         Assert.Contains(plan.Steps, s => s.Text.Contains("interface x2", StringComparison.Ordinal));
     }

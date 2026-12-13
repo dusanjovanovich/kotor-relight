@@ -66,7 +66,7 @@ public sealed class FakePayloadStore : IPayloadStore
     public IReadOnlyList<PayloadItem> Items =>
     [
         new PayloadItem("k1dc", "K1 Modern Driver Compatibility", GameFiles.Fingerprint(files["k1dc"]), files["k1dc"].Length, "2.0.1", "MPL-2.0", "https://example.invalid/source"),
-        .. Complete ? [new PayloadItem("loader", "Relight loader", GameFiles.Fingerprint(files["loader"]), files["loader"].Length, "1", "GPL-3.0-only", "built from source")] : Array.Empty<PayloadItem>(),
+        .. Complete ? [new PayloadItem("loader", "Relight loader", GameFiles.Fingerprint(files["loader"]), files["loader"].Length, "3", "GPL-3.0-only", "built from source")] : Array.Empty<PayloadItem>(),
     ];
 
     public string Licences => "Licence texts would be here.\r\n";
@@ -134,7 +134,10 @@ public sealed class Rig
         Inspector = new GameInspector(files, game.Registry, game.Processes, game.Profiles, new GameLocator(files, game.Registry, environment, game.Profiles), Reader, game.Display);
         Planner = new InstallPlanner(files, game.Registry, game.Payload, Journals, Reader, game.Profiles);
         Engine = new ChangeEngine(files, game.Registry, game.Payload, Journals, Reader, game.Profiles, TimeProvider.System);
+        Removal = new RemovalPlanner(files, Journals, Engine, game.Profiles);
     }
+
+    public RemovalPlanner Removal { get; }
 
     public JournalStore Journals { get; }
 

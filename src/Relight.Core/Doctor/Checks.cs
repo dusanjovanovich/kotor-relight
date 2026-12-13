@@ -17,6 +17,39 @@ public sealed class PlatformCheck : IDoctorCheck
         : new CheckResult(Id, Title, CheckStatus.Pass, "Running on Windows.");
 }
 
+/// <summary>Is this copy of Relight whole: does it carry the loader it would install?</summary>
+public sealed class ThisCopyCheck(Ports.IPayloadStore payload) : IDoctorCheck
+{
+    public string Id => "this-copy";
+
+    public string Title => "This copy of Relight";
+
+    public bool NeedsGame => false;
+
+    public CheckResult Run(GameState state)
+    {
+        if (!payload.Complete)
+        {
+            return new CheckResult(Id, Title, CheckStatus.Fail, "A developer build, made without the loader. It cannot install anything.", "Use a release zip, or build the loader first (eng/native.ps1).");
+        }
+
+        try
+        {
+            foreach (var item in payload.Items)
+            {
+                _ = payload.Read(item.Id);
+            }
+        }
+        catch (InvalidDataException e)
+        {
+            return new CheckResult(Id, Title, CheckStatus.Fail, e.Message, "Download Relight again and compare the zip with SHA256SUMS.txt.");
+        }
+
+        var loader = payload.Items.First(i => i.Id == "loader");
+        return new CheckResult(Id, Title, CheckStatus.Pass, $"Whole. Loader {loader.Sha256[..8]}...{loader.Sha256[^8..]}, graphics fix {payload.Items.First(i => i.Id == "k1dc").Version}.");
+    }
+}
+
 /// <summary>Was the game found?</summary>
 public sealed class GameFoundCheck : IDoctorCheck
 {

@@ -7,6 +7,7 @@ using Relight.Core;
 using Relight.Core.Changes;
 using Relight.Core.Doctor;
 using Relight.Core.Games;
+using Relight.Core.Reports;
 using Relight.Infrastructure;
 
 namespace Relight.Cli;
@@ -63,11 +64,14 @@ public static class RelightApp
         services.AddSingleton<StateReader>();
         services.AddSingleton<GameInspector>();
         services.AddSingleton<InstallPlanner>();
+        services.AddSingleton<RemovalPlanner>();
+        services.AddSingleton<ReportBuilder>();
         services.AddSingleton<ChangeEngine>();
         services.AddSingleton<Verifier>();
 
         // Doctor checks run in this order. Add new ones here (see the add-check skill).
         services.AddSingleton<IDoctorCheck, PlatformCheck>();
+        services.AddSingleton<IDoctorCheck, ThisCopyCheck>();
         services.AddSingleton<IDoctorCheck, GameFoundCheck>();
         services.AddSingleton<IDoctorCheck, ExeBuildCheck>();
         services.AddSingleton<IDoctorCheck, GameNotRunningCheck>();
@@ -85,24 +89,36 @@ public static class RelightApp
 
     internal static RootCommand BuildCommands(AppHost host, IServiceProvider services)
     {
+        // Options are offered only by the commands they mean something to; anywhere else they are an error.
         var gameDir = new Option<string?>("--game-dir") { Description = "Use this game folder instead of looking in Steam.", Recursive = true, HelpName = "folder" };
-        var json = new Option<bool>("--json") { Description = "Print the result as JSON (for scripts).", Recursive = true };
         var noColor = new Option<bool>("--no-color") { Description = "Plain text, no colour.", Recursive = true };
-        var dryRun = new Option<bool>("--dry-run") { Description = "Show what would be done, then stop without changing anything.", Recursive = true };
-        var yes = new Option<bool>("--yes", "-y") { Description = "Do it without asking (needed when there is no terminal).", Recursive = true };
-        var noInput = new Option<bool>("--no-input") { Description = "Never ask a question; refuse instead.", Recursive = true };
-        var verbosity = new Option<Verbosity>("--verbosity") { Description = "How much to print: quiet, normal or detailed.", Recursive = true, DefaultValueFactory = _ => Verbosity.Normal };
+        var json = new Option<bool>("--json") { Description = "Print the result as JSON (for scripts; see docs/json.md)." };
+        var dryRun = new Option<bool>("--dry-run") { Description = "Show what would be done, then stop without changing anything." };
+        var yes = new Option<bool>("--yes", "-y") { Description = "Do it without asking (needed when there is no terminal)." };
+        var noInput = new Option<bool>("--no-input") { Description = "Never ask a question; refuse instead." };
+        var verbosity = new Option<string>("--verbosity") { Description = "How much to print: quiet, normal or detailed (every change with its fingerprints).", HelpName = "quiet|normal|detailed", DefaultValueFactory = _ => "normal" };
+        verbosity.AcceptOnlyFromAmong("quiet", "normal", "detailed");
         var log = services.GetRequiredService<ILogger>();
         var inspector = services.GetRequiredService<GameInspector>();
         var journals = services.GetRequiredService<JournalStore>();
         var engine = services.GetRequiredService<ChangeEngine>();
-        ChangeSwitches Switches(ParseResult parsed) => new(parsed.GetValue(json), parsed.GetValue(noColor), parsed.GetValue(dryRun), parsed.GetValue(yes), parsed.GetValue(noInput), parsed.GetValue(verbosity));
+        ChangeSwitches Switches(ParseResult parsed) => new(parsed.GetValue(json), parsed.GetValue(noColor), parsed.GetValue(dryRun), parsed.GetValue(yes), parsed.GetValue(noInput), Enum.Parse<Verbosity>(parsed.GetValue(verbosity)!, ignoreCase: true));
+        Command Changing(Command command)
+        {
+            foreach (var option in new Option[] { json, dryRun, yes, noInput, verbosity })
+            {
+                command.Options.Add(option);
+            }
+
+            return command;
+        }
+
 
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "Install with the graphics fix switched off." };
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "Install with the crash fixes switched off." };
         var resolution = new Option<string?>("--resolution") { Description = "Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.", HelpName = "size" };
-        var uiScale = new Option<string?>("--ui-scale") { Description = "Menus and text: 'auto' enlarges them by a whole number for the screen size (needs --resolution), 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
-        var install = new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { withoutGraphics, withoutCrashFixes, resolution, uiScale };
+        var uiScale = new Option<string?>("--ui-scale") { Description = "EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by a whole number for the screen size (needs --resolution); other screens will look mismatched. 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
+        var install = Changing(new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { withoutGraphics, withoutCrashFixes, resolution, uiScale });
         install.SetAction(parsed =>
         {
             var wanted = parsed.GetValue(resolution);
@@ -144,7 +160,8 @@ public static class RelightApp
                     plan.NothingToDo ? "Relight is already installed and up to date. Nothing to do." : null,
                     "The game's exe is not touched. 'relight uninstall' undoes every step.",
                     "Relight is installed. Start the game from Steam, then run 'relight verify'.",
-                    Signature(plan.Journal));
+                    Signature(plan.Journal),
+                    Details(plan.Journal));
             }
 
             var code = ChangeFlow.Run(host, "install", Switches(parsed), Propose, () => engine.Install(plan!), host.Environment.DataFolder);
@@ -152,86 +169,58 @@ public static class RelightApp
             return code;
         });
 
+        var purge = new Option<bool>("--purge") { Description = "Also remove Relight's own record and logs for this game, so nothing of Relight is left on the PC." };
+        var deleteSaves = new Option<bool>("--delete-saves-backup") { Description = "With --purge: also delete the copy of your saves that was made before install." };
         Command Removal(string name, string description, bool restore)
         {
-            var command = new Command(name, description);
+            var command = Changing(new Command(name, description) { purge, deleteSaves });
             command.SetAction(parsed =>
             {
-                Journal? journal = null;
+                var options = new RemovalOptions(restore, parsed.GetValue(purge), parsed.GetValue(deleteSaves));
+                if (options.DeleteSavesBackup && !options.Purge)
+                {
+                    host.Error.WriteLine("--delete-saves-backup only goes together with --purge.");
+                    return (int)ExitCode.Usage;
+                }
+
+                RemovalPlan? plan = null;
                 Proposal Propose()
                 {
                     var state = inspector.Inspect(parsed.GetValue(gameDir));
-                    var refusals = new List<string>();
-                    var notes = new List<string>();
-                    journal = null;
-                    if (!state.Location.Found)
-                    {
-                        refusals.Add(state.Location.Detail + " Point at the game with --game-dir.");
-                    }
-                    else
-                    {
-                        try
-                        {
-                            journal = journals.Read(state.Location.Path!);
-                        }
-                        catch (InvalidDataException)
-                        {
-                            refusals.Add($"Relight's record of this install cannot be read. Move {journals.FolderFor(state.Location.Path!)} away and run this again: the files can still be removed without it.");
-                        }
-
-                        if (journal is null && refusals.Count == 0)
-                        {
-                            journal = engine.ForOrphan(state, host.Version);
-                            if (journal is not null)
-                            {
-                                notes.Add("No record of this install was found. The files will be removed; settings changed at install cannot be put back from here.");
-                            }
-                        }
-                    }
-
-                    if (journal is not null && state.GameRunning)
-                    {
-                        refusals.Add("The game is running. Close it first.");
-                    }
-
-                    if (journal is { Schema: > Journal.CurrentSchema })
-                    {
-                        refusals.Add("This game was set up by a newer Relight. Use that version to remove it.");
-                    }
-
-                    // A setting that already had Relight's value before install is not Relight's to undo: leave it out.
-                    var steps = journal is null ? [] : journal.Ops.Reverse()
-                        .Where(op => op.Kind == OpKind.File || (op.Kind == OpKind.IniKey && op.Before != op.After) || (op.Kind == OpKind.RegistryToken && !StateReader.HasToken(op.Before, op.Key!)))
-                        .Select(op => new PlanStep(ChangeEngine.DescribeUndo(op), false)).ToList();
-                    var orphan = notes.Count > 0;
-                    if (journal is not null)
-                    {
-                        steps.Add(new PlanStep("Remove the log and settings files that were written while the game ran", false));
-                        if (restore)
-                        {
-                            steps.Add(new PlanStep($"Put {host.Profiles.Profile.IniName} back exactly as it was before install (settings changed since are lost)", false));
-                        }
-
-                        if (journal.SavesBackup is not null)
-                        {
-                            notes.Add($"Your saves in the game folder are not touched. The copy made before install stays at {journal.SavesBackup}");
-                        }
-                    }
-
+                    plan = services.GetRequiredService<RemovalPlanner>().Plan(state, options, host.Version);
+                    var left = options.Purge ? " Nothing of Relight is left on this PC." : string.Empty;
                     return new Proposal(
                         restore ? "Restore" : "Uninstall",
                         state.Location.Path,
                         state.Location.Path is null ? null : journals.FolderFor(state.Location.Path),
-                        steps,
-                        notes,
-                        refusals,
-                        journal is null && refusals.Count == 0 ? "Relight is not installed in this game. Nothing to do." : null,
+                        plan.Steps,
+                        plan.Notes,
+                        plan.Refusals,
+                        plan.NothingToDo ? "Relight is not installed in this game. Nothing to do." : null,
                         restore ? "Afterwards the game folder is as it was before Relight." : "Settings you changed yourself since install are left as they are.",
-                        orphan ? "Relight's files are removed." : "Relight is removed. The game is as it was before.",
-                        Signature(journal));
+                        plan.DataOnly ? "Relight's data for this game is removed." : plan.Orphan ? "Relight's files are removed." + left : "Relight is removed. The game is as it was before." + left,
+                        Signature(plan.Journal) + $"|purge:{options.Purge}:{options.DeleteSavesBackup}:{plan.Steps.Count}",
+                        Details(plan.Journal));
                 }
 
-                var code = ChangeFlow.Run(host, name, Switches(parsed), Propose, () => engine.Remove(journal!, restore), host.Environment.DataFolder);
+                ChangeResult Apply()
+                {
+                    var result = plan!.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : engine.Remove(plan.Journal, restore);
+                    return result.Outcome == ChangeOutcome.Done && options.Purge ? engine.Purge(plan.GamePath!, options.DeleteSavesBackup, result) : result;
+                }
+
+                var code = ChangeFlow.Run(host, name, Switches(parsed), Propose, Apply, host.Environment.DataFolder);
+                if (code == (int)ExitCode.Ok && options.Purge && !parsed.GetValue(dryRun))
+                {
+                    // The last thing left is this tool's own log. With no other game on record it goes too,
+                    // and nothing is written after it.
+                    ChangeEngine.TidyDataFolder(host.Files, host.Environment.DataFolder);
+                    if (!host.Files.Directory.Exists(host.Files.Path.Combine(host.Environment.DataFolder, "logs")))
+                    {
+                        return code;
+                    }
+                }
+
                 log.LogInformation("{Command}: exit={Code}", name, code);
                 return code;
             });
@@ -241,7 +230,7 @@ public static class RelightApp
         var uninstall = Removal("uninstall", "Remove Relight from the game and put back what it changed.", restore: false);
         var restoreCommand = Removal("restore", "Like uninstall, and also puts the game's settings file back exactly as it was before install.", restore: true);
 
-        var verify = new Command("verify", "Check an install: files, backups, settings, and what happened the last time the game started. Changes nothing.");
+        var verify = new Command("verify", "Check an install: files, backups, settings, and what happened the last time the game started. Changes nothing.") { json };
         verify.SetAction(parsed =>
         {
             var state = inspector.Inspect(parsed.GetValue(gameDir));
@@ -259,7 +248,7 @@ public static class RelightApp
             return (int)(report.Healthy ? ExitCode.Ok : ExitCode.Failure);
         });
 
-        var status = new Command("status", "Show the game, its exe, other mods and current settings. Changes nothing.");
+        var status = new Command("status", "Show the game, its exe, other mods and current settings. Changes nothing.") { json };
         status.SetAction(parsed =>
         {
             var state = services.GetRequiredService<GameInspector>().Inspect(parsed.GetValue(gameDir));
@@ -276,7 +265,7 @@ public static class RelightApp
             return (int)ExitCode.Ok;
         });
 
-        var doctor = new Command("doctor", "Run health checks on the game and this PC, and say what to fix. Changes nothing.");
+        var doctor = new Command("doctor", "Run health checks on the game and this PC, and say what to fix. Changes nothing.") { json };
         doctor.SetAction(parsed =>
         {
             var state = services.GetRequiredService<GameInspector>().Inspect(parsed.GetValue(gameDir));
@@ -294,33 +283,81 @@ public static class RelightApp
             return (int)(report.Healthy ? ExitCode.Ok : ExitCode.Failure);
         });
 
-        var about = new Command("about", "Credits, licences and what this tool is.");
+        var licenses = new Option<bool>("--licenses") { Description = "Print the licence texts of the files Relight installs." };
+        var about = new Command("about", "Version, what is bundled, credits and licences.") { json, licenses };
         about.SetAction(parsed =>
         {
-            AboutView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), host.Version);
+            var info = new AboutInfo(host.Version, !host.Payload.Complete, host.Payload.Items, Relight.Core.About.Credits.All);
+            if (parsed.GetValue(json))
+            {
+                JsonOutput.Write(host.Out, host.Version, "about", info);
+            }
+            else if (parsed.GetValue(licenses))
+            {
+                host.Out.WriteLine("Relight itself: GNU General Public License, version 3 (the file LICENSE next to relight.exe).");
+                host.Out.WriteLine("The .NET runtime and the libraries inside relight.exe: the 'licenses' folder next to relight.exe.");
+                host.Out.WriteLine();
+                host.Out.WriteLine(host.Payload.Licences);
+            }
+            else
+            {
+                AboutView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), info);
+            }
+
             return (int)ExitCode.Ok;
         });
 
-        var root = new RootCommand("Relight - Knights of the Old Republic (Steam) on modern Windows PCs.")
+        var output = new Option<string?>("--output", "-o") { Description = "Where to write the zip. Not given: the Desktop, or this folder if there is no Desktop.", HelpName = "file" };
+        var report = new Command("report", "Collect the logs and the state of the game into one zip for a bug report. Names of the user and the PC are replaced. Nothing is sent anywhere.") { output };
+        report.SetAction(parsed =>
+        {
+            var state = inspector.Inspect(parsed.GetValue(gameDir));
+            using var statusJson = new StringWriter();
+            using var doctorJson = new StringWriter();
+            using var verifyJson = new StringWriter();
+            JsonOutput.Write(statusJson, host.Version, "status", state);
+            JsonOutput.Write(doctorJson, host.Version, "doctor", services.GetRequiredService<DoctorRunner>().Run(state));
+            JsonOutput.Write(verifyJson, host.Version, "verify", services.GetRequiredService<Verifier>().Verify(state));
+            var entries = services.GetRequiredService<ReportBuilder>().Build(state, host.Version,
+            [
+                new ReportEntry("status.json", statusJson.ToString(), "what 'relight status' shows"),
+                new ReportEntry("doctor.json", doctorJson.ToString(), "what 'relight doctor' shows"),
+                new ReportEntry("verify.json", verifyJson.ToString(), "what 'relight verify' shows"),
+            ]);
+            var screen = Screen.For(host.Out, host, parsed.GetValue(noColor));
+            var code = ReportWriter.Write(host, screen, entries, parsed.GetValue(output));
+            log.LogInformation("report: exit={Code}", code);
+            return code;
+        });
+
+        var root = new RootCommand("Relight - Knights of the Old Republic (Steam) on modern Windows PCs.\n\nExit codes: 0 done; 1 a check failed or a change was undone; 2 the command line was not understood; 3 refused, nothing changed; 4 incomplete, see the output; 130 cancelled.")
         {
             gameDir,
-            json,
             noColor,
-            dryRun,
-            yes,
-            noInput,
-            verbosity,
             status,
             doctor,
             install,
             verify,
             uninstall,
             restoreCommand,
+            report,
             about,
         };
         root.SetAction(parsed =>
         {
             HomeView.Render(Screen.For(host.Out, host, parsed.GetValue(noColor)), host.Version);
+            if (host.OwnWindow)
+            {
+                // Started by a double-click: the window would close before anything could be read.
+                host.Out.WriteLine();
+                host.Out.WriteLine("Relight is a command-line tool. To use it, open a terminal in this folder:");
+                host.Out.WriteLine("in File Explorer, right-click an empty place in the folder and choose 'Open in Terminal',");
+                host.Out.WriteLine("then type:  .\\relight doctor");
+                host.Out.WriteLine();
+                host.Out.Write("Press Enter to close this window.");
+                host.In.ReadLine();
+            }
+
             return (int)ExitCode.Ok;
         });
         return root;
@@ -329,4 +366,16 @@ public static class RelightApp
     /// <summary>A short text that changes whenever the planned changes do.</summary>
     private static string Signature(Journal? journal) =>
         journal is null ? string.Empty : string.Join('|', journal.Ops.Select(o => $"{o.Kind}:{o.Target}:{o.Key}:{o.Before}:{o.After}"));
+
+    /// <summary>Every recorded change with its exact values, for --verbosity detailed.</summary>
+    private static List<string> Details(Journal? journal)
+    {
+        static string Short(string? value) => value is null ? "(absent)" : value.Length == 64 && value.All(Uri.IsHexDigit) ? "sha256 " + value : value;
+        return journal is null ? [] : [.. journal.Ops.Select(o => o.Kind switch
+        {
+            OpKind.File => $"file      {o.Target}: {Short(o.Before)} -> {Short(o.After)}",
+            OpKind.IniKey => $"setting   {o.Target} [{o.Section}] {o.Key}: {Short(o.Before)} -> {Short(o.After)}",
+            _ => $"registry  {o.Target}: flag {o.Key}",
+        })];
+    }
 }

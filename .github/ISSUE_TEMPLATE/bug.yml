@@ -4,31 +4,70 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Please do not attach game files or screenshots of other people's content. Never paste the game's exe.
+      value: |
+        Thank you for taking the time. Three things first:
+
+        - Something that could harm other players' PCs is not for a public issue. Use "Report a vulnerability" on the Security tab instead.
+        - Never attach game files, and never the game's exe.
+        - Relight supports the Steam version of the first game only (see SUPPORT.md).
   - type: textarea
-    id: what
+    id: steps
     attributes:
-      label: What happened, and what did you expect?
+      label: What did you do?
+      description: The commands you ran and what you did in the game, in order.
+      placeholder: |
+        1. relight install --resolution native
+        2. Started the game from Steam
+        3. Loaded a save on Taris
     validations: { required: true }
   - type: textarea
-    id: doctor
+    id: expected
     attributes:
-      label: Output of `relight doctor --json`
-      description: It contains your game folder path; edit your user name out if you prefer.
-      render: json
+      label: What did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Copy the tool's message word for word if there was one.
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: The zip made by `relight report`
+      description: |
+        Run `relight report` and drag the zip it names into this box. It holds `relight.log`, `K1DriverCompat.log`, and what `relight status` and `relight doctor` print, with the user-name part of folder paths replaced.
+        Please open the zip and look inside before you attach it: you decide what leaves your PC.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Relight version
+      description: What `relight --version` prints.
     validations: { required: true }
   - type: input
     id: gpu
     attributes:
       label: Graphics chip and driver version
       placeholder: Intel Arc 140V, driver 32.0.101.xxxx
+    validations: { required: true }
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R, type `winver`, press Enter.
+      placeholder: Windows 11 25H2 (build 26200.xxxx)
+    validations: { required: true }
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where is the game from?
+      options:
+        - Steam
+        - Somewhere else (not supported in version 1; say where below)
+    validations: { required: true }
   - type: input
     id: screen
     attributes:
       label: Screen resolution and Windows display scaling
       placeholder: 1920x1200 at 125%
-  - type: input
-    id: version
-    attributes:
-      label: Relight version (`relight --version`)
-    validations: { required: true }

@@ -2,6 +2,9 @@ name: Idea
 description: Something Relight could do, or do better.
 labels: [idea]
 body:
+  - type: markdown
+    attributes:
+      value: Relight is deliberately small. Other games, other stores and anything that needs the network are out of scope for version 1 (see SUPPORT.md).
   - type: textarea
     id: problem
     attributes:

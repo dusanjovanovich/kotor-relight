@@ -1,11 +1,20 @@
 Relight 0.0.0-test
-Makes the Steam version of Star Wars: Knights of the Old Republic run well on modern
-Windows PCs. Free software under the GNU General Public License, version 3.
+Fixes for the Steam version of Star Wars: Knights of the Old Republic on modern Windows PCs:
+a graphics fix for current drivers, crash guards, widescreen. Every change can be undone.
+Free software under the GNU General Public License, version 3. There is no warranty.
+
+INSIDE THIS COPY
+  K1 Modern Driver Compatibility   2.0.1, MPL-2.0, 31 bytes
+                                   sha256
+                                   B09B8B660E582CAC22DC9BC1BD30AAFBCB0186D9D3B29D31CE6640CED1FEB598
+  Relight loader                   format 3, GPL-3.0-only, 809 bytes
+                                   sha256
+                                   903705772A83B44F234B4ECF942DB58EB795C9E6442FEFD44C93578EA3230ECD
 
 BUILT ON THE WORK OF
   RaymanGT (RayesDiyab)           KMRP - KOTOR Modern Restoration Patch (GPL-3.0)
-                                  Relight is derived from it: engine changes, hook tables, layout
-                                  engine.
+                                  The research Relight rests on: which places in the game to change,
+                                  and why. Relight's own code follows its published notes.
   Lane Dibello and contributors   KotOR Patch Manager (MIT)
                                   The patch format and proxy idea the loader follows, and the home
                                   of the crash guards.
@@ -15,13 +24,13 @@ BUILT ON THE WORK OF
                                   The graphics fix for modern Intel and AMD drivers, bundled
                                   unmodified (2.0.1).
   ndix UR                         KotOR High Resolution Menus (GPL-3.0)
-                                  The menu layout rules that widescreen menus derive from.
-  D3M0                            High FPS Fixes (MIT)
-                                  Optional fix for screens faster than 60 Hz.
+                                  The first working account of how the game lays out its menus at
+                                  other sizes.
 
 GOOD TO KNOW
   Relight contains no game files and needs your own copy of the game from Steam.
   It never uses the network, never asks for administrator rights, and never edits the game's exe.
+  'relight about --licenses' prints the licence texts of what it installs.
   Not affiliated with or endorsed by Lucasfilm, Disney, BioWare, Aspyr or Valve.
   Star Wars and Knights of the Old Republic are trademarks of their owners.
 

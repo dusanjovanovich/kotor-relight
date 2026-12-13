@@ -10,7 +10,7 @@ public static partial class CliRunner
 {
     public const string Version = "0.0.0-test";
 
-    public static async Task<CliResult> Run(FakeGame game, string[] args, bool terminal = false, bool forceColor = false, string? typed = null)
+    public static async Task<CliResult> Run(FakeGame game, string[] args, bool terminal = false, bool forceColor = false, string? typed = null, bool ownWindow = false)
     {
         using var input = new StringReader(typed ?? string.Empty);
         using var output = new StringWriter();
@@ -32,7 +32,8 @@ public static partial class CliRunner
             InIsTerminal: typed is not null,
             game.Display,
             Width: 100,
-            ForceColor: forceColor);
+            ForceColor: forceColor,
+            OwnWindow: ownWindow);
 
         var exit = await RelightApp.RunAsync(args, host, TestContext.Current.CancellationToken);
         return new CliResult(exit, Clean(output.ToString(), game), Clean(error.ToString(), game));

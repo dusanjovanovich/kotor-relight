@@ -1,0 +1,208 @@
+using Relight.Core.Changes;
+using Relight.Core.Doctor;
+using Relight.Core.Games;
+using Relight.Core.Reports;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+/// <summary>Leaving nothing behind, and collecting a report without giving names away.</summary>
+public class RemovalTests
+{
+    private static (FakeGame Game, Rig Rig) Installed(bool withSaves = true)
+    {
+        var game = FakeGame.Create();
+        if (withSaves)
+        {
+            game.Add("saves/000001 - Game1/savenfo.res", "a save");
+        }
+
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        return (game, rig);
+    }
+
+    private static ChangeResult Remove(Rig rig, RemovalOptions options)
+    {
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), options, "t");
+        Assert.Empty(plan.Refusals);
+        var result = plan.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : rig.Engine.Remove(plan.Journal, options.RestoreSettingsFile);
+        return result.Outcome == ChangeOutcome.Done && options.Purge ? rig.Engine.Purge(plan.GamePath!, options.DeleteSavesBackup, result) : result;
+    }
+
+    [Fact]
+    public void A_plain_uninstall_keeps_the_saves_copy_and_says_where_everything_is()
+    {
+        var (game, rig) = Installed();
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t");
+
+        Assert.Contains(plan.Notes, n => n.Contains("saves-", StringComparison.Ordinal) && n.Contains("not touched", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n.Contains("--purge", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Steps, s => s.Text.Contains("record and logs", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, Remove(rig, new RemovalOptions(false)).Outcome);
+        Assert.Single(rig.Removal.SavesBackups(game.GameFolder));
+    }
+
+    [Fact]
+    public void Purge_removes_the_record_and_keeps_the_saves_copy_unless_told_otherwise()
+    {
+        var (game, rig) = Installed();
+        var folder = rig.Journals.FolderFor(game.GameFolder);
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, Purge: true), "t");
+        Assert.Contains(plan.Steps, s => s.Text.Contains("record and logs", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n.Contains("--delete-saves-backup", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Steps, s => s.Text.Contains("Delete the copy of your saves", StringComparison.Ordinal));
+
+        Assert.Equal(ChangeOutcome.Done, Remove(rig, new RemovalOptions(false, Purge: true)).Outcome);
+
+        var copy = Assert.Single(rig.Removal.SavesBackups(game.GameFolder));
+        Assert.Equal("a save", game.Files.File.ReadAllText(game.Files.Path.Combine(copy, "000001 - Game1", "savenfo.res")));
+        Assert.Equal([game.Files.Path.Combine(folder, "backups")], game.Files.Directory.EnumerateFileSystemEntries(folder));
+        Assert.Equal("a save", game.Files.File.ReadAllText(game.InGame("saves/000001 - Game1/savenfo.res")));
+    }
+
+    [Fact]
+    public void Purge_with_the_saves_copy_leaves_nothing_of_relight_on_the_pc()
+    {
+        var game = FakeGame.Create();
+        game.Add("saves/000001 - Game1/savenfo.res", "a save");
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, true, true), "t");
+        Assert.Contains(plan.Steps, s => s.Text.Contains("Delete the copy of your saves", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, Remove(rig, new RemovalOptions(false, true, true)).Outcome);
+        ChangeEngine.TidyDataFolder(game.Files, game.Environment.DataFolder);
+
+        Assert.False(game.Files.Directory.Exists(game.Environment.DataFolder));
+        Assert.Equal(before, game.Snapshot());
+        Assert.DoesNotContain(game.Files.AllFiles, f => f.Contains("Relight", StringComparison.OrdinalIgnoreCase) || f.Contains("relight", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Purge_after_an_earlier_plain_uninstall_still_cleans_up()
+    {
+        var (game, rig) = Installed();
+        Remove(rig, new RemovalOptions(false));
+
+        var nothing = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t");
+        Assert.True(nothing.NothingToDo);
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, true, true), "t");
+        Assert.True(plan.DataOnly);
+        Assert.False(plan.NothingToDo);
+        Assert.Equal(ChangeOutcome.Done, Remove(rig, new RemovalOptions(false, true, true)).Outcome);
+        Assert.False(game.Files.Directory.Exists(rig.Journals.FolderFor(game.GameFolder)));
+    }
+
+    [Fact]
+    public void Purge_refuses_to_drop_the_record_of_a_game_that_is_still_installed()
+    {
+        var (game, rig) = Installed();
+
+        var result = rig.Engine.Purge(game.GameFolder, deleteSavesBackup: true);
+
+        Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
+        Assert.NotNull(rig.Journals.Read(game.GameFolder));
+        Assert.Single(rig.Removal.SavesBackups(game.GameFolder));
+    }
+
+    [Fact]
+    public void Tidying_leaves_the_data_folder_alone_while_another_game_is_on_record()
+    {
+        var (game, rig) = Installed();
+        var other = game.Files.Path.Combine(game.Environment.DataFolder, "games", "0123456789ABCDEF", "journal.json");
+        game.Files.Directory.CreateDirectory(game.Files.Path.GetDirectoryName(other)!);
+        game.Files.File.WriteAllText(other, "{}");
+        game.Files.Directory.CreateDirectory(game.Files.Path.Combine(game.Environment.DataFolder, "logs"));
+        Remove(rig, new RemovalOptions(false, true, true));
+
+        ChangeEngine.TidyDataFolder(game.Files, game.Environment.DataFolder);
+
+        Assert.True(game.Files.File.Exists(other));
+        Assert.True(game.Files.Directory.Exists(game.Files.Path.Combine(game.Environment.DataFolder, "logs")));
+    }
+
+    [Fact]
+    public void A_running_game_blocks_a_purge_even_when_nothing_is_installed()
+    {
+        var (game, rig) = Installed();
+        Remove(rig, new RemovalOptions(false));
+        game.Processes.Running.Add("swkotor");
+        game.Processes.Running.Add("swkotor.exe");
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, true), "t");
+
+        Assert.Contains(plan.Refusals, r => r.Contains("running", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Names_are_taken_out_of_a_report()
+    {
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERPROFILE"] = @"C:\Users\Jane Doe";
+        game.Environment.Variables["USERNAME"] = "Jane Doe";
+        game.Environment.Variables["COMPUTERNAME"] = "JANES-PC";
+        var redactor = new Redactor(game.Environment);
+
+        var text = redactor.Clean("path C:\\Users\\Jane Doe\\AppData\\Local\\Relight and \"C:\\\\Users\\\\Jane Doe\\\\x\" by jane doe on JANES-PC; also D:\\Users\\Other Person\\Saved Games and /home/someone/.steam");
+
+        Assert.DoesNotContain("Jane", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("JANES-PC", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Other Person", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("someone", text, StringComparison.Ordinal);
+        Assert.Contains(@"<home>\AppData\Local\Relight", text, StringComparison.Ordinal);
+        Assert.Contains(@"D:\Users\<user>\Saved Games", text, StringComparison.Ordinal);
+        Assert.Contains("on <pc>", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_report_holds_the_logs_the_record_and_what_is_bundled()
+    {
+        var (game, rig) = Installed();
+        game.Environment.Variables["USERNAME"] = "Jane Doe";
+        game.Add("relight/relight.log", "relight-loader 3 strikes=0 ui=on\r\nseen by Jane Doe\r\n");
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28\n");
+        var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        game.Files.Directory.CreateDirectory(logs);
+        game.Files.File.WriteAllText(game.Files.Path.Combine(logs, "relight-20261213.log"), "install: exit=0\n");
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System);
+
+        var entries = builder.Build(rig.Inspector.Inspect(null), "9.9.9", [new ReportEntry("status.json", "{ \"user\": \"Jane Doe\" }", "status")]);
+
+        Assert.Equal(["about.txt", "status.json", "game/relight.log", "game/relight.cfg", "game/K1DriverCompat.log", "relight/journal.json", "relight/relight-20261213.log"], entries.Select(e => e.Name));
+        Assert.All(entries, e => Assert.DoesNotContain("Jane", e.Text, StringComparison.Ordinal));
+        Assert.Contains("Relight 9.9.9", entries[0].Text, StringComparison.Ordinal);
+        Assert.Contains(game.Payload.Items.First(i => i.Id == "loader").Sha256, entries[0].Text, StringComparison.Ordinal);
+        Assert.Contains("seen by <user>", entries[2].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_report_on_a_pc_without_the_game_still_says_what_this_copy_is()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        var rig = game.Rig();
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System);
+
+        var entries = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []);
+
+        Assert.Equal("about.txt", Assert.Single(entries).Name);
+    }
+
+    [Fact]
+    public void Doctor_says_when_this_copy_cannot_install()
+    {
+        var game = FakeGame.Create();
+        var state = game.Rig().Inspector.Inspect(null);
+        Assert.Equal(CheckStatus.Pass, new ThisCopyCheck(game.Payload).Run(state).Status);
+
+        game.Payload.Complete = false;
+        var result = new ThisCopyCheck(game.Payload).Run(state);
+
+        Assert.Equal(CheckStatus.Fail, result.Status);
+        Assert.Contains("developer build", result.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+}

@@ -37,7 +37,8 @@ internal sealed record Proposal(
     string? NothingToDo,
     string Promise,
     string Success,
-    string Fingerprint);
+    string Fingerprint,
+    IReadOnlyList<string> Details);
 
 /// <summary>
 /// The one path every changing command takes: plan, show, confirm, apply (docs/safety.md, rule 3).
@@ -77,7 +78,7 @@ internal static class ChangeFlow
         // The plan is always shown before a question is asked: nobody says yes to something unseen.
         if (!switches.Json && (switches.Verbosity != Verbosity.Quiet || (!switches.Yes && !switches.DryRun)))
         {
-            ChangeView.Plan(screen, proposal);
+            ChangeView.Plan(screen, proposal, switches.Verbosity == Verbosity.Detailed);
         }
 
         if (switches.DryRun)

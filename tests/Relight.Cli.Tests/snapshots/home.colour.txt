@@ -17,20 +17,22 @@
   [1;38;2;79;195;247mrelight install[0m                       Install, repair or update Relight in the game (shows the
                                         plan and asks first)
   [1;38;2;79;195;247mrelight install --resolution native[0m   The same, and run the game at the screen's own size
-  [1;38;2;79;195;247m  ... --ui-scale auto[0m                 and enlarge its menus and text (first version)
+  [1;38;2;79;195;247m  ... --ui-scale auto[0m                 and enlarge its menus and text (experimental)
   [1;38;2;79;195;247mrelight verify[0m                        Check an install and what happened the last time the game
                                         started
   [1;38;2;79;195;247mrelight uninstall[0m                     Remove Relight and put back what it changed
   [1;38;2;79;195;247mrelight restore[0m                       Uninstall, and put the game's settings file back exactly as
                                         it was
-  [1;38;2;79;195;247mrelight about[0m                         Credits, licences and what this tool is
+  [1;38;2;79;195;247m  ... --purge[0m                         and remove Relight's own record and logs as well
+  [1;38;2;79;195;247mrelight report[0m                        Collect logs into one zip for a bug report (nothing is sent)
+  [1;38;2;79;195;247mrelight about[0m                         Version, what is bundled, credits and licences
 
 [1;38;2;242;193;78mOPTIONS[0m
   [1;38;2;79;195;247m--game-dir <folder>[0m   Use this game folder instead of looking in Steam
   [1;38;2;79;195;247m--json[0m                Print the result as JSON (for scripts)
-  [1;38;2;79;195;247m--dry-run[0m             Show what a command would do, then stop
+  [1;38;2;79;195;247m--dry-run[0m             Show what a changing command would do, then stop
   [1;38;2;79;195;247m--yes, --no-input[0m     Do it without asking; never ask (for scripts)
-  [1;38;2;79;195;247m--verbosity <level>[0m   quiet, normal or detailed
+  [1;38;2;79;195;247m--verbosity <level>[0m   quiet, normal or detailed (changing commands)
   [1;38;2;79;195;247m--no-color[0m            Plain text, no colour
   [1;38;2;79;195;247m--help, --version[0m     Help for any command; the version
 

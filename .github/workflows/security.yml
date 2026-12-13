@@ -1,4 +1,10 @@
-# Code scanning and dependency review. Dormant until the repository is on GitHub.
+# Code scanning (CodeQL), dependency review on pull requests, and the OpenSSF Scorecard.
+# This workflow has never run. It was written before the repository was on GitHub.
+#
+# Rules the Scorecard job must keep, or its results are refused when published
+# (https://github.com/ossf/scorecard-action#workflow-restrictions): no "env" or "defaults" at
+# the top of this file, no write permission at the top of this file, and in that job only the
+# actions it uses now.
 name: security
 
 on:
@@ -6,31 +12,76 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: '17 5 * * 1'
+    - cron: '17 5 * * 1' # Mondays 05:17 UTC
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Both languages are read without building ("build-mode: none"), so no compiler or SDK is
+  # installed here. Use this workflow, not GitHub's "default setup": the two cannot both be on.
   codeql:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
-      security-events: write
+      contents: read
+      security-events: write # upload the findings
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [csharp, c-cpp]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
-          languages: csharp
+          languages: ${{ matrix.language }}
           build-mode: none
-      - uses: github/codeql-action/analyze@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.language }}
 
   dependency-review:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+
+  # Scores the repository's own habits (pinned actions, branch rules, token permissions...) and
+  # publishes the result, which is what the badge in the README reads. Only on main.
+  scorecard:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      security-events: write # upload the findings to code scanning
+      id-token: write # prove to the Scorecard service which repository sent the result
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: scorecard.sarif
+          results_format: sarif
+          publish_results: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard
+          path: scorecard.sarif
+          retention-days: 14
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: scorecard.sarif

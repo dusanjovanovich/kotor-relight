@@ -97,6 +97,21 @@ public class SnapshotTests
     public Task Uninstall_with_yes() => CheckAfter("uninstall.done", InstalledAndPlayed, ["uninstall", "--yes"]);
 
     [Fact]
+    public Task Uninstall_purge_dry_run() => CheckAfter("uninstall.purge.dry-run", g => { g.Add("saves/000001 - Game1/savenfo.res", "a save"); InstalledAndPlayed(g); }, ["uninstall", "--purge", "--dry-run"]);
+
+    [Fact]
+    public Task Uninstall_purge_everything() => CheckAfter("uninstall.purge.all", g => { g.Add("saves/000001 - Game1/savenfo.res", "a save"); InstalledAndPlayed(g); }, ["uninstall", "--purge", "--delete-saves-backup", "--yes"]);
+
+    [Fact]
+    public Task Install_detailed_dry_run() => Check("install.detailed.dry-run", null, ["install", "--resolution", "native", "--dry-run", "--verbosity", "detailed"]);
+
+    [Fact]
+    public Task About_licenses() => Check("about.licenses", null, ["about", "--licenses"]);
+
+    [Fact]
+    public Task Uninstall_help() => Check("uninstall.help", null, ["uninstall", "--help"]);
+
+    [Fact]
     public Task Uninstall_when_not_installed() => Check("uninstall.nothing", null, ["uninstall", "--yes"]);
 
     [Fact]

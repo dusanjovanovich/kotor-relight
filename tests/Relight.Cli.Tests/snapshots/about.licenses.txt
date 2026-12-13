@@ -1,0 +1,7 @@
+Relight itself: GNU General Public License, version 3 (the file LICENSE next to relight.exe).
+The .NET runtime and the libraries inside relight.exe: the 'licenses' folder next to relight.exe.
+
+Licence texts would be here.
+
+
+--- exit 0

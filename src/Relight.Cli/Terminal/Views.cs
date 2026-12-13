@@ -25,11 +25,13 @@ internal static class HomeView
             ("relight doctor", "Run health checks and say what to fix"),
             ("relight install", "Install, repair or update Relight in the game (shows the plan and asks first)"),
             ("relight install --resolution native", "The same, and run the game at the screen's own size"),
-            ("  ... --ui-scale auto", "and enlarge its menus and text (first version)"),
+            ("  ... --ui-scale auto", "and enlarge its menus and text (experimental)"),
             ("relight verify", "Check an install and what happened the last time the game started"),
             ("relight uninstall", "Remove Relight and put back what it changed"),
             ("relight restore", "Uninstall, and put the game's settings file back exactly as it was"),
-            ("relight about", "Credits, licences and what this tool is"),
+            ("  ... --purge", "and remove Relight's own record and logs as well"),
+            ("relight report", "Collect logs into one zip for a bug report (nothing is sent)"),
+            ("relight about", "Version, what is bundled, credits and licences"),
         ]);
         screen.Line();
         screen.Heading("Options");
@@ -37,9 +39,9 @@ internal static class HomeView
         [
             ("--game-dir <folder>", "Use this game folder instead of looking in Steam"),
             ("--json", "Print the result as JSON (for scripts)"),
-            ("--dry-run", "Show what a command would do, then stop"),
+            ("--dry-run", "Show what a changing command would do, then stop"),
             ("--yes, --no-input", "Do it without asking; never ask (for scripts)"),
-            ("--verbosity <level>", "quiet, normal or detailed"),
+            ("--verbosity <level>", "quiet, normal or detailed (changing commands)"),
             ("--no-color", "Plain text, no colour"),
             ("--help, --version", "Help for any command; the version"),
         ]);
@@ -154,7 +156,7 @@ internal static class StatusView
         if (info.Status != RelightStatus.NotInstalled)
         {
             relight.AddRow(screen.Muted("Widescreen"), Markup.Escape(info.Wide ?? "off"));
-            relight.AddRow(screen.Muted("Interface"), info.InterfaceScale == 0 ? "original size" : Markup.Escape($"x{info.InterfaceScale} (first version: full-screen menus only)"));
+            relight.AddRow(screen.Muted("Interface"), info.InterfaceScale == 0 ? "original size" : Markup.Escape($"x{info.InterfaceScale} (experimental: full-screen menus only)"));
         }
 
         foreach (var problem in info.Problems)
@@ -282,15 +284,31 @@ internal static class DoctorView
 /// <summary>What `relight about` shows.</summary>
 internal static class AboutView
 {
-    public static void Render(Screen screen, string version)
+    public static void Render(Screen screen, Output.AboutInfo info)
     {
-        screen.Line($"{screen.Strong("Relight")} {screen.Muted(version)}");
-        screen.Line("Makes the Steam version of Star Wars: Knights of the Old Republic run well on modern");
-        screen.Line("Windows PCs. Free software under the GNU General Public License, version 3.");
+        screen.Line($"{screen.Strong("Relight")} {screen.Muted(info.Version)}");
+        screen.Line("Fixes for the Steam version of Star Wars: Knights of the Old Republic on modern Windows PCs:");
+        screen.Line("a graphics fix for current drivers, crash guards, widescreen. Every change can be undone.");
+        screen.Line("Free software under the GNU General Public License, version 3. There is no warranty.");
+        screen.Line();
+        screen.Heading("Inside this copy");
+        var inside = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
+        if (info.DeveloperBuild)
+        {
+            inside.AddRow(StatusView.Mark(screen, CheckStatus.Fail) + " " + screen.Strong("Developer build"), Markup.Escape("Made without the loader. It can inspect a game but cannot install anything."));
+        }
+
+        foreach (var item in info.Bundled)
+        {
+            inside.AddRow(screen.Strong(Markup.Escape(item.Name)), Markup.Escape($"{(item.Id == "loader" ? "format " : string.Empty)}{item.Version}, {item.Licence}, {item.Size.ToString("N0", CultureInfo.InvariantCulture)} bytes"));
+            inside.AddRow(string.Empty, screen.Muted("sha256 " + item.Sha256));
+        }
+
+        screen.Console.Write(inside);
         screen.Line();
         screen.Heading("Built on the work of");
         var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
-        foreach (var credit in Credits.All)
+        foreach (var credit in info.Credits)
         {
             grid.AddRow(screen.Strong(credit.Who), Markup.Escape($"{credit.Work} ({credit.Licence})"));
             grid.AddRow(string.Empty, screen.Muted(credit.Use));
@@ -301,6 +319,7 @@ internal static class AboutView
         screen.Heading("Good to know");
         screen.Line("  Relight contains no game files and needs your own copy of the game from Steam.");
         screen.Line("  It never uses the network, never asks for administrator rights, and never edits the game's exe.");
+        screen.Line("  'relight about --licenses' prints the licence texts of what it installs.");
         screen.Line("  Not affiliated with or endorsed by Lucasfilm, Disney, BioWare, Aspyr or Valve.");
         screen.Line(screen.Muted("  Star Wars and Knights of the Old Republic are trademarks of their owners."));
     }
@@ -309,7 +328,7 @@ internal static class AboutView
 /// <summary>What install, uninstall and restore show: the plan before, the outcome after.</summary>
 internal static class ChangeView
 {
-    public static void Plan(Screen screen, Proposal proposal)
+    public static void Plan(Screen screen, Proposal proposal, bool detailed = false)
     {
         screen.Heading(proposal.Title);
         var head = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
@@ -331,6 +350,17 @@ internal static class ChangeView
         }
 
         screen.Console.Write(grid);
+        if (detailed && proposal.Details.Count > 0)
+        {
+            screen.Line();
+            screen.Heading("Exactly");
+            foreach (var line in proposal.Details)
+            {
+                // Plain lines, never wrapped by the table layout: these are meant to be compared and copied.
+                screen.Console.Profile.Out.Writer.WriteLine("  " + line);
+            }
+        }
+
         Notes(screen, proposal.Notes);
         screen.Line();
         screen.Line(screen.Muted(proposal.Promise));

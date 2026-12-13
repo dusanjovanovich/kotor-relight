@@ -24,4 +24,5 @@ public sealed record AppHost(
     bool InIsTerminal,
     IDisplayModes Display,
     int? Width = null,
-    bool ForceColor = false);
+    bool ForceColor = false,
+    bool OwnWindow = false);

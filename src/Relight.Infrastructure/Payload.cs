@@ -13,6 +13,9 @@ namespace Relight.Infrastructure;
 /// </summary>
 public sealed class EmbeddedPayloadStore : IPayloadStore
 {
+    /// <summary>The loader's own format number (the first line of its log: "relight-loader 3").</summary>
+    public const string LoaderFormat = "3";
+
     private readonly Assembly assembly = typeof(EmbeddedPayloadStore).Assembly;
     private readonly List<PayloadItem> items = [];
 
@@ -33,7 +36,7 @@ public sealed class EmbeddedPayloadStore : IPayloadStore
         var loader = Resource("payload/loader.dll");
         if (loader is not null)
         {
-            items.Add(new PayloadItem("loader", "Relight loader", Convert.ToHexString(SHA256.HashData(loader)), loader.Length, "1", "GPL-3.0-only", "built from native/loader in Relight's source"));
+            items.Add(new PayloadItem("loader", "Relight loader", Convert.ToHexString(SHA256.HashData(loader)), loader.Length, LoaderFormat, "GPL-3.0-only", "built from native/loader in Relight's source"));
         }
     }
 
@@ -52,9 +55,9 @@ public sealed class EmbeddedPayloadStore : IPayloadStore
             text.AppendLine("Relight - licences for the files in this folder and for binkw32.dll in the game folder");
             text.AppendLine("=====================================================================================");
             text.AppendLine();
-            text.AppendLine("binkw32.dll (in the game folder) is Relight's loader. Copyright (C) 2026 the Relight authors.");
+            text.AppendLine("binkw32.dll (in the game folder) is Relight's loader. Copyright (C) 2026 Relight contributors.");
             text.AppendLine("It is free software under the GNU General Public License, version 3. There is NO WARRANTY.");
-            text.AppendLine("The full licence text and the source code come with Relight (LICENSE, native/loader).");
+            text.AppendLine("The licence text is the file LICENSE that came with relight.exe. The source code is named in SOURCE.txt there.");
             text.AppendLine("The four crash guards it applies are by VexFlint, from KotOR Patch Manager (MIT licence, below).");
             text.AppendLine();
             text.AppendLine("k1-modern-driver-compatibility.asi is K1 Modern Driver Compatibility by Synchro, shipped unmodified.");

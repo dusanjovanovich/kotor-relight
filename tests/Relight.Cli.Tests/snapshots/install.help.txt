@@ -8,15 +8,15 @@ Options:
   --without-graphics-fix               Install with the graphics fix switched off.
   --without-crash-fixes                Install with the crash fixes switched off.
   --resolution <size>                  Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.
-  --ui-scale <auto|off>                Menus and text: 'auto' enlarges them by a whole number for the screen size (needs --resolution), 'off' keeps the original size. Not given: keep what is set up.
-  -?, -h, --help                       Show help and usage information
-  --game-dir <folder>                  Use this game folder instead of looking in Steam.
-  --json                               Print the result as JSON (for scripts).
-  --no-color                           Plain text, no colour.
+  --ui-scale <auto|off>                EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by a whole number for the screen size (needs --resolution); other screens will look mismatched. 'off' keeps the original size. Not given: keep what is set up.
+  --json                               Print the result as JSON (for scripts; see docs/json.md).
   --dry-run                            Show what would be done, then stop without changing anything.
   -y, --yes                            Do it without asking (needed when there is no terminal).
   --no-input                           Never ask a question; refuse instead.
-  --verbosity <Detailed|Normal|Quiet>  How much to print: quiet, normal or detailed. [default: Normal]
+  --verbosity <quiet|normal|detailed>  How much to print: quiet, normal or detailed (every change with its fingerprints). [default: normal]
+  -?, -h, --help                       Show help and usage information
+  --game-dir <folder>                  Use this game folder instead of looking in Steam.
+  --no-color                           Plain text, no colour.
 
 
 --- exit 0

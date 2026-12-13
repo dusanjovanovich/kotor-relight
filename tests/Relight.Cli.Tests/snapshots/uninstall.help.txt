@@ -1,0 +1,20 @@
+Description:
+  Remove Relight from the game and put back what it changed.
+
+Usage:
+  Relight.Cli.Tests uninstall [options]
+
+Options:
+  --purge                              Also remove Relight's own record and logs for this game, so nothing of Relight is left on the PC.
+  --delete-saves-backup                With --purge: also delete the copy of your saves that was made before install.
+  --json                               Print the result as JSON (for scripts; see docs/json.md).
+  --dry-run                            Show what would be done, then stop without changing anything.
+  -y, --yes                            Do it without asking (needed when there is no terminal).
+  --no-input                           Never ask a question; refuse instead.
+  --verbosity <quiet|normal|detailed>  How much to print: quiet, normal or detailed (every change with its fingerprints). [default: normal]
+  -?, -h, --help                       Show help and usage information
+  --game-dir <folder>                  Use this game folder instead of looking in Steam.
+  --no-color                           Plain text, no colour.
+
+
+--- exit 0

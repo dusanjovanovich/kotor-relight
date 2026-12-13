@@ -1,0 +1,27 @@
+# The labels this repository uses. GitHub does not read this file: it is the list to create by
+# hand, once, with `gh label create` (docs/publishing.md). `bug` and `idea` are set by the issue
+# forms; `dependencies` is set by Dependabot. Colours are six hex digits without the #.
+- name: bug
+  color: d73a4a
+  description: Something does not work
+- name: idea
+  color: a2eeef
+  description: Something Relight could do, or do better
+- name: needs-report
+  color: fbca04
+  description: Waiting for the zip from relight report, or for other details
+- name: hardware
+  color: 5319e7
+  description: Depends on a graphics chip, driver or screen
+- name: interface-scaler
+  color: c5def5
+  description: The experimental interface scaler (--ui-scale)
+- name: false-positive
+  color: e99695
+  description: An antivirus program or SmartScreen objects to a release file
+- name: out-of-scope
+  color: eeeeee
+  description: Other games, other stores, or outside what Relight sets out to do
+- name: dependencies
+  color: 0366d6
+  description: An update proposed by Dependabot

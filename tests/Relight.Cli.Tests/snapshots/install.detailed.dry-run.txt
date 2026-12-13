@@ -1,0 +1,40 @@
+INSTALL
+  Game folder   {PC}/Steam/steamapps/common/swkotor
+  Data folder   {PC}/RelightData/games/{id}
+
+PLAN
+   1 Back up binkw32.dll, swkotor.ini and your saves to Relight's data folder
+   2 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,
+     unmodified)
+   3 Add relight\relight.cfg  (graphics fix on, crash fixes on, widescreen 1920x1200, interface
+     original size)
+   4 Add relight\LICENSES.txt
+   5 Keep the game's own video library as relight_bink.dll
+   6 Set V-Sync=1 in swkotor.ini  (already so)
+   7 Set RefreshRate=60 in swkotor.ini  (already so)
+   8 Set Width=1920 in swkotor.ini  (now 1280)
+   9 Set Height=1200 in swkotor.ini  (now 960)
+  10 Add the per-user compatibility flag HIGHDPIAWARE for swkotor.exe
+  11 Replace binkw32.dll with Relight's loader (last, in one step)
+
+EXACTLY
+  file      relight/k1-modern-driver-compatibility.asi: (absent) -> sha256 B09B8B660E582CAC22DC9BC1BD30AAFBCB0186D9D3B29D31CE6640CED1FEB598
+  file      relight/relight.cfg: (absent) -> sha256 DA54D75F95DDB85D76E2A556336E5CE35A5CF8DD72A755DB6E03E0D7914DC7C6
+  file      relight/LICENSES.txt: (absent) -> sha256 5FA0C31C6A48F507A643E3C3F6FE64239C3786153007D17BF7788F39629B8457
+  file      relight_bink.dll: (absent) -> sha256 55EAB2C902BF126B8062853091CDC38F76454F5840C28ED26CC0916BED99252E
+  setting   swkotor.ini [Graphics Options] V-Sync: 1 -> 1
+  setting   swkotor.ini [Graphics Options] RefreshRate: 60 -> 60
+  setting   swkotor.ini [Graphics Options] Width: 1280 -> 1920
+  setting   swkotor.ini [Graphics Options] Height: 960 -> 1200
+  registry  {PC}/Steam/steamapps/common/swkotor/swkotor.exe: flag HIGHDPIAWARE
+  file      binkw32.dll: sha256 55EAB2C902BF126B8062853091CDC38F76454F5840C28ED26CC0916BED99252E -> sha256 903705772A83B44F234B4ECF942DB58EB795C9E6442FEFD44C93578EA3230ECD
+
+GOOD TO KNOW
+  - The game's own menus and HUD keep their size for now: at 1920x1200 they are small and centred.
+    Rescaling them comes in a later version.
+
+The game's exe is not touched. 'relight uninstall' undoes every step.
+
+Dry run: nothing was changed.
+
+--- exit 0

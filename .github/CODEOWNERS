@@ -1,2 +1,3 @@
-# Fill in when the repository is published, for example:
-# *  your-github-login
+# Every change is reviewed by the repository owner.
+# OWNER is a placeholder until the repository is published: eng/set-owner.ps1 fills it in.
+* @OWNER

@@ -166,6 +166,119 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     }
 
     /// <summary>
+    /// Removes Relight's data for one game: the record, the two file backups and anything else in
+    /// its folder. The copies of the saves are kept unless <paramref name="deleteSavesBackup"/> is set.
+    /// Call it only after a removal has finished, or when nothing is installed.
+    /// </summary>
+    public ChangeResult Purge(string gamePath, bool deleteSavesBackup, ChangeResult? before = null)
+    {
+        var done = new List<string>(before?.Done ?? []);
+        var problems = new List<string>();
+        var folder = journals.FolderFor(gamePath);
+        var backups = files.Path.GetDirectoryName(journals.BackupPath(gamePath, "x"))!;
+        try
+        {
+            if (TryRead(gamePath) is not null)
+            {
+                return new ChangeResult(ChangeOutcome.Incomplete, done, ["Relight is still installed in this game; its record was kept."]);
+            }
+
+            if (files.Directory.Exists(folder))
+            {
+                foreach (var entry in files.Directory.EnumerateFileSystemEntries(folder).ToList())
+                {
+                    if (string.Equals(entry, backups, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    DeleteEntry(entry);
+                }
+
+                if (files.Directory.Exists(backups))
+                {
+                    foreach (var entry in files.Directory.EnumerateFileSystemEntries(backups).ToList())
+                    {
+                        var saves = files.Directory.Exists(entry) && files.Path.GetFileName(entry).StartsWith("saves-", StringComparison.Ordinal);
+                        if (saves && !deleteSavesBackup)
+                        {
+                            continue;
+                        }
+
+                        DeleteEntry(entry);
+                        if (saves)
+                        {
+                            done.Add($"Deleted the copy of your saves made before install ({entry})");
+                        }
+                    }
+                }
+
+                foreach (var empty in new[] { backups, folder })
+                {
+                    if (files.Directory.Exists(empty) && !files.Directory.EnumerateFileSystemEntries(empty).Any())
+                    {
+                        files.Directory.Delete(empty);
+                    }
+                }
+
+                done.Add(files.Directory.Exists(folder) ? $"Removed Relight's record and logs for this game; the copy of your saves stays in {backups}" : "Removed Relight's data folder for this game");
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            problems.Add(e.Message);
+        }
+
+        Checkpoint?.Invoke("purged");
+        return new ChangeResult(problems.Count == 0 ? ChangeOutcome.Done : ChangeOutcome.Incomplete, done, problems);
+    }
+
+    /// <summary>
+    /// After the last game's data is gone: removes the tool's own logs and its data folder, if
+    /// nothing else is left in it. Never throws; what cannot be removed simply stays.
+    /// </summary>
+    public static void TidyDataFolder(IFileSystem files, string dataFolder)
+    {
+        try
+        {
+            var games = files.Path.Combine(dataFolder, "games");
+            if (files.Directory.Exists(games) && files.Directory.EnumerateFileSystemEntries(games).Any())
+            {
+                return; // another game folder still has its record or a saves copy here
+            }
+
+            foreach (var name in new[] { "games", "logs" })
+            {
+                var path = files.Path.Combine(dataFolder, name);
+                if (files.Directory.Exists(path))
+                {
+                    files.Directory.Delete(path, recursive: true);
+                }
+            }
+
+            if (files.Directory.Exists(dataFolder) && !files.Directory.EnumerateFileSystemEntries(dataFolder).Any())
+            {
+                files.Directory.Delete(dataFolder);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private void DeleteEntry(string path)
+    {
+        if (files.Directory.Exists(path))
+        {
+            files.Directory.Delete(path, recursive: true);
+        }
+        else
+        {
+            files.File.Delete(path);
+        }
+    }
+
+    /// <summary>
     /// A journal for files that are in the game folder without a record (the data folder was lost,
     /// or the game folder was moved). It covers only what can be recognised with certainty: files
     /// whose fingerprints are Relight's own. Settings cannot be put back from it.

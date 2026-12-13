@@ -13,8 +13,10 @@ Console.OutputEncoding = Encoding.UTF8;
 IRegistryStore registry;
 IProcessInspector processes;
 IDisplayModes display;
+var ownWindow = false;
 if (OperatingSystem.IsWindows())
 {
+    ownWindow = args.Length == 0 && WindowsConsole.IsOurOwn();
     registry = new WindowsRegistryStore();
     processes = new WindowsProcessInspector();
     display = new WindowsDisplayModes();
@@ -48,7 +50,8 @@ var host = new AppHost(
     new FileInstanceLock(),
     Console.In,
     InIsTerminal: !Console.IsInputRedirected,
-    display);
+    display,
+    OwnWindow: ownWindow);
 
 using var cancel = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>

@@ -1,6 +1,11 @@
-# Runs on every push and pull request: the same gates a developer runs locally (eng/verify.ps1),
-# on macOS and Windows, plus the 32-bit native build with Microsoft's compiler.
-# Dormant until the repository is on GitHub (docs/releasing.md, "Bringing CI up").
+# Runs on every push to main and every pull request: the same gate a developer runs locally
+# (eng/verify.ps1), on Windows and macOS, plus a compile of the loader with Microsoft's compiler.
+#
+# This workflow has never run. It was written before the repository was on GitHub
+# (docs/publishing.md). Its first run is also the first time the loader runs on Windows at all.
+#
+# The job names below are the required status checks named in docs/publishing.md. Rename a job
+# and the ruleset for main must change with it.
 name: ci
 
 on:
@@ -8,20 +13,28 @@ on:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: pwsh
 
 jobs:
-  verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  # The release platform. Everything is strict here: the compiler version is pinned, so the
+  # loader must come out byte for byte as recorded in native/LOADER.lock, and the loader must
+  # really run in the stand-in game (eng/loader-run.ps1).
+  verify-windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock; a step below checks
+      RELIGHT_REQUIRE_NATIVE: '1' # a skipped native build or loader run is a failure, not a skip
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,25 +43,97 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - name: Install LLVM (pinned)
+        run: |
+          choco install llvm --version=$env:LLVM_VERSION --allow-downgrade -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco failed ($LASTEXITCODE)" }
+          $bin = 'C:\Program Files\LLVM\bin'
+          if (-not (Test-Path "$bin\clang.exe")) { throw "No clang.exe in $bin" }
+          "RELIGHT_LLVM_BIN=$bin" >> $env:GITHUB_ENV
+          $bin >> $env:GITHUB_PATH
+      - name: Check the LLVM version
+        run: |
+          $lock = (Select-String -Path native/LOADER.lock -Pattern '^llvm=(.+)$').Matches[0].Groups[1].Value.Trim()
+          if ($lock -ne $env:LLVM_VERSION) { throw "native/LOADER.lock says llvm=$lock, this workflow installs $env:LLVM_VERSION." }
+          $wanted = '(?<![0-9.])' + [regex]::Escape($env:LLVM_VERSION) + '(?![0-9.])'
+          foreach ($tool in 'clang', 'lld-link') {
+            $text = (& $tool --version | Out-String).Trim()
+            Write-Host "$tool ($((Get-Command $tool).Source)):`n$text"
+            if ($text -notmatch $wanted) { throw "$tool is not version $env:LLVM_VERSION." }
+          }
+          foreach ($tool in 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump') { Get-Command $tool | Out-Null }
       - name: Restore (locked)
         run: dotnet restore Relight.slnx --locked-mode
       - name: Verify
-        shell: pwsh
+        run: ./eng/verify.ps1
+      # The zips are made here too, so that packing is proven before a tag is pushed and the
+      # self-test can be downloaded and run on a real PC. These files are not a release: they
+      # are not attested and are deleted after two weeks.
+      - name: Pack
+        run: ./eng/pack.ps1
+      - name: Keep the zips
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zips-not-a-release
+          path: |
+            artifacts/release/*.zip
+            artifacts/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Keep the loader's logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loader-run-windows
+          path: |
+            native/build/selftest-run/
+            **/relight.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The development platform. Homebrew cannot install an exact LLVM version, so
+  # RELIGHT_REQUIRE_NATIVE is deliberately NOT set here: the loader's fingerprint is enforced on
+  # Windows, where the version is pinned. When Homebrew's LLVM happens to be the version in
+  # native/LOADER.lock, eng/native.ps1 compares the fingerprint anyway. There is no Wine on this
+  # machine, so the loader is built and inspected here but not run.
+  verify-macos:
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install LLVM (whatever Homebrew has)
+        run: |
+          brew install llvm lld
+          if ($LASTEXITCODE -ne 0) { throw "brew failed ($LASTEXITCODE)" }
+          & "$(brew --prefix llvm)/bin/clang" --version
+      - name: Restore (locked)
+        run: dotnet restore Relight.slnx --locked-mode
+      - name: Verify
         run: ./eng/verify.ps1
 
-  native-msvc:
-    runs-on: windows-latest
+  # Proves one thing only: the loader's sources also compile and link with Microsoft's compiler,
+  # with its warnings as errors (native/CMakeLists.txt). The output is never shipped, embedded
+  # or tested; the loader in a release is always the clang build above (docs/adr/0012).
+  # No generator is named, so CMake picks whatever Visual Studio the image has.
+  msvc-compiles:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    continue-on-error: false
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the 32-bit native code with MSVC
-        shell: pwsh
-        run: |
-          cmake --preset x86-msvc -S native
-          cmake --build native/build/x86-msvc --config Release
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-x86
-          path: native/build/x86-msvc/Release/
-          if-no-files-found: error
+      - name: Configure
+        run: cmake -S native -B native/build/msvc -A Win32
+      - name: Build
+        run: cmake --build native/build/msvc --config Release

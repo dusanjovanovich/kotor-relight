@@ -364,7 +364,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return false;
         }
 
-        notes.Add($"Interface x{wide.InterfaceScale}: a first version. The game's full-screen menus are enlarged; the main menu, the in-game HUD, popups, tooltips and dialogue are not yet and will look mismatched (large text in small boxes). 'relight install --ui-scale off' switches it back.");
+        notes.Add($"Interface x{wide.InterfaceScale} is EXPERIMENTAL. The game's full-screen menus are enlarged; the main menu, the in-game HUD, popups, tooltips and dialogue are not and will look mismatched (large text in small boxes). Do not change the screen size in the game's own options while it is on. 'relight install --ui-scale off' switches it back.");
         return true;
     }
 

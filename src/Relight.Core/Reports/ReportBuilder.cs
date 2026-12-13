@@ -1,0 +1,152 @@
+using System.Globalization;
+using System.IO.Abstractions;
+using System.Text;
+using System.Text.RegularExpressions;
+using Relight.Core.Changes;
+using Relight.Core.Games;
+using Relight.Core.Ports;
+
+namespace Relight.Core.Reports;
+
+/// <summary>One text file inside a report.</summary>
+/// <param name="Name">Its name inside the zip.</param>
+/// <param name="Text">Its contents, with personal names already replaced.</param>
+/// <param name="What">One line saying what it is, shown to the user before the zip is written.</param>
+public sealed record ReportEntry(string Name, string Text, string What);
+
+/// <summary>
+/// Takes the user's name, home folder and PC name out of text before it goes into a report.
+/// A report is something people attach to a public bug tracker.
+/// </summary>
+public sealed partial class Redactor
+{
+    private readonly List<(string Find, string Put)> swaps = [];
+
+    /// <summary>Builds the list of things to replace from the environment.</summary>
+    public Redactor(IEnvironment environment)
+    {
+        foreach (var name in new[] { "USERPROFILE", "HOME" })
+        {
+            if (environment.GetVariable(name) is { Length: > 3 } home)
+            {
+                Add(home.TrimEnd('/', '\\'), "<home>");
+                Add(home.TrimEnd('/', '\\').Replace("\\", "\\\\", StringComparison.Ordinal), "<home>"); // as written inside JSON
+            }
+        }
+
+        foreach (var name in new[] { "USERNAME", "USER" })
+        {
+            if (environment.GetVariable(name) is { Length: >= 3 } user)
+            {
+                Add(user, "<user>");
+            }
+        }
+
+        if (environment.GetVariable("COMPUTERNAME") is { Length: >= 3 } pc)
+        {
+            Add(pc, "<pc>");
+        }
+    }
+
+    /// <summary>The text with every personal name replaced.</summary>
+    public string Clean(string text)
+    {
+        foreach (var (find, put) in swaps.OrderByDescending(s => s.Find.Length))
+        {
+            text = text.Replace(find, put, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Any other account's folder that happens to be named (a second user, a redirected Documents).
+        return UsersFolder().Replace(text, "$1<user>");
+    }
+
+    private void Add(string find, string put)
+    {
+        if (!swaps.Any(s => string.Equals(s.Find, find, StringComparison.OrdinalIgnoreCase)))
+        {
+            swaps.Add((find, put));
+        }
+    }
+
+    [GeneratedRegex(@"([\\/]+(?:Users|home)[\\/]+)(?!<user>)[^\\/""<>|\r\n]+", RegexOptions.IgnoreCase)]
+    private static partial Regex UsersFolder();
+}
+
+/// <summary>
+/// Collects what someone needs to understand a problem: the loader's log, the graphics fix's log,
+/// Relight's own record and logs. Only reads. Nothing is sent anywhere: the result is a file the
+/// user can look into and then attach to a bug report themselves.
+/// </summary>
+public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, IPayloadStore payload, JournalStore journals, StateReader reader, TimeProvider clock)
+{
+    private const int MaxChars = 1_000_000;
+
+    /// <summary>The entries of a report for this game.</summary>
+    /// <param name="state">The game as inspected.</param>
+    /// <param name="toolVersion">This tool's version.</param>
+    /// <param name="outputs">Output of status, doctor and verify as JSON, by file name.</param>
+    public IReadOnlyList<ReportEntry> Build(GameState state, string toolVersion, IReadOnlyList<ReportEntry> outputs)
+    {
+        var redactor = new Redactor(environment);
+        var entries = new List<ReportEntry>();
+        var about = new StringBuilder();
+        about.AppendLine(CultureInfo.InvariantCulture, $"Relight {toolVersion}");
+        about.AppendLine(CultureInfo.InvariantCulture, $"Report written {clock.GetUtcNow():yyyy-MM-dd HH:mm} UTC");
+        about.AppendLine(payload.Complete ? "Build: complete" : "Build: DEVELOPER BUILD (no loader inside; cannot install)");
+        foreach (var item in payload.Items)
+        {
+            about.AppendLine(CultureInfo.InvariantCulture, $"Bundled: {item.Name} {item.Version}  sha256 {item.Sha256}  {item.Size} bytes");
+        }
+
+        about.AppendLine();
+        about.AppendLine("Names of the user, the home folder and the PC were replaced by <user>, <home> and <pc>.");
+        about.AppendLine("Look through the files before you attach this zip anywhere public.");
+        entries.Add(new ReportEntry("about.txt", about.ToString(), "Relight's version and what is bundled in it"));
+        entries.AddRange(outputs.Select(o => o with { Text = redactor.Clean(o.Text) }));
+
+        if (state.Location.Path is { } game)
+        {
+            Add(entries, redactor, "game/relight.log", reader.InGame(game, GameFiles.LoaderLog), "the loader's log of the last game start");
+            Add(entries, redactor, "game/relight.cfg", reader.InGame(game, GameFiles.Config), "the loader's settings");
+            Add(entries, redactor, "game/K1DriverCompat.log", reader.InGame(game, GameFiles.FixLog), "the graphics fix's log of the last game start");
+            var folder = journals.FolderFor(game);
+            Add(entries, redactor, "relight/journal.json", files.Path.Combine(folder, "journal.json"), "Relight's record of what it changed");
+        }
+
+        var logs = files.Path.Combine(environment.DataFolder, "logs");
+        if (files.Directory.Exists(logs))
+        {
+            foreach (var log in files.Directory.EnumerateFiles(logs, "relight-*.log").Order(StringComparer.Ordinal).TakeLast(5))
+            {
+                Add(entries, redactor, "relight/" + files.Path.GetFileName(log), log, "Relight's own log of the commands run that day");
+            }
+        }
+
+        return entries;
+    }
+
+    private void Add(List<ReportEntry> entries, Redactor redactor, string name, string path, string what)
+    {
+        try
+        {
+            if (!files.File.Exists(path))
+            {
+                return;
+            }
+
+            using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var text = new StreamReader(stream, Encoding.UTF8);
+            var content = text.ReadToEnd();
+            if (content.Length > MaxChars)
+            {
+                content = "[the beginning was cut: this file is long]\n" + content[^MaxChars..];
+            }
+
+            entries.Add(new ReportEntry(name, redactor.Clean(content), what));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            entries.Add(new ReportEntry(name + ".unreadable.txt", redactor.Clean(e.Message), what + " (could not be read)"));
+        }
+    }
+}

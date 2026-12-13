@@ -13,6 +13,7 @@ PLAN
 GOOD TO KNOW
   - No record of this install was found. The files will be removed; settings changed at install
     cannot be put back from here.
+  - Relight's own logs stay in its data folder. 'relight uninstall --purge' removes them as well.
 
 Settings you changed yourself since install are left as they are.
 

@@ -17,9 +17,10 @@ PLAN
   11 Replace binkw32.dll with Relight's loader (last, in one step)
 
 GOOD TO KNOW
-  - Interface x2: a first version. The game's full-screen menus are enlarged; the main menu, the
-    in-game HUD, popups, tooltips and dialogue are not yet and will look mismatched (large text in
-    small boxes). 'relight install --ui-scale off' switches it back.
+  - Interface x2 is EXPERIMENTAL. The game's full-screen menus are enlarged; the main menu, the
+    in-game HUD, popups, tooltips and dialogue are not and will look mismatched (large text in small
+    boxes). Do not change the screen size in the game's own options while it is on. 'relight install
+    --ui-scale off' switches it back.
 
 The game's exe is not touched. 'relight uninstall' undoes every step.
 

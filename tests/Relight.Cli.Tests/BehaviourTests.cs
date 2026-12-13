@@ -44,7 +44,7 @@ public class BehaviourTests
 
         using var json = JsonDocument.Parse(result.Out);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks");
-        Assert.Equal(12, checks.GetArrayLength());
+        Assert.Equal(13, checks.GetArrayLength());
         Assert.All(checks.EnumerateArray(), c => Assert.Equal(c.GetProperty("id").GetString() == "last-run" ? "Skip" : "Pass", c.GetProperty("status").GetString()));
         Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
     }
@@ -381,5 +381,113 @@ public class BehaviourTests
         Assert.DoesNotContain("ui=", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
         Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public async Task Options_are_refused_where_they_mean_nothing()
+    {
+        foreach (var args in new string[][] { ["status", "--dry-run"], ["doctor", "--yes"], ["verify", "--verbosity", "quiet"], ["report", "--json"], ["about", "--no-input"], ["install", "--purge"], ["install", "--verbosity", "loud"] })
+        {
+            var result = await CliRunner.Run(FakeGame.Create(), args);
+            Assert.True(result.ExitCode == 2, string.Join(' ', args) + " -> " + result.ExitCode);
+        }
+
+        Assert.Equal(2, (await CliRunner.Run(FakeGame.Create(), ["uninstall", "--delete-saves-backup", "--yes"])).ExitCode);
+    }
+
+    [Fact]
+    public async Task Uninstall_with_purge_leaves_nothing_of_relight_and_writes_no_log_afterwards()
+    {
+        var game = FakeGame.Create();
+        game.Add("saves/000001 - Game1/savenfo.res", "a save");
+        var before = game.Snapshot();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.True(game.Files.Directory.Exists(game.Environment.DataFolder));
+
+        var kept = await CliRunner.Run(game, ["uninstall", "--purge", "--yes"]);
+        Assert.Equal(0, kept.ExitCode);
+        Assert.Contains("is kept", kept.Out, StringComparison.Ordinal);
+        Assert.Contains(game.Files.AllFiles, f => f.Contains("saves-", StringComparison.Ordinal));
+
+        var all = await CliRunner.Run(game, ["uninstall", "--purge", "--delete-saves-backup", "--yes"]);
+        Assert.Equal(0, all.ExitCode);
+        Assert.False(game.Files.Directory.Exists(game.Environment.DataFolder));
+        Assert.Equal(before, game.Snapshot());
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--purge", "--yes"])).ExitCode);
+        Assert.False(game.Files.Directory.Exists(game.Environment.DataFolder));
+    }
+
+    [Fact]
+    public async Task Report_writes_one_zip_with_the_names_taken_out()
+    {
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = "Jane Doe";
+        game.Rig().Install();
+        game.Add("relight/relight.log", "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\nwritten for Jane Doe\r\n");
+        var target = game.Files.Path.Combine(game.Root, "out.zip");
+
+        var result = await CliRunner.Run(game, ["report", "--output", target]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Nothing was sent anywhere", result.Out, StringComparison.Ordinal);
+        using var zip = new System.IO.Compression.ZipArchive(game.Files.File.OpenRead(target));
+        var names = zip.Entries.Select(e => e.FullName).ToList();
+        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.cfg", "relight/journal.json"], names.Where(n => !n.StartsWith("relight/relight-", StringComparison.Ordinal)));
+        foreach (var entry in zip.Entries)
+        {
+            await using var stream = await entry.OpenAsync(TestContext.Current.CancellationToken);
+            using var reader = new StreamReader(stream);
+            var text = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
+            Assert.DoesNotContain("Jane", text, StringComparison.Ordinal);
+            if (entry.FullName.EndsWith(".json", StringComparison.Ordinal))
+            {
+                using var parsed = JsonDocument.Parse(text);
+            }
+        }
+
+        Assert.Equal(3, (await CliRunner.Run(game, ["report", "--output", target])).ExitCode);
+    }
+
+    [Fact]
+    public async Task Report_changes_nothing_in_the_game_folder()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        Dictionary<string, string> InGameFolder() => game.Snapshot().Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)).ToDictionary();
+        var before = InGameFolder();
+        var registry = game.Registry.All.ToDictionary();
+
+        await CliRunner.Run(game, ["report", "--output", game.Files.Path.Combine(game.Root, "r.zip")]);
+
+        Assert.Equal(before, InGameFolder());
+        Assert.Equal(registry, game.Registry.All);
+    }
+
+    [Fact]
+    public async Task About_as_json_names_what_is_bundled_and_a_developer_build_says_so()
+    {
+        var game = FakeGame.Create();
+        using var whole = JsonDocument.Parse((await CliRunner.Run(game, ["about", "--json"])).Out);
+        Assert.False(whole.RootElement.GetProperty("result").GetProperty("developerBuild").GetBoolean());
+        Assert.Equal(2, whole.RootElement.GetProperty("result").GetProperty("bundled").GetArrayLength());
+
+        game.Payload.Complete = false;
+        Assert.Contains("Developer build", (await CliRunner.Run(game, ["about"])).Out, StringComparison.Ordinal);
+        var doctor = await CliRunner.Run(game, ["doctor"]);
+        Assert.Equal(1, doctor.ExitCode);
+        Assert.Contains("developer build", doctor.Out, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_double_click_gets_an_explanation_and_a_window_that_stays()
+    {
+        var plain = await CliRunner.Run(FakeGame.Create(), []);
+        Assert.DoesNotContain("Press Enter", plain.Out, StringComparison.Ordinal);
+
+        var clicked = await CliRunner.Run(FakeGame.Create(), [], typed: "\n", ownWindow: true);
+        Assert.Contains("Open in Terminal", clicked.Out, StringComparison.Ordinal);
+        Assert.Contains("Press Enter", clicked.Out, StringComparison.Ordinal);
+        Assert.Equal(0, clicked.ExitCode);
     }
 }

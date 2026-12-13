@@ -1,13 +1,19 @@
+# Weekly update proposals. Minor and patch updates of one kind arrive as one pull request;
+# a major update arrives on its own. Never used yet: the repository is not on GitHub.
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
     schedule: { interval: weekly }
     groups:
-      dotnet: { patterns: ['*'] }
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule: { interval: weekly }

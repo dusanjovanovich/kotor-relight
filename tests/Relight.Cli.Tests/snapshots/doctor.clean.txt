@@ -1,5 +1,6 @@
 HEALTH CHECKS
   [ok]   Windows                      Running on Windows.
+  [ok]   This copy of Relight         Whole. Loader 90370577...A3230ECD, graphics fix 2.0.1.
   [ok]   Game folder                  {PC}/Steam/steamapps/common/swkotor
   [ok]   Game exe                     Steam build (wrapped by Steam, code identical to 1.03)
   [ok]   Game is closed               The game is not running.
