@@ -19,6 +19,15 @@ namespace Relight.Core.Changes;
 /// <param name="Unknown">Lines that are not settings the loader knows.</param>
 public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixes, ScreenSize? Wide, int InterfaceScale, IReadOnlyList<string> Ignored, IReadOnlyList<string> Unknown)
 {
+    /// <summary>Text is enlarged with the interface (only ever with a scale in effect).</summary>
+    public bool Fonts { get; init; }
+
+    /// <summary>Row heights are enlarged with the interface (only ever with a scale in effect).</summary>
+    public bool Rows { get; init; }
+
+    /// <summary>The effective values in the form the contract files use (tests/contract/cfg/*.expect).</summary>
+    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} ui={InterfaceScale} uifonts={(Fonts ? 1 : 0)} uirows={(Rows ? 1 : 0)}");
+
     private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "uifonts", "uirows"];
     private static readonly string[] Numbers = ["width", "height", "ui"];
 
@@ -36,7 +45,11 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         var on = new Dictionary<string, bool>(StringComparer.Ordinal);
         var number = new Dictionary<string, int>(StringComparer.Ordinal);
         var unknown = new List<string>();
-        foreach (var raw in text.TrimStart('﻿').Split('\n'))
+        // A byte-order mark, whether the text was decoded as UTF-8 or byte for byte.
+        const string DecodedMark = "\uFEFF";
+        const string ByteWiseMark = "\u00EF\u00BB\u00BF";
+        text = text.StartsWith(DecodedMark, StringComparison.Ordinal) ? text[1..] : text.StartsWith(ByteWiseMark, StringComparison.Ordinal) ? text[3..] : text;
+        foreach (var raw in text.Split('\n'))
         {
             var line = raw.TrimEnd('\r', ' ', '\t');
             if (line.Length == 0)
@@ -89,6 +102,6 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             ignored.Add("uifonts and uirows do nothing without ui");
         }
 
-        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown);
+        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown) { Fonts = scale != 0 && On("uifonts"), Rows = scale != 0 && On("uirows") };
     }
 }

@@ -12,3 +12,5 @@
 native/testgame/SELFTEST-README.txt text eol=crlf
 # Third-party files are kept byte for byte as published.
 third_party/** -text
+# Contract files are compared byte for byte: line ends and a BOM are part of the test.
+tests/contract/cfg/*.cfg -text
