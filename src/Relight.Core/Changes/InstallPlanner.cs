@@ -267,7 +267,8 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(graphicsFix)}, crash fixes {OnOff(crashFixes)}, widescreen {wide?.ToString() ?? "off"}, interface {(scaled ? "x" + wide!.InterfaceScale : "original size")}{saveFix switch { 1 => ", save fix ON (experimental)", 2 => ", save fix observing", _ => string.Empty }})");
         AddFile(GameFiles.Licences, GameFiles.Fingerprint(licences), $"Add {GameFiles.Licences.Replace('/', '\\')}");
         AddFile(GameFiles.Original, original, $"Keep the game's own video library as {GameFiles.Original}");
-        var retired = AddSettings(state, game, existing, wide, ops, text, notes);
+        var kept = new HashSet<JournalOp>(ReferenceEqualityComparer.Instance);
+        var retired = AddSettings(state, game, existing, wide, ops, text, notes, kept);
         AddCompatibilityFlag(state, game, existing, ops, text, notes);
         var earlierProxy = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Proxy);
         ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original, loader.Sha256, Prior: earlierProxy is null ? null : earlierProxy.After != loader.Sha256 ? earlierProxy.After : earlierProxy.Prior));
@@ -309,7 +310,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)", false));
         }
 
-        steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || text[i].StartsWith("Keep the record", StringComparison.Ordinal))));
+        steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || kept.Contains(op))));
         return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard, existing is null ? null : copySavesAs, backUpSettings);
     }
 
@@ -531,9 +532,10 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
     /// <summary>
     /// Adds the ini changes and returns the earlier install's ini changes that are no longer wanted
-    /// (to be undone first).
+    /// (to be undone first). An earlier change carried over only as a record (the file cannot be written
+    /// now) goes into <paramref name="kept"/>: the plan shows it as already in place.
     /// </summary>
-    private List<JournalOp> AddSettings(GameState state, string game, Journal? existing, ScreenSize? wide, List<JournalOp> ops, List<string> text, List<string> notes)
+    private List<JournalOp> AddSettings(GameState state, string game, Journal? existing, ScreenSize? wide, List<JournalOp> ops, List<string> text, List<string> notes, HashSet<JournalOp> kept)
     {
         var name = profiles.Profile.IniName;
         var path = reader.InGame(game, name);
@@ -549,6 +551,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             foreach (var earlier in earlierOps)
             {
                 ops.Add(earlier);
+                kept.Add(earlier);
                 text.Add($"Keep the record of {earlier.Key} in {name}");
             }
 
