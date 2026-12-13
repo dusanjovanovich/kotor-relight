@@ -5,7 +5,9 @@
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 $problems = @()
-$files = Get-ChildItem -Recurse -Filter *.md -Path . | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|artifacts|node_modules|build)[\\/]' }
+# Only what is (or is about to be) committed: tracked files and new files git does not ignore. Working notes in
+# ignored folders (plans/, artifacts/) may name things that do not exist yet.
+$files = @(git ls-files --cached --others --exclude-standard -- '*.md' | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-Item -LiteralPath $_ })
 foreach ($file in $files) {
     $text = Get-Content $file.FullName -Raw
     $text = [regex]::Replace($text, '(?s)```.*?```', '')
