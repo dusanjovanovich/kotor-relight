@@ -21,3 +21,4 @@ the old one's status to `superseded by NNNN`; do not rewrite it. Small calls go 
 | [0013](0013-start-gate.md) | A start gate instead of pausing threads; widescreen is one small patch |
 | [0014](0014-interface-first-wave.md) | The interface is enlarged per control, by a whole number, in a first wave built unseen |
 | [0015](0015-signing.md) | Version 1 is unsigned; integrity comes from checksums, provenance and immutable releases; signing is one switch |
+| [0016](0016-fixes-from-kmrp-research.md) | Which of KMRP's small fixes are recreated; the save fix is off by default and observes before it frees |
