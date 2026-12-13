@@ -843,7 +843,42 @@ public class BehaviourTests
         Assert.Contains("Asked Steam to start the game", result.Out, StringComparison.Ordinal);
         Assert.Contains("The game has been closed", result.Out, StringComparison.Ordinal);
         Assert.Contains("crash guards applied", result.Out, StringComparison.Ordinal);
-        Assert.Equal(8, waits);
+        Assert.Equal(8 + 9, waits); // seen gone at the eighth look, then nine more looks to be sure (H-C33)
+    }
+
+    [Fact]
+    public async Task Run_is_not_fooled_by_the_game_vanishing_for_a_moment_while_steam_starts_it_again()
+    {
+        // Started directly, Steam's wrapper may end the first process and start the game again (H-C33).
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        game.Rig().Install(gameDir: game.GameFolder);
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            waits++;
+            if (waits == 2)
+            {
+                game.Processes.Running.Clear();                              // the wrapper ends...
+            }
+            else if (waits == 6)
+            {
+                game.Processes.Running.Add("swkotor");                       // ...and the game is back five seconds later
+            }
+            else if (waits == 9)
+            {
+                game.Add("relight/relight.log", GoodLog);                    // it ran, and was closed
+                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Processes.Running.Clear();
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run", "--game-dir", game.GameFolder]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(9 + 9, waits); // closed only after ten looks in a row without it
+        Assert.Single(game.Launcher.Started);
+        Assert.Contains("crash guards applied", result.Out, StringComparison.Ordinal);
     }
 
     [Fact]

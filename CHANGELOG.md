@@ -36,6 +36,9 @@ their tags are never pushed.
   a crash (exit code 70) (H-C10).
 - `--game-dir` ignores a stray quote around the folder, which Windows PowerShell 5.1 leaves after
   a path ending in `\"`; a value that is no path at all is "not found", not a crash (H-C16).
+- `run` counts the game as closed only after ten looks in a row (a second apart) without it, so
+  Steam ending the first process and starting the game again no longer ends the wait early
+  (H-C33).
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
   counts at its end are no longer lost (H-C11).
 

@@ -437,9 +437,16 @@ public static class RelightApp
                     return (int)ExitCode.Failure;
                 }
 
-                while (host.Processes.IsRunningFrom(process, exePath))
+                // Closed means gone for ten looks in a row: Steam's wrapper may end the first process
+                // and start the game again a few seconds later (H-C33).
+                const int SteadyPolls = 10;
+                for (var gone = 0; gone < SteadyPolls;)
                 {
-                    await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                    gone = host.Processes.IsRunningFrom(process, exePath) ? 0 : gone + 1;
+                    if (gone < SteadyPolls)
+                    {
+                        await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                    }
                 }
             }
             catch (OperationCanceledException)

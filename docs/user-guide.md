@@ -244,7 +244,9 @@ Or let Relight start the game and check afterwards:
 
 `run` asks Steam to start the game (`steam://rungameid/32370`) when the game is Steam's own
 install, and starts `swkotor.exe` directly for a copy named with `--game-dir`. It waits up to
-three minutes for the game to appear (a cold Steam is slow), then until you close it. Ctrl+C
+three minutes for the game to appear (a cold Steam is slow), then until you close it: the game
+counts as closed once it has been gone for ten seconds, because Steam may end the first process
+and start the game again a few seconds later. Ctrl+C
 stops the waiting, never the game. It recognises the game by the path of its exe, so another copy
 of the game that happens to run does not count. It refuses (exit code 3) when Relight is not
 installed or not in order, when the game is already running, and on anything but Windows. If
