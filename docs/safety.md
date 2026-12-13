@@ -123,7 +123,8 @@ backup are deleted only after that holds.
 (or any update) fails while the loader has no game's file beside it, the game's own `binkw32.dll`
 is put back and `uninstall` is named. A
 `swkotor.ini` saved as UTF-16 is refused, not rewritten. A high-DPI setting the user chose
-(`DPIUNAWARE`, `GDIDPISCALING`) is left alone and no flag is added next to it.
+(`DPIUNAWARE`, `GDIDPISCALING`), before install or after it, is left alone and no flag is added
+next to it.
 
 *Enforced by:* `WaysOutTests` (among them `From_every_state_some_command_makes_progress`,
 `After_a_game_update_brought_a_new_video_library_uninstall_finishes_and_install_works_again`,

@@ -615,7 +615,8 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         // Windows offers three DPI overrides and they exclude each other. One the user chose
         // themselves is theirs: adding ours next to it would leave the value contradicting itself.
         var own = (current ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(t => t.Equals("DPIUNAWARE", StringComparison.OrdinalIgnoreCase) || t.Equals("GDIDPISCALING", StringComparison.OrdinalIgnoreCase));
-        if (own is not null && earlier is null)
+        // Also after an install of ours: a choice made later in the exe's properties replaced our word (H-C35).
+        if (own is not null && !StateReader.HasToken(current, GameFiles.DpiToken))
         {
             notes.Add($"Windows already has a high-DPI setting of yours for {profiles.Profile.ExeName} ({own}); it is left as it is. If the game looks zoomed or blurred, choose 'Application' under Properties > Compatibility > Change high DPI settings.");
             return;

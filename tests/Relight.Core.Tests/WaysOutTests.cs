@@ -438,6 +438,29 @@ public class WaysOutTests
         Assert.Equal(before, game.Snapshot());
     }
 
+    [Theory]
+    [InlineData("~ DPIUNAWARE")]
+    [InlineData("~ GDIDPISCALING DPIUNAWARE")]
+    public void A_dpi_setting_the_user_chose_after_install_is_left_alone_by_an_update(string theirs)
+    {
+        // H-C35: the user switched the DPI override in the exe's properties after install (Windows replaced
+        // HIGHDPIAWARE); a later install must not add it back next to theirs.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var key = game.InGame("swkotor.exe");
+        game.Registry.Set(GameFiles.LayersKey, key, theirs);
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(CrashFixes: false), "t");
+        Assert.Contains(plan.Notes, n => n.Contains("left as it is", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Journal!.Ops, o => o.Kind == OpKind.RegistryToken);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+
+        Assert.Equal(theirs, game.Registry.ReadString(GameFiles.LayersKey, key));
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(theirs, game.Registry.ReadString(GameFiles.LayersKey, key));
+    }
+
     [Fact]
     public void A_compatibility_value_that_was_there_and_empty_is_empty_again_after_uninstall()
     {

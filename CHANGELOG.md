@@ -83,6 +83,9 @@ their tags are never pushed.
   longer says "nothing of Relight is left" (H-C21).
 - A finished copy of the saves is never replaced by a later one that gets the same name (the
   clock set back, or two copies in one second): the later one is named `saves-<time>-2` (H-C13).
+- A high-DPI setting the user chose in the exe's properties after install (`DPIUNAWARE`,
+  `GDIDPISCALING` in place of Relight's `HIGHDPIAWARE`) is left alone by a later install too; it
+  used to add `HIGHDPIAWARE` back next to it (H-C35).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 
