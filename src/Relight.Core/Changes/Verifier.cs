@@ -62,18 +62,21 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         var exe = profiles.Profile.ExeName;
         var all = crashes.Recent(exe, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7));
 
-        // A refusal is over once the loader has run after it: a refused start writes no log (H-C26).
+        // A refusal of the loader is over once the loader has run after it: a refused start writes no log (H-C26).
+        // The graphics fix is loaded by the running loader, which writes its log on that very start, so a refusal
+        // of the fix is over only when a log newer than it says "k1dc loaded" (final safety review #2).
         var game = state.Location.Path;
         var logTime = game is null ? null : LastWrite(reader.InGame(game, GameFiles.LoaderLog));
         var installed = game is null ? null : LastWrite(files.Path.Combine(journals.FolderFor(game), "journal.json"));
-        var over = all.Where(r => r.Blocked && logTime > r.When).ToList();
+        bool Loader(CrashRecord r) => string.Equals(r.Module, GameFiles.Proxy, StringComparison.OrdinalIgnoreCase);
+        var over = all.Where(r => r.Blocked && logTime > r.When && (Loader(r) || state.Relight.LastRun.Lines.Contains("k1dc loaded"))).ToList();
         var recent = all.Except(over).ToList();
         static string When(CrashRecord record) => record.When.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         if (recent.Count == 0)
         {
             return new CheckResult(id, title, CheckStatus.Pass, over.Count == 0
                 ? "Windows has recorded no crash of the game in the last seven days (as far as its log can be read)."
-                : $"Windows has recorded no crash of the game in the last seven days. On {When(over[0])} it refused to load {over[0].Module}, but the loader has started since then, so that is over.");
+                : $"Windows has recorded no crash of the game in the last seven days. On {When(over[0])} it refused to load {over[0].Module}, but {(Loader(over[0]) ? "the loader has started" : "the graphics fix has loaded")} since then, so that is over.");
         }
 
         var last = recent[0];

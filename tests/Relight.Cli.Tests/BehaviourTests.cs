@@ -863,6 +863,34 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_refused_graphics_fix_is_over_only_when_a_newer_log_says_it_loaded()
+    {
+        // The loader itself loads the graphics fix, so it writes a newer log even on the start where Windows
+        // refused the fix: for the fix, only "k1dc loaded" in a log newer than the record ends it (final safety review #2).
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        InstalledAt(game, DateTime.UtcNow.AddDays(-3));
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "k1-modern-driver-compatibility.asi", string.Empty));
+        async Task<JsonElement> Record()
+        {
+            game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddHours(-1));
+            using var json = JsonDocument.Parse((await CliRunner.Run(game, ["verify", "--json"])).Out);
+            return json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "windows-record").Clone();
+        }
+
+        game.Add("relight/relight.log", GoodLog.Replace("k1dc loaded", "k1dc refused: Windows could not load it (error 1455)", StringComparison.Ordinal));
+        var refused = await Record();
+        Assert.Equal("Fail", refused.GetProperty("status").GetString());
+        Assert.Contains("Windows refused to load k1-modern-driver-compatibility.asi", refused.GetProperty("detail").GetString(), StringComparison.Ordinal);
+
+        game.Add("relight/relight.log", GoodLog);
+        var loaded = await Record();
+        Assert.Equal("Pass", loaded.GetProperty("status").GetString());
+        Assert.EndsWith(" it refused to load k1-modern-driver-compatibility.asi, but the graphics fix has loaded since then, so that is over.", loaded.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_heap_advice_follows_the_save_fix_as_it_was_when_the_game_crashed()
     {
         var game = FakeGame.Create();

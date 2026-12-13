@@ -303,8 +303,9 @@ A crash is a `[warn]` with advice. Code `c0000374` means Windows found its memor
 damaged; with the save fix on, verify says to switch it off now, unless the crash came before
 the current install (the setting may have been different then; verify says "before the current
 install"). Windows refusing the loader or the graphics fix is a `[FAIL]` (see "Windows blocks the
-loader" below) until the loader has started after it; from then on it is named as over. Relight
-only reads this record.
+loader" below) until it is over: for the loader, once the loader has started after it; for the
+graphics fix, once a later start's log says the fix loaded. From then on it is named as over.
+Relight only reads this record.
 
 ## 7. The options
 
