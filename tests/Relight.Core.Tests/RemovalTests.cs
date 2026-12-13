@@ -23,6 +23,26 @@ public class RemovalTests
         return (game, rig);
     }
 
+    [Fact]
+    public void A_record_set_aside_twice_in_the_same_second_keeps_both()
+    {
+        // M5e audit L4: a record set aside is never deleted (rule 4a), not even by a second one with the same stamp.
+        var (game, rig) = Installed(withSaves: false);
+        var record = game.Files.Path.Combine(rig.Journals.FolderFor(game.GameFolder), "journal.json");
+        game.Files.File.WriteAllText(record, "first unreadable record");
+        var first = rig.Journals.SetAside(game.GameFolder, "20261214-120000");
+        game.Files.File.WriteAllText(record, "second unreadable record");
+        var second = rig.Journals.SetAside(game.GameFolder, "20261214-120000");
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.NotEqual(first, second);
+        Assert.Equal("first unreadable record", game.Files.File.ReadAllText(first));
+        Assert.Equal("second unreadable record", game.Files.File.ReadAllText(second));
+        Assert.EndsWith("journal.set-aside-20261214-120000-2.json", second, StringComparison.Ordinal);
+        Assert.True(System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(ChangeEngine.SetAsidePattern, game.Files.Path.GetFileName(second)));
+    }
+
     private static ChangeResult Remove(Rig rig, RemovalOptions options)
     {
         var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), options, "t");
@@ -175,6 +195,21 @@ public class RemovalTests
         var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, true), "t");
 
         Assert.Contains(plan.Refusals, r => r.Contains("running", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Text_whose_names_cannot_be_taken_out_in_time_is_left_out_and_the_report_goes_on()
+    {
+        // M5e audit L5: a regex timeout must not end the report with exit 70, nor let the text through unredacted.
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = "Jane Doe";
+        var redactor = new Redactor(game.Environment) { MatchTimeout = TimeSpan.FromTicks(1) };
+        var text = string.Concat(Enumerable.Repeat("Jane Do Jane Doe ", 200_000));
+
+        var cleaned = redactor.Clean(text);
+
+        Assert.DoesNotContain("Jane", cleaned, StringComparison.Ordinal);
+        Assert.Contains(Redactor.TimedOut, cleaned, StringComparison.Ordinal);
     }
 
     [Fact]

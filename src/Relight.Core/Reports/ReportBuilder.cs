@@ -22,6 +22,12 @@ public sealed partial class Redactor
 {
     private readonly List<(string Find, string Put)> swaps = [];
 
+    /// <summary>What stands in for a text whose names could not be taken out in time: the text is left out (M5e audit L5).</summary>
+    public const string TimedOut = "[left out: Relight could not take the names out of this text in time]";
+
+    /// <summary>How long one search for a name may take. Tests shorten it.</summary>
+    internal TimeSpan MatchTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
     /// <summary>Builds the list of things to replace from the environment.</summary>
     public Redactor(IEnvironment environment)
     {
@@ -51,12 +57,24 @@ public sealed partial class Redactor
     /// <summary>The text with every personal name replaced.</summary>
     public string Clean(string text)
     {
+        try
+        {
+            return Replace(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return TimedOut; // never the text with a name still in it, and the report or crash file is still written
+        }
+    }
+
+    private string Replace(string text)
+    {
         // Longest first, so the home folder goes as a whole before the bare name is looked for.
         // Whole words only: a name must not be cut out of the middle of another word ("User" out
         // of "Users", "Tru" out of "true", "C:\Users\Al" out of "C:\Users\Alice").
         foreach (var (find, put) in swaps.OrderByDescending(s => s.Find.Length))
         {
-            text = Regex.Replace(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(find) + @"(?![\p{L}\p{N}])", put.Replace("$", "$$", StringComparison.Ordinal), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
+            text = Regex.Replace(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(find) + @"(?![\p{L}\p{N}])", put.Replace("$", "$$", StringComparison.Ordinal), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout);
         }
 
         // Folders of any other account that happens to be named (a second user, a redirected Documents).

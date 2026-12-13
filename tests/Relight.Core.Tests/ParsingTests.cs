@@ -6,6 +6,18 @@ namespace Relight.Core.Tests;
 public class ParsingTests
 {
     [Fact]
+    public void Lines_of_relight_cfg_the_loader_does_not_know_are_shown_without_control_characters()
+    {
+        // M5e audit L3: these lines reach the terminal; an escape sequence in the file must not.
+        var read = Relight.Core.Changes.LoaderConfig.Parse("enabled=1\n\u001b]0;owned\u0007=1\nbell\u0007line\n");
+
+        Assert.Equal(2, read.Unknown.Count);
+        Assert.All(read.Unknown, u => Assert.True(u.All(c => c is >= ' ' and <= '~'), u));
+        Assert.Contains("?]0;owned?=1", read.Unknown);
+        Assert.Contains("bell?line", read.Unknown);
+    }
+
+    [Fact]
     public void Ini_reads_values_without_regard_to_case_and_first_one_wins()
     {
         var ini = IniEditor.Parse(System.Text.Encoding.Latin1.GetBytes("; comment\n[Graphics Options]\r\nWidth=1280\r\nwidth=800\r\nSoft Shadows = 1\r\n[Other]\nWidth=1\n"));

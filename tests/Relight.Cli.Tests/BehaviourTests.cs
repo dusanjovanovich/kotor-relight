@@ -1099,6 +1099,23 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Run_without_a_size_warns_with_advice_when_elevated_and_still_starts_the_game()
+    {
+        // M5e audit L6: starting the game changes nothing, so it is not refused; but a copy started directly runs elevated too.
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--game-dir", game.GameFolder])).ExitCode);
+        game.Token.IsElevated = true;
+
+        var result = await CliRunner.Run(game, ["run", "--no-wait", "--game-dir", game.GameFolder]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(game.Launcher.Started);
+        Assert.Contains("running as administrator", result.Error, StringComparison.Ordinal);
+        Assert.Contains("not-as-administrator terminal", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("administrator", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Run_with_a_new_size_changes_the_size_and_nothing_else_then_starts_the_game()
     {
         var game = FakeGame.Create();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Abstractions;
 using System.Text;
 using System.Text.Json;
@@ -266,8 +267,15 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             return null;
         }
 
+        // Never over an earlier record set aside (rule 4a: one is never deleted), not even one of the same second
+        // or of the hour that repeats when the clocks go back: the next free name gets -2, -3, ... (M5e audit L4).
         var aside = files.Path.Combine(FolderFor(gamePath), $"journal.set-aside-{stamp}.json");
-        files.File.Move(path, aside, overwrite: true);
+        for (var n = 2; files.File.Exists(aside); n++)
+        {
+            aside = files.Path.Combine(FolderFor(gamePath), string.Create(CultureInfo.InvariantCulture, $"journal.set-aside-{stamp}-{n}.json"));
+        }
+
+        files.File.Move(path, aside, overwrite: false);
         return aside;
     }
 

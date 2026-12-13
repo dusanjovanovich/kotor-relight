@@ -49,6 +49,17 @@ their tags are never pushed.
   tidy of old logs never delete anything through such a link; purge and the tidy remove the link
   itself, and the log writes nothing through one. Before, `uninstall --purge` with a junction
   `backups -> D:\Backups` deleted everything in `D:\Backups` but folders named `saves-*`.
+- Lines of `relight.cfg` that the loader does not know are shown with every character outside
+  printable ASCII replaced by `?`: an escape sequence in the file no longer reaches the terminal.
+- A record set aside by `--forget-record` never replaces an earlier one set aside in the same
+  second (or in the hour that repeats when the clocks go back): the next is named
+  `journal.set-aside-<time>-2.json`.
+- When taking the names out of a text for a report or a crash file takes too long (more than
+  five seconds for one name), the text is left out with a note instead of ending the report with
+  exit code 70.
+- `run` without `--resolution` warns, with advice, when Relight runs as administrator: a copy of
+  the game started directly would run as administrator too. Starting the game changes nothing,
+  so it is not refused.
 
 ### Fixed
 
