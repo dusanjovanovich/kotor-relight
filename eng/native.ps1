@@ -79,7 +79,7 @@ $exports = (llvm-readobj --coff-exports "$out/binkw32.dll") -join "`n"
 $game = (llvm-readobj --file-headers --sections --coff-imports "$out/fakegame.exe") -join "`n"
 
 $allowed = 'CloseHandle', 'CreateFileW', 'CreateThread', 'FlushInstructionCache', 'GetCurrentProcess', 'GetLastError',
-    'GetCurrentThreadId', 'GetModuleFileNameW', 'GetModuleHandleW', 'GetTickCount', 'LoadLibraryW', 'ReadFile', 'Sleep', 'VirtualAlloc', 'VirtualFree',
+    'GetCurrentThreadId', 'GetModuleFileNameW', 'GetModuleHandleW', 'GetTickCount', 'LoadLibraryW', 'ReadFile', 'SetLastError', 'Sleep', 'VirtualAlloc', 'VirtualFree',
     'VirtualProtect', 'VirtualQuery', 'WriteFile'
 $importedDlls = @([regex]::Matches($imports, '(?m)^  Name: (.+)$') | ForEach-Object { $_.Groups[1].Value })
 $importedSymbols = @([regex]::Matches($imports, 'Symbol: (\S+)') | ForEach-Object { $_.Groups[1].Value })
@@ -107,7 +107,7 @@ $checks = [ordered]@{
     'loader exports nothing else but RelightLoader'      = $exportNames.Count -eq 60 -and 'RelightLoader' -in $exportNames
     'loader carries the pinned fingerprint'              = $dllText.Contains($pinText)
     'pin matches third_party/k1dc/MANIFEST.json'         = (Sha $pinned) -eq $manifest.sha256 -and (Get-Item $pinned).Length -eq $manifest.size
-    'no floating-point or SSE instruction in the loader'  = -not ((llvm-objdump -d "$out/binkw32.dll") -match '\b(xmm\d|mm\d|st\(\d\))|\tf(ld|st|add|sub|mul|div|xch|comp?)')
+    'no floating-point or SSE instruction in the loader'  = -not ((llvm-objdump -d "$out/binkw32.dll") -match '^\s*[0-9a-f]+:.*(\b(xmm\d|mm\d|st\(\d\))|\tf[a-z0-9]+\b|\temms\b)')
     'the shipped loader has no diagnostic code'          = -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('diag-saveleak')))
     'the diagnostic build is a separate file with it'    = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/diag/binkw32.dll")).Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('relight diagnostic 1')))
     'test loader does not carry the real pin'            = -not [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32-test.dll")).Contains($pinText)
@@ -132,6 +132,7 @@ Copy-Item "$out/binkw32-test.dll" "$self/binkw32.dll"
 Copy-Item "$out/relight_bink.dll" $self
 Copy-Item "$out/fakeasi.dll" "$self/relight/k1-modern-driver-compatibility.asi"
 Set-Content "$self/relight/relight.cfg" "enabled=1`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline
+Set-Content "$self/swkotor.ini" "[Graphics Options]`r`nWidth=1920`r`nHeight=1200`r`n" -NoNewline
 
 # The payload for the .NET build.
 $payload = Join-Path $RepoRoot 'artifacts/payload'

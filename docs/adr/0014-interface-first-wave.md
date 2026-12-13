@@ -39,6 +39,13 @@ own functions.
 - **No floating point, no files, no memory allocation, no waiting inside a hook.** Font numbers
   are doubled by adding to their exponent bits. Hooks leave notes in a fixed ring; the loader's
   thread writes them to the log. The loader is compiled without SSE, MMX or x87 code.
+- **The one call into the game is guarded.** "Set rectangle" is called through a few generated
+  bytes that put the stack back themselves and report whether the function took off what the
+  notes say. If it did not, the scaler stops for the rest of the run and says so in the log.
+- **The scaler stays out when the game is not set to the configured size.** The loader reads
+  `swkotor.ini` before applying it: its centring numbers and font sizes would be wrong for every
+  menu at another size. (Changing the size inside a running game is not covered: open question 17.)
+- **Memory is checked for writing before it is written**, not only for reading.
 - **The crash guard judges the scaler on its own, and more strictly:** a start that dies after
   `applying ui` switches only the scaler off, until `relight install`.
 

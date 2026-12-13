@@ -8,8 +8,8 @@
 | Command line | `tests/Relight.Cli.Tests` | Real argument parsing and real drawing, in-process, against a fake PC; output pinned by snapshots | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes | `verify` |
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser (switches and numbers), the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input, the crash guard's rule, no shared page with the graphics fix | `verify` |
-| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports eighteen `kernel32.dll` functions and nothing else, carries the pin, and links to the same bytes twice | `verify` |
-| Loader run | `eng/wine-test.ps1` | The loader inside a stand-in game: eighteen scenarios. Needs Windows or Wine; otherwise it prints `skip` in the gate output | `verify` |
+| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, and links to the same bytes twice | `verify` |
+| Loader run | `eng/wine-test.ps1` | The loader inside a stand-in game: nineteen scenarios. Needs Windows or Wine; otherwise it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.

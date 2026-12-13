@@ -12,7 +12,7 @@ echo.
 echo --- relight\relight.log
 type relight\relight.log
 echo.
-echo Expected in the log: gate reached, wide applied 1920x1200, applying ui, ui applied s=2, uifonts applied, uirows applied 16/16
+echo Expected in the log: gate reached, wide applied 1920x1200, applying ui, ui applied s=2, uifonts applied, uirows applied 16/16, then panel and font lines
 copy /y relight\relight.cfg.keep relight\relight.cfg >nul
 del relight\relight.cfg.keep
 echo.

@@ -29,6 +29,7 @@ IMPORT void WINAPI Sleep(DWORD milliseconds);
 IMPORT DWORD WINAPI GetTickCount(void);
 IMPORT DWORD WINAPI GetCurrentThreadId(void);
 IMPORT DWORD WINAPI GetLastError(void);
+IMPORT void WINAPI SetLastError(DWORD error);
 
 /* The 32-bit layout of MEMORY_BASIC_INFORMATION. */
 struct rl_memory_info {
@@ -54,6 +55,8 @@ IMPORT DWORD WINAPI VirtualQuery(const void *address, struct rl_memory_info *inf
 #define MEM_RELEASE 0x8000
 #define PAGE_NOACCESS 0x01
 #define PAGE_READWRITE 0x04
+#define PAGE_WRITECOPY 0x08
+#define PAGE_EXECUTE_WRITECOPY 0x80
 #define PAGE_EXECUTE_READ 0x20
 #define PAGE_EXECUTE_READWRITE 0x40
 #define PAGE_GUARD 0x100

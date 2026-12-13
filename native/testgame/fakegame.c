@@ -145,15 +145,19 @@ static void unwrap(int corrupt)
      * places it hooks get just enough code around them to be called from C.
      *   0040B8F0  (panel finished loading)  <original 7 bytes> / pop esi / ret        ecx = panel
      *   0040A680  (panel starts loading)    <original 6 bytes> / ret 4                ecx = panel, [esp+4] = name
-     *   00422CA8  push edi / mov edi,[esp+8] / sub esp,3000h / ... 00422CC1 <original 7 bytes>
+     *   00422CA1  push edi / mov edi,[esp+8] / sub esp,3000h in three probed steps / 00422CC1 <original 7 bytes>
      *             / add esp,3000h / pop edi / ret                                     the argument = texture
      *             (the original bytes read far up the stack, so the stack is made deep first) */
     {
         static const struct rl_group *const groups[4] = { &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames };
         static const u8 stop_tail[] = { 0x5E, 0xC3 };
         static const u8 start_tail[] = { 0xC2, 0x04, 0x00 };
-        static const u8 font_head[] = { 0x57, 0x8B, 0x7C, 0x24, 0x08, 0x81, 0xEC, 0x00, 0x30, 0x00, 0x00,
-            0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        /* push edi / mov edi,[esp+8] / three times: sub esp,1000h / test [esp],esp
+         * (the stack is deepened a page at a time, touching each page, as Windows requires) */
+        static const u8 font_head[] = { 0x57, 0x8B, 0x7C, 0x24, 0x08,
+            0x81, 0xEC, 0x00, 0x10, 0x00, 0x00, 0x85, 0x24, 0x24,
+            0x81, 0xEC, 0x00, 0x10, 0x00, 0x00, 0x85, 0x24, 0x24,
+            0x81, 0xEC, 0x00, 0x10, 0x00, 0x00, 0x85, 0x24, 0x24 };
         static const u8 font_tail[] = { 0x81, 0xC4, 0x00, 0x30, 0x00, 0x00, 0x5F, 0xC3 };
         int g;
         for (g = 0; g < 4; g++) {
@@ -163,7 +167,7 @@ static void unwrap(int corrupt)
         }
         put(0x0040B8F7, stop_tail, sizeof stop_tail);
         put(0x0040A686, start_tail, sizeof start_tail);
-        put(0x00422CA8, font_head, sizeof font_head);
+        put(0x00422CA1, font_head, sizeof font_head);
         put(0x00422CC8, font_tail, sizeof font_tail);
     }
     if (corrupt) {
@@ -242,13 +246,16 @@ static void check_interface(int ui)
     ((void (__fastcall *)(void *))0x0040B8F0)(panel);
     expect("a second call changes nothing more", set_calls, ui ? 3u : 0u);
 
-    ((void (__cdecl *)(void *))0x00422CA8)(texture[0]);
-    ((void (__cdecl *)(void *))0x00422CA8)(texture[1]);
+    ((void (__cdecl *)(void *))0x00422CA1)(texture[0]);
+    ((void (__cdecl *)(void *))0x00422CA1)(texture[1]);
     expect(ui ? "the font is twice as high" : "the font keeps its height", font[0][1], ui ? 0x3EA3D70Au : 0x3E23D70Au);
     expect(ui ? "its texture width doubled with it" : "its texture width is unchanged", font[0][3], ui ? 0x40A3D70Au : 0x4023D70Au);
-    ((void (__cdecl *)(void *))0x00422CA8)(texture[0]);
+    ((void (__cdecl *)(void *))0x00422CA1)(texture[0]);
     expect("the same font is not scaled again", font[0][1], ui ? 0x3EA3D70Au : 0x3E23D70Au);
     expect("the credits font is left alone", font[1][1], 0x3E23D70A);
+    if (ui) {
+        Sleep(5600);    /* long enough for the loader's thread to write the scaler's notes to the log */
+    }
 }
 
 typedef u32 (__cdecl *fn1)(u32);

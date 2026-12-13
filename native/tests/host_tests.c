@@ -325,6 +325,54 @@ static void test_guard_ui(void)
     CHECK("two earlier strikes still stay off", guard("relight-loader 3 strikes=2 ui=on\r\napplying\r\napplying ui\r\n", &strikes) == 1);
 }
 
+static void test_guard_long_log(void)
+{
+    /* A healthy session with the scaler on writes far more than four thousand characters before
+     * "healthy". Read in pieces, as the loader does, it must still be seen as healthy. */
+    static char log[60000];
+    struct rl_guard_seen seen;
+    u32 len = 0, at = 0, strikes = 9, carried = 0, i;
+    int ui_off = 1;
+    char piece[512];
+    len += (u32)snprintf(log + len, sizeof log - len, "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\napplying ui\r\nui applied s=2\r\n");
+    for (i = 0; i < 400; i++) {
+        len += (u32)snprintf(log + len, sizeof log - len, "layout 0x%08X inventory\r\npanel 0x%08X 0,0,640,480 controls=37 scaled\r\n", i, i);
+    }
+    CHECK("the test log is long", len > 20000);
+    len += (u32)snprintf(log + len, sizeof log - len, "healthy\r\n");
+
+    rl_guard_begin(&seen);
+    while (at < len || carried != 0) {
+        u32 take = len - at < sizeof piece - carried ? len - at : (u32)sizeof piece - carried;
+        u32 whole;
+        memcpy(piece + carried, log + at, take);
+        at += take;
+        whole = at == len ? carried + take : rl_guard_whole_lines(piece, carried + take);
+        rl_guard_feed(&seen, piece, whole);
+        carried = carried + take - whole;
+        memmove(piece, piece + whole, carried);
+        if (at == len && carried == 0) {
+            break;
+        }
+    }
+    CHECK("a long healthy log read in pieces is healthy", rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0 && ui_off == 0);
+
+    /* The same log without the last line: the game died with the scaler in. */
+    len -= 9;
+    CHECK("the same log cut before healthy: the scaler goes off, nothing else", rl_guard(log, len, &strikes, &ui_off) == 0 && ui_off == 1 && strikes == 0);
+    CHECK("whole lines", rl_guard_whole_lines("ab\ncd", 5) == 3 && rl_guard_whole_lines("abcd", 4) == 0 && rl_guard_whole_lines("ab\n", 3) == 3);
+}
+
+static void test_thunk(void)
+{
+    u8 t[RL_THUNK_BYTES];
+    static const u8 expect[20] = { 0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x10, 0x8B, 0x4E, 0x0C, 0xFF, 0x56, 0x08, 0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3 };
+    rl_build_call_thunk(t);
+    CHECK("the call thunk, byte for byte", memcmp(t, expect, 20) == 0);
+    CHECK("it saves and restores the one register it uses, and returns plainly", t[0] == 0x56 && t[18] == 0x5E && t[19] == 0xC3);
+    CHECK("the stack is put back after the difference was taken", t[12] == 0x8B && t[13] == 0xC6 && t[14] == 0x2B && t[16] == 0x8B && t[17] == 0xE6);
+}
+
 static void test_cfg_ui(void)
 {
     struct rl_cfg c = parse("enabled=1\nwidth=1920\nheight=1080\nui=2\nuifonts=1\nuirows=1\n");
@@ -435,8 +483,19 @@ static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f;
 #define TEXTURE 0x00708000u
 #define FONT 0x00709000u
 
-void rl_ui_set_extent(u32 function, u32 control, const int rect[4])
+static u32 unwritable_from, unwritable_to;
+static int misbehave_at = -1;
+int rl_ui_writable(u32 address, u32 len)
 {
+    return rl_ui_readable(address, len) && !(address < unwritable_to && address + len > unwritable_from);
+}
+
+int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
+{
+    if ((int)calls == misbehave_at) {
+        calls++;
+        return 12;                                       /* took the wrong amount off the stack */
+    }
     calls++;
     last_fn = function;
     last_control = control;
@@ -448,6 +507,7 @@ void rl_ui_set_extent(u32 function, u32 control, const int rect[4])
         f.ecx = PANEL;
         rl_ui_panel_loaded(&f);                          /* a call from inside must be ignored */
     }
+    return 0;
 }
 
 static void fake_panel(u32 controls)
@@ -456,7 +516,9 @@ static void fake_panel(u32 controls)
     memset(mem, 0, sizeof mem);
     calls = 0;
     reenter = 0;
+    misbehave_at = -1;
     unreadable_from = unreadable_to = 0;
+    unwritable_from = unwritable_to = 0;
     w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
     w32(PANEL + 0x18, MANAGER); w32(PANEL + 0x20, LIST); w32(PANEL + 0x24, controls);
     mem[PANEL + 0x44 - MEM_BASE] = 2;
@@ -534,6 +596,7 @@ static void test_panels(void)
     REFUSED("a control hanging over the edge", (w32(CONTROL(0) + 0x04, 600), w32(CONTROL(0) + 0x0C, 100)), RL_WHY_CONTROL);
     REFUSED("a negative size", w32(CONTROL(1) + 0x10, 0xFFFFFFF0u), RL_WHY_CONTROL);
     REFUSED("an unreadable panel: ignored", (unreadable_from = PANEL, unreadable_to = PANEL + 4), 0);
+    REFUSED("a panel that cannot be written", (unwritable_from = PANEL, unwritable_to = PANEL + 0x40), RL_WHY_MEMORY);
     #undef REFUSED
 
     fake_panel(3);
@@ -547,6 +610,16 @@ static void test_panels(void)
     reenter = 1;
     n = panel_event();
     CHECK("a call from inside the game's function is ignored", n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(0) + 0x0C) == 200);
+
+    /* The game's function turns out not to be what the notes say: stop, and stay stopped. */
+    fake_panel(3);
+    start_ui(2, 0);
+    misbehave_at = 1;
+    n = panel_event();
+    CHECK("a misbehaving function stops the scaler at once", n.kind == RL_NOTE_LEFT && n.why == RL_WHY_CALL && calls == 2);
+    fake_panel(3);
+    n = panel_event();
+    CHECK("and it stays stopped for the rest of the run", calls == 0 && n.kind == 0);
 
     fake_panel(1);
     start_ui(2, 0);
@@ -582,6 +655,7 @@ static void fake_font(const char *name, u32 name_offset)
 {
     memset(mem, 0, sizeof mem);
     unreadable_from = unreadable_to = 0;
+    unwritable_from = unwritable_to = 0;
     w32(TEXTURE + 0x38, FONT);
     memcpy(mem + (TEXTURE + name_offset - MEM_BASE), name, strlen(name) > 16 ? 16 : strlen(name));
     w32(FONT, 256);
@@ -615,6 +689,7 @@ static void test_fonts(void)
     UNTOUCHED("a name that is not a font's", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "lbl_mapbg\0\0\0", 12));
     UNTOUCHED("a name that is not text", (mem[TEXTURE + 0x98 - MEM_BASE] = 0x07, mem[TEXTURE + 0x99 - MEM_BASE] = 0xFF));
     UNTOUCHED("unreadable measurements", (unreadable_from = FONT, unreadable_to = FONT + 4));
+    UNTOUCHED("measurements that cannot be written", (unwritable_from = FONT, unwritable_to = FONT + 0x18));
     UNTOUCHED("a height of zero", wf(FONT + 0x04, 0.0f));
     UNTOUCHED("a negative height", wf(FONT + 0x04, -0.16f));
     UNTOUCHED("an absurdly large height", wf(FONT + 0x04, 500.0f));
@@ -622,6 +697,33 @@ static void test_fonts(void)
     UNTOUCHED("a measurement that is infinite", w32(FONT + 0x10, 0x7F800000u));
     UNTOUCHED("a measurement too small to double safely", w32(FONT + 0x14, 0x00000001u));
     #undef UNTOUCHED
+
+    /* The game reads the same font's settings again (same place, original numbers): scaled again, once. */
+    fake_font("fnt_d16x16b", 0x98);
+    start_ui(2, 1);
+    (void)font_event();
+    wf(FONT + 0x04, 0.16f); wf(FONT + 0x08, 0.13f); wf(FONT + 0x0C, 2.56f); wf(FONT + 0x14, -0.01f);
+    n = font_event();
+    CHECK("a font whose settings were read again is scaled again, once", n.kind == RL_NOTE_FONT && rf(FONT + 0x04) == 0.32f);
+    n = font_event();
+    CHECK("and then left", n.kind == 0 && rf(FONT + 0x04) == 0.32f);
+
+    /* More fonts than can be remembered: the ones that do not fit are left alone, never scaled blind. */
+    {
+        u32 k, scaled = 0;
+        fake_font("fnt_d16x16b", 0x98);
+        start_ui(2, 1);
+        for (k = 0; k < 40; k++) {
+            u32 f2 = FONT + 0x100 + k * 0x20;
+            w32(TEXTURE + 0x38, f2);
+            wf(f2 + 0x04, 0.16f); wf(f2 + 0x0C, 2.56f);
+            n = font_event();
+            scaled += n.kind == RL_NOTE_FONT;
+            n = font_event();
+            scaled += n.kind == RL_NOTE_FONT;
+        }
+        CHECK("only as many fonts as can be remembered are scaled, each once", scaled == 32);
+    }
 
     fake_font("fnt_d16x16b", 0x98);
     start_ui(2, 0);
@@ -676,6 +778,8 @@ int main(int argc, char **argv)
     test_imports();
     test_guard();
     test_guard_ui();
+    test_guard_long_log();
+    test_thunk();
     test_cfg_ui();
     test_call_sites();
     test_panels();

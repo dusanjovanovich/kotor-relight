@@ -128,6 +128,25 @@ u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char 
  * to stay off: a start that died after "applying ui" counts against the scaler alone. */
 int rl_guard(const char *previous_log, u32 len, u32 *strikes, int *ui_off);
 
+/* The same, for a log read in pieces (it can be long). */
+struct rl_guard_seen {
+    int applying, applying_ui, healthy, exit;
+    u32 strikes;
+    int ui_off;
+    int first, mid_line;
+};
+void rl_guard_begin(struct rl_guard_seen *seen);
+void rl_guard_feed(struct rl_guard_seen *seen, const char *text, u32 len);
+u32 rl_guard_whole_lines(const char *text, u32 len);
+int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off);
+
+/* A call into the game that survives the game's function taking more or less off the stack than
+ * expected. Lays 20 bytes of code in buf: int __cdecl thunk(function, object, argument), which
+ * calls function with the object in ECX and one argument on the stack, puts the stack back
+ * itself, and returns by how many bytes the function left the stack off (0 = as expected). */
+#define RL_THUNK_BYTES 22
+void rl_build_call_thunk(u8 *buf);
+
 int rl_equal(const u8 *a, const u8 *b, u32 len);
 void rl_copy(u8 *to, const u8 *from, u32 len);
 

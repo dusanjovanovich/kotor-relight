@@ -64,7 +64,6 @@ static u32 game_dir_len;
 static WCHAR path_buffer[PATH_MAX_CHARS + 80];
 static u8 read_buffer[65536];
 static char cfg_buffer[512];
-static char old_log[4096];
 static struct rl_cfg config;
 static int config_found;
 static u32 code_start, code_end;         /* the game's first code section */
@@ -448,16 +447,26 @@ static void load_graphics_fix(void)
 
 /* ------------------------------------------------------------------ patching */
 
-static int readable(u32 va, u32 len)
+/* May len bytes at va be read (and, if asked, written)? Leaves the thread's "last error" as it
+ * found it: this is also called in the middle of the game's own functions. */
+static int accessible(u32 va, u32 len, int to_write)
 {
     struct rl_memory_info info;
-    if (VirtualQuery((const void *)va, &info, sizeof info) == 0) {
-        return 0;
+    DWORD error = GetLastError();
+    int ok = 0;
+    if (va + len >= va && VirtualQuery((const void *)va, &info, sizeof info) != 0
+        && info.state == MEM_COMMIT && (info.protect & (PAGE_NOACCESS | PAGE_GUARD)) == 0
+        && (u32)info.base + info.region_size >= va + len) {
+        DWORD kind = info.protect & 0xFF;
+        ok = !to_write || kind == PAGE_READWRITE || kind == PAGE_WRITECOPY || kind == PAGE_EXECUTE_READWRITE || kind == PAGE_EXECUTE_WRITECOPY;
     }
-    if (info.state != MEM_COMMIT || (info.protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0) {
-        return 0;
-    }
-    return (u32)info.base + info.region_size >= va + len;
+    SetLastError(error);
+    return ok;
+}
+
+static int readable(u32 va, u32 len)
+{
+    return accessible(va, len, 0);
 }
 
 static int site_is_stock(const struct rl_site *site)
@@ -680,7 +689,12 @@ u8 *rl_ui_at(u32 address)
 
 int rl_ui_readable(u32 address, u32 len)
 {
-    return address >= 0x10000 && readable(address, len);
+    return address >= 0x10000 && accessible(address, len, 0);
+}
+
+int rl_ui_writable(u32 address, u32 len)
+{
+    return address >= 0x10000 && accessible(address, len, 1);
 }
 
 u32 rl_ui_thread(void)
@@ -689,11 +703,75 @@ u32 rl_ui_thread(void)
 }
 
 /* The game's "set rectangle" is a member function: the object in ECX, one argument on the
- * stack, removed by the function itself. In C that is the "fastcall" convention with an unused
- * second register argument. */
-void rl_ui_set_extent(u32 function, u32 control, const int rect[4])
+ * stack, removed by the function itself. So say the notes. It is called through a few bytes of
+ * generated code (rl_build_call_thunk) that put the stack back themselves and report whether
+ * the function took off what was expected, so a wrong note here cannot derail the game. */
+static u32 call_thunk;
+
+int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
 {
-    ((void (__fastcall *)(void *, void *, const int *))function)((void *)control, 0, rect);
+    return ((int (__cdecl *)(u32, u32, const int *))call_thunk)(function, control, rect);
+}
+
+static int make_call_thunk(void)
+{
+    u8 *page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    DWORD old;
+    if (page == 0) {
+        return 0;
+    }
+    rl_build_call_thunk(page);
+    if (!VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &old)) {
+        VirtualFree(page, 0, MEM_RELEASE);
+        return 0;
+    }
+    FlushInstructionCache(GetCurrentProcess(), page, RL_THUNK_BYTES);
+    call_thunk = (u32)page;
+    return 1;
+}
+
+/* Is the game's settings file asking for the size the scaler was set up for? If the player has
+ * picked another size since, the scaler stays out: its centring numbers and font sizes would be
+ * wrong for every menu. Looks for the first "Width=" and "Height=" at the start of a line. */
+static int settings_match(void)
+{
+    const WCHAR *path = path_to(L"swkotor.ini");
+    HANDLE file;
+    DWORD got = 0;
+    u32 i, width = 0, height = 0;
+    if (path == 0) {
+        return 0;
+    }
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | 2 /* FILE_SHARE_WRITE */, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (file == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    if (!ReadFile(file, read_buffer, sizeof read_buffer - 1, &got, 0)) {
+        got = 0;
+    }
+    CloseHandle(file);
+    for (i = 0; i < got; i++) {
+        const u8 *p = read_buffer + i;
+        u32 *into = 0, n = 0, value = 0;
+        if (i != 0 && p[-1] != '\n') {
+            continue;
+        }
+        if (width == 0 && got - i > 6 && p[0] == 'W' && p[1] == 'i' && p[2] == 'd' && p[3] == 't' && p[4] == 'h' && p[5] == '=') {
+            into = &width;
+            n = 6;
+        } else if (height == 0 && got - i > 7 && p[0] == 'H' && p[1] == 'e' && p[2] == 'i' && p[3] == 'g' && p[4] == 'h' && p[5] == 't' && p[6] == '=') {
+            into = &height;
+            n = 7;
+        }
+        if (into != 0) {
+            while (i + n < got && p[n] >= '0' && p[n] <= '9' && value < 100000) {
+                value = value * 10 + (u32)(p[n] - '0');
+                n++;
+            }
+            *into = value;
+        }
+    }
+    return width == config.width && height == config.height;
 }
 
 /* Writes the scaler's notes to the log. Only ever called by the loader's thread. */
@@ -701,11 +779,21 @@ static void flush_notes(void)
 {
     static struct rl_note notes[32];
     static const char *const why[] = { "", "not 640x480", "the game is not at the configured size", "implausible number of controls",
-        "a control is not as documented", "memory not readable" };
+        "a control is not as documented", "memory not readable or writable", "the set-rectangle function is not as documented; scaler stopped" };
+    static u32 written;
     u32 n, i, dropped = 0;
     while ((n = rl_ui_take(notes, 32, &dropped)) != 0) {
         for (i = 0; i < n; i++) {
             const struct rl_note *note = &notes[i];
+            /* A long session loads thousands of panels. The log keeps the first few thousand lines. */
+            if (written >= 3000) {
+                if (written == 3000) {
+                    written++;
+                    log_text("notes: limit reached, no more panel lines in this log\r\n");
+                }
+                continue;
+            }
+            written++;
             if (note->kind == RL_NOTE_FONT) {
                 log_text("font ");
                 log_text(note->name);
@@ -728,7 +816,7 @@ static void flush_notes(void)
                     log_text(" scaled\r\n");
                 } else {
                     log_text(" left: ");
-                    log_text(note->why < 6 ? why[note->why] : "?");
+                    log_text(note->why < 7 ? why[note->why] : "?");
                     log_text("\r\n");
                 }
             }
@@ -768,6 +856,16 @@ static void apply_interface(void)
     ui.code_end = code_end;
     ui.fonts = config.uifonts;
 
+    if (!settings_match()) {
+        log_text("ui not applied: swkotor.ini does not ask for ");
+        log_size(config.width, config.height);
+        log_text("\r\n");
+        return;
+    }
+    if (!make_call_thunk()) {
+        log_text("ui not applied: no memory\r\n");
+        return;
+    }
     log_text("applying ui\r\n");
     /* Our functions must be ready before the first site points at them; if the group does not
      * go in, they are switched off again. No hook can run in between: the game is held. */
@@ -812,16 +910,39 @@ static void apply_interface(void)
 static int crash_guard(const WCHAR *log_path, u32 *strikes)
 {
     HANDLE file = CreateFileW(log_path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-    DWORD got = 0;
+    struct rl_guard_seen seen;
+    u32 carried = 0, pieces = 0;
     *strikes = 0;
+    guard_ui_off = 0;
     if (file == INVALID_HANDLE_VALUE) {
         return 0;
     }
-    if (!ReadFile(file, old_log, sizeof old_log, &got, 0)) {
-        got = 0;
+    /* The whole log, in pieces cut at line ends: it can be long, and the lines that matter
+     * ("healthy", "exit") are near its end. */
+    rl_guard_begin(&seen);
+    for (;;) {
+        DWORD got = 0;
+        u32 have, whole;
+        if (!ReadFile(file, read_buffer + carried, sizeof read_buffer - carried, &got, 0) || got == 0) {
+            break;
+        }
+        have = carried + got;
+        whole = rl_guard_whole_lines((const char *)read_buffer, have);
+        if (whole == 0) {
+            whole = have;       /* one line longer than the buffer: take it as it comes */
+        }
+        rl_guard_feed(&seen, (const char *)read_buffer, whole);
+        carried = have - whole;
+        rl_copy(read_buffer, read_buffer + whole, carried);
+        if (++pieces > 4096) {
+            break;              /* a quarter of a gigabyte: not a log of ours */
+        }
+    }
+    if (carried != 0) {
+        rl_guard_feed(&seen, (const char *)read_buffer, carried);
     }
     CloseHandle(file);
-    return rl_guard(old_log, got, strikes, &guard_ui_off);
+    return rl_guard_decide(&seen, strikes, &guard_ui_off);
 }
 
 /* Ends the gate from the thread's side, whatever state it is in. */

@@ -161,7 +161,7 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
             return 0;
         }
 
-        var line = ReadLines(path).FirstOrDefault(l => l.StartsWith("ui=", StringComparison.Ordinal));
+        var line = ReadLines(path).LastOrDefault(l => l.StartsWith("ui=", StringComparison.Ordinal)); // the loader takes the last one too
         return line is "ui=2" ? 2 : line is "ui=4" ? 4 : 0;
     }
 

@@ -58,9 +58,10 @@ Scenario 'the crash guard also keeps the gate away' 'vanilla' { Set-Content $cfg
 Scenario 'a start that ended well clears the count' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4', 'exit') $true
 # The interface scaler.
 $uiCfg = "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1920`r`nheight=1200`r`nui=2`r`nuifonts=1`r`nuirows=1`r`n"
-Scenario 'interface scaler on: panel scaled once, font doubled, credits font left, rows doubled' 'patched wide ui' { Set-Content $cfg $uiCfg -NoNewline } @('wide applied 1920x1200', 'applying ui', 'ui applied s=2', 'uifonts applied', 'uirows applied 16/16', 'uinames applied') $true
+Scenario 'interface scaler on: panel scaled once, font doubled, credits font left, rows doubled' 'patched wide ui' { Set-Content $cfg $uiCfg -NoNewline } @('wide applied 1920x1200', 'applying ui', 'ui applied s=2', 'uifonts applied', 'uirows applied 16/16', 'uinames applied', 'layout 0x', ' inventory', 'controls=3 scaled', 'font fnt_d16x16b scaled') $true
 Scenario 'a scale that does not go with the size is ignored' 'patched wide' { Set-Content $cfg ($uiCfg -replace 'ui=2', 'ui=4') -NoNewline } @('wide applied 1920x1200', 'ui off') $true
 Scenario 'scaler asked for but the gate was missed: nothing of it applied' 'patched late' { Set-Content $cfg $uiCfg -NoNewline } @('gate missed', 'ui not applied: widescreen is not in') $true
+Scenario 'the settings file asks for another size: the scaler stays out' 'patched wide' { Set-Content $cfg $uiCfg -NoNewline; Set-Content "$work/swkotor.ini" "[Graphics Options]`r`nWidth=1024`r`nHeight=768`r`n" -NoNewline } @('wide applied 1920x1200', 'ui not applied: swkotor.ini does not ask for 1920x1200') $true
 Scenario 'the game died with the scaler in: only the scaler stays off' 'patched wide' { Set-Content $cfg $uiCfg -NoNewline; Set-Content "$work/relight/relight.log" "relight-loader 3 strikes=0 ui=on`r`napplying`r`napplying ui`r`n" -NoNewline } @('ui=off', 'wide applied 1920x1200', 'ui skipped') $true
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 Complete 'wine-test'

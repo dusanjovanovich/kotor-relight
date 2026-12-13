@@ -126,7 +126,7 @@ static int in_code(u32 address)
 
 void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
 {
-    static u32 controls[MAX_CONTROLS];
+    static u32 controls[MAX_CONTROLS], functions[MAX_CONTROLS];
     u32 panel = frame->ecx;
     u32 manager, list, count, i, found = 0;
     int rect[4];
@@ -157,6 +157,11 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
     if (((u32)rl_ui_at(manager + 0x6C)[0] | ((u32)rl_ui_at(manager + 0x6C)[1] << 8)) != cfg.width
         || ((u32)rl_ui_at(manager + 0x6E)[0] | ((u32)rl_ui_at(manager + 0x6E)[1] << 8)) != cfg.height) {
         note(RL_NOTE_LEFT, RL_WHY_SCREEN, panel, rect, count, 0);
+        busy = 0;
+        return;
+    }
+    if (!rl_ui_writable(panel + 0x0C, 8)) {
+        note(RL_NOTE_LEFT, RL_WHY_MEMORY, panel, rect, count, 0);
         busy = 0;
         return;
     }
@@ -197,6 +202,7 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
             busy = 0;
             return;
         }
+        functions[found] = function;
         controls[found++] = control;
     }
 
@@ -205,11 +211,25 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
     for (i = 0; i < found; i++) {
         u32 control = controls[i];
         int bigger[4];
+        /* Earlier calls ran the game's code: look again before using this one. */
+        if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel) {
+            continue;
+        }
         bigger[0] = (int)get32(control + 0x04) * s;
         bigger[1] = (int)get32(control + 0x08) * s;
         bigger[2] = (int)get32(control + 0x0C) * s;
         bigger[3] = (int)get32(control + 0x10) * s;
-        rl_ui_set_extent(get32(get32(control) + 4), control, bigger);
+        if (bigger[0] < 0 || bigger[1] < 0 || bigger[2] < 0 || bigger[3] < 0 || bigger[0] + bigger[2] > 640 * s || bigger[1] + bigger[3] > 480 * s) {
+            continue;
+        }
+        if (rl_ui_set_extent(functions[i], control, bigger) != 0) {
+            /* The function is not what the notes say. Stop for good: better small menus than
+             * calling something we do not understand a second time. */
+            ready = 0;
+            note(RL_NOTE_LEFT, RL_WHY_CALL, panel, rect, i, 0);
+            busy = 0;
+            return;
+        }
     }
     /* The panel itself: now 640s by 480s, so it is never seen as 640x480 again. */
     set32(panel + 0x0C, (u32)(640 * s));
@@ -264,23 +284,30 @@ static int wanted_font(u32 address, char name[17])
 void __cdecl rl_ui_font_loaded(struct rl_frame *frame)
 {
     u32 texture = frame->edi;
-    u32 font, i, shift;
+    u32 font, i, shift, slot = MAX_FONTS;
     u32 bits[6];
     char name[17];
 
     if (!cfg.fonts || !enter()) {
         return;
     }
-    if (!rl_ui_readable(texture, 0xA8) || (font = get32(texture + 0x38)) == 0 || !rl_ui_readable(font, 0x18)
+    if (!rl_ui_readable(texture, 0xA8) || (font = get32(texture + 0x38)) == 0 || !rl_ui_readable(font, 0x18) || !rl_ui_writable(font + 4, 0x14)
         || (!wanted_font(texture + 0x98, name) && !wanted_font(texture + 0x78, name))) {
         busy = 0;
         return;
     }
     for (i = 0; i < font_count; i++) {
-        if (font_seen[i][0] == font && font_seen[i][1] == get32(font + 0x04)) {
-            busy = 0;
-            return;         /* this very font, already scaled */
+        if (font_seen[i][0] == font) {
+            if (font_seen[i][1] == get32(font + 0x04)) {
+                busy = 0;
+                return;     /* this very font, already scaled */
+            }
+            slot = i;       /* the same place in memory, new measurements: remember them here */
         }
+    }
+    if (slot == MAX_FONTS && font_count == MAX_FONTS) {
+        busy = 0;
+        return;             /* no room to remember it, so it cannot be scaled safely */
     }
     /* A floating-point number is doubled by adding one to its exponent, the eight bits from bit
      * 23 up. So no floating-point instruction is needed here, where the game may be in the
@@ -309,11 +336,11 @@ void __cdecl rl_ui_font_loaded(struct rl_frame *frame)
             set32(font + i * 4, bits[i] + (shift << 23));
         }
     }
-    if (font_count < MAX_FONTS) {
-        font_seen[font_count][0] = font;
-        font_seen[font_count][1] = get32(font + 0x04);
-        font_count++;
+    if (slot == MAX_FONTS) {
+        slot = font_count++;
     }
+    font_seen[slot][0] = font;
+    font_seen[slot][1] = get32(font + 0x04);
     note(RL_NOTE_FONT, 0, texture, 0, 0, name);
     busy = 0;
 }

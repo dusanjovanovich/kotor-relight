@@ -33,7 +33,9 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame);
 #define RL_WHY_SCREEN 2         /* the game is not running at the size the scale was chosen for */
 #define RL_WHY_COUNT 3          /* an implausible number of controls */
 #define RL_WHY_CONTROL 4        /* a control did not look as documented */
-#define RL_WHY_MEMORY 5         /* something that should be readable was not */
+#define RL_WHY_MEMORY 5         /* something that should be readable (or writable) was not */
+#define RL_WHY_CALL 6           /* the game's set-rectangle function did not behave as documented:
+                                   the scaler has switched itself off for this run */
 
 struct rl_note {
     u8 kind;
@@ -52,7 +54,10 @@ u32 rl_ui_take(struct rl_note *out, u32 max, u32 *dropped);
  * tests provide their own over a pretend memory. */
 u8 *rl_ui_at(u32 address);                          /* a pointer to game memory at an address */
 int rl_ui_readable(u32 address, u32 len);           /* may that memory be read? */
-void rl_ui_set_extent(u32 function, u32 control, const int rect[4]);   /* calls the game's function */
+int rl_ui_writable(u32 address, u32 len);           /* ... and written? */
+/* Calls the game's function. Returns 0 when it behaved as documented (took its one argument off
+ * the stack), anything else when it did not. */
+int rl_ui_set_extent(u32 function, u32 control, const int rect[4]);
 u32 rl_ui_thread(void);                             /* which thread is this? */
 
 #endif
