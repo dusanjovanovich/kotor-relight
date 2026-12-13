@@ -158,16 +158,26 @@ void apply_savefix(void)
     log_text(config.savefix == RL_SAVE_ON ? "savefix applied mode=on\r\n" : "savefix applied mode=observe\r\n");
 }
 
-/* Writes the counts when they have changed. Only ever called by the loader's thread. */
-void flush_savefix(void)
+/* Writes the counts when they have changed: every few seconds from the loader's thread, and once
+ * more at exit. Over a long session the log may reach its size budget (log.c); then only the
+ * counts at exit are written, so the newest counts are always the last line of the kind. */
+void flush_savefix(int at_exit)
 {
     static u32 last_hits;
+    static int told;
     struct rl_save_counts n;
     if (!save_applied) {
         return;
     }
     rl_save_counts_now(&n);
     if (n.hits == last_hits) {
+        return;
+    }
+    if (!at_exit && !log_has_room()) {
+        if (!told) {
+            told = 1;
+            log_text("savefix: log size limit reached; the counts are written once more when the game exits\r\n");
+        }
         return;
     }
     last_hits = n.hits;

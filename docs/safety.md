@@ -258,15 +258,18 @@ one wrong original byte at the site, and with the stack check dropped);
 `enabled=0` in `relight\relight.cfg` turns the loader off without uninstalling; a missing or
 unreadable file means off. `k1dc=0`, `memfix=0` and `ui=0` switch off the graphics fix, the
 crash guards and the interface scaler one by one. The file is meant to be edited: the tool reads
-it exactly as the loader does (the same 24 contract cases are read by the tests of both), and a
+it exactly as the loader does (the same 25 contract cases, and 10,000 generated files checked by one digest, are read by the tests of both), and a
 hand edit the loader honours counts as installed, with a note. A line the loader would ignore,
 or does not know, is reported as damage, naming that line. Uninstall removes the file whatever
 it holds. If the loader cannot create its log, it applies nothing on that start, so nothing is
 ever done that cannot be told afterwards.
 
-The loader also guards against a start that dies with its changes in. Before it changes anything
-it writes `applying` to its log; after half a minute `healthy`; on a normal close `exit`. If the
-previous log has `applying` and neither of the others, that start died early. Then:
+The loader also guards against a start that dies with its changes in. Before it changes anything,
+and before it loads Synchro's graphics fix (which applies its own changes as it loads, and the
+game runs with them while the loader waits for its code), it writes `applying` to its log; after
+half a minute `healthy`; on a normal close `exit`. If the previous log has `applying` and neither
+of the others, that start died early. (Up to loader 4, `applying` came only after the graphics fix
+and the wait, so a crash in between was no strike: finding H-N1, fixed in loader 5.) Then:
 
 ```
  one such start        -> this start applies nothing; the game runs as if Relight were not there
@@ -284,9 +287,19 @@ Relight off is a failure with "run relight install". When `install` resets the g
 old log as `relight\relight.previous.log` (one generation; the loader never reads it), so the
 evidence survives the repair; `report` includes it and uninstall removes it. Limits, said
 plainly: a crash after the first half minute is not noticed by the guard, and ending the game
-from Task Manager or with Steam's Stop button in its first half minute counts as a strike.
+from Task Manager or with Steam's Stop button in its first half minute counts as a strike. A
+start that the game's own C runtime ends (a message box such as "R6025 pure virtual function
+call" or "abnormal program termination", then the game closes) is an orderly close to Windows:
+the loader writes `exit`, and it counts as a good start, not a strike. The loader cannot tell the
+two apart: Windows sets the process's exit code only after every DLL has been told the process is
+ending, so at that moment it still reads "still running" (finding H-N11, recorded as a limit). The
+next start replaces the log, so the lines of a start that died are lost unless `relight report`
+is run first (finding H-N2): the advice after a crash says so.
 
-*Enforced by:* `rl_guard` (`native/loader/guard.c`) with twelve cases in `native/tests/host_tests.c`;
+*Enforced by:* `rl_guard` (`native/loader/guard.c`) with its cases in `native/tests/host_tests.c`
+(`test_guard`, `test_guard_ui`, `test_guard_long_log`, `test_guard_pieces`: the log read in pieces
+cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the scenario "applying is written
+before the graphics fix is loaded" in `eng/loader-run.ps1` (not yet run);
 `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and

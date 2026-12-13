@@ -14,7 +14,7 @@ Two things that ship together:
 1. **`relight`**, a portable console tool (C#, .NET 10) that inspects the game install and
    installs, verifies and removes the mod.
 2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
-   small loader, `native/loader`, built as `binkw32.dll` (about 38 KB). It forwards the game's
+   small loader, `native/loader`, built as `binkw32.dll` (about 39 KB). It forwards the game's
    video calls, loads the pinned graphics fix, and applies the crash guards, widescreen, the
    experimental interface scaler (with its line-breaker guard) and the experimental save fix.
 

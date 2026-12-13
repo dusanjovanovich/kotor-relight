@@ -128,9 +128,9 @@ struct rl_patch {
 u32 rl_build_group(const struct rl_group *group, const struct rl_values *values, u8 *buf, u32 cap, u32 buf_va, struct rl_patch out[RL_GROUP_MAX]);
 
 /* The same for a plain C function of the game's that takes one argument and leaves it on the
- * stack for its caller: int __cdecl thunk(function, argument). Returns how many bytes the
- * function left on the stack: 4 when it behaved as expected. */
-#define RL_CDECL_THUNK_BYTES 18
+ * stack for its caller: int __cdecl thunk(function, argument), 23 bytes. Returns how many bytes
+ * the function left on the stack: 4 when it behaved as expected. */
+#define RL_CDECL_THUNK_BYTES 23
 void rl_build_cdecl_thunk(u8 *buf);
 
 /* ---- The import table of a program as mapped in memory.
@@ -144,12 +144,17 @@ u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char 
  * to stay off: a start that died after "applying ui" counts against the scaler alone. */
 int rl_guard(const char *previous_log, u32 len, u32 *strikes, int *ui_off);
 
-/* The same, for a log read in pieces (it can be long). */
+/* The same, for a log read in pieces (it can be long). The pieces may be cut anywhere. */
 struct rl_guard_seen {
-    int applying, applying_ui, healthy, exit;
+    int applying, applying_ui, healthy, exit;   /* lines seen whole so far */
     u32 strikes;
     int ui_off;
-    int first, mid_line;
+    int first;          /* still in the first line */
+    u32 first_len;      /* characters of it so far (counted up to sizeof tail) */
+    char tail[9];       /* its last characters */
+    u32 line_len;       /* characters of the current line before a carriage return (counted up to 13) */
+    int line_done;      /* a carriage return has ended the part of the line that counts */
+    char line[12];      /* its first characters */
 };
 void rl_guard_begin(struct rl_guard_seen *seen);
 void rl_guard_feed(struct rl_guard_seen *seen, const char *text, u32 len);
@@ -157,10 +162,11 @@ u32 rl_guard_whole_lines(const char *text, u32 len);
 int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off);
 
 /* A call into the game that survives the game's function taking more or less off the stack than
- * expected. Lays 20 bytes of code in buf: int __cdecl thunk(function, object, argument), which
- * calls function with the object in ECX and one argument on the stack, puts the stack back
- * itself, and returns by how many bytes the function left the stack off (0 = as expected). */
-#define RL_THUNK_BYTES 22
+ * expected, or changing EBX, EDI or EBP. Lays 26 bytes of code in buf: int __cdecl thunk(function,
+ * object, argument), which calls function with the object in ECX and one argument on the stack,
+ * puts the stack and those registers back itself, and returns by how many bytes the function left
+ * the stack off (0 = as expected). */
+#define RL_THUNK_BYTES 26
 void rl_build_call_thunk(u8 *buf);
 
 int rl_equal(const u8 *a, const u8 *b, u32 len);

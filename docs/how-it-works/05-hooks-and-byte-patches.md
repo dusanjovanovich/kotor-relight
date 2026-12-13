@@ -324,7 +324,8 @@ jumps to the game's own "append this line and go on" at `0x0045A785`, by absolut
           0045A5E6  89 4C 24 10        mov [esp+10],ecx
           0045A5EA  0F 84 44 02 00 00  je  0045A834         ; give up only at the string's start
 
-  STUB    4B                dec ebx
+  STUB    8B 46 14          mov eax,[esi+14]     ; the original's first instruction, unchanged
+          4B                dec ebx
           3B 5C 24 18       cmp ebx,[esp+18]     ; the LINE's start
           89 4C 24 10       mov [esp+10],ecx     ; what the original also did
           77 12             ja  (jump back)      ; progress: carry on as before at 0045A5F0
@@ -338,7 +339,9 @@ jumps to the game's own "append this line and go on" at `0x0045A785`, by absolut
 ```
 
 The cause and the cure are documented by KMRP (`tools/build_wrap_progress_fix.py`); the bytes are ours,
-decoded by hand and fixed in a unit test. KMRP also removes two earlier checks so that very short texts
+decoded by hand and fixed in a unit test. The stub starts with the original's own `mov eax,[esi+14]`, so EAX
+holds what the game's code expects on both ways out; KMRP's stub, and Relight's before M5c (finding H-N18),
+left it out, and with it EAX held whatever it held before the site. KMRP also removes two earlier checks so that very short texts
 still show in a too-narrow label; that is about looks, not the crash, and is not taken.
 
 ## The save fix (M5a): observe first, then free
@@ -363,9 +366,10 @@ therefore builds its own version in two modes, both off by default
         on      (savefix=1): free ESI only if it is not null, 8-aligned, outside the game's
                              image, not within 1 MB of the stack, and readable. The call goes
                              through a small generated thunk:
-                               56 8B F4 FF 76 0C FF 56 08 8B C6 2B C4 8B E6 5E C3
-                             which puts the stack back itself and returns how many bytes the
-                             function left on it. A one-argument C function leaves 4; anything
+                               53 57 55 56 8B F4 FF 76 18 FF 56 14
+                               8B C6 2B C4 8B E6 5E 5D 5F 5B C3
+                             which puts the stack and EBX, EDI, EBP, ESI back itself and returns
+                             how many bytes the function left on it. A one-argument C function leaves 4; anything
                              else switches the fix off for the rest of the run ("disarmed").
 ```
 
@@ -398,12 +402,12 @@ logs the core of the same evidence; a gate check makes sure the shipped loader d
 A patch that makes the game die at start could make it unstartable. The loader guards against that with
 its own log, and nothing else: no extra file, no extra Windows function.
 
-The log (`relight\relight.log`) starts with `relight-loader 4 strikes=N ui=on|off` (the number is the log
-format, 4 since M5a), and three lines matter:
+The log (`relight\relight.log`) starts with `relight-loader 5 strikes=N ui=on|off` (the number is the log
+format: 4 since M5a, 5 since M5c), and three lines matter:
 
 | Line | Written when |
 |------|--------------|
-| `applying` | just before the first byte of the game is changed |
+| `applying` | before the graphics fix is loaded (it changes the game as it loads) and before Relight changes the first byte |
 | `healthy` | 30 seconds later, if the game is still running |
 | `exit` | when the game closes in an orderly way |
 

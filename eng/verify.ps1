@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
 # The full gate, before a merge: everything in check, plus coverage, end-to-end tests,
-# a dependency audit, the native build (when the toolchain is installed) and a docs check.
+# a dependency audit, the native build and fuzzing (when the toolchains are installed) and a docs check.
 # Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
 # Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.
 param([int]$Floor = 80, [switch]$NoExit, [string[]]$Only = @())
@@ -14,6 +14,7 @@ $results = Join-Path $RepoRoot 'artifacts/coverage'
 
 # The native build comes first: the .NET build embeds the loader it produces.
 Step 'native build' { & "$PSScriptRoot/native.ps1" }
+Step 'native fuzzing' { & "$PSScriptRoot/fuzz.ps1" -Seconds 25 }
 Step 'loader run test' { & "$PSScriptRoot/loader-run.ps1" }
 Step 'format' {
     # Right after a publish (eng/pack.ps1) the restore data can be the publish's: the formatter then

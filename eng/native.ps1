@@ -28,11 +28,13 @@ $loader = Join-Path $RepoRoot 'native/loader'
 $testgame = Join-Path $RepoRoot 'native/testgame'
 $pinned = Join-Path $RepoRoot 'third_party/k1dc/k1-modern-driver-compatibility.asi'
 
-# 1. Unit tests on the build machine (address and undefined-behaviour checks on).
+# 1. Unit tests on the build machine (address and undefined-behaviour checks on). Any report of
+#    either stops the run with a failing exit code: by default the undefined-behaviour checker only
+#    prints and carries on, which a gate never notices (finding H-T2).
 if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
     $hostOut = Join-Path $RepoRoot 'native/build/host'
     New-Item -ItemType Directory -Force $hostOut | Out-Null
-    Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-fsanitize=address,undefined',
+    Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
         "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$loader/savefix.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
     Run "$hostOut/host_tests" @($pinned, (Join-Path $RepoRoot 'tests/contract/cfg'))
 } else {

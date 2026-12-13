@@ -51,14 +51,21 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         var on = new Dictionary<string, bool>(StringComparer.Ordinal);
         var number = new Dictionary<string, int>(StringComparer.Ordinal);
         var unknown = new List<string>();
-        // A byte-order mark, whether the text was decoded as UTF-8 or byte for byte.
+        // The loader reads the first 4096 bytes and no more (RL_CFG_MAX in native/loader/rl.h), a
+        // byte-order mark among them, and only then skips the mark: so cut first, then remove it.
+        // The mark, whether the text was decoded as UTF-8 (one character for its three bytes) or
+        // byte for byte (three characters, as StateReader reads the file).
         const string DecodedMark = "\uFEFF";
         const string ByteWiseMark = "\u00EF\u00BB\u00BF";
-        text = text.StartsWith(DecodedMark, StringComparison.Ordinal) ? text[1..] : text.StartsWith(ByteWiseMark, StringComparison.Ordinal) ? text[3..] : text;
-        // The loader reads the first 4096 bytes and no more (RL_CFG_MAX in native/loader/rl.h).
-        if (text.Length > MaxBytes)
+        if (text.StartsWith(DecodedMark, StringComparison.Ordinal))
         {
-            text = text[..MaxBytes];
+            text = text[1..];
+            text = text.Length > MaxBytes - ByteWiseMark.Length ? text[..(MaxBytes - ByteWiseMark.Length)] : text;
+        }
+        else
+        {
+            text = text.Length > MaxBytes ? text[..MaxBytes] : text;
+            text = text.StartsWith(ByteWiseMark, StringComparison.Ordinal) ? text[ByteWiseMark.Length..] : text;
         }
 
         foreach (var raw in text.Split('\n'))

@@ -60,7 +60,7 @@ sends nothing. You look inside and decide whether to attach it to an issue.
 
 `binkw32.dll` in the game folder is replaced by a small DLL that passes video calls on and loads
 one more DLL. That is the same shape some malware has, so an antivirus program may ask about it.
-Relight never asks you to add an exclusion. The loader is about 38 KB, not packed, built from
+Relight never asks you to add an exclusion. The loader is about 39 KB, not packed, built from
 `native/loader` (plain C you can read), imports nineteen ordinary Windows functions from
 `kernel32.dll` and nothing else, and will only load a file whose fingerprint is compiled into it.
 

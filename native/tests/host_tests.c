@@ -1,6 +1,9 @@
 /* Unit tests for the loader's portable parts, compiled and run on the build machine by
  * eng/native.ps1. The Windows-only part (loader.c) is not included here. */
+#include <dirent.h>
+#include <sys/stat.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../loader/rl.h"
 #include "../loader/k1dc_pin.h"
@@ -241,15 +244,36 @@ static void test_imports(void)
     CHECK("absent import", rl_find_import(image, size, "kernel32.dll", "GetVersionExA") == 0);
     CHECK("not a program", rl_find_import((const u8 *)"hello", 5, "kernel32.dll", "GetVersion") == 0);
 
-    /* Cut the image short at every length, and damage every byte: it must never read outside. */
-    for (cut = 0; cut < size; cut += 3) {
-        (void)rl_find_import(image, cut, "kernel32.dll", "GetStartupInfoA");
+    /* Cut the image short at every length, and damage every byte: it must never read outside.
+     * Each try gets a heap copy of exactly the length it is told, so the address checker stops
+     * the run at the first byte read past the end (finding H-T7: the same 4 KB buffer for every
+     * length could not show that). */
+    for (cut = 0; cut <= size; cut++) {
+        u8 *copy = (u8 *)malloc(cut == 0 ? 1 : cut);
+        memcpy(copy, image, cut);
+        (void)rl_find_import(copy, cut, "kernel32.dll", "GetStartupInfoA");
+        free(copy);
     }
     for (cut = 0; cut < 0x900; cut++) {
-        u8 keep = image[cut];
-        image[cut] = 0xFF;
-        (void)rl_find_import(image, size, "kernel32.dll", "GetStartupInfoA");
-        image[cut] = keep;
+        u8 *copy = (u8 *)malloc(size);
+        u32 value;
+        memcpy(copy, image, size);
+        for (value = 0; value < 0x100; value += 0x7F) {
+            copy[cut] = (u8)value;
+            (void)rl_find_import(copy, size, "kernel32.dll", "GetStartupInfoA");
+        }
+        free(copy);
+    }
+    /* Names that run to the very end of the image, with no zero after them. */
+    {
+        u8 *copy = (u8 *)malloc(size);
+        memcpy(copy, image, size);
+        memset(copy + 0x610, 'K', size - 0x610);
+        CHECK("a dll name without an end is no match", rl_find_import(copy, size, "kernel32.dll", "GetStartupInfoA") == 0);
+        memcpy(copy, image, size);
+        memset(copy + 0x842, 'G', size - 0x842);
+        CHECK("a function name without an end is no match", rl_find_import(copy, size, "kernel32.dll", "GetStartupInfoA") == 0);
+        free(copy);
     }
 }
 
@@ -364,14 +388,98 @@ static void test_guard_long_log(void)
     CHECK("whole lines", rl_guard_whole_lines("ab\ncd", 5) == 3 && rl_guard_whole_lines("abcd", 4) == 0 && rl_guard_whole_lines("ab\n", 3) == 3);
 }
 
+/* The loader reads the log as it comes from ReadFile (crash_guard in loader.c): whole lines are
+ * fed, the rest carried over, and a buffer with no line end in it is fed as it is. ReadFile may
+ * return fewer bytes than asked, and a line may be longer than the buffer: the answer must still
+ * be the one the whole log gives (finding H-N20, found by fuzzing). */
+static int guard_in_reads(const char *log, u32 len, u32 cap, u32 most, u32 *strikes, int *ui_off)
+{
+    struct rl_guard_seen seen;
+    char buffer[256];
+    u32 at = 0, carried = 0;
+    rl_guard_begin(&seen);
+    for (;;) {
+        u32 got = cap - carried, have, whole;
+        if (got > most) {
+            got = most;
+        }
+        if (got > len - at) {
+            got = len - at;
+        }
+        if (got == 0) {
+            break;
+        }
+        memcpy(buffer + carried, log + at, got);
+        at += got;
+        have = carried + got;
+        whole = rl_guard_whole_lines(buffer, have);
+        if (whole == 0) {
+            whole = have;
+        }
+        rl_guard_feed(&seen, buffer, whole);
+        carried = have - whole;
+        memmove(buffer, buffer + whole, carried);
+    }
+    if (carried != 0) {
+        rl_guard_feed(&seen, buffer, carried);
+    }
+    return rl_guard_decide(&seen, strikes, ui_off);
+}
+
+static void test_guard_pieces(void)
+{
+    static const char *const logs[] = {
+        "relight-loader 5 strikes=1 ui=off\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4\r\n",
+        "relight-loader 5 strikes=0 ui=on\r\napplying\r\napplying ui\r\nui applied s=2\r\nhealthy\r\nexit\r\n",
+        "relight-loader 5 strikes=2 ui=on\r\napplyingX\r\nhealthy-ish\r\nexit\r\n",
+        "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nhealthy",
+        "relight-loader 5 strikes=1 ui=on\napplying\napplying ui\n",
+        "applying",
+    };
+    u32 k, cap, most;
+    for (k = 0; k < sizeof logs / sizeof logs[0]; k++) {
+        u32 len = (u32)strlen(logs[k]), whole_strikes = 0, strikes = 0;
+        int whole_ui = 0, ui = 0;
+        int whole = rl_guard(logs[k], len, &whole_strikes, &whole_ui), all_same = 1;
+        for (cap = 4; cap <= 64; cap++) {
+            for (most = 1; most <= cap; most++) {
+                int got = guard_in_reads(logs[k], len, cap, most, &strikes, &ui);
+                all_same &= got == whole && strikes == whole_strikes && ui == whole_ui;
+            }
+        }
+        CHECK("the log read in short pieces says what it says whole", all_same);
+    }
+    {
+        u32 strikes = 0;
+        int ui = 0;
+        CHECK("short reads: the counts on the first line are still read",
+            guard_in_reads(logs[0], (u32)strlen(logs[0]), 64, 7, &strikes, &ui) == 1 && strikes == 2 && ui == 1);
+        CHECK("short reads: a word that is only the start of a line is not taken for the line",
+            guard_in_reads(logs[2], (u32)strlen(logs[2]), 64, 8, &strikes, &ui) == 1 && strikes == 2);
+    }
+}
+
 static void test_thunk(void)
 {
     u8 t[RL_THUNK_BYTES];
-    static const u8 expect[20] = { 0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x10, 0x8B, 0x4E, 0x0C, 0xFF, 0x56, 0x08, 0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3 };
+    static const u8 expect[26] = {
+        0x53, 0x57, 0x55, 0x56,             /* push ebx / push edi / push ebp / push esi */
+        0x8B, 0xF4,                         /* mov esi,esp */
+        0xFF, 0x76, 0x1C,                   /* push dword [esi+1Ch]  the argument */
+        0x8B, 0x4E, 0x18,                   /* mov ecx,[esi+18h]     the object */
+        0xFF, 0x56, 0x14,                   /* call dword [esi+14h]  the function */
+        0x8B, 0xC6, 0x2B, 0xC4,             /* mov eax,esi / sub eax,esp */
+        0x8B, 0xE6,                         /* mov esp,esi */
+        0x5E, 0x5D, 0x5F, 0x5B, 0xC3,       /* pop esi / pop ebp / pop edi / pop ebx / ret */
+    };
     rl_build_call_thunk(t);
-    CHECK("the call thunk, byte for byte", memcmp(t, expect, 20) == 0);
-    CHECK("it saves and restores the one register it uses, and returns plainly", t[0] == 0x56 && t[18] == 0x5E && t[19] == 0xC3);
-    CHECK("the stack is put back after the difference was taken", t[12] == 0x8B && t[13] == 0xC6 && t[14] == 0x2B && t[16] == 0x8B && t[17] == 0xE6);
+    CHECK("the call thunk, byte for byte", RL_THUNK_BYTES == 26 && memcmp(t, expect, 26) == 0);
+    /* Finding H-N15: a function that is not what the notes say may also change EBX, EDI or EBP,
+     * which the C code that called the thunk keeps its own values in. */
+    CHECK("it saves every register a C caller relies on, and puts them back in reverse order",
+        t[0] == 0x53 && t[1] == 0x57 && t[2] == 0x55 && t[3] == 0x56 && t[21] == 0x5E && t[22] == 0x5D && t[23] == 0x5F && t[24] == 0x5B && t[25] == 0xC3);
+    CHECK("the arguments are found above the four saved registers and the return address", t[8] == 4 * 4 + 4 + 8 && t[11] == 4 * 4 + 4 + 4 && t[14] == 4 * 4 + 4);
+    CHECK("the stack is put back after the difference was taken", t[15] == 0x8B && t[16] == 0xC6 && t[17] == 0x2B && t[19] == 0x8B && t[20] == 0xE6);
 }
 
 static void test_cfg_ui(void)
@@ -456,8 +564,50 @@ static void test_call_sites(void)
 /* ---- A pretend game memory for the scaler: 64 KB that stands for addresses from MEM_BASE up. */
 #define MEM_BASE 0x00700000u
 #define MEM_SIZE 0x10000u
-static u8 mem[MEM_SIZE];
+static _Alignas(4096) u8 mem[MEM_SIZE];
 static u32 unreadable_from, unreadable_to;
+
+/* What the pretend memory calls unreadable is also poisoned for the address checker, so code
+ * that reads it without asking rl_ui_readable / rl_save_readable first stops the run (finding
+ * H-T8). The checker works in steps of 8 bytes, so the range is widened to them. The tests' own
+ * look at the whole memory (snapshot, same_as) goes round the poison. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#define POISON(p, n) ASAN_POISON_MEMORY_REGION((p), (n))
+#define UNPOISON(p, n) ASAN_UNPOISON_MEMORY_REGION((p), (n))
+#endif
+#endif
+#ifndef POISON
+#define POISON(p, n) ((void)(p), (void)(n))
+#define UNPOISON(p, n) ((void)(p), (void)(n))
+#endif
+
+static void set_unreadable(u32 from, u32 to)
+{
+    UNPOISON(mem, sizeof mem);
+    unreadable_from = from & ~7u;
+    unreadable_to = (to + 7u) & ~7u;
+    if (unreadable_to > unreadable_from) {
+        POISON(mem + (unreadable_from - MEM_BASE), unreadable_to - unreadable_from);
+    }
+}
+
+static void snapshot(u8 *into)
+{
+    UNPOISON(mem, sizeof mem);
+    memcpy(into, mem, sizeof mem);
+    set_unreadable(unreadable_from, unreadable_to);
+}
+
+static int same_as(const u8 *before)
+{
+    int same;
+    UNPOISON(mem, sizeof mem);
+    same = memcmp(before, mem, sizeof mem) == 0;
+    set_unreadable(unreadable_from, unreadable_to);
+    return same;
+}
 static u32 calls, last_fn, last_control;
 static int last_rect[4];
 static u32 thread_now = 7;
@@ -486,6 +636,7 @@ static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f;
 
 static u32 unwritable_from, unwritable_to;
 static int misbehave_at = -1;
+static u32 grow_next;   /* the game's function changes the next control to this width (0: no) */
 int rl_ui_writable(u32 address, u32 len)
 {
     return rl_ui_readable(address, len) && !(address < unwritable_to && address + len > unwritable_from);
@@ -502,6 +653,10 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
     last_control = control;
     memcpy(last_rect, rect, sizeof last_rect);
     memcpy(mem + (control + 4 - MEM_BASE), rect, 16);   /* as the game's function would */
+    if (grow_next != 0) {
+        w32(CONTROL(1) + 0x0C, grow_next);               /* ... and something else changes another control */
+        grow_next = 0;
+    }
     if (reenter) {
         struct rl_frame f;
         memset(&f, 0, sizeof f);
@@ -514,11 +669,12 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
 static void fake_panel(u32 controls)
 {
     u32 i;
+    set_unreadable(0, 0);
     memset(mem, 0, sizeof mem);
     calls = 0;
     reenter = 0;
     misbehave_at = -1;
-    unreadable_from = unreadable_to = 0;
+    grow_next = 0;
     unwritable_from = unwritable_to = 0;
     w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
     w32(PANEL + 0x18, MANAGER); w32(PANEL + 0x20, LIST); w32(PANEL + 0x24, controls);
@@ -580,15 +736,15 @@ static void test_panels(void)
     CHECK("not at the configured size: left alone", n.kind == RL_NOTE_LEFT && n.why == RL_WHY_SCREEN && calls == 0);
 
     /* Every refusal: nothing at all may change. */
-    #define REFUSED(what, setup, reason) do { fake_panel(3); start_ui(2, 0); setup; memcpy(before, mem, sizeof mem); n = panel_event(); \
-        CHECK(what, calls == 0 && memcmp(before, mem, sizeof mem) == 0 && (reason == 0 ? n.kind == 0 : (n.kind == RL_NOTE_LEFT && n.why == reason))); } while (0)
+    #define REFUSED(what, setup, reason) do { fake_panel(3); start_ui(2, 0); setup; snapshot(before); n = panel_event(); \
+        CHECK(what, calls == 0 && same_as(before) && (reason == 0 ? n.kind == 0 : (n.kind == RL_NOTE_LEFT && n.why == reason))); } while (0)
     REFUSED("not just loaded: ignored without a note", mem[PANEL + 0x44 - MEM_BASE] = 0, 0);
     REFUSED("an 800x600 panel is left", (w32(PANEL + 0x0C, 800), w32(PANEL + 0x10, 600)), RL_WHY_NOT_640);
     REFUSED("a panel not at 0,0 is left", w32(PANEL + 0x04, 5), RL_WHY_NOT_640);
     REFUSED("too many controls", w32(PANEL + 0x24, 5000), RL_WHY_COUNT);
-    REFUSED("an unreadable list", (unreadable_from = LIST, unreadable_to = LIST + 4), RL_WHY_COUNT);
-    REFUSED("an unreadable manager", (unreadable_from = MANAGER, unreadable_to = MANAGER + 0x70), RL_WHY_MEMORY);
-    REFUSED("an unreadable control", (unreadable_from = CONTROL(1), unreadable_to = CONTROL(1) + 4), RL_WHY_MEMORY);
+    REFUSED("an unreadable list", set_unreadable(LIST, LIST + 4), RL_WHY_COUNT);
+    REFUSED("an unreadable manager", set_unreadable(MANAGER, MANAGER + 0x70), RL_WHY_MEMORY);
+    REFUSED("an unreadable control", set_unreadable(CONTROL(1), CONTROL(1) + 4), RL_WHY_MEMORY);
     REFUSED("a control of another panel", w32(CONTROL(1) + 0x34, PANEL + 0x800), RL_WHY_CONTROL);
     REFUSED("a function table outside the game", w32(CONTROL(2), 0x12345678), RL_WHY_CONTROL);
     REFUSED("a function table inside code", w32(CONTROL(2), MEM_BASE + 0x200), RL_WHY_CONTROL);
@@ -596,7 +752,7 @@ static void test_panels(void)
     REFUSED("a control wider than the panel", w32(CONTROL(0) + 0x0C, 700), RL_WHY_CONTROL);
     REFUSED("a control hanging over the edge", (w32(CONTROL(0) + 0x04, 600), w32(CONTROL(0) + 0x0C, 100)), RL_WHY_CONTROL);
     REFUSED("a negative size", w32(CONTROL(1) + 0x10, 0xFFFFFFF0u), RL_WHY_CONTROL);
-    REFUSED("an unreadable panel: ignored", (unreadable_from = PANEL, unreadable_to = PANEL + 4), 0);
+    REFUSED("an unreadable panel: ignored", set_unreadable(PANEL, PANEL + 4), 0);
     REFUSED("a panel that cannot be written", (unwritable_from = PANEL, unwritable_to = PANEL + 0x40), RL_WHY_MEMORY);
     #undef REFUSED
 
@@ -611,6 +767,22 @@ static void test_panels(void)
     reenter = 1;
     n = panel_event();
     CHECK("a call from inside the game's function is ignored", n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(0) + 0x0C) == 200);
+
+    /* Between the two passes the game's code ran: a control whose numbers are absurd now is left
+     * alone, and they are checked before they are multiplied, never after (finding H-N8: the
+     * multiplication overflowed, undefined behaviour, and a wrapped value could pass). */
+    {
+        static const u32 absurd[] = { 0x40000100u, 0x7FFFFFFFu, 0x80000100u, 641u };
+        u32 k;
+        for (k = 0; k < sizeof absurd / sizeof absurd[0]; k++) {
+            fake_panel(3);
+            start_ui(2, 0);
+            grow_next = absurd[k];
+            n = panel_event();
+            CHECK("a control changed meanwhile to numbers out of range is left, the rest scaled",
+                n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(1) + 0x0C) == absurd[k] && r32(CONTROL(2) + 0x0C) == 200);
+        }
+    }
 
     /* The game's function turns out not to be what the notes say: stop, and stay stopped. */
     fake_panel(3);
@@ -654,8 +826,8 @@ static struct rl_note font_event(void)
 
 static void fake_font(const char *name, u32 name_offset)
 {
+    set_unreadable(0, 0);
     memset(mem, 0, sizeof mem);
-    unreadable_from = unreadable_to = 0;
     unwritable_from = unwritable_to = 0;
     w32(TEXTURE + 0x38, FONT);
     memcpy(mem + (TEXTURE + name_offset - MEM_BASE), name, strlen(name) > 16 ? 16 : strlen(name));
@@ -683,13 +855,13 @@ static void test_fonts(void)
     n = font_event();
     CHECK("times four, name found at the other documented place, any letter case", n.kind == RL_NOTE_FONT && rf(FONT + 0x04) == 0.64f && rf(FONT + 0x0C) == 10.24f);
 
-    #define UNTOUCHED(what, setup) do { fake_font("fnt_d16x16b", 0x98); start_ui(2, 1); setup; memcpy(before, mem, sizeof mem); n = font_event(); \
-        CHECK(what, n.kind == 0 && memcmp(before, mem, sizeof mem) == 0); } while (0)
+    #define UNTOUCHED(what, setup) do { fake_font("fnt_d16x16b", 0x98); start_ui(2, 1); setup; snapshot(before); n = font_event(); \
+        CHECK(what, n.kind == 0 && same_as(before)); } while (0)
     UNTOUCHED("the credits fonts are left alone", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "fnt_creditsa\0", 13));
     UNTOUCHED("a texture that is not a font", w32(TEXTURE + 0x38, 0));
     UNTOUCHED("a name that is not a font's", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "lbl_mapbg\0\0\0", 12));
     UNTOUCHED("a name that is not text", (mem[TEXTURE + 0x98 - MEM_BASE] = 0x07, mem[TEXTURE + 0x99 - MEM_BASE] = 0xFF));
-    UNTOUCHED("unreadable measurements", (unreadable_from = FONT, unreadable_to = FONT + 4));
+    UNTOUCHED("unreadable measurements", set_unreadable(FONT, FONT + 4));
     UNTOUCHED("measurements that cannot be written", (unwritable_from = FONT, unwritable_to = FONT + 0x18));
     UNTOUCHED("a height of zero", wf(FONT + 0x04, 0.0f));
     UNTOUCHED("a negative height", wf(FONT + 0x04, -0.16f));
@@ -781,20 +953,23 @@ static void test_uiwrap(void)
     u32 n;
 
     CHECK("uiwrap is one site at the line-breaker's back-step", rl_uiwrap.count == 1 && site->va == 0x0045A5E0 && site->orig_len == 16 && site->kind == RL_STUB);
-    CHECK("uiwrap: stub and its jump back fit", used == (u32)site->repl_len + 5 && site->repl_len == 29);
+    CHECK("uiwrap: stub and its jump back fit", used == (u32)site->repl_len + 5 && site->repl_len == 32);
     CHECK("uiwrap: the stub is the new code", memcmp(buf, code, site->repl_len) == 0);
     CHECK("uiwrap: then a jump back to just after the site (0x0045A5F0, where a line that progressed goes on)",
-        buf[29] == 0xE9 && rel32_target(buf + 29, page + 29) == 0x0045A5F0);
-    CHECK("uiwrap: steps back, compares with the LINE's start, keeps the original's store", code[0] == 0x4B
-        && code[1] == 0x3B && code[2] == 0x5C && code[3] == 0x24 && code[4] == 0x18
-        && code[5] == 0x89 && code[6] == 0x4C && code[7] == 0x24 && code[8] == 0x10);
-    CHECK("uiwrap: 'progressed' jumps to the jump back", code[9] == 0x77 && 11 + code[10] == site->repl_len);
-    CHECK("uiwrap: otherwise back to the line's start", code[11] == 0x8B && code[12] == 0x5C && code[13] == 0x24 && code[14] == 0x18);
-    CHECK("uiwrap: the scan compares one byte with zero", code[15] == 0x80 && code[16] == 0x3B && code[17] == 0x00);
-    CHECK("uiwrap: 'found the end' skips the step and the loop jump", code[18] == 0x74 && 20 + code[19] == 23 && code[23] == 0x68);
-    CHECK("uiwrap: the loop goes back to the compare", code[20] == 0x43 && code[21] == 0xEB && 23 + (signed char)code[22] == 15);
+        buf[32] == 0xE9 && rel32_target(buf + 32, page + 32) == 0x0045A5F0);
+    /* Finding H-N18: the original's first instruction loads EAX, which the code after the site
+     * may use; the stub runs it first, unchanged, on both ways out. */
+    CHECK("uiwrap: first the original's own mov eax,[esi+14], byte for byte", memcmp(code, site->orig, 3) == 0 && code[0] == 0x8B && code[1] == 0x46 && code[2] == 0x14);
+    CHECK("uiwrap: steps back, compares with the LINE's start, keeps the original's store", code[3] == 0x4B
+        && code[4] == 0x3B && code[5] == 0x5C && code[6] == 0x24 && code[7] == 0x18
+        && code[8] == 0x89 && code[9] == 0x4C && code[10] == 0x24 && code[11] == 0x10);
+    CHECK("uiwrap: 'progressed' jumps to the jump back", code[12] == 0x77 && 14 + code[13] == site->repl_len);
+    CHECK("uiwrap: otherwise back to the line's start", code[14] == 0x8B && code[15] == 0x5C && code[16] == 0x24 && code[17] == 0x18);
+    CHECK("uiwrap: the scan compares one byte with zero", code[18] == 0x80 && code[19] == 0x3B && code[20] == 0x00);
+    CHECK("uiwrap: 'found the end' skips the step and the loop jump", code[21] == 0x74 && 23 + code[22] == 26 && code[26] == 0x68);
+    CHECK("uiwrap: the loop goes back to the compare", code[23] == 0x43 && code[24] == 0xEB && 26 + (signed char)code[25] == 18);
     CHECK("uiwrap: leaves through the game's own end-of-line code at 0x0045A785",
-        code[23] == 0x68 && code[24] == 0x85 && code[25] == 0xA7 && code[26] == 0x45 && code[27] == 0x00 && code[28] == 0xC3);
+        code[26] == 0x68 && code[27] == 0x85 && code[28] == 0xA7 && code[29] == 0x45 && code[30] == 0x00 && code[31] == 0xC3);
     CHECK("uiwrap: the site becomes a jump to the stub and eleven no-ops", patches[0].len == 16 && patches[0].bytes[0] == 0xE9 && rel32_target(patches[0].bytes, site->va) == page);
     for (n = 5; n < 16; n++) {
         CHECK("uiwrap: no-op", patches[0].bytes[n] == 0x90);
@@ -844,7 +1019,7 @@ static void save_start(u32 mode)
     free_leaves = 4;
     free_function_seen = 0;
     clock_now = 1000;
-    unreadable_from = unreadable_to = 0;
+    set_unreadable(0, 0);
     memset(mem, 0xAB, sizeof mem);
     rl_save_start(&c);
 }
@@ -882,7 +1057,7 @@ static void test_savefix(void)
     save_hit(HEAP + 0xA00);
     rl_save_counts_now(&n);
     CHECK("observe: an earlier buffer that changed is counted once", n.changed == 1);
-    unreadable_from = HEAP + 0x100; unreadable_to = HEAP + 0x110;   /* an earlier buffer's memory is gone */
+    set_unreadable(HEAP + 0x100, HEAP + 0x110);   /* an earlier buffer's memory is gone */
     save_hit(HEAP + 0xB00);
     rl_save_counts_now(&n);
     CHECK("observe: an earlier buffer that is gone counts as changed", n.changed == 2 && free_calls == 0);
@@ -894,7 +1069,7 @@ static void test_savefix(void)
     save_hit(HEAP + 0x200);
     rl_save_counts_now(&n);
     CHECK("observe: two resources of one save are one save", n.saves == 1 && n.hits == 2);
-    unreadable_from = HEAP + 0x200; unreadable_to = HEAP + 0x210;     /* the game frees it after the save */
+    set_unreadable(HEAP + 0x200, HEAP + 0x210);     /* the game frees it after the save */
     clock_now += 60000;                                               /* a minute later, the next save */
     save_hit(HEAP + 0x300);
     rl_save_counts_now(&n);
@@ -925,7 +1100,7 @@ static void test_savefix(void)
     LEFT("on: a pointer below the first 64 KB is left", 0x00000100, 0x0012F000);
     LEFT("on: a pointer outside any memory is left", 0x30000000, 0x0012F000);
     save_start(RL_SAVE_ON);
-    unreadable_from = HEAP; unreadable_to = HEAP + 0x1000;
+    set_unreadable(HEAP, HEAP + 0x1000);
     save_hit(HEAP + 0x40);
     rl_save_counts_now(&n);
     CHECK("on: memory that cannot be read is left", free_calls == 0 && n.refused == 1);
@@ -950,11 +1125,20 @@ static void test_savefix(void)
 static void test_cdecl_thunk(void)
 {
     u8 t[RL_CDECL_THUNK_BYTES];
-    static const u8 expect[17] = { 0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x0C, 0xFF, 0x56, 0x08, 0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3 };
+    static const u8 expect[23] = {
+        0x53, 0x57, 0x55, 0x56,             /* push ebx / push edi / push ebp / push esi */
+        0x8B, 0xF4,                         /* mov esi,esp */
+        0xFF, 0x76, 0x18,                   /* push dword [esi+18h]  the argument */
+        0xFF, 0x56, 0x14,                   /* call dword [esi+14h]  the function */
+        0x8B, 0xC6, 0x2B, 0xC4,             /* mov eax,esi / sub eax,esp */
+        0x8B, 0xE6,                         /* mov esp,esi */
+        0x5E, 0x5D, 0x5F, 0x5B, 0xC3,       /* pop esi / pop ebp / pop edi / pop ebx / ret */
+    };
     rl_build_cdecl_thunk(t);
-    CHECK("the C-call thunk, byte for byte", memcmp(t, expect, 17) == 0);
-    CHECK("it pushes the argument found above the function, calls the function, and returns plainly", t[5] == 0x0C && t[8] == 0x08 && t[16] == 0xC3);
-    CHECK("it differs from the member-call thunk only where it must (no object in ECX)", t[3] == 0xFF && t[4] == 0x76 && t[6] == 0xFF && t[7] == 0x56);
+    CHECK("the C-call thunk, byte for byte", RL_CDECL_THUNK_BYTES == 23 && memcmp(t, expect, 23) == 0);
+    CHECK("it pushes the argument found above the function, calls the function, and returns plainly", t[8] == 4 * 4 + 4 + 4 && t[11] == 4 * 4 + 4 && t[22] == 0xC3);
+    CHECK("it saves and restores EBX, EDI, EBP and ESI like the member-call thunk", memcmp(t, expect, 6) == 0 && memcmp(t + 18, expect + 18, 5) == 0);
+    CHECK("it differs from the member-call thunk only where it must (no object in ECX)", t[6] == 0xFF && t[7] == 0x76 && t[9] == 0xFF && t[10] == 0x56);
 }
 
 static void test_ini_size(void)
@@ -985,18 +1169,36 @@ static void test_ini_size(void)
 }
 
 /* The agreement with the tool on how relight.cfg is read: every case in tests/contract/cfg
- * (see the README there). The folder comes on the command line. */
+ * (see the README there), found by listing the folder, so a new case cannot be left out on this
+ * side (finding H-T3). The folder comes on the command line. */
+static int by_name(const void *a, const void *b)
+{
+    return strcmp((const char *)a, (const char *)b);
+}
+
 static void test_cfg_contract(const char *folder)
 {
-    static const char *const names[] = {
-        "01-plain", "02-wide", "03-ui", "04-lf-only", "05-bom", "06-off", "07-last-wins", "08-not-exactly-1",
-        "09-size-not-listed", "10-half-a-size", "11-ui-wrong-for-size", "12-junk-lines", "13-too-many-digits",
-        "14-long-file", "15-empty", "16-trailing-space", "17-no-final-newline", "18-savefix-on",
-        "19-savefix-observe", "20-savefix-other", "21-key-prefixes", "22-switch-off-later", "23-bare-key",
-        "24-past-4096-bytes",
-    };
-    unsigned i;
-    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+    static char names[256][128];
+    unsigned count = 0, i;
+    DIR *dir = opendir(folder);
+    struct dirent *entry;
+    if (dir == NULL) {
+        printf("  FAIL cannot list the contract folder %s\n", folder);
+        failures++;
+        return;
+    }
+    while ((entry = readdir(dir)) != NULL) {
+        size_t len = strlen(entry->d_name);
+        if (len > 4 && len - 4 < sizeof names[0] && strcmp(entry->d_name + len - 4, ".cfg") == 0 && count < 256) {
+            memcpy(names[count], entry->d_name, len - 4);
+            names[count][len - 4] = 0;
+            count++;
+        }
+    }
+    closedir(dir);
+    qsort(names, count, sizeof names[0], by_name);
+    CHECK("the contract folder holds at least its 25 cases", count >= 25);
+    for (i = 0; i < count; i++) {
         char path[1024], text[8192], expect[256], got[256];
         struct rl_cfg c;
         size_t n, m;
@@ -1012,10 +1214,13 @@ static void test_cfg_contract(const char *folder)
         fclose(f);
         snprintf(path, sizeof path, "%s/%s.expect", folder, names[i]);
         f = fopen(path, "rb");
-        m = f == NULL ? 0 : fread(expect, 1, sizeof expect - 1, f);
-        if (f != NULL) {
-            fclose(f);
+        if (f == NULL) {
+            printf("  FAIL contract case %s: no file %s\n", names[i], path);
+            failures++;
+            continue;
         }
+        m = fread(expect, 1, sizeof expect - 1, f);
+        fclose(f);
         while (m > 0 && (expect[m - 1] == '\n' || expect[m - 1] == '\r' || expect[m - 1] == ' ')) {
             m--;
         }
@@ -1026,6 +1231,199 @@ static void test_cfg_contract(const char *folder)
         if (strcmp(got, expect) != 0) {
             printf("  FAIL contract case %s\n    expected %s\n    got      %s\n", names[i], expect, got);
             failures++;
+        }
+    }
+}
+
+/* ---- Ten thousand made-up relight.cfg files, read by both sides (tests/contract/README.md,
+ * "The random files"). The C# twin is ContractTests.Ten_thousand_made_up_files_are_read_as_the_loader_reads_them;
+ * the two generators must stay identical, pick for pick. The lines this side reads go to
+ * artifacts/contract/random-c.txt, so a mismatch can be found line by line. */
+#define DIGEST_SEED 0x52454C4947485431ull     /* "RELIGHT1" */
+#define DIGEST_FILES 10000u
+static unsigned long long digest_state;
+
+static unsigned long long splitmix64(void)
+{
+    unsigned long long z = (digest_state += 0x9E3779B97F4A7C15ull);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    return z ^ (z >> 31);
+}
+
+static u32 pick(u32 n)
+{
+    return (u32)(splitmix64() % n);
+}
+
+static u8 gen_out[131072];
+static u32 gen_len;
+
+static void emit(const char *text, u32 len)
+{
+    if (gen_len + len > sizeof gen_out) {
+        printf("  FAIL a made-up file is too long for its buffer\n");
+        failures++;
+        return;
+    }
+    memcpy(gen_out + gen_len, text, len);
+    gen_len += len;
+}
+
+static void emit_text(const char *text)
+{
+    emit(text, (u32)strlen(text));
+}
+
+static void gen_file(void)
+{
+    static const char *const keys[] = { "enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix" };
+    static const char *const near[] = { "Enabled", "enabledx", "xenabled", " enabled", "k1dc ", "ui2", "widt", "heightt", "savefix\t", "uiFonts", "MEMFIX", "" };
+    static const char *const values[] = { "0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", "" };
+    static const char *const before_equals[] = { " ", "\t" };
+    static const char *const trailing[] = { " ", "\t", "\r" };
+    static const char *const good[9][3] = { { "1", "1", "1" }, { "1", "1", "1" }, { "1", "1", "1" }, { "1920", "1920", "3840" },
+        { "1080", "1200", "2160" }, { "2", "2", "4" }, { "1", "1", "1" }, { "1", "1", "1" }, { "1", "2", "2" } };
+    u32 lines, i, j, n;
+    int big;
+    gen_len = 0;
+    if (pick(10) == 0) {
+        emit("\xEF\xBB\xBF", 3);
+    }
+    big = pick(4) == 0;
+    lines = 1 + pick(big ? 400 : 16);
+    for (i = 0; i < lines; i++) {
+        u32 kind = pick(10), end;
+        if (kind < 6) {
+            u32 key = 9, how;
+            if (pick(4) == 0) {
+                emit_text(near[pick(12)]);
+            } else {
+                key = pick(9);
+                emit_text(keys[key]);
+            }
+            if (pick(8) == 0) {
+                emit_text(before_equals[pick(2)]);
+            }
+            if (pick(16) != 0) {
+                emit_text("=");
+            }
+            how = pick(4);
+            if (how == 0) {
+                n = pick(7);
+                for (j = 0; j < n; j++) {
+                    char digit = (char)('0' + pick(10));
+                    emit(&digit, 1);
+                }
+            } else if (how == 1 || key == 9) {
+                emit_text(values[pick(16)]);
+            } else {
+                emit_text(good[key][pick(3)]);  /* a value that makes sense for this key */
+            }
+            if (pick(8) == 0) {
+                emit_text(trailing[pick(3)]);
+            }
+        } else if (kind < 8) {
+            n = pick(12);
+            for (j = 0; j < n; j++) {
+                u32 token = pick(12);
+                static const char *const junk[] = { "=", "#", ";", "x", "1", "", "", "\xEF\xBB\xBF", " ", "\t", "\r", "enabled" };
+                if (token == 5) {
+                    emit("\0", 1);
+                } else if (token == 6) {
+                    char high = (char)(0x80 + pick(128));
+                    emit(&high, 1);
+                } else {
+                    emit_text(junk[token]);
+                }
+            }
+        } else if (kind == 8) {
+            emit_text("; ");
+            n = pick(300);
+            for (j = 0; j < n; j++) {
+                emit_text("x");
+            }
+        }
+        end = pick(8);
+        emit_text(end < 4 ? "\r\n" : end < 6 ? "\n" : end == 6 ? "\r\r\n" : "");
+    }
+}
+
+static void test_cfg_digest(const char *folder)
+{
+    struct rl_sha256 sha;
+    u8 digest[32];
+    char hexed[65], expect[80] = { 0 }, path[1024], line[256];
+    u32 i, counts[9] = { 0 }, past = 0, marked = 0;
+    FILE *f, *mine, *theirs;
+    size_t m;
+
+    snprintf(path, sizeof path, "%s/../../../artifacts/contract", folder);
+    (void)mkdir(path, 0755);
+    snprintf(path, sizeof path, "%s/../../../artifacts/contract/random-c.txt", folder);
+    mine = fopen(path, "wb");
+    digest_state = DIGEST_SEED;
+    rl_sha256_init(&sha);
+    for (i = 0; i < DIGEST_FILES; i++) {
+        struct rl_cfg c;
+        gen_file();
+        past += gen_len > RL_CFG_MAX;
+        marked += gen_len >= 3 && gen_out[0] == 0xEF && gen_out[1] == 0xBB && gen_out[2] == 0xBF;
+        rl_cfg_parse((const char *)gen_out, gen_len > RL_CFG_MAX ? RL_CFG_MAX : gen_len, &c);
+        snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix);
+        if (i != 0) {
+            rl_sha256_update(&sha, (const u8 *)"\n", 1);
+        }
+        rl_sha256_update(&sha, (const u8 *)line, (u32)strlen(line));
+        if (mine != NULL) {
+            fprintf(mine, "%s\n", line);
+        }
+        counts[0] += c.enabled != 0; counts[1] += c.k1dc != 0; counts[2] += c.memfix != 0; counts[3] += c.width != 0;
+        counts[4] += c.ui != 0; counts[5] += c.uifonts != 0; counts[6] += c.uirows != 0; counts[7] += c.savefix == 1; counts[8] += c.savefix == 2;
+    }
+    if (mine != NULL) {
+        fclose(mine);
+    }
+    rl_sha256_final(&sha, digest);
+    hex(digest, 32, hexed);
+
+    /* Enough files of every kind, or agreeing on them proves little. */
+    CHECK("made-up files: some go past 4096 bytes, some start with a byte-order mark", past >= 500 && marked >= 500);
+    CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500);
+    CHECK("made-up files: a size, a scale and its parts in some", counts[3] >= 200 && counts[4] >= 50 && counts[5] >= 20 && counts[6] >= 20);
+
+    snprintf(path, sizeof path, "%s/random-digest.txt", folder);
+    f = fopen(path, "rb");
+    m = f == NULL ? 0 : fread(expect, 1, sizeof expect - 1, f);
+    if (f != NULL) {
+        fclose(f);
+    }
+    while (m > 0 && (expect[m - 1] == '\n' || expect[m - 1] == '\r' || expect[m - 1] == ' ')) {
+        m--;
+    }
+    expect[m] = 0;
+    if (strcmp(hexed, expect) != 0) {
+        printf("  FAIL the made-up files read to %s; tests/contract/cfg/random-digest.txt says %s\n", hexed, expect);
+        failures++;
+        snprintf(path, sizeof path, "%s/../../../artifacts/contract/random-cs.txt", folder);
+        theirs = fopen(path, "rb");
+        snprintf(line, sizeof line, "%s/../../../artifacts/contract/random-c.txt", folder);
+        mine = fopen(line, "rb");
+        if (theirs != NULL && mine != NULL) {
+            char a[256], b[256];
+            for (i = 0; fgets(a, sizeof a, mine) != NULL && fgets(b, sizeof b, theirs) != NULL; i++) {
+                if (strcmp(a, b) != 0) {
+                    printf("    first file read differently by the C# side: number %u\n    C   %s    C#  %s", i, a, b);
+                    break;
+                }
+            }
+        }
+        if (theirs != NULL) {
+            fclose(theirs);
+        }
+        if (mine != NULL) {
+            fclose(mine);
         }
     }
 }
@@ -1042,6 +1440,7 @@ int main(int argc, char **argv)
     test_guard();
     test_guard_ui();
     test_guard_long_log();
+    test_guard_pieces();
     test_thunk();
     test_cfg_ui();
     test_call_sites();
@@ -1058,6 +1457,7 @@ int main(int argc, char **argv)
     }
     if (argc > 2) {
         test_cfg_contract(argv[2]);
+        test_cfg_digest(argv[2]);
     } else {
         printf("  FAIL the contract folder was not given (second argument)\n");
         failures++;

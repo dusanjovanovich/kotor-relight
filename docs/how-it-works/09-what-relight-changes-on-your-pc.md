@@ -124,7 +124,7 @@ Written later, when the game runs, not by the tool:
 
 | File | Written by | On uninstall |
 |------|-----------|--------------|
-| `relight\relight.log` | Relight's loader, at every game start. It is "version 4": it starts with `relight-loader 4 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the save fix's counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | removed |
+| `relight\relight.log` | Relight's loader, at every game start. It is "version 5": it starts with `relight-loader 5 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the save fix's counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | removed |
 | `relight\relight.previous.log` | not the loader: `relight install` renames `relight.log` to this when it resets the crash guard, so the log of the start that went wrong survives the repair (one generation; the loader never reads it) | removed |
 | `logs\K1DriverCompat.log`, `K1DriverCompat.ini` (and `.toml` files of the same name, if any) | the graphics fix | removed, unless the file was already there before install |
 
@@ -436,7 +436,7 @@ and `relight verify` says so; `relight install` switches it back on.
 | A failed update leaves the earlier install in place; a journal is only believed for this folder and Relight's own files | `ChangeTests.A_failed_update_leaves_the_working_install_in_place`, `A_journal_that_names_anything_but_relights_own_files_is_not_believed` | Tested on a fake game |
 | Install then restore returns the exact starting PC, also when the install is cut off at a random step | `UndoPropertyTests` (300 seeded cases); it found that `restore` could never finish when the game had no `swkotor.ini` at install (fixed) | Tested on a fake game |
 | A way out of every state; what happens to each kind of `binkw32.dll` at uninstall; `--forget-record` | `WaysOutTests`; `LifecycleTests` (real processes on a real disk) | Tested on a fake game; not on Windows |
-| `relight.cfg` judged by meaning; the tool and the loader read it alike | `LoaderConfig.cs`, `native/loader/cfg.c`; `ContractTests` and `test_cfg_contract` over `tests/contract/cfg` (24 cases) | Unit-tested on both sides; the loader not yet run |
+| `relight.cfg` judged by meaning; the tool and the loader read it alike | `LoaderConfig.cs`, `native/loader/cfg.c`; `ContractTests` and `test_cfg_contract` over `tests/contract/cfg` (25 cases and a digest of 10,000 generated files) | Unit-tested on both sides; the loader not yet run |
 | The previous log kept on a guard reset; a died start reported at once | `ChangeEngine.Install`, `LastRun.Check`; `WidescreenTests.A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` | Tested on a fake game |
 | What Windows recorded; `relight run` | `WindowsCrashLog.cs`, `WindowsAdapters.cs`; `BehaviourTests` against a stand-in record and launcher | The Windows parts have never run: the event-log queries are written from documentation |
 

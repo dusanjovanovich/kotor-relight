@@ -4,6 +4,14 @@
 
 /* ------------------------------------------------------------------ logging */
 
+/* The next start reads this whole log under the loader lock (crash_guard in loader.c), and the
+ * lines it looks for, "healthy" and "exit", come late. So the log must stay small however long
+ * the game runs: lines that repeat (the scaler's panel notes, the save fix's counts) are written
+ * only while the log is below this size; the lines the crash guard needs are always written
+ * (finding H-N7: cap the writer, never the reader). */
+#define LOG_BUDGET (512u * 1024u)
+static u32 log_length;
+
 void log_text(const char *text)
 {
     DWORD done;
@@ -15,6 +23,12 @@ void log_text(const char *text)
         len++;
     }
     WriteFile(log_file, text, len, &done, 0);
+    log_length += len;
+}
+
+int log_has_room(void)
+{
+    return log_length < LOG_BUDGET;
 }
 
 void log_number(u32 value)

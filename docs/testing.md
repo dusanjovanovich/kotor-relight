@@ -7,9 +7,10 @@
 | Unit | `tests/Relight.Core.Tests` | Parsers, locator, inspector, each doctor check, the layering rules; the change engine (`ChangeTests`), also on a real folder (`RealDiskTests`); the ini editor and the DLL reader (`FileFormatTests`); a way out of every state (`WaysOutTests`); undo on 300 random PCs (`UndoPropertyTests`); the shared reading of `relight.cfg` (`ContractTests`) | `check` |
 | Command line | `tests/Relight.Cli.Tests` | Real argument parsing and real drawing, in-process, against a fake PC; output pinned by snapshots | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a process killed at a write and finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once) | `verify` |
-| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input, the crash guard's rule, the interface handlers and the save-fix handler against made-up memory, the cdecl call thunk, no shared page with the graphics fix | `verify` |
+| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix | `verify` |
+| Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, and the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does. Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 59 forwards plus its marker, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock` | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: twenty-three scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: thirty scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -68,11 +69,12 @@ the in-memory disk is forgiving about flushing, renaming over a file, read-only 
 ## The contract between the loader and the tool
 
 The loader (C) and the tool (C#) both read `relight\relight.cfg`. The files in
-`tests/contract/cfg` (24 cases: a BOM, Unix line ends, keys that only start like a real key,
+`tests/contract/cfg` (25 cases: a BOM, Unix line ends, keys that only start like a real key,
 the last value of a key winning, a line without `=`, a file longer than 512 and one longer than
-4096 bytes, trailing spaces, and so on) are
-read by the tests of both sides: `ContractTests` and `host_tests.c`. Each case says what is in
-effect once the loader has read it. See [tests/contract/README.md](../tests/contract/README.md).
+4096 bytes, a BOM with a setting cut at byte 4096, trailing spaces, and so on) are
+read by the tests of both sides, each listing the folder: `ContractTests` and `host_tests.c`. Each
+case says what is in effect once the loader has read it. Both sides also generate the same 10,000
+made-up files and must read them to the SHA-256 in `random-digest.txt`. See [tests/contract/README.md](../tests/contract/README.md).
 
 ## The stand-in game
 
@@ -90,7 +92,7 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in twenty-three scenarios, among them:
+ eng/loader-run.ps1 runs it in thirty scenarios, among them:
    everything on                 -> fix loaded, four guards in
    enabled=0 / no config         -> game untouched
    fix file changed / missing    -> not loaded, guards still in
@@ -106,7 +108,16 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
    save fix observing            -> evidence logged, counts kept, nothing freed
    save fix on                   -> each buffer freed once, what is not a buffer left alone
    save fix not asked / savefix=7 -> the site untouched
+   save site one byte off / free() with 49 callers -> the save fix stays out
+   line-breaker site one byte off -> no guard, so no enlarged text
+   applying before the graphics fix, a cfg with a BOM, a cfg held open by an editor,
+   a read-only log                -> as the loader's rules say (M5c)
 ```
+
+In the interface and save-fix modes the stand-in also runs the code Relight put in: the
+line-breaker guard both ways (a line that progressed, one that did not; EAX as the game's first
+instruction leaves it), and the save fix's wrapper with the carry and direction flags set and the
+last error changed by the pretend `free()`; both must come back as the game had them.
 
 The stand-in also starts the way the Steam build does: its entry point is in `.bind` and plays
 Steam's wrapper (it calls Windows functions the gate watches, which must pass through), then
@@ -202,7 +213,7 @@ never add an exclusion for this test.
 | # | Do | What you should see |
 |---|---|---|
 | 5 | In the self-test folder, double-click `run-all.cmd` | Four lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; interface scaler; save fix |
-| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 4` and have `k1dc loaded` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0` |
+| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 5` and have `applying`, `k1dc loaded` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0` |
 
 Any `FAIL`, or an error window from Windows: stop here. Keep the four result files and send
 them; the game has not been touched. This is the first time the loader runs anywhere, so a
@@ -221,7 +232,7 @@ network path): add `-Work D:\Somewhere` to each of the three calls. The game not
 |---|---|---|
 | 7 | In a terminal in the folder with `relight.exe`: `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Prepare`, and type `yes` when asked | The game folder, the copy and the data folder are named; "Copying (a few minutes)...", "Taking fingerprints..."; then `relight doctor`, `install --yes` and `verify`, each followed by `ok    exit code ...`; no `FAIL` line; it ends with "NOW IT IS YOUR TURN" |
 | 8 | Make sure Steam is running. Double-click `C:\RelightTest\swkotor\swkotor.exe`, wait for the main menu, quit the game normally | The game starts. `C:\RelightTest\swkotor\relight\relight.log` now exists. If it does not, Steam started its own install instead of the copy: that is a finding, not a mistake of yours. Note it, do step 10, then go on with stage A |
-| 9 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage AfterGame` | `ok    the loader left a log in the copy:` and its lines, among them `relight-loader 4 strikes=0`, `k1dc loaded`, `applying`, `memfix applied 4/4`, `savefix off` and, at the end, `exit`; `relight verify` with exit code 0; a report zip written to `C:\RelightTest` (keep it) |
+| 9 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage AfterGame` | `ok    the loader left a log in the copy:` and its lines, among them `relight-loader 5 strikes=0`, `applying`, `k1dc loaded`, `memfix applied 4/4`, `savefix off` and, at the end, `exit`; `relight verify` with exit code 0; a report zip written to `C:\RelightTest` (keep it) |
 | 10 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Finish` | `relight restore --purge --delete-saves-backup --yes` with exit code 0; "every file of the copy is exactly as it was" (or: nothing of Relight is left, and only files the game wrote itself differ, listed); the compatibility setting as it was; Relight's data folder gone; `RESULT: PASS` |
 
 Optional, after a pass: steps 7 to 10 again with `-Resolution 1920x1200` added to step 7, to try
@@ -352,7 +363,11 @@ removes it for good; `.\relight install` alone switches it back on for another t
 Make the report while Relight is still installed, and after the last game start you want
 looked at: the zip holds the loader's log of the last start (and the one before the crash guard
 was last reset). On a problem in the middle of the walk, do steps 46 to 48 at once, before
-backing out.
+backing out. **After any crash, make the report before the game is started again:** the next
+start replaces the loader's log, and with it the lines that show how far the crashed start got.
+If the game closed itself with a message box (for example "R6025" or "abnormal program
+termination"), take a screenshot of it and note it: the loader counts such a close as a normal
+exit, not as a crash (docs/safety.md rule 9, finding H-N11).
 
 ### Taking it out again
 

@@ -41,6 +41,173 @@ public class ContractTests
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 
+    /// <summary>
+    /// Ten thousand made-up settings files, generated pick for pick as test_cfg_digest in
+    /// native/tests/host_tests.c generates them (tests/contract/README.md, "The random files"):
+    /// what this side reads must hash to the digest the C side checks too.
+    /// </summary>
+    [Fact]
+    public void Ten_thousand_made_up_files_are_read_as_the_loader_reads_them()
+    {
+        var folder = Path.Combine(RepoPaths.Root, "tests", "contract", "cfg");
+        var generator = new MadeUpConfigs(0x52454C4947485431UL);
+        var lines = new List<string>();
+        int past = 0, marked = 0;
+        var counts = new int[9];
+        for (var i = 0; i < 10000; i++)
+        {
+            var bytes = generator.Next();
+            past += bytes.Length > LoaderConfig.MaxBytes ? 1 : 0;
+            marked += bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 1 : 0;
+            var read = LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(bytes));
+            lines.Add(read.Effective());
+            counts[0] += read.Enabled ? 1 : 0;
+            counts[1] += read.GraphicsFix ? 1 : 0;
+            counts[2] += read.CrashFixes ? 1 : 0;
+            counts[3] += read.Wide is null ? 0 : 1;
+            counts[4] += read.InterfaceScale != 0 ? 1 : 0;
+            counts[5] += read.Fonts ? 1 : 0;
+            counts[6] += read.Rows ? 1 : 0;
+            counts[7] += read.SaveFix == 1 ? 1 : 0;
+            counts[8] += read.SaveFix == 2 ? 1 : 0;
+        }
+
+        var artifacts = Path.Combine(RepoPaths.Root, "artifacts", "contract");
+        Directory.CreateDirectory(artifacts);
+        File.WriteAllText(Path.Combine(artifacts, "random-cs.txt"), string.Concat(lines.Select(l => l + "\n")));
+        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(string.Join('\n', lines))));
+        var expected = File.ReadAllText(Path.Combine(folder, "random-digest.txt")).Trim();
+
+        // Enough files of every kind, or agreeing on them proves little (the same floors as the C side).
+        Assert.True(past >= 500 && marked >= 500, $"past 4096: {past}, with a mark: {marked}");
+        Assert.True(counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500, string.Join(' ', counts));
+        Assert.True(counts[3] >= 200 && counts[4] >= 50 && counts[5] >= 20 && counts[6] >= 20, string.Join(' ', counts));
+        if (digest != expected)
+        {
+            var theirs = Path.Combine(artifacts, "random-c.txt");
+            var first = File.Exists(theirs) ? File.ReadLines(theirs).Zip(lines).Select((pair, index) => (pair, index)).FirstOrDefault(x => x.pair.First != x.pair.Second) : default;
+            Assert.Fail($"The made-up files read to {digest}; random-digest.txt says {expected}." + (first.pair.First is null ? string.Empty : $" First file read differently: number {first.index}: C {first.pair.First}, C# {first.pair.Second}"));
+        }
+    }
+
+    /// <summary>The generator of test_cfg_digest (host_tests.c), pick for pick: SplitMix64, then "% n".</summary>
+    private sealed class MadeUpConfigs(ulong seed)
+    {
+        private static readonly string[] Keys = ["enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix"];
+        private static readonly string[] Near = ["Enabled", "enabledx", "xenabled", " enabled", "k1dc ", "ui2", "widt", "heightt", "savefix\t", "uiFonts", "MEMFIX", ""];
+        private static readonly string[] Values = ["0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", ""];
+        private static readonly string[] BeforeEquals = [" ", "\t"];
+        private static readonly string[] Trailing = [" ", "\t", "\r"];
+        private static readonly string[][] Good = [["1", "1", "1"], ["1", "1", "1"], ["1", "1", "1"], ["1920", "1920", "3840"], ["1080", "1200", "2160"], ["2", "2", "4"], ["1", "1", "1"], ["1", "1", "1"], ["1", "2", "2"]];
+        private static readonly string[] Junk = ["=", "#", ";", "x", "1", "", "", "\u00EF\u00BB\u00BF", " ", "\t", "\r", "enabled"];
+        private ulong state = seed;
+        private readonly List<byte> output = [];
+
+        private ulong SplitMix64()
+        {
+            var z = state += 0x9E3779B97F4A7C15UL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return z ^ (z >> 31);
+        }
+
+        private int Pick(int n) => (int)(SplitMix64() % (ulong)n);
+
+        private void Emit(string text) => output.AddRange(System.Text.Encoding.Latin1.GetBytes(text));
+
+        public byte[] Next()
+        {
+            output.Clear();
+            if (Pick(10) == 0)
+            {
+                Emit("\u00EF\u00BB\u00BF");
+            }
+
+            var big = Pick(4) == 0;
+            var lines = 1 + Pick(big ? 400 : 16);
+            for (var i = 0; i < lines; i++)
+            {
+                var kind = Pick(10);
+                if (kind < 6)
+                {
+                    var key = 9;
+                    if (Pick(4) == 0)
+                    {
+                        Emit(Near[Pick(12)]);
+                    }
+                    else
+                    {
+                        key = Pick(9);
+                        Emit(Keys[key]);
+                    }
+
+                    if (Pick(8) == 0)
+                    {
+                        Emit(BeforeEquals[Pick(2)]);
+                    }
+
+                    if (Pick(16) != 0)
+                    {
+                        Emit("=");
+                    }
+
+                    var how = Pick(4);
+                    if (how == 0)
+                    {
+                        var n = Pick(7);
+                        for (var j = 0; j < n; j++)
+                        {
+                            output.Add((byte)('0' + Pick(10)));
+                        }
+                    }
+                    else if (how == 1 || key == 9)
+                    {
+                        Emit(Values[Pick(16)]);
+                    }
+                    else
+                    {
+                        Emit(Good[key][Pick(3)]);
+                    }
+
+                    if (Pick(8) == 0)
+                    {
+                        Emit(Trailing[Pick(3)]);
+                    }
+                }
+                else if (kind < 8)
+                {
+                    var n = Pick(12);
+                    for (var j = 0; j < n; j++)
+                    {
+                        var token = Pick(12);
+                        if (token == 5)
+                        {
+                            output.Add(0);
+                        }
+                        else if (token == 6)
+                        {
+                            output.Add((byte)(0x80 + Pick(128)));
+                        }
+                        else
+                        {
+                            Emit(Junk[token]);
+                        }
+                    }
+                }
+                else if (kind == 8)
+                {
+                    Emit("; ");
+                    Emit(new string('x', Pick(300)));
+                }
+
+                var end = Pick(8);
+                Emit(end < 4 ? "\r\n" : end < 6 ? "\n" : end == 6 ? "\r\r\n" : string.Empty);
+            }
+
+            return [.. output];
+        }
+    }
+
     [Fact]
     public void What_the_installer_writes_is_read_back_as_what_it_meant()
     {

@@ -26,8 +26,10 @@ u32 rl_ui_thread(void)
 
 /* The game's "set rectangle" is a member function: the object in ECX, one argument on the
  * stack, removed by the function itself. So say the notes. It is called through a few bytes of
- * generated code (rl_build_call_thunk) that put the stack back themselves and report whether
- * the function took off what was expected, so a wrong note here cannot derail the game. */
+ * generated code (rl_build_call_thunk) that put the stack and the registers our C code relies on
+ * back themselves and report whether the function took off what was expected, so a wrong
+ * address or calling convention in the notes is noticed and survived (it still runs that
+ * function once). */
 static u32 call_thunk;
 
 int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
@@ -64,7 +66,7 @@ static int settings_match(void)
     if (path == 0) {
         return 0;
     }
-    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | 2 /* FILE_SHARE_WRITE */, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (file == INVALID_HANDLE_VALUE) {
         return 0;
     }
@@ -87,10 +89,11 @@ void flush_notes(void)
     while ((n = rl_ui_take(notes, 32, &dropped)) != 0) {
         for (i = 0; i < n; i++) {
             const struct rl_note *note = &notes[i];
-            /* A long session loads thousands of panels. The log keeps the first few thousand lines. */
-            if (written >= 3000) {
-                if (written == 3000) {
-                    written++;
+            /* A long session loads thousands of panels. The log keeps the first few thousand lines,
+             * and none once it has reached its size budget (log.c). */
+            if (written >= 3000 || !log_has_room()) {
+                if (written < 3001) {
+                    written = 3001;
                     log_text("notes: limit reached, no more panel lines in this log\r\n");
                 }
                 continue;
@@ -124,7 +127,7 @@ void flush_notes(void)
             }
         }
     }
-    if (dropped != 0) {
+    if (dropped != 0 && written <= 3000) {
         static u32 told;
         if (told != dropped) {
             told = dropped;

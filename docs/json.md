@@ -129,7 +129,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 4`); 0 when unknown |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 5`); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 
 `relight.lastRun.saveFix`:
