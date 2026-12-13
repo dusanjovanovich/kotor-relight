@@ -623,6 +623,7 @@ static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f;
 
 static u32 unwritable_from, unwritable_to;
 static int misbehave_at = -1;
+static u32 grow_next;   /* the game's function changes the next control to this width (0: no) */
 int rl_ui_writable(u32 address, u32 len)
 {
     return rl_ui_readable(address, len) && !(address < unwritable_to && address + len > unwritable_from);
@@ -639,6 +640,10 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
     last_control = control;
     memcpy(last_rect, rect, sizeof last_rect);
     memcpy(mem + (control + 4 - MEM_BASE), rect, 16);   /* as the game's function would */
+    if (grow_next != 0) {
+        w32(CONTROL(1) + 0x0C, grow_next);               /* ... and something else changes another control */
+        grow_next = 0;
+    }
     if (reenter) {
         struct rl_frame f;
         memset(&f, 0, sizeof f);
@@ -656,6 +661,7 @@ static void fake_panel(u32 controls)
     calls = 0;
     reenter = 0;
     misbehave_at = -1;
+    grow_next = 0;
     unwritable_from = unwritable_to = 0;
     w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
     w32(PANEL + 0x18, MANAGER); w32(PANEL + 0x20, LIST); w32(PANEL + 0x24, controls);
@@ -748,6 +754,22 @@ static void test_panels(void)
     reenter = 1;
     n = panel_event();
     CHECK("a call from inside the game's function is ignored", n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(0) + 0x0C) == 200);
+
+    /* Between the two passes the game's code ran: a control whose numbers are absurd now is left
+     * alone, and they are checked before they are multiplied, never after (finding H-N8: the
+     * multiplication overflowed, undefined behaviour, and a wrapped value could pass). */
+    {
+        static const u32 absurd[] = { 0x40000100u, 0x7FFFFFFFu, 0x80000100u, 641u };
+        u32 k;
+        for (k = 0; k < sizeof absurd / sizeof absurd[0]; k++) {
+            fake_panel(3);
+            start_ui(2, 0);
+            grow_next = absurd[k];
+            n = panel_event();
+            CHECK("a control changed meanwhile to numbers out of range is left, the rest scaled",
+                n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(1) + 0x0C) == absurd[k] && r32(CONTROL(2) + 0x0C) == 200);
+        }
+    }
 
     /* The game's function turns out not to be what the notes say: stop, and stay stopped. */
     fake_panel(3);

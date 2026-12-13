@@ -122,6 +122,13 @@ static int in_code(u32 address)
     return address >= cfg.code_start && address < cfg.code_end;
 }
 
+/* Is this rectangle inside a 640x480 panel? Checked before anything is multiplied, so the
+ * numbers stay small and the arithmetic cannot overflow. */
+static int fits(int l, int t, int w, int h)
+{
+    return l >= 0 && t >= 0 && w >= 0 && h >= 0 && l <= 640 && t <= 480 && w <= 640 && h <= 480 && l + w <= 640 && t + h <= 480;
+}
+
 /* ------------------------------------------------------------------ a panel has loaded */
 
 void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
@@ -196,8 +203,7 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
         t = (int)get32(control + 0x08);
         w = (int)get32(control + 0x0C);
         h = (int)get32(control + 0x10);
-        if (!in_code(function) || get32(control + 0x34) != panel
-            || l < 0 || t < 0 || w < 0 || h < 0 || l > 640 || t > 480 || w > 640 || h > 480 || l + w > 640 || t + h > 480) {
+        if (!in_code(function) || get32(control + 0x34) != panel || !fits(l, t, w, h)) {
             note(RL_NOTE_LEFT, RL_WHY_CONTROL, panel, rect, count, 0);
             busy = 0;
             return;
@@ -210,17 +216,20 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
      * was copied first, so a control that changes the panel's list cannot mislead the loop. */
     for (i = 0; i < found; i++) {
         u32 control = controls[i];
-        int bigger[4];
-        /* Earlier calls ran the game's code: look again before using this one. */
+        int bigger[4], k;
+        /* Earlier calls ran the game's code: look again before using this one, and check its
+         * numbers again before multiplying them (finding H-N8). */
         if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel) {
             continue;
         }
-        bigger[0] = (int)get32(control + 0x04) * s;
-        bigger[1] = (int)get32(control + 0x08) * s;
-        bigger[2] = (int)get32(control + 0x0C) * s;
-        bigger[3] = (int)get32(control + 0x10) * s;
-        if (bigger[0] < 0 || bigger[1] < 0 || bigger[2] < 0 || bigger[3] < 0 || bigger[0] + bigger[2] > 640 * s || bigger[1] + bigger[3] > 480 * s) {
+        for (k = 0; k < 4; k++) {
+            bigger[k] = (int)get32(control + 0x04 + (u32)k * 4);
+        }
+        if (!fits(bigger[0], bigger[1], bigger[2], bigger[3])) {
             continue;
+        }
+        for (k = 0; k < 4; k++) {
+            bigger[k] *= s;
         }
         if (rl_ui_set_extent(functions[i], control, bigger) != 0) {
             /* The function is not what the notes say. Stop for good: better small menus than
