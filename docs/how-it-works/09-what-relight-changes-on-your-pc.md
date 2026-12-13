@@ -69,7 +69,7 @@ computer, which only an administrator may change.
 | `swkotor.ini` | the game folder | to show the current screen and graphics settings |
 | The exe's import table | `swkotor.exe`, the part Steam leaves readable | which of the Windows calls the loader's start gate watches this exe imports (chapter 3); shown as `exe.startCalls` in `status --json` |
 | The main screen's modes | Windows (`EnumDisplaySettings`): every size, colour depth and refresh rate it offers, and what it runs at now | to check a wanted size before writing it, and to warn when the saved size is not offered any more |
-| One compatibility value | `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, the value named after the full path of `swkotor.exe` | to warn if an old-Windows compatibility mode is set |
+| One compatibility value | `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, the value named after the full path of `swkotor.exe` | to warn if an old compatibility mode is set (install takes it off) |
 | The list of running programs | Windows | to see whether the game is running |
 | `binkw32.dll` and `relight_bink.dll` | the game folder | whose video library this is: the game's, Relight's loader, or another mod's |
 | Relight's record of an install | `%LOCALAPPDATA%\Relight\games\<id>\journal.json` | whether Relight is installed, and whether the files still match |
@@ -111,7 +111,7 @@ with the user's and the PC's names taken out.
 | Game folder | `binkw32.dll` | replaced by Relight's loader. **Last step of install, first step of uninstall** | the game's own file is put back |
 | `swkotor.ini` | `V-Sync=1` and `RefreshRate` in `[Graphics Options]` | set, and nothing else in the file is touched. The refresh rate is one the screen offers at the game's size: 60 when offered, else the nearest (with a note). Skipped, with a note, if the file does not exist yet or is read-only | each key goes back to its old value, if it still has Relight's |
 | `swkotor.ini` | `Width` and `Height` in `[Graphics Options]` | **only with `--resolution`**: set to the chosen size. Refused, not skipped, if the file is missing or read-only | each goes back to its old value, if it still has Relight's. `--resolution off` does the same without uninstalling |
-| Registry, HKCU | `Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, the value named by the full path of `swkotor.exe` | the word `HIGHDPIAWARE` is added, so Windows does not scale the picture a second time. Other words in the value stay | the word is removed, if Relight added it |
+| Registry, HKCU | `Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, the value named by the full path of `swkotor.exe` | the word `HIGHDPIAWARE` is added, so Windows does not scale the picture a second time. An old compatibility mode (an older Windows such as `WINXPSP3`, `640X480`, `256COLOR`, `16BITCOLOR`) is taken off, one recorded step per word: those modes break in-memory patching. Other words in the value stay | the word is removed, if Relight added it; each mode Relight took off goes back (the value exactly as it was, when nothing else in it changed) |
 | `%LOCALAPPDATA%\Relight\games\<id>\` | `journal.json` | the record of the install (below) | deleted last, only when everything else went back |
 | same, `backups\` | `binkw32.dll`, `swkotor.ini` | copies made before the first change | deleted with the journal |
 | same, `backups\` | `saves-<date>-<time>\` | a copy of your `saves` folder, made before the first install. It is made as `incomplete-saves-<date>-<time>` and renamed when complete, so a copy cut short is never taken for a backup | **kept**, unless you ask for `--purge --delete-saves-backup` |
@@ -257,6 +257,11 @@ to find out how far a run got, it compares the PC with the journal. The truth is
 
 `iniBackupSha256` is the fingerprint of the backup of `swkotor.ini`: `restore` puts back only a backup that
 still has it (since 1.0.0-rc.3; a record without it gets `restore` refused, and `uninstall` works).
+
+A record that took an old compatibility mode off (since 1.0.0-rc.6) also holds a step
+`{ "kind": "RegistryTokenRemoved", "key": "WINXPSP3", "before": "~ WINXPSP3", "after": "" }` per word
+("after" empty: nothing was left, so the value was removed) and is written as `"schema": 2`; a record without
+one stays `"schema": 1`, so an older Relight still reads it.
 
 For files, "before" and "after" are fingerprints (SHA-256, chapter 2); `null` means "no such file". When
 `install` runs over an existing journal (a repair, an update, another screen size) it keeps the original

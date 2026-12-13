@@ -16,6 +16,17 @@ their tags are never pushed.
   elevated run may keep its record in another profile (Windows 11's Administrator protection),
   where a later uninstall cannot find it. `doctor` has a new check, `not-elevated`, and
   `status --json` a field `elevated`.
+- `install` takes old compatibility modes off the game's exe (per user): an older Windows such
+  as `WINXPSP3`, and `640X480`, `256COLOR`, `16BITCOLOR`. They break in-memory patching and give
+  black screens. Each word is a step of the plan and of the record; `uninstall` and `restore` put
+  it back (the value exactly as it was, when nothing else in it changed). Your other words and
+  the high-DPI handling stay as they were. A mode set for all users is only warned about.
+  A record with such a step is written in format 2, which an older Relight calls "newer".
+
+### Changed
+
+- `doctor`'s `compat-mode` check also sees the 640x480 and reduced-colour modes (`640X480`,
+  `256COLOR`, `16BITCOLOR`), and says that `install` takes a per-user mode off.
 
 ## [1.0.0-rc.5] - 2026-12-13
 

@@ -48,6 +48,9 @@ public class FaultInjectionTests
         /// later install changed the screen size in it (the way the tool's own advice leads).
         /// </summary>
         IniCreatedAfterFirstInstall,
+
+        /// <summary>Old compatibility modes and a word of the player's on the exe: install takes the modes off, undo puts them back (M5e A2).</summary>
+        OldCompatibilityModes,
     }
 
     /// <summary>
@@ -73,6 +76,9 @@ public class FaultInjectionTests
         (Command.Purge, Pc.ReadOnlySave),
         (Command.Install, Pc.IniCreatedAfterFirstInstall),
         (Command.Restore, Pc.IniCreatedAfterFirstInstall),
+        (Command.Install, Pc.OldCompatibilityModes),
+        (Command.Uninstall, Pc.OldCompatibilityModes),
+        (Command.Restore, Pc.OldCompatibilityModes),
     ];
 
     private static readonly Dictionary<(Command, Pc), Clean> CleanRuns = [];
@@ -213,7 +219,7 @@ public class FaultInjectionTests
     {
         static FakeGame Create(Pc pc)
         {
-            var game = FakeGame.Create(new FakeGameOptions { Ini = pc != Pc.IniCreatedAfterFirstInstall });
+            var game = FakeGame.Create(new FakeGameOptions { Ini = pc != Pc.IniCreatedAfterFirstInstall, CompatibilityFlags = pc == Pc.OldCompatibilityModes ? "~ 256COLOR WINXPSP3 DISABLEDXMAXIMIZEDWINDOWEDMODE" : null });
             game.Clock = new SteppingClock();
             game.Add("saves/000002 - Game2/SAVEGAME.sav", "another save");
             if (pc == Pc.ReadOnlySave)

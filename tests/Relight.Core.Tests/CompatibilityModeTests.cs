@@ -1,0 +1,165 @@
+using System.Text.Json.Nodes;
+using Relight.Core.Changes;
+using Relight.Core.Doctor;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+/// <summary>
+/// Old compatibility modes on the exe (Windows XP, 640x480, 256 colours and their kin) break in-memory patching and
+/// give black screens or a black square (KMRP issue 39). Install takes each one off the per-user value and records
+/// it; uninstall and restore put back exactly what was there (M5e A2). The machine-wide value is only warned about.
+/// </summary>
+public class CompatibilityModeTests
+{
+    private const string Layers = GameFiles.LayersKey;
+
+    private static string? Flags(FakeGame game) => game.Registry.ReadString(Layers, game.InGame("swkotor.exe"));
+
+    [Theory]
+    [InlineData("~ WINXPSP3", "~ HIGHDPIAWARE", "WINXPSP3")]
+    [InlineData("WINXPSP3", "~ HIGHDPIAWARE", "WINXPSP3")]
+    [InlineData("~ 256COLOR WINXPSP3 DISABLEDXMAXIMIZEDWINDOWEDMODE", "~ DISABLEDXMAXIMIZEDWINDOWEDMODE HIGHDPIAWARE", "256COLOR,WINXPSP3")]
+    [InlineData("~ HIGHDPIAWARE WIN7RTM", "~ HIGHDPIAWARE", "WIN7RTM")]
+    [InlineData("~ 640X480 16BITCOLOR VISTASP2 RUNASADMIN", "~ RUNASADMIN HIGHDPIAWARE", "640X480,16BITCOLOR,VISTASP2")]
+    [InlineData("~ DPIUNAWARE NT4SP5", "~ DPIUNAWARE", "NT4SP5")]
+    [InlineData("~ WINSRV03SP1", "~ HIGHDPIAWARE", "WINSRV03SP1")]
+    public void Install_takes_old_modes_off_keeps_the_rest_and_uninstall_and_restore_put_back_exactly_what_was_there(string before, string installed, string removed)
+    {
+        foreach (var restore in new[] { false, true })
+        {
+            var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = before });
+            var pristine = game.Snapshot();
+            var rig = game.Rig();
+
+            var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+            foreach (var word in removed.Split(','))
+            {
+                Assert.Contains(plan.Steps, s => s.Text.Contains(word, StringComparison.Ordinal) && !s.AlreadyDone);
+            }
+
+            Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+            Assert.Equal(installed, Flags(game));
+            var journal = rig.Journals.Read(game.GameFolder)!;
+            Assert.Equal(removed.Split(','), journal.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved).Select(o => o.Key));
+            Assert.Equal(2, journal.Schema);
+
+            Assert.Equal(ChangeOutcome.Done, rig.Uninstall(restoreSettingsFile: restore).Outcome);
+            Assert.Equal(before, Flags(game));
+            Assert.Equal(pristine, game.Snapshot());
+        }
+    }
+
+    [Fact]
+    public void Without_an_old_mode_the_record_stays_in_the_first_format_and_names_none()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ DISABLEDXMAXIMIZEDWINDOWEDMODE" });
+        var rig = game.Rig();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        Assert.Equal(1, journal.Schema); // an older Relight still reads it
+        Assert.DoesNotContain(journal.Ops, o => o.Kind == OpKind.RegistryTokenRemoved);
+    }
+
+    [Fact]
+    public void Installing_again_changes_nothing_and_a_mode_set_again_later_is_taken_off_and_put_back_too()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ WINXPSP3" });
+        var pristine = game.Snapshot();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.True(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t").NothingToDo);
+
+        // The player sets Windows 7 mode in the exe's properties afterwards; the next install takes it off as well.
+        game.Registry.Set(Layers, game.InGame("swkotor.exe"), "~ HIGHDPIAWARE WIN7RTM");
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal("~ HIGHDPIAWARE", Flags(game));
+
+        // Both modes were taken off by Relight, so both go back; Relight's own flag goes.
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal("~ WINXPSP3 WIN7RTM", Flags(game));
+        Assert.Equal(pristine.Where(p => !p.Key.StartsWith("registry:" + Layers, StringComparison.Ordinal)), game.Snapshot().Where(p => !p.Key.StartsWith("registry:" + Layers, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_word_the_player_added_since_install_stays_and_the_mode_is_put_back_beside_it()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ WINXPSP3 DISABLETHEMES" });
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal("~ DISABLETHEMES HIGHDPIAWARE", Flags(game));
+        game.Registry.Set(Layers, game.InGame("swkotor.exe"), "~ DISABLETHEMES HIGHDPIAWARE RUNASADMIN");
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+
+        Assert.Equal("~ WINXPSP3 DISABLETHEMES RUNASADMIN", Flags(game));
+    }
+
+    [Fact]
+    public void A_mode_for_all_users_is_only_warned_about_and_never_written()
+    {
+        var game = FakeGame.Create();
+        game.Registry.Machine[Layers + "|" + game.InGame("swkotor.exe")] = "~ WINXPSP3";
+        var rig = game.Rig();
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+
+        Assert.Contains(plan.Notes, n => n.Contains("WINXPSP3", StringComparison.Ordinal) && n.Contains("all users", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Journal!.Ops, o => o.Kind == OpKind.RegistryTokenRemoved);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal("~ WINXPSP3", game.Registry.Machine.Values.Single());
+    }
+
+    [Theory]
+    [InlineData("~ 640X480", CheckStatus.Warn)]
+    [InlineData("~ 256COLOR", CheckStatus.Warn)]
+    [InlineData("~ 16BITCOLOR HIGHDPIAWARE", CheckStatus.Warn)]
+    [InlineData("~ RUNASADMIN DISABLETHEMES", CheckStatus.Pass)]
+    public void Doctor_sees_reduced_colour_and_640x480_modes_and_says_install_takes_them_off(string flags, CheckStatus expected)
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = flags });
+
+        var result = new CompatibilityModeCheck(game.Registry, game.Profiles).Run(game.Rig().Inspector.Inspect(null));
+
+        Assert.Equal(expected, result.Status);
+        if (expected == CheckStatus.Warn)
+        {
+            Assert.Contains("relight install", result.Advice, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("RUNASADMIN", null, null)]          // not a compatibility mode
+    [InlineData(null, "~ HIGHDPIAWARE", null)]      // the word is not in the value it was taken from
+    [InlineData(null, null, "~ WINXPSP3")]          // the word is still in the value Relight left
+    [InlineData(null, "~ WINXPSP3\nRUNASADMIN", null)] // a line break
+    public void A_record_of_a_removed_mode_that_does_not_add_up_is_not_believed(string? key, string? before, string? after)
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ WINXPSP3" });
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        var path = game.Files.AllFiles.Single(f => f.EndsWith("journal.json", StringComparison.Ordinal));
+        var json = JsonNode.Parse(game.Files.File.ReadAllText(path))!;
+        var op = json["ops"]!.AsArray().Select(o => o!.AsObject()).Single(o => (string?)o["kind"] == "RegistryTokenRemoved");
+        if (key is not null)
+        {
+            op["key"] = key;
+        }
+
+        if (before is not null)
+        {
+            op["before"] = before;
+        }
+
+        if (after is not null)
+        {
+            op["after"] = after;
+        }
+
+        game.Files.File.WriteAllText(path, json.ToJsonString());
+
+        Assert.Throws<InvalidDataException>(() => rig.Journals.Read(game.GameFolder));
+    }
+}

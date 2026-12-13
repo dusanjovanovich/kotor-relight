@@ -284,7 +284,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         var preexisting = existing?.Preexisting ?? [.. GameFiles.RuntimeFiles.Concat(["logs"]).Where(f => Exists(reader.InGame(game, f)))];
-        var journal = new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256!, existing?.Phase ?? JournalPhase.Installing, original, existing?.SavesBackup, preexisting, ops, existing?.IniBackupSha256);
+        var journal = new Journal(Journal.SchemaFor(ops), toolVersion, game, state.Exe.Sha256!, existing?.Phase ?? JournalPhase.Installing, original, existing?.SavesBackup, preexisting, ops, existing?.IniBackupSha256);
         var steps = new List<PlanStep>();
         if (existing is null)
         {
@@ -620,8 +620,48 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         return nearest;
     }
 
+    /// <summary>
+    /// Takes each old compatibility mode off the exe's per-user flags, one recorded change per word, so uninstall puts
+    /// back exactly what was there (M5e A2). Changes of an earlier install whose word is still gone are kept as they
+    /// were. Returns the value the flags will have afterwards. The machine-wide value is never written: a note only.
+    /// </summary>
+    private string? RemoveCompatibilityModes(GameState state, string game, Journal? existing, List<JournalOp> ops, List<string> text, List<string> notes)
+    {
+        var current = state.CompatibilityFlags;
+        var forAll = Doctor.CompatibilityLayers.Tokens(Doctor.CompatibilityLayers.ForAllUsers(registry, profiles, state), GameFiles.IsCompatibilityMode);
+        if (forAll.Count > 0)
+        {
+            notes.Add($"An old compatibility mode is set on {profiles.Profile.ExeName} for all users of this PC ({string.Join(", ", forAll)}). Relight never changes machine-wide settings: turn it off under Properties > Compatibility > Change settings for all users (this needs an administrator), or the game may show black screens.");
+        }
+
+        if (registry.IsSimulated)
+        {
+            return current;
+        }
+
+        var name = reader.InGame(game, profiles.Profile.ExeName);
+        foreach (var earlier in existing?.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved && !StateReader.HasToken(current, o.Key!)) ?? [])
+        {
+            ops.Add(earlier);
+            text.Add(TakeOff(earlier.Key!));
+        }
+
+        foreach (var word in Doctor.CompatibilityLayers.Tokens(current, GameFiles.IsCompatibilityMode))
+        {
+            var rest = current!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => !string.Equals(t, word, StringComparison.Ordinal)).ToList();
+            var after = rest.All(t => t == "~") ? string.Empty : string.Join(' ', rest);
+            ops.Add(new JournalOp(OpKind.RegistryTokenRemoved, name, current, after, null, word));
+            text.Add(TakeOff(word));
+            current = after.Length == 0 ? null : after;
+        }
+
+        return current;
+        string TakeOff(string word) => $"Take the old compatibility mode {word} off {profiles.Profile.ExeName} (per user; uninstall puts it back)";
+    }
+
     private void AddCompatibilityFlag(GameState state, string game, Journal? existing, List<JournalOp> ops, List<string> text, List<string> notes)
     {
+        var current = RemoveCompatibilityModes(state, game, existing, ops, text, notes);
         if (registry.IsSimulated)
         {
             notes.Add("Not on Windows: the high-DPI compatibility flag is skipped.");
@@ -630,7 +670,6 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         var name = reader.InGame(game, profiles.Profile.ExeName);
         var earlier = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.RegistryToken);
-        var current = state.CompatibilityFlags;
         // Windows offers three DPI overrides and they exclude each other. One the user chose
         // themselves is theirs: adding ours next to it would leave the value contradicting itself.
         var own = (current ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(t => t.Equals("DPIUNAWARE", StringComparison.OrdinalIgnoreCase) || t.Equals("GDIDPISCALING", StringComparison.OrdinalIgnoreCase));

@@ -79,7 +79,8 @@ guesses: a file is removed only if it is still exactly what Relight wrote, a set
 only if it still holds Relight's value. The journal itself is not trusted blindly: one that names
 another folder, or any file that is not one of Relight's own, is rejected; so is one with an empty
 entry, a fingerprint that is not a SHA-256, or an ini change outside `swkotor.ini` or with a line
-break, `]` or `=` in a section or key name. A file is put back as the game's own video library only
+break, `]` or `=` in a section or key name, or a removed compatibility mode that is not an old
+compatibility mode, was not in the value it was taken from, or is still in the value Relight left. A file is put back as the game's own video library only
 if it has the recorded fingerprint and is a library with its own code, never Relight's loader. The
 backup of `swkotor.ini` is put back by `restore` only if it has the fingerprint recorded with it,
 and a read-only flag the user set on the file stays set.
@@ -137,7 +138,12 @@ next to it.
 ### 5. Least privilege
 
 No administrator rights (`asInvoker` manifest). Only three places are ever written: the game
-folder, the user's own registry hive (one compatibility value), and Relight's data folder. Never
+folder, the user's own registry hive (one compatibility value: the word `HIGHDPIAWARE` added, and
+old compatibility modes such as `WINXPSP3` or `640X480` taken off, each recorded and put back by
+uninstall), and Relight's data folder. A mode set for all users (HKLM) is only warned about.
+(*Enforced by:* `CompatibilityModeTests`, the `OldCompatibilityModes` scenarios of
+`FaultInjectionTests` and `UndoPropertyTests`: the registry value after uninstall is the one before
+install, byte for byte.) Never
 HKLM, never system folders, never antivirus settings. Relight will never suggest adding an
 antivirus exclusion.
 
@@ -432,7 +438,7 @@ read-through of KotOR Patch Manager's runtime, 2026-12-12):
 | A hook failed and the earlier hooks stayed | All or nothing in the loader |
 | Failures were only visible in a debugger | A log file, shown by `status`, `doctor` and `verify` |
 | Run-time files of the bundled fix were left behind after uninstall | They are removed unless they were there before install |
-| A compatibility setting in the registry could not be restored after a folder move | The value name is recorded; only the one word Relight added is removed |
+| A compatibility setting in the registry could not be restored after a folder move | The value name is recorded; only the one word Relight added is removed, and each mode it took off is put back |
 | The patch sometimes landed after the game had read its settings, and nobody was told | The start gate holds the game's first own call; if it is missed, widescreen is not applied and the log says "too late" |
 | The game ran at a size the screen did not offer, unreadable | The screen's modes are read before a size or refresh rate is written |
 | Threads were paused from inside the process while patching | Nothing is paused; the game's one thread waits inside a normal call |

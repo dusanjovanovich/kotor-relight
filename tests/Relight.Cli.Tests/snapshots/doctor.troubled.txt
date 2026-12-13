@@ -17,9 +17,11 @@ HEALTH CHECKS
                                       "Verify integrity of game files").
   [ok]   Video library                binkw32.dll is the game's own.
   [warn] Windows compatibility mode   Set on the exe: WINXPSP3.
-                                      Turn it off: right-click swkotor.exe > Properties >
-                                      Compatibility. Old-Windows modes cause black screens with
-                                      modern fixes.
+                                      'relight install' takes it off for you ('relight uninstall'
+                                      puts it back), or turn it off yourself: right-click
+                                      swkotor.exe > Properties > Compatibility. Old-Windows, 640x480
+                                      and reduced-colour modes cause black screens with modern
+                                      fixes.
   [ok]   Fault Tolerant Heap          Windows' Fault Tolerant Heap is not switched on for the game.
   [ok]   Settings file                swkotor.ini exists.
   [ok]   Folder location              Nothing unusual about the folder.

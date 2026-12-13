@@ -93,7 +93,7 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
 | `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `ui` must go with the size, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest. Both readers are driven by `tests/contract/cfg` |
 | `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number and the save fix's counts |
-| `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal |
+| `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. Takes each old compatibility mode off the exe's per-user flags as its own `RegistryTokenRemoved` step (before the `HIGHDPIAWARE` step, which is worked out from the value without them); a record with such a step is written as format 2 (`Journal.SchemaFor`) |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
 | `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
 | `Verifier`, `LastRun` | What `relight verify` checks, including the Windows crash record (`ICrashLog`) |
@@ -161,7 +161,7 @@ Sixteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `n
 | `exe-build` | exe unknown or missing | a known build that is not Steam's |
 | `game-closed` | - | the game is running |
 | `other-mods` | a conflicting mod is present | a loader is present |
-| `compat-mode` | - | an old-Windows compatibility mode is set on the exe |
+| `compat-mode` | - | an old compatibility mode is set on the exe: an older Windows (`WIN*`, `VISTA*`, `NT4*`), `640X480`, `256COLOR` or `16BITCOLOR` (`GameFiles.IsCompatibilityMode`), per user (install takes it off) or for all users (warned only) |
 | `fault-tolerant-heap` | - | Windows' Fault Tolerant Heap is on for the exe (`FaultTolerantHeap` under AppCompatFlags\Layers, for this user or, read only, for all users); `--save-fix on` is then refused |
 | `settings-file` | - | `swkotor.ini` does not exist yet |
 | `game-path` | - | very long path, non-ASCII path, or inside OneDrive/Documents |

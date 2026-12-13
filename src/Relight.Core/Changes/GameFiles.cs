@@ -47,6 +47,17 @@ public static class GameFiles
     /// <summary>The compatibility flag that stops Windows from scaling the game a second time.</summary>
     public const string DpiToken = "HIGHDPIAWARE";
 
+    /// <summary>
+    /// True for a word of the compatibility flags that is an old compatibility mode: an older Windows (WIN95 to
+    /// WIN8RTM, VISTA*, NT4*, WINSRV*), 640x480, or reduced colour. Those break in-memory patching (M5e A2).
+    /// </summary>
+    public static bool IsCompatibilityMode(string word) =>
+        word is not null && (ModePrefixes.Any(p => word.StartsWith(p, StringComparison.OrdinalIgnoreCase)) || ModeWords.Contains(word, StringComparer.OrdinalIgnoreCase));
+
+    private static readonly string[] ModePrefixes = ["WIN", "VISTA", "NT4"];
+
+    private static readonly string[] ModeWords = ["640X480", "256COLOR", "16BITCOLOR"];
+
     /// <summary>The registry key that holds per-user compatibility flags, by exe path.</summary>
     public const string LayersKey = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
 

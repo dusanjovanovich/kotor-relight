@@ -230,6 +230,7 @@ public static partial class RelightApp
         {
             OpKind.File => $"file      {o.Target}: {Short(o.Before)} -> {Short(o.After)}",
             OpKind.IniKey => $"setting   {o.Target} [{o.Section}] {o.Key}: {Short(o.Before)} -> {Short(o.After)}",
+            OpKind.RegistryTokenRemoved => $"registry  {o.Target}: mode {o.Key} taken off: {Short(o.Before)} -> {Short(o.After)}",
             _ => $"registry  {o.Target}: flag {o.Key}",
         })];
     }

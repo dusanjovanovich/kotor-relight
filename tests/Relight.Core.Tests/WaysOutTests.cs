@@ -171,8 +171,8 @@ public class WaysOutTests
         var rig = game.Rig();
         rig.Install();
         var path = JournalPath(game);
-        var text = game.Files.File.ReadAllText(path).Replace("\"schema\": 1", "\"schema\": 2", StringComparison.Ordinal).Replace("\"kind\": \"File\"", "\"kind\": \"SomethingNew\"", StringComparison.Ordinal);
-        Assert.Contains("\"schema\": 2", text, StringComparison.Ordinal);
+        var text = game.Files.File.ReadAllText(path).Replace("\"schema\": 1", "\"schema\": 3", StringComparison.Ordinal).Replace("\"kind\": \"File\"", "\"kind\": \"SomethingNew\"", StringComparison.Ordinal);
+        Assert.Contains("\"schema\": 3", text, StringComparison.Ordinal); // format 2 is this Relight's own (M5e A2)
         game.Files.File.WriteAllText(path, text);
 
         var state = rig.Inspector.Inspect(null);

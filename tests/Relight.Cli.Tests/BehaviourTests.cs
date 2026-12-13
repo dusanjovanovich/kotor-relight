@@ -515,7 +515,7 @@ public class BehaviourTests
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
         var journal = game.Files.Directory.EnumerateFiles(game.Files.Path.Combine(game.Environment.DataFolder, "games"), "journal.json", SearchOption.AllDirectories).Single();
         var text = await game.Files.File.ReadAllTextAsync(journal, TestContext.Current.CancellationToken);
-        await game.Files.File.WriteAllTextAsync(journal, how == "newer" ? text.Replace("\"schema\": 1", "\"schema\": 2", StringComparison.Ordinal) : "{ not json", TestContext.Current.CancellationToken);
+        await game.Files.File.WriteAllTextAsync(journal, how == "newer" ? text.Replace("\"schema\": 1", "\"schema\": 3", StringComparison.Ordinal) : "{ not json", TestContext.Current.CancellationToken);
 
         var verify = await CliRunner.Run(game, ["verify", "--json"]);
 

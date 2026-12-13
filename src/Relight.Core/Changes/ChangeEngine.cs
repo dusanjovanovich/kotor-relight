@@ -482,7 +482,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         // Without a record there is no telling which run-time files were the player's own: only the
         // loader's log, inside Relight's folder, is removed.
         string[] keep = [.. GameFiles.RuntimeFiles.Where(f => f is not (GameFiles.LoaderLog or GameFiles.PreviousLog)), "logs"];
-        return new Journal(Journal.CurrentSchema, toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
+        return new Journal(Journal.SchemaFor(ops), toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
     }
 
     /// <summary>What undoing one change means, in words.</summary>
@@ -496,6 +496,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         OpKind.File => true,
         OpKind.IniKey => op.Before != op.After,
         OpKind.RegistryToken => !StateReader.HasToken(op.Before, op.Key!),
+        OpKind.RegistryTokenRemoved => true,
         _ => false,
     };
 
@@ -504,6 +505,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         OpKind.File when op.Target == GameFiles.Proxy => $"Put the game's own {GameFiles.Proxy} back (first, in one step)",
         OpKind.File => $"Remove {op.Target.Replace('/', '\\')}",
         OpKind.IniKey => op.Before is null ? $"Remove {op.Key} from {op.Target} (if it is still {op.After})" : $"Set {op.Key} back to {op.Before} in {op.Target} (if it is still {op.After})",
+        OpKind.RegistryTokenRemoved => $"Put the compatibility mode {op.Key} back",
         _ => $"Remove the compatibility flag {op.Key}",
     };
 
@@ -512,6 +514,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         OpKind.File when op.Target == GameFiles.Proxy => $"Replaced {GameFiles.Proxy} with Relight's loader",
         OpKind.File => $"Wrote {op.Target.Replace('/', '\\')}",
         OpKind.IniKey => $"Set {op.Key}={op.After} in {op.Target}",
+        OpKind.RegistryTokenRemoved => $"Took the old compatibility mode {op.Key} off",
         _ => $"Added the compatibility flag {op.Key}",
     };
 
@@ -703,6 +706,15 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
                 return true;
 
+            case OpKind.RegistryTokenRemoved when op.After!.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(t => t == "~"):
+                registry.DeleteValue(GameFiles.LayersKey, op.Target); // nothing of the value is left
+                if (registry.ReadString(GameFiles.LayersKey, op.Target) is not null)
+                {
+                    throw new IOException($"The compatibility mode {op.Key} could not be taken off in the registry.");
+                }
+
+                return true;
+
             default:
                 registry.WriteString(GameFiles.LayersKey, op.Target, op.After!);
                 if (registry.ReadString(GameFiles.LayersKey, op.Target) != op.After)
@@ -858,9 +870,37 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 done.Add($"Removed the compatibility flag {op.Key}");
                 break;
 
+            case OpKind.RegistryTokenRemoved when state == OpState.After:
+                // The value as Relight left it gets back exactly what it was; one changed since keeps its words and
+                // gets the mode back where it stood.
+                var value = registry.ReadString(GameFiles.LayersKey, op.Target);
+                registry.WriteString(GameFiles.LayersKey, op.Target, (value ?? string.Empty) == op.After ? op.Before! : WithWordBack(value, op));
+                if (!StateReader.HasToken(registry.ReadString(GameFiles.LayersKey, op.Target), op.Key!))
+                {
+                    problems.Add($"The compatibility mode {op.Key} could not be put back in the registry.");
+                    break;
+                }
+
+                done.Add($"Put the compatibility mode {op.Key} back");
+                break;
+
             default:
                 break; // a setting someone changed since install is theirs now
         }
+    }
+
+    /// <summary>A compatibility-flags value with a removed word put back at the place it had in the value it was taken from.</summary>
+    private static string WithWordBack(string? value, JournalOp op)
+    {
+        var words = (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var was = op.Before!.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (words.Count == 0 && was.FirstOrDefault() == "~")
+        {
+            words.Add("~");
+        }
+
+        words.Insert(Math.Clamp(was.FindIndex(w => string.Equals(w, op.Key, StringComparison.OrdinalIgnoreCase)), 0, words.Count), op.Key!);
+        return string.Join(' ', words);
     }
 
     /// <summary>
@@ -984,7 +1024,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
 
         // A temporary file left by a write that was cut short.
-        foreach (var op in journal.Ops.Where(o => o.Kind != OpKind.RegistryToken))
+        foreach (var op in journal.Ops.Where(o => o.Kind is OpKind.File or OpKind.IniKey))
         {
             AtomicFile.Delete(files, reader.InGame(game, op.Target) + AtomicFile.StagingSuffix);
         }

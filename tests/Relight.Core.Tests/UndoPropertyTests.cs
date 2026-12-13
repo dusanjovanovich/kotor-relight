@@ -74,7 +74,7 @@ public class UndoPropertyTests
 
     private static FakeGame RandomPc(Random random)
     {
-        var flags = random.Next(5) switch { 0 => "~ WINXPSP3", 1 => string.Empty, 2 => "~ HIGHDPIAWARE", 3 => "~ DPIUNAWARE", _ => null };
+        var flags = random.Next(7) switch { 0 => "~ WINXPSP3", 1 => string.Empty, 2 => "~ HIGHDPIAWARE", 3 => "~ DPIUNAWARE", 4 => "~ 256COLOR WIN98 DISABLETHEMES", 5 => "640X480", _ => null };
         var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = flags, Ini = random.Next(12) != 0 });
         var ini = game.InGame("swkotor.ini");
         if (game.Files.File.Exists(ini))

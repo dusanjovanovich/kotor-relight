@@ -32,6 +32,13 @@ public enum OpKind
 
     /// <summary>One word in the exe's compatibility flags. Before is the whole value as it was; null means "no value".</summary>
     RegistryToken,
+
+    /// <summary>
+    /// One old compatibility mode Relight took out of the exe's compatibility flags (M5e A2). Key is the word; Before
+    /// is the whole value before it was taken out, After the value Relight left (empty when nothing was left, and
+    /// then the value is removed). Written only in format 2 records.
+    /// </summary>
+    RegistryTokenRemoved,
 }
 
 /// <summary>One change: what, where, what was there before and what is there after.</summary>
@@ -77,8 +84,14 @@ public sealed record Journal(
     IReadOnlyList<JournalOp> Ops,
     string? IniBackupSha256 = null)
 {
-    /// <summary>The newest format this tool reads and writes.</summary>
-    public const int CurrentSchema = 1;
+    /// <summary>The newest format this tool reads and writes. Format 2 adds <see cref="OpKind.RegistryTokenRemoved"/>.</summary>
+    public const int CurrentSchema = 2;
+
+    /// <summary>
+    /// The format a record with these changes is written in: 2 only when it names a removed compatibility mode, so a
+    /// record without one stays readable by a Relight that knows only format 1 (and one with it is called "newer" there).
+    /// </summary>
+    public static int SchemaFor(IEnumerable<JournalOp> ops) => ops.Any(o => o.Kind == OpKind.RegistryTokenRemoved) ? CurrentSchema : 1;
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
@@ -193,6 +206,8 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             {
                 OpKind.File => GameFiles.Installed.Contains(op.Target) && Fingerprint(op.After) && (op.Before is null || Fingerprint(op.Before)) && (op.Prior is null || Fingerprint(op.Prior)),
                 OpKind.IniKey => string.Equals(op.Target, profiles.Profile.IniName, StringComparison.OrdinalIgnoreCase) && Plain(op.Section) && Plain(op.Key) && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior),
+                OpKind.RegistryTokenRemoved => op.Key is not null && GameFiles.IsCompatibilityMode(op.Key) && op.Before is not null && StateReader.HasToken(op.Before, op.Key) && !StateReader.HasToken(op.After, op.Key)
+                    && OneLine(op.Before) && OneLine(op.After) && op.Prior is null && string.Equals(files.Path.GetFullPath(op.Target), files.Path.Combine(game, profiles.Profile.ExeName), StringComparison.OrdinalIgnoreCase),
                 OpKind.RegistryToken => op.Key == GameFiles.DpiToken && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior) && string.Equals(Trim(files.Path.GetDirectoryName(op.Target) ?? string.Empty), game, StringComparison.OrdinalIgnoreCase),
                 _ => false,
             };

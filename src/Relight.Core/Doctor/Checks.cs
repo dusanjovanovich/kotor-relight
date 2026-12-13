@@ -177,8 +177,6 @@ public static class CompatibilityLayers
 /// <summary>Is a Windows compatibility mode set on the exe? Those break in-memory patching.</summary>
 public sealed class CompatibilityModeCheck(Ports.IRegistryStore registry, Ports.IGameProfileProvider profiles) : IDoctorCheck
 {
-    private static readonly string[] ModePrefixes = ["WIN", "VISTA", "NT4", "WINSRV"];
-
     public string Id => "compat-mode";
 
     public string Title => "Windows compatibility mode";
@@ -187,19 +185,19 @@ public sealed class CompatibilityModeCheck(Ports.IRegistryStore registry, Ports.
 
     public CheckResult Run(GameState state)
     {
-        static List<string> Modes(string? flags) => CompatibilityLayers.Tokens(flags, token => ModePrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+        static List<string> Modes(string? flags) => CompatibilityLayers.Tokens(flags, GameFiles.IsCompatibilityMode);
 
         // "Change settings for all users" in the same dialog writes to the machine-wide key.
         var forAll = Modes(CompatibilityLayers.ForAllUsers(registry, profiles, state));
         if (forAll.Count > 0)
         {
-            return new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe for all users of this PC: " + string.Join(", ", forAll) + ".", "Turn it off: right-click swkotor.exe > Properties > Compatibility > Change settings for all users (this needs an administrator; Relight never changes machine-wide settings). Old-Windows modes cause black screens with modern fixes.");
+            return new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe for all users of this PC: " + string.Join(", ", forAll) + ".", "Turn it off: right-click swkotor.exe > Properties > Compatibility > Change settings for all users (this needs an administrator; Relight never changes machine-wide settings). Old-Windows, 640x480 and reduced-colour modes cause black screens with modern fixes.");
         }
 
         var modes = Modes(state.CompatibilityFlags);
         return modes.Count > 0
-            ? new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe: " + string.Join(", ", modes) + ".", "Turn it off: right-click swkotor.exe > Properties > Compatibility. Old-Windows modes cause black screens with modern fixes.")
-            : new CheckResult(Id, Title, CheckStatus.Pass, "No old-Windows compatibility mode is set.");
+            ? new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe: " + string.Join(", ", modes) + ".", "'relight install' takes it off for you ('relight uninstall' puts it back), or turn it off yourself: right-click swkotor.exe > Properties > Compatibility. Old-Windows, 640x480 and reduced-colour modes cause black screens with modern fixes.")
+            : new CheckResult(Id, Title, CheckStatus.Pass, "No old compatibility mode is set.");
     }
 }
 
