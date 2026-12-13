@@ -1,0 +1,95 @@
+/* The loader's log (relight\relight.log) and the paths it builds from its own location.
+ * One writer at a time: see the rules at the top of loader.c. */
+#include "loader.h"
+
+/* ------------------------------------------------------------------ logging */
+
+void log_text(const char *text)
+{
+    DWORD done;
+    u32 len = 0;
+    if (log_file == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    while (text[len] != 0) {
+        len++;
+    }
+    WriteFile(log_file, text, len, &done, 0);
+}
+
+void log_number(u32 value)
+{
+    char digits[12];
+    int at = 11;
+    digits[at] = 0;
+    do {
+        digits[--at] = (char)('0' + value % 10);
+        value /= 10;
+    } while (value != 0);
+    log_text(digits + at);
+}
+
+void log_hex(u32 value, int nibbles)
+{
+    static const char table[] = "0123456789ABCDEF";
+    char out[9];
+    int i;
+    for (i = 0; i < nibbles; i++) {
+        out[i] = table[(value >> ((nibbles - 1 - i) * 4)) & 15];
+    }
+    out[nibbles] = 0;
+    log_text(out);
+}
+
+void log_bytes(const u8 *bytes, u32 len)
+{
+    u32 i;
+    for (i = 0; i < len; i++) {
+        log_hex(bytes[i], 2);
+        if (i + 1 < len) {
+            log_text(" ");
+        }
+    }
+}
+
+void log_size(u32 width, u32 height)
+{
+    log_number(width);
+    log_text("x");
+    log_number(height);
+}
+
+/* ------------------------------------------------------------------ paths */
+
+/* Fills path_buffer with <game folder>\<relative>. Returns 0 if it would not fit. */
+const WCHAR *path_to(const WCHAR *relative)
+{
+    u32 i, n = 0;
+    while (relative[n] != 0) {
+        n++;
+    }
+    if (game_dir_len == 0 || game_dir_len + n + 1 > PATH_MAX_CHARS + 80) {
+        return 0;
+    }
+    for (i = 0; i < game_dir_len; i++) {
+        path_buffer[i] = game_dir[i];
+    }
+    for (i = 0; i <= n; i++) {
+        path_buffer[game_dir_len + i] = relative[i];
+    }
+    return path_buffer;
+}
+
+int find_game_dir(void)
+{
+    u32 n = GetModuleFileNameW(self_module, game_dir, PATH_MAX_CHARS);
+    if (n == 0 || n >= PATH_MAX_CHARS - 1) {
+        return 0;
+    }
+    while (n > 0 && game_dir[n - 1] != '\\' && game_dir[n - 1] != '/') {
+        n--;
+    }
+    game_dir[n] = 0;
+    game_dir_len = n;
+    return n > 0;
+}

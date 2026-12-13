@@ -15,7 +15,7 @@ foreach ($file in $files) {
         if (-not (Test-Path $path)) { $problems += "$($file.FullName.Substring($RepoRoot.Length + 1)): broken link $target" }
     }
 }
-foreach ($chapter in Get-ChildItem docs/how-it-works -Filter '0*.md' -ErrorAction SilentlyContinue) {
+foreach ($chapter in Get-ChildItem docs/how-it-works -Filter '[0-9]*.md' -ErrorAction SilentlyContinue) {
     $text = Get-Content $chapter.FullName -Raw
     if ($text -notmatch '```') { $problems += "$($chapter.Name): no diagram" }
     if ($text -notmatch '(?m)^#+ How we know') { $problems += "$($chapter.Name): no 'How we know' section" }

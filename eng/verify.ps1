@@ -1,8 +1,8 @@
 #!/usr/bin/env pwsh
 # The full gate, before a merge: everything in check, plus coverage, end-to-end tests,
 # a dependency audit, the native build (when the toolchain is installed) and a docs check.
-# Usage: pwsh eng/verify.ps1 [-Floor 70]
-param([int]$Floor = 70, [switch]$NoExit)
+# Usage: pwsh eng/verify.ps1 [-Floor 80]
+param([int]$Floor = 80, [switch]$NoExit)
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 $results = Join-Path $RepoRoot 'artifacts/coverage'
