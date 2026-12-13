@@ -14,7 +14,6 @@ namespace Relight.Infrastructure.Windows;
 public sealed class WindowsCrashLog : ICrashLog
 {
     private const int Most = 5;
-    private const string GraphicsFix = "k1-modern-driver-compatibility.asi";
 
     /// <inheritdoc />
     public bool Available => true;
@@ -28,12 +27,12 @@ public sealed class WindowsCrashLog : ICrashLog
 
         // Event 1000 of "Application Error": the program, its version and stamp, the faulting
         // module, its version and stamp, the exception code, the offset.
+        // Event 1000 of "Application Error"; the mapping is WindowsEventMapping's, tested on any system.
         Read("Application", $"*[System[Provider[@Name='Application Error'] and (EventID=1000) and {recent}]]", record =>
         {
-            var values = record.Properties;
-            if (values.Count > 6 && string.Equals(values[0].Value as string, exeName, StringComparison.OrdinalIgnoreCase))
+            if (WindowsEventMapping.ApplicationError([.. record.Properties.Select(p => p.Value)], When(record), exeName) is { } crash)
             {
-                found.Add(new CrashRecord(When(record), false, values[3].Value as string ?? "?", (values[6].Value as string ?? "?").ToLowerInvariant()));
+                found.Add(crash);
             }
         });
 
@@ -41,19 +40,9 @@ public sealed class WindowsCrashLog : ICrashLog
         Read("Microsoft-Windows-CodeIntegrity/Operational", $"*[System[(EventID=3033 or EventID=3077) and {recent}]]", record =>
         {
             var text = string.Join(' ', record.Properties.Select(p => p.Value?.ToString() ?? string.Empty));
-            if (!text.Contains(System.IO.Path.GetFileNameWithoutExtension(exeName), StringComparison.OrdinalIgnoreCase))
+            if (WindowsEventMapping.CodeIntegrity(text, When(record), exeName, loaderName) is { } refused)
             {
-                return;
-            }
-
-            // Relight's loader, or the unsigned graphics fix it loads.
-            foreach (var file in new[] { loaderName, GraphicsFix })
-            {
-                if (text.Contains(file, StringComparison.OrdinalIgnoreCase))
-                {
-                    found.Add(new CrashRecord(When(record), true, file, string.Empty));
-                    break;
-                }
+                found.Add(refused);
             }
         });
 

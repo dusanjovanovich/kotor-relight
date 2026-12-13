@@ -1,0 +1,58 @@
+using System.Globalization;
+
+
+namespace Relight.Core.Ports;
+
+/// <summary>
+/// Turns what Windows' event logs hold into <see cref="CrashRecord"/>s. Kept apart from the reading (which runs on
+/// Windows only, in Relight.Infrastructure.Windows) so that it can be tested anywhere.
+/// </summary>
+public static class WindowsEventMapping
+{
+    /// <summary>The graphics fix the loader loads: Windows may refuse it, unsigned, as it may refuse the loader.</summary>
+    public const string GraphicsFix = "k1-modern-driver-compatibility.asi";
+
+    /// <summary>
+    /// Event 1000 of "Application Error": the program, its version and stamp, the faulting module, its version and
+    /// stamp, the exception code, the offset. Null when it is about another program or too short. The code is written
+    /// as Windows prints it, lower case without "0x" (c0000374), the form verify compares.
+    /// </summary>
+    public static CrashRecord? ApplicationError(IReadOnlyList<object?> values, DateTimeOffset when, string exeName)
+    {
+        if (values is null || values.Count <= 6 || !string.Equals(values[0] as string, exeName, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var code = values[6] switch
+        {
+            uint number => number.ToString("x8", CultureInfo.InvariantCulture),
+            int number => unchecked((uint)number).ToString("x8", CultureInfo.InvariantCulture),
+            string text => text.Trim().ToLowerInvariant() is var lower && lower.StartsWith("0x", StringComparison.Ordinal) ? lower[2..] : text.Trim().ToLowerInvariant(),
+            _ => "?",
+        };
+        return new CrashRecord(when, false, values[3] as string ?? "?", code);
+    }
+
+    /// <summary>
+    /// A code-integrity event (3033, 3077): "... (the program) attempted to load (a file) that did not meet the ...
+    /// signing level requirements". A record only when the game tried to load Relight's loader or the graphics fix.
+    /// </summary>
+    public static CrashRecord? CodeIntegrity(string text, DateTimeOffset when, string exeName, string loaderName)
+    {
+        if (text is null || !text.Contains(Path.GetFileNameWithoutExtension(exeName), StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        foreach (var file in new[] { loaderName, GraphicsFix })
+        {
+            if (text.Contains(file, StringComparison.OrdinalIgnoreCase))
+            {
+                return new CrashRecord(when, true, file, string.Empty);
+            }
+        }
+
+        return null;
+    }
+}

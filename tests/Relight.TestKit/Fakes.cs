@@ -176,14 +176,32 @@ public sealed class FakeLauncher : IGameLauncher
     }
 }
 
-/// <summary>A pretend Windows crash record.</summary>
+/// <summary>
+/// A pretend Windows crash record. Like the real one it answers only about the game's exe and its loader (the records
+/// stand for those), and it remembers what it was asked, so a test can see the filters a caller passes.
+/// </summary>
 public sealed class FakeCrashLog : ICrashLog
 {
     public bool Available { get; set; } = true;
 
     public List<CrashRecord> Records { get; } = [];
 
-    public IReadOnlyList<CrashRecord> Recent(string exeName, string loaderName, DateTimeOffset since) => [.. Records.Where(r => r.When >= since).OrderByDescending(r => r.When)];
+    /// <summary>Every question asked: the exe, the loader and the oldest time.</summary>
+    public List<(string Exe, string Loader, DateTimeOffset Since)> Asked { get; } = [];
+
+    /// <summary>The program the records belong to.</summary>
+    public string Exe { get; set; } = "swkotor.exe";
+
+    /// <summary>The library whose refusals the records hold.</summary>
+    public string Loader { get; set; } = "binkw32.dll";
+
+    public IReadOnlyList<CrashRecord> Recent(string exeName, string loaderName, DateTimeOffset since)
+    {
+        Asked.Add((exeName, loaderName, since));
+        return string.Equals(exeName, Exe, StringComparison.OrdinalIgnoreCase) && string.Equals(loaderName, Loader, StringComparison.OrdinalIgnoreCase)
+            ? [.. Records.Where(r => r.When >= since).OrderByDescending(r => r.When)]
+            : [];
+    }
 }
 
 /// <summary>A clock that moves on a minute each time it is read: a run cut off and run again never shares a second with the first.</summary>
