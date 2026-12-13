@@ -371,8 +371,10 @@ is only accepted together with `--purge`, also deletes those copies of the saves
 as steps of the plan and need the same yes as every change. After both, nothing of Relight is
 left for the game. The tool's own daily logs go last, as a step of the same plan, once no game
 is on record any more: only files named `relight-*.log` and `crash-*.txt` in its `logs` folder are deleted, and a
-folder is removed only if it is then empty, so anything else found there is left alone. Nothing
-is written after that. With `--purge` alone only the saves copy stays. None of this happens
+folder is removed only if it is then empty, so anything else found there is left alone. This
+happens while the command still holds its lock; the data folder itself, which holds the lock's
+file, goes right after. What cannot be removed is said, and the command ends "incomplete"
+(exit 4), never "done". Nothing is written after that. With `--purge` alone only the saves copy stays. None of this happens
 unless the plan was shown, confirmed and carried out: "nothing to do" deletes nothing. The saves in the
 game folder are never touched by any command. Purge refuses to remove the record of a game in
 which Relight is still installed.

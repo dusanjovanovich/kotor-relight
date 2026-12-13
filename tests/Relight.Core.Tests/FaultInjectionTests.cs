@@ -53,15 +53,7 @@ public class FaultInjectionTests
     /// entries and sees them fail first (or runs everything with RELIGHT_RUN_KNOWN_FAILING=1).
     /// Key: command, mode, operation number (0 = no fault at all), PC.
     /// </summary>
-    private static readonly Dictionary<(Command, FaultMode, int, Pc), string> KnownFailing = new()
-    {
-        // H-C37: TidyDataFolder swallows a failure to remove the empty games folder (21) or the data folder
-        // itself (22); the purge still says Done and Relight's folder stays. Fails (d).
-        [(Command.Purge, FaultMode.IOError, 21, Pc.Plain)] = "H-C37",
-        [(Command.Purge, FaultMode.IOError, 22, Pc.Plain)] = "H-C37",
-        [(Command.Purge, FaultMode.IOError, 22, Pc.ReadOnlySave)] = "H-C37",
-        [(Command.Purge, FaultMode.IOError, 23, Pc.ReadOnlySave)] = "H-C37",
-    };
+    private static readonly Dictionary<(Command, FaultMode, int, Pc), string> KnownFailing = [];
 
     /// <summary>Scenarios that fail as a whole today, the clean run (operation 0) included: every case is left out.</summary>
     private static readonly Dictionary<(Command, Pc), string> KnownFailingScenarios = [];
@@ -273,10 +265,13 @@ public class FaultInjectionTests
             return result;
         }
 
+        // As the command line does: the tidy under the lock, the data folder itself after it (H-C14, H-C37).
         result = rig.Engine.Purge(removal.GamePath!, deleteSavesBackup: true, result);
         if (result.Outcome == ChangeOutcome.Done)
         {
-            ChangeEngine.TidyDataFolder(rig.Files, dataFolder);
+            var problems = ChangeEngine.TidyDataFolder(rig.Files, dataFolder, removeDataFolder: false);
+            var last = problems.Count == 0 ? ChangeEngine.RemoveEmptyDataFolder(rig.Files, dataFolder) : null;
+            result = problems.Count > 0 || last is not null ? new ChangeResult(ChangeOutcome.Incomplete, result.Done, [.. problems, .. last is null ? Array.Empty<string>() : [last]]) : result;
         }
 
         return result;

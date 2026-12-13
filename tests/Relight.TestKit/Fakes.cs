@@ -116,13 +116,14 @@ public sealed class FakeLock : IInstanceLock
     /// <summary>Set to make taking the lock fail the way a broken data folder would.</summary>
     public Exception? Fault { get; set; }
 
-    public IDisposable? TryAcquire(string folder) => Fault is not null ? throw Fault : Busy ? null : new Held();
+    /// <summary>Called when the lock is let go: a test looks at the disk at that moment.</summary>
+    public Action? OnRelease { get; set; }
 
-    private sealed class Held : IDisposable
+    public IDisposable? TryAcquire(string folder) => Fault is not null ? throw Fault : Busy ? null : new Held(this);
+
+    private sealed class Held(FakeLock owner) : IDisposable
     {
-        public void Dispose()
-        {
-        }
+        public void Dispose() => owner.OnRelease?.Invoke();
     }
 }
 

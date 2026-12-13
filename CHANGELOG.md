@@ -56,6 +56,9 @@ their tags are never pushed.
   install: spaces around a value, a `[Graphics Options]` section Relight added, and a missing final
   line end are all as before. A value Relight sets keeps the spaces around it, and a key added
   after a last line without a line end leaves the file without one (H-C38).
+- `--purge` tidies Relight's own logs and folders while it still holds its lock (before, after
+  letting it go), and a tidy step that fails ends the command "incomplete" (exit 4) with the
+  reason, no longer "done" while Relight's folder stays (H-C14, H-C37).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

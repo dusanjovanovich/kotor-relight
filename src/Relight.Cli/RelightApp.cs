@@ -293,15 +293,24 @@ public static class RelightApp
                     }
 
                     result = engine.Purge(plan.GamePath!, options.DeleteSavesBackup, result);
-                    purged = result.Outcome == ChangeOutcome.Done;
-                    return result;
+                    if (result.Outcome != ChangeOutcome.Done)
+                    {
+                        return result;
+                    }
+
+                    // Only after the plan was shown, confirmed and carried out (never on "nothing to do"), and
+                    // still under the lock (H-C14). What cannot be removed makes the purge incomplete (H-C37).
+                    var left = ChangeEngine.TidyDataFolder(host.Files, host.Environment.DataFolder, removeDataFolder: false);
+                    purged = left.Count == 0;
+                    return purged ? result : new ChangeResult(ChangeOutcome.Incomplete, result.Done, left);
                 }
 
                 var code = ChangeFlow.Run(host, name, Switches(parsed), Propose, Apply, host.Environment.DataFolder);
-                if (purged)
+                if (purged && ChangeEngine.RemoveEmptyDataFolder(host.Files, host.Environment.DataFolder) is { } stays)
                 {
-                    // Only after the plan was shown, confirmed and carried out (never on "nothing to do").
-                    ChangeEngine.TidyDataFolder(host.Files, host.Environment.DataFolder);
+                    // The lock's own file is in the data folder: the folder can only go once the lock is let go.
+                    host.Error.WriteLine(stays);
+                    code = (int)ExitCode.Incomplete;
                 }
 
                 if (options.Purge && !host.Files.Directory.Exists(host.Files.Path.Combine(host.Environment.DataFolder, "logs")))

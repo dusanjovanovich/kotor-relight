@@ -415,8 +415,16 @@ public class BehaviourTests
         Assert.Contains("is kept", kept.Out, StringComparison.Ordinal);
         Assert.Contains(game.Files.AllFiles, f => f.Contains("saves-", StringComparison.Ordinal));
 
+        // The tool's own logs go while the lock is still held (H-C14); only the empty data folder, which holds
+        // the lock's file, goes after it.
+        var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        game.Files.Directory.CreateDirectory(logs);
+        await game.Files.File.WriteAllTextAsync(game.Files.Path.Combine(logs, "relight-20261213.log"), "a day of Relight", TestContext.Current.CancellationToken);
+        bool? logsAtRelease = null;
+        game.Lock.OnRelease = () => logsAtRelease ??= game.Files.Directory.Exists(logs);
         var all = await CliRunner.Run(game, ["uninstall", "--purge", "--delete-saves-backup", "--yes"]);
         Assert.Equal(0, all.ExitCode);
+        Assert.False(logsAtRelease);
         Assert.False(game.Files.Directory.Exists(game.Environment.DataFolder));
         Assert.Equal(before, game.Snapshot());
 

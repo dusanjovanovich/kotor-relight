@@ -337,16 +337,19 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     /// <summary>
     /// After a purge, when no game is on record any more: removes the tool's own daily logs and
     /// crash files (relight-*.log and crash-*.txt in its logs folder, nothing else) and then each of its folders
-    /// that is empty. A folder with anything else in it is left exactly as it is. Never throws.
+    /// that is empty; the data folder itself only with <paramref name="removeDataFolder"/> (the command line
+    /// runs this under its lock, whose file is in the data folder, and removes that folder after the lock is
+    /// let go: <see cref="RemoveEmptyDataFolder"/>). A folder with anything else in it is left exactly as it is.
+    /// Returns what could not be removed (empty when all went): a purge that leaves Relight's folder is not done (H-C37).
     /// </summary>
-    public static void TidyDataFolder(IFileSystem files, string dataFolder)
+    public static IReadOnlyList<string> TidyDataFolder(IFileSystem files, string dataFolder, bool removeDataFolder = true)
     {
         try
         {
             var games = files.Path.Combine(dataFolder, "games");
             if (files.Directory.Exists(games) && files.Directory.EnumerateFiles(games, "journal.json", SearchOption.AllDirectories).Any())
             {
-                return; // another game is still installed: its record and the logs are needed
+                return []; // another game is still installed: its record and the logs are needed
             }
 
             var logs = files.Path.Combine(dataFolder, "logs");
@@ -359,16 +362,37 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             }
 
             RemoveEmptyFolders(files, games);
-            foreach (var folder in new[] { games, logs, dataFolder })
+            foreach (var folder in new[] { games, logs })
             {
                 if (files.Directory.Exists(folder) && !files.Directory.EnumerateFileSystemEntries(folder).Any())
                 {
                     AtomicFile.DeleteEmptyFolder(files, folder);
                 }
             }
+
+            return removeDataFolder && RemoveEmptyDataFolder(files, dataFolder) is { } problem ? [problem] : [];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            return [$"Relight's own logs or folders in {dataFolder} could not all be removed: {e.Message}"];
+        }
+    }
+
+    /// <summary>The last step of a purge: removes Relight's data folder if it is empty. Returns why it could not, or null.</summary>
+    public static string? RemoveEmptyDataFolder(IFileSystem files, string dataFolder)
+    {
+        try
+        {
+            if (files.Directory.Exists(dataFolder) && !files.Directory.EnumerateFileSystemEntries(dataFolder).Any())
+            {
+                AtomicFile.DeleteEmptyFolder(files, dataFolder);
+            }
+
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return $"Relight's data folder {dataFolder} is empty but could not be removed ({e.Message}). It holds nothing of Relight's any more; delete it by hand if you like.";
         }
     }
 
