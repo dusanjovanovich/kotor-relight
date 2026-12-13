@@ -1223,6 +1223,24 @@ public class BehaviourTests
     }
 
     [Fact]
+    public void The_emblem_is_44_to_48_columns_by_20_to_22_rows_drawn_only_from_the_ramp_and_mirror_symmetric()
+    {
+        var rows = Terminal.Emblem.Rows;
+        Assert.InRange(rows.Count, 20, 22);
+        var width = rows.Max(r => r.Length);
+        Assert.InRange(width, 44, 48);
+        Assert.All(rows, row => Assert.All(row, c => Assert.True(c == ' ' || Terminal.Emblem.Ramp.Contains(c, StringComparison.Ordinal), $"'{c}' is not on the ramp")));
+        foreach (var row in rows)
+        {
+            var padded = row.PadRight(width);
+            Assert.Equal(padded, new string([.. padded.Reverse()])); // left matches right
+        }
+
+        Assert.Equal(rows, rows.Reverse()); // top matches bottom
+        Assert.InRange(rows.Sum(r => r.Count(c => c == '@')), 1, 12); // a hot core, only a few cells of it
+    }
+
+    [Fact]
     public async Task When_windows_cannot_start_the_game_run_says_so_with_exit_1_not_70()
     {
         var game = FakeGame.Create();

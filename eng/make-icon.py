@@ -114,8 +114,11 @@ RAMP = " -=+*#%@"  # dark to bright, the usual character-art scale
 
 
 def emblem(columns: int, rows: int) -> list[str]:
-    """The Star Forge as rows of characters. A terminal cell is about twice as tall as it is wide."""
-    stretch = rows * 2.0 / columns  # makes the shape round on screen
+    """The Star Forge as rows of characters, its arm tips on the edges of the grid.
+
+    A terminal cell is about twice as tall as it is wide, so a grid of about two columns per row (44 x 21) keeps the
+    shape round on screen to within a few percent.
+    """
     cells = []
     for row in range(rows):
         line = []
@@ -123,8 +126,8 @@ def emblem(columns: int, rows: int) -> list[str]:
             total = 0.0
             for sy in range(SAMPLES):
                 for sx in range(SAMPLES):
-                    x = 2.0 * (column + (sx + 0.5) / SAMPLES) / columns - 1.0
-                    y = (2.0 * (row + (sy + 0.5) / SAMPLES) / rows - 1.0) * stretch
+                    x = (2.0 * (column + (sx + 0.5) / SAMPLES) / columns - 1.0) * ARM_END
+                    y = (2.0 * (row + (sy + 0.5) / SAMPLES) / rows - 1.0) * ARM_END
                     total += brightness(x, y)
             value = total / (SAMPLES * SAMPLES)
             line.append(RAMP[min(len(RAMP) - 1, int(value * len(RAMP)))])
@@ -148,7 +151,7 @@ def main() -> None:
     if "--ascii" in sys.argv:
         at = sys.argv.index("--ascii")
         columns = int(sys.argv[at + 1])
-        rows = int(sys.argv[at + 2]) if len(sys.argv) > at + 2 else columns // 2 - 1
+        rows = int(sys.argv[at + 2]) if len(sys.argv) > at + 2 else columns // 2 - 1  # odd for 44: one middle row
         target = Path(__file__).resolve().parent.parent / "src" / "Relight.Cli" / "Terminal" / "emblem.txt"
         lines = emblem(columns, rows)
         target.write_text("\n".join(lines) + "\n", encoding="ascii")

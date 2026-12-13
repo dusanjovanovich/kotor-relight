@@ -13,16 +13,20 @@ namespace Relight.Cli.Terminal;
 /// </summary>
 internal static class HomeView
 {
-    private const int WideEnough = 70;
+    private const string Tagline = "Knights of the Old Republic on modern Windows PCs.";
+
+    /// <summary>The emblem and the name line beside the tagline must both fit without wrapping.</summary>
+    private static int WideEnough => Math.Max(Emblem.Indent + Emblem.Width, "RELIGHT  ".Length + Tagline.Length);
 
     public static void Render(Screen screen, string version, bool windows)
     {
         // In PowerShell a program in the current folder is started with ".\" in front.
         var relight = windows ? ".\\relight" : "relight";
-        if (screen.Rich && screen.Console.Profile.Width >= WideEnough)
+        var full = screen.Rich && screen.Console.Profile.Width >= WideEnough;
+        if (full)
         {
             Emblem.Render(screen);
-            screen.Line($"{Theme.Bold(Theme.Accent, "RELIGHT")}  Knights of the Old Republic on modern Windows PCs.");
+            screen.Line($"{Theme.Bold(Theme.Accent, "RELIGHT")}  {Markup.Escape(Tagline)}");
             screen.Line(screen.Muted($"Version {version}. Every change it makes can be undone."));
         }
         else
@@ -33,7 +37,16 @@ internal static class HomeView
         }
 
         screen.Line();
-        screen.Heading("Get started");
+        if (full)
+        {
+            // The full screen keeps to one blue: a plain heading, plain commands behind a dim prompt sign.
+            screen.Line(Theme.Bold("GET STARTED"));
+        }
+        else
+        {
+            screen.Heading("Get started");
+        }
+
         var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadLeft(2).PadRight(3)).AddColumn();
         foreach (var (command, what) in new[]
         {
@@ -42,7 +55,8 @@ internal static class HomeView
             ("--help", "Every command and option"),
         })
         {
-            grid.AddRow(screen.Muted("$") + " " + screen.Strong($"{relight} {command}"), Markup.Escape(what));
+            var prompt = full ? Theme.Paint(Theme.Dim, "$") + " " + Markup.Escape($"{relight} {command}") : screen.Muted("$") + " " + screen.Strong($"{relight} {command}");
+            grid.AddRow(prompt, Markup.Escape(what));
         }
 
         screen.Console.Write(grid);
@@ -52,18 +66,21 @@ internal static class HomeView
 }
 
 /// <summary>
-/// The emblem: a lit lamp drawn in characters, darker ones for dim light and denser ones for
-/// bright (eng/make-icon.py draws it from the same shape as the program's icon). Our own artwork.
+/// The emblem: the Star Forge, a blazing core caged by a ring and eight radiating arms, drawn in
+/// characters, darker ones for dim light and denser ones for bright, coloured along one blue ramp
+/// (eng/make-icon.py draws it from the same shape as the program's icon). Our own artwork.
 /// </summary>
 internal static class Emblem
 {
-    private const string Ramp = "-=+*#%@";
-    private static readonly Color[] Light =
-    [
-        new(120, 86, 34), new(168, 122, 44), new(212, 160, 62), new(242, 193, 78), new(250, 214, 122), new(255, 232, 172), new(255, 246, 222),
-    ];
+    public const string Ramp = "-=+*#%@";
+    public const int Indent = 2;
 
     private static readonly Lazy<string[]> Lines = new(Load);
+
+    /// <summary>The emblem's rows as stored in emblem.txt, without trailing blanks.</summary>
+    public static IReadOnlyList<string> Rows => Lines.Value;
+
+    public static int Width => Lines.Value.Max(l => l.Length);
 
     public static void Render(Screen screen)
     {
@@ -71,7 +88,7 @@ internal static class Emblem
         foreach (var line in Lines.Value)
         {
             // One colour for each run of the same character.
-            var markup = new System.Text.StringBuilder("  ");
+            var markup = new System.Text.StringBuilder(new string(' ', Indent));
             for (var i = 0; i < line.Length;)
             {
                 var end = i;
@@ -82,7 +99,7 @@ internal static class Emblem
 
                 var shade = Ramp.IndexOf(line[i], StringComparison.Ordinal);
                 var run = line[i..end];
-                markup.Append(shade < 0 ? run : shade == Ramp.Length - 1 ? Theme.Bold(Light[shade], run) : Theme.Paint(Light[shade], run));
+                markup.Append(shade < 0 ? run : shade == Ramp.Length - 1 ? Theme.Bold(Theme.Emblem[shade], run) : Theme.Paint(Theme.Emblem[shade], run));
                 i = end;
             }
 

@@ -1,4 +1,4 @@
-[1;38;2;242;193;78mHEALTH CHECKS[0m
+[1;38;2;79;168;245mHEALTH CHECKS[0m
   [1;38;2;96;165;250m✓[0m Windows                      Running on Windows.
   [1;38;2;96;165;250m✓[0m This copy of Relight         Whole. Loader 90370577...A3230ECD, graphics fix 2.0.1.
   [1;38;2;96;165;250m✓[0m Game folder                  {PC}/Steam/steamapps/common/swkotor
