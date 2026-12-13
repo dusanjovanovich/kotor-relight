@@ -350,10 +350,10 @@ public class RemovalTests
             {
                 if (at == "saves file" && ++seen == crashAt)
                 {
-                    throw new InvalidOperationException("the power went");
+                    throw new SimulatedCrash("the power went");
                 }
             };
-            Assert.Throws<InvalidOperationException>(() => rig.Install());
+            Assert.Throws<SimulatedCrash>(() => rig.Install());
 
             var again = game.Rig();
             Assert.Empty(again.Removal.SavesBackups(game.GameFolder));

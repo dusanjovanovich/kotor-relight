@@ -59,23 +59,18 @@ public sealed class RealDiskTests : IDisposable
         var before = Tree();
         var count = 0;
         rig.Engine.Checkpoint = _ => count++;
-        rig.Install(gameDir: gameFolder);
-        rig.Uninstall(gameDir: gameFolder);
-        Assert.Equal(before, Tree());
+        Assert.Equal(ChangeOutcome.Done, rig.Install(gameDir: gameFolder).Outcome);
         var installSteps = count;
+        rig.Engine.Checkpoint = null;
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall(gameDir: gameFolder).Outcome);
+        Assert.Equal(before, Tree());
+        Assert.True(installSteps >= 8, $"expected at least 8 checkpoints, saw {installSteps}");
 
         for (var crashAt = 0; crashAt < installSteps; crashAt++)
         {
             var seen = 0;
-            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new InvalidOperationException("crash at " + name); } };
-            try
-            {
-                rig.Install(gameDir: gameFolder);
-            }
-            catch (InvalidOperationException)
-            {
-                // the simulated crash
-            }
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash("crash at " + name); } };
+            Assert.Throws<SimulatedCrash>(() => rig.Install(gameDir: gameFolder)); // a refusal (InvalidOperationException) is not a crash
 
             rig.Engine.Checkpoint = null;
             var bink = rig.Reader.ReadBink(gameFolder);

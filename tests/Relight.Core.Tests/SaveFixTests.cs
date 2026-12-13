@@ -23,6 +23,45 @@ public class SaveFixTests
 
     private static string Config(FakeGame game) => game.Files.File.ReadAllText(game.InGame("relight/relight.cfg"));
 
+    /// <summary>relight.cfg after a plain install: everything on, no save-fix line.</summary>
+    private const string Plain = "enabled=1\r\nk1dc=1\r\nmemfix=1\r\n";
+
+    [Fact]
+    public void Wherever_switching_it_on_is_cut_off_the_setting_is_never_on_disk_before_its_copy_of_the_saves()
+    {
+        var count = 0;
+        var probe = WithSaves();
+        var probeRig = probe.Rig();
+        probeRig.Install();
+        probeRig.Engine.Checkpoint = _ => count++;
+        Assert.Equal(ChangeOutcome.Done, probeRig.Engine.Install(Plan(probeRig, SaveFixChoice.On)).Outcome);
+        Assert.True(count >= 4, $"expected at least 4 checkpoints, saw {count}");
+
+        for (var crashAt = 0; crashAt < count; crashAt++)
+        {
+            var game = WithSaves();
+            var rig = game.Rig();
+            rig.Install();
+            var seen = 0;
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
+            var crash = Assert.Throws<SimulatedCrash>(() => rig.Engine.Install(Plan(rig, SaveFixChoice.On)));
+
+            // savefix=1 in the file means the loader may free memory at the next save: the copy must be there, whole.
+            var fresh = game.Rig();
+            var copies = fresh.Removal.SavesBackups(game.GameFolder);
+            if (Config(game).Contains("savefix=1", StringComparison.Ordinal))
+            {
+                var copy = Assert.Single(copies, c => c.EndsWith("-before-save-fix", StringComparison.Ordinal));
+                Assert.Equal("a save", game.Files.File.ReadAllText(game.Files.Path.Combine(copy, "000001 - Game1", "savenfo.res")));
+            }
+
+            // Running the command again finishes it, with the copy.
+            Assert.True(fresh.Engine.Install(Plan(fresh, SaveFixChoice.On)).Outcome == ChangeOutcome.Done, $"crash at '{crash.Message}'");
+            Assert.Equal(Plain + "savefix=1\r\n", Config(game));
+            Assert.Contains(fresh.Removal.SavesBackups(game.GameFolder), c => c.EndsWith("-before-save-fix", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public void A_plain_install_leaves_the_save_fix_off()
     {
@@ -31,7 +70,7 @@ public class SaveFixTests
 
         rig.Install();
 
-        Assert.DoesNotContain("savefix", Config(game), StringComparison.Ordinal);
+        Assert.Equal(Plain, Config(game));
         Assert.Equal(0, rig.Inspector.Inspect(null).Relight.SaveFix);
     }
 
@@ -49,7 +88,7 @@ public class SaveFixTests
         Assert.Empty(observe.Refusals);
         Assert.Contains(observe.Notes, n => n.Contains("only observes", StringComparison.Ordinal));
         rig.Engine.Install(observe);
-        Assert.EndsWith("savefix=2\r\n", Config(game), StringComparison.Ordinal);
+        Assert.Equal(Plain + "savefix=2\r\n", Config(game));
         Assert.Equal(2, rig.Inspector.Inspect(null).Relight.SaveFix);
         Assert.Single(rig.Removal.SavesBackups(game.GameFolder)); // observing needs no second copy
     }
@@ -74,18 +113,19 @@ public class SaveFixTests
 
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
 
-        Assert.EndsWith("savefix=1\r\n", Config(game), StringComparison.Ordinal);
+        Assert.Equal(Plain + "savefix=1\r\n", Config(game));
         var copies = rig.Removal.SavesBackups(game.GameFolder);
         Assert.Equal(2, copies.Count);
         var fresh = Assert.Single(copies, c => c.EndsWith("-before-save-fix", StringComparison.Ordinal));
-        Assert.True(game.Files.File.Exists(game.Files.Path.Combine(fresh, "000002 - Game2", "savenfo.res")));
+        Assert.Equal("a newer save", game.Files.File.ReadAllText(game.Files.Path.Combine(fresh, "000002 - Game2", "savenfo.res")));
+        Assert.Equal("a save", game.Files.File.ReadAllText(game.Files.Path.Combine(fresh, "000001 - Game1", "savenfo.res")));
         Assert.Equal(1, rig.Inspector.Inspect(null).Relight.SaveFix);
 
         // Staying on makes no further copy; a plain install keeps it; off takes the line away.
         Assert.True(Plan(rig, SaveFixChoice.Keep).NothingToDo);
         Assert.Equal(2, rig.Removal.SavesBackups(game.GameFolder).Count);
         rig.Engine.Install(Plan(rig, SaveFixChoice.Off));
-        Assert.DoesNotContain("savefix", Config(game), StringComparison.Ordinal);
+        Assert.Equal(Plain, Config(game));
 
         // And all of it comes out again.
         game.Files.Directory.Delete(game.InGame("saves/000002 - Game2"), recursive: true);

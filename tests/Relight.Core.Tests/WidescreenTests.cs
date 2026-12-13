@@ -113,8 +113,8 @@ public class WidescreenTests
                 var rig = game.Rig();
                 rig.Install(first);
                 var seen = 0;
-                rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new InvalidOperationException(name); } };
-                var crash = Assert.Throws<InvalidOperationException>(() => rig.Install(second));
+                rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
+                var crash = Assert.Throws<SimulatedCrash>(() => rig.Install(second));
 
                 var fresh = game.Rig();
                 var result = fresh.Uninstall();

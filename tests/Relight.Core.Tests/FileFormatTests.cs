@@ -109,10 +109,7 @@ public class FileFormatTests
     public void Pe_reader_reads_the_real_loader_when_it_has_been_built()
     {
         var path = Path.Combine(RepoPaths.Root, "artifacts", "payload", "binkw32.dll");
-        if (!File.Exists(path))
-        {
-            return; // built by eng/native.ps1; eng/verify.ps1 runs that first
-        }
+        Assert.SkipUnless(File.Exists(path), "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
 
         var pe = PeImage.Read(File.ReadAllBytes(path));
 

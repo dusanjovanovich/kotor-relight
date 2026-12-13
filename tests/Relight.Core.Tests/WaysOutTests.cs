@@ -286,7 +286,7 @@ public class WaysOutTests
         var key = game.InGame("swkotor.exe");
 
         rig.Install();
-        Assert.Contains("HIGHDPIAWARE", game.Registry.ReadString(GameFiles.LayersKey, key), StringComparison.Ordinal);
+        Assert.Equal("~ HIGHDPIAWARE", game.Registry.ReadString(GameFiles.LayersKey, key));
         rig.Uninstall();
 
         Assert.Equal(string.Empty, game.Registry.ReadString(GameFiles.LayersKey, key));

@@ -9,23 +9,6 @@ public class ChangeTests
 {
     private const string LayersKey = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
 
-    private sealed class SimulatedCrash : Exception
-    {
-        public SimulatedCrash()
-        {
-        }
-
-        public SimulatedCrash(string at)
-            : base(at)
-        {
-        }
-
-        public SimulatedCrash(string at, Exception inner)
-            : base(at, inner)
-        {
-        }
-    }
-
     [Fact]
     public void Install_puts_every_file_and_setting_in_place()
     {
@@ -239,7 +222,7 @@ public class ChangeTests
 
         Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
 
-        Assert.Contains("V-Sync=2", game.Files.File.ReadAllText(ini), StringComparison.Ordinal);
+        Assert.Equal(FakeGame.Ini.Replace("V-Sync=1", "V-Sync=2", StringComparison.Ordinal), game.Files.File.ReadAllText(ini));
         Assert.Equal("~ WINXPSP3", game.Registry.ReadString(LayersKey, game.InGame("swkotor.exe")));
     }
 
@@ -358,7 +341,7 @@ public class ChangeTests
         Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(CrashFixes: false)).Outcome);
 
         Assert.Equal(FakeDll.RelightLoader(seed: 2), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
-        Assert.Contains("memfix=0", game.Files.File.ReadAllText(game.InGame("relight/relight.cfg")), StringComparison.Ordinal);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\n", game.Files.File.ReadAllText(game.InGame("relight/relight.cfg")));
         Assert.Equal("0", rig.Journals.Read(game.GameFolder)!.Ops.Single(o => o.Key == "V-Sync").Before);
         rig.Uninstall();
         Assert.Equal(before, game.Snapshot());
@@ -454,7 +437,9 @@ public class ChangeTests
         Assert.Contains(result.Problems, p => p.Contains("left in place", StringComparison.Ordinal));
         Assert.Equal(FakeDll.RelightLoader(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
         Assert.NotNull(rig.Journals.Read(game.GameFolder));
-        Assert.True(installed.Count > 0);
+        var expected = new Dictionary<string, string>(installed); // everything as installed, but the file that was deleted
+        expected.Remove(game.InGame("relight/k1-modern-driver-compatibility.asi"));
+        Assert.Equal(expected, game.Snapshot());
     }
 
     [Fact]
