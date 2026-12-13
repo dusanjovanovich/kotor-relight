@@ -86,6 +86,9 @@ their tags are never pushed.
 - A high-DPI setting the user chose in the exe's properties after install (`DPIUNAWARE`,
   `GDIDPISCALING` in place of Relight's `HIGHDPIAWARE`) is left alone by a later install too; it
   used to add `HIGHDPIAWARE` back next to it (H-C35).
+- `status` and `doctor` read `swkotor.ini` with the same reader that install and uninstall use:
+  a comment after a section name no longer hides the section's values, and of two sections with
+  the same name only the first counts, as when Relight writes the file (H-C15).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

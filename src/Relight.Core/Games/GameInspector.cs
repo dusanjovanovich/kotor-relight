@@ -47,7 +47,10 @@ public sealed class GameInspector(
         var components = DetectComponents(folder, profile);
         var iniPath = files.Path.Combine(folder, profile.IniName);
         var iniExists = files.File.Exists(iniPath);
-        var ini = iniExists ? IniDocument.Parse(files.File.ReadAllText(iniPath)) : null;
+        // The one reader of the settings file, the same that writes it (H-C15). A file it would not edit (UTF-16)
+        // shows no values.
+        var iniBytes = iniExists ? files.File.ReadAllBytes(iniPath) : null;
+        var ini = iniBytes is not null && IniEditor.IsPlainText(iniBytes) ? IniEditor.Parse(iniBytes) : null;
         var bink = relight.ReadBink(folder);
         var info = relight.Read(folder, bink);
 

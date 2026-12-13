@@ -1,4 +1,5 @@
 using Relight.Core.Games;
+using Relight.TestKit;
 
 namespace Relight.Core.Tests;
 
@@ -7,7 +8,7 @@ public class ParsingTests
     [Fact]
     public void Ini_reads_values_without_regard_to_case_and_first_one_wins()
     {
-        var ini = IniDocument.Parse("; comment\n[Graphics Options]\r\nWidth=1280\r\nwidth=800\r\nSoft Shadows = 1\r\n[Other]\nWidth=1\n");
+        var ini = IniEditor.Parse(System.Text.Encoding.Latin1.GetBytes("; comment\n[Graphics Options]\r\nWidth=1280\r\nwidth=800\r\nSoft Shadows = 1\r\n[Other]\nWidth=1\n"));
 
         Assert.Equal("1280", ini.Get("graphics options", "WIDTH"));
         Assert.Equal("1", ini.Get("Graphics Options", "Soft Shadows"));
@@ -18,10 +19,34 @@ public class ParsingTests
     [Fact]
     public void Ini_ignores_lines_before_any_section_and_lines_without_equals()
     {
-        var ini = IniDocument.Parse("Width=5\n[A]\njunk\n=x\nKey=\n");
+        var ini = IniEditor.Parse(System.Text.Encoding.Latin1.GetBytes("Width=5\n[A]\njunk\n=x\nKey=\n"));
 
         Assert.Null(ini.Get("A", "Width"));
         Assert.Equal(string.Empty, ini.Get("A", "Key"));
+    }
+
+    [Theory]
+    [InlineData("[Graphics Options]\r\nWidth=1280\r\nHeight=960\r\n", "1280", "960")]
+    [InlineData("[graphics options]\nwidth = 1920 \nHEIGHT=1200", "1920", "1200")]
+    [InlineData("; a comment\n[Graphics Options]\nWidth=1280\nWidth=800\n", "1280", null)]
+    [InlineData("[Graphics Options]\n;Width=640\n#Height=480\nWidth=1024\n", "1024", null)]
+    [InlineData("Width=5\n[Graphics Options]\njunk\n=x\nHeight=\n", null, "")]
+    [InlineData("[Graphics Options] ; saved by hand\r\nWidth=1280\r\n", "1280", null)]
+    [InlineData("[Graphics Options]\nWidth=1280\n[Sound Options]\nEAX=0\n[Graphics Options]\nHeight=960\n", "1280", null)]
+    [InlineData("\u00EF\u00BB\u00BF[Graphics Options]\r\nWidth=1280\r\n", "1280", null)]
+    public void Status_reads_the_settings_file_the_way_install_and_uninstall_do(string ini, string? width, string? height)
+    {
+        // H-C15: one reader of swkotor.ini, the one that writes it: the first section of a name, the first key
+        // in it, a comment after a section name allowed. The last two cases are where the old second reader
+        // differed (it needed ']' last on the line and merged sections of the same name).
+        var game = FakeGame.Create();
+        game.Files.File.WriteAllBytes(game.InGame("swkotor.ini"), System.Text.Encoding.Latin1.GetBytes(ini));
+        var state = game.Rig().Inspector.Inspect(null);
+        var bytes = game.Files.File.ReadAllBytes(game.InGame("swkotor.ini"));
+
+        Assert.Equal(width, state.Settings.Single(s => s.Key == "Width").Value);
+        Assert.Equal(height, state.Settings.Single(s => s.Key == "Height").Value);
+        Assert.Equal(IniEditor.Parse(bytes).Get("Graphics Options", "Width"), state.Settings.Single(s => s.Key == "Width").Value);
     }
 
     [Fact]
