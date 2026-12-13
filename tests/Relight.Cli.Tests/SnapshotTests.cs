@@ -111,6 +111,17 @@ public class SnapshotTests
     [Fact]
     public Task Uninstall_help() => Check("uninstall.help", null, ["uninstall", "--help"]);
 
+    // The help of every other command: pins the whole command-line surface (M5c: one builder per command).
+    [Theory]
+    [InlineData("restore")]
+    [InlineData("verify")]
+    [InlineData("status")]
+    [InlineData("doctor")]
+    [InlineData("run")]
+    [InlineData("report")]
+    [InlineData("about")]
+    public Task Help_of_each_command(string command) => Check(command + ".help", null, [command, "--help"]);
+
     [Fact]
     public Task Uninstall_when_not_installed() => Check("uninstall.nothing", null, ["uninstall", "--yes"]);
 

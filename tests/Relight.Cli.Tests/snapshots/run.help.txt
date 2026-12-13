@@ -1,0 +1,18 @@
+Description:
+  Start the game, wait until it is closed, then show what Relight did in that session (what 'verify' shows). Ctrl+C stops the waiting, never the game.
+
+Usage:
+  Relight.Cli.Tests run [options]
+
+Options:
+  --no-wait            Start the game and return at once, without waiting for it to close.
+  --resolution <size>  Widescreen: one of 1920x1080, 1920x1200, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.
+  --json               Print the result as JSON (for scripts; see docs/json.md).
+  -y, --yes            Do it without asking (needed when there is no terminal).
+  --no-input           Never ask a question; refuse instead.
+  -?, -h, --help       Show help and usage information
+  --game-dir <folder>  Use this game folder instead of looking in Steam.
+  --no-color           Plain text, no colour.
+
+
+--- exit 0

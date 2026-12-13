@@ -1,0 +1,14 @@
+Description:
+  Collect the logs and the state of the game into one zip for a bug report. Names of the user and the PC are replaced. Nothing is sent anywhere.
+
+Usage:
+  Relight.Cli.Tests report [options]
+
+Options:
+  -o, --output <file>  Where to write the zip. Not given: the Desktop, or this folder if there is no Desktop.
+  -?, -h, --help       Show help and usage information
+  --game-dir <folder>  Use this game folder instead of looking in Steam.
+  --no-color           Plain text, no colour.
+
+
+--- exit 0

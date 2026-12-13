@@ -1,0 +1,15 @@
+Description:
+  Version, what is bundled, credits and licences.
+
+Usage:
+  Relight.Cli.Tests about [options]
+
+Options:
+  --json               Print the result as JSON (for scripts; see docs/json.md).
+  --licenses           Print the licence texts of the files Relight installs.
+  -?, -h, --help       Show help and usage information
+  --game-dir <folder>  Use this game folder instead of looking in Steam.
+  --no-color           Plain text, no colour.
+
+
+--- exit 0

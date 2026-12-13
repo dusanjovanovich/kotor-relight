@@ -1,0 +1,14 @@
+Description:
+  Show the game, its exe, other mods and current settings. Changes nothing.
+
+Usage:
+  Relight.Cli.Tests status [options]
+
+Options:
+  --json               Print the result as JSON (for scripts; see docs/json.md).
+  -?, -h, --help       Show help and usage information
+  --game-dir <folder>  Use this game folder instead of looking in Steam.
+  --no-color           Plain text, no colour.
+
+
+--- exit 0

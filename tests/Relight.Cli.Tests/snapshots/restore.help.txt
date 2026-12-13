@@ -1,0 +1,23 @@
+Description:
+  Like uninstall, and also puts the game's settings file back exactly as it was before install.
+
+Usage:
+  Relight.Cli.Tests restore [options]
+
+Options:
+  --purge                              Also remove Relight's own record and logs for this game, so nothing of Relight is left on the PC.
+  --delete-saves-backup                With --purge: also delete the copy of your saves that was made before install.
+  --forget-record                      For when Relight's own record of the install cannot be read: remove Relight's files by recognising them, and set the record aside.
+  --json                               Print the result as JSON (for scripts; see docs/json.md).
+  --dry-run                            Show what would be done, then stop without changing anything.
+  -y, --yes                            Do it without asking (needed when there is no terminal).
+  --no-input                           Never ask a question; refuse instead.
+  --verbosity <quiet|normal|detailed>  How much to print: quiet, normal or detailed (every change with its fingerprints). The short forms q, n, d and the names minimal and diagnostic used by other tools are understood too. [default: normal]
+  -q, --quiet                          The same as --verbosity quiet.
+  -v, --verbose                        The same as --verbosity detailed.
+  -?, -h, --help                       Show help and usage information
+  --game-dir <folder>                  Use this game folder instead of looking in Steam.
+  --no-color                           Plain text, no colour.
+
+
+--- exit 0
