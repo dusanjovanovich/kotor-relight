@@ -62,7 +62,8 @@ Rules for the installer:
 
 - `--save-fix on` is refused on a first install: the leak is to be measured first.
 - (M5c, 2026-12-13, the owner's decision.) `--save-fix on` is refused unless the last start's log
-  shows an observe run over two saves or more with buffers looked at, none handed out again
+  shows an observe run over two saves or more that ended with `exit` (past the log's size limit the
+  counts are written only at exit, so without it the newest may be missing) with buffers looked at, none handed out again
   (`repeats=0`) and none changed (`changed=0`), and Windows' Fault Tolerant Heap is not on for
   `swkotor.exe` (`FaultTolerantHeap` under AppCompatFlags\Layers, for the user or for all users).
   The Fault Tolerant Heap works around heap faults, so an observe run made under it says nothing:

@@ -238,7 +238,8 @@ written, including an older save being overwritten. So ([ADR 0016](adr/0016-fixe
   once, and counts what it sees.
 - **on** is refused on a first install: the game is to be observed first. It is refused too,
   naming what is missing, unless the last start's log shows an observe run over two saves or
-  more with buffers looked at, none handed out again and none changed, and Windows' Fault
+  more that ended with a normal exit (no stale counts: past the log's size limit they are written
+  only at exit) with buffers looked at, none handed out again and none changed, and Windows' Fault
   Tolerant Heap is off for the exe (it can hide the very fault observe looks for; `doctor` warns
   about it). Switching it on makes a
   fresh copy of the saves, `saves-<time>-before-save-fix`, and the plan shows the warning in

@@ -40,6 +40,8 @@ public class SaveFixTests
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=30 repeats=12 changed=0 refused=0\r\n\r\nexit\r\n", null, "the game handed 12 buffer(s) out again")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=3 refused=0\r\n\r\nexit\r\n", null, "3 buffer(s) changed after the game let go of them")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", "~ FaultTolerantHeap", "Windows' Fault Tolerant Heap is on for swkotor.exe")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n", null, "the observe session did not end with a normal exit")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=3 hits=60 distinct=60 repeats=0 changed=0 refused=0\r\nsavefix: log size limit reached; the counts are written once more when the game exits\r\n", null, "the log reached its size limit and the game did not exit normally, so the newest counts are missing")]
     public void Switching_it_on_needs_an_observe_run_over_two_saves_that_saw_nothing_wrong(string? rest, string? flags, string missing)
     {
         // The owner's rule (M5c): on only after observe showed two or more saves, nothing handed out again,
@@ -286,6 +288,7 @@ public class SaveFixTests
     [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 saves=2 hits=42 refused=0 disarmed=0\r\n\r\nexit\r\n", 1, CheckStatus.Pass, "save fix ON: 42 buffer(s) given back")]
     [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=0 saves=1 hits=3 refused=0 disarmed=1 (the function did not behave like free(); nothing more is freed)\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "stopped itself")]
     [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 saves=2 hits=42 refused=0 disarmed=0\r\n", 1, CheckStatus.Warn, "did not end normally with the save fix on")]
+    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=3 hits=60 distinct=60 repeats=0 changed=0 refused=0\r\nsavefix: log size limit reached; the counts are written once more when the game exits\r\n", 2, CheckStatus.Warn, "judge nothing from this session")]
     [InlineData("savefix not applied: 0x006FB7B2 does not look like the game's free()\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "does not look like the game's free()")]
     [InlineData("savefix off\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "was set up but the loader did not report it")]
     public void What_the_loader_wrote_about_the_save_fix_is_read_and_judged(string rest, int mode, CheckStatus status, string says)

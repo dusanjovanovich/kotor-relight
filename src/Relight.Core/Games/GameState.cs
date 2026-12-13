@@ -123,6 +123,13 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// plan resets the guard on it and verify reports it. A method, so it is not part of status --json.
     /// </summary>
     public bool DiedAfterApplying() => Lines.Contains("applying") && !Lines.Contains("healthy") && !Lines.Contains("exit");
+
+    /// <summary>
+    /// The save fix's counts in this log may be old: past the log's size limit the loader writes them only once
+    /// more, when the game exits, and this start has no "exit". The one copy of that rule; verify judges nothing
+    /// from such a session and the install plan does not switch the save fix on from it (final differential review F1).
+    /// </summary>
+    public bool SaveFixCountsStale() => !Lines.Contains("exit") && Lines.Any(l => l.StartsWith("savefix: log size limit reached", StringComparison.Ordinal));
 }
 
 /// <summary>The save fix at the last start of the game (docs/adr/0016).</summary>

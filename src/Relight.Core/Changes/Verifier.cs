@@ -320,8 +320,7 @@ public static class LastRun
         if (run.SaveFix is { } save)
         {
             // Past the log's size limit the loader writes the counts only once more, at exit.
-            var stale = save.Mode is not null && !run.Lines.Contains("exit") && !state.GameRunning
-                && run.Lines.Any(l => l.StartsWith("savefix: log size limit reached", StringComparison.Ordinal));
+            var stale = save.Mode is not null && !state.GameRunning && run.SaveFixCountsStale();
             if (stale)
             {
                 worries.Add("the log reached its size limit and the game did not exit normally, so the save fix's newest counts are missing: judge nothing from this session");

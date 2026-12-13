@@ -228,8 +228,8 @@ The order is fixed on purpose:
    game frees that memory itself: do **not** switch the fix on. If it says one save is not
    enough, or that nothing could be judged, do not switch it on either.
 4. Only after that log has been read: `--save-fix on`. Relight refuses it, and says what is
-   missing, unless the last start's log shows an observe run over two saves or more in which
-   buffers were looked at and none was handed out again or changed, and Windows' Fault Tolerant
+   missing, unless the last start's log shows an observe run over two saves or more, ended by
+   quitting the game normally, in which buffers were looked at and none was handed out again or changed, and Windows' Fault Tolerant
    Heap is off for the game (`doctor` checks that). The plan then shows the warning in full,
    and before anything else Relight copies your saves as they are now to its data folder, as
    `saves-<date>-<time>-before-save-fix`. Only those saves are copied: saves made later, and

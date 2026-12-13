@@ -316,19 +316,31 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
     /// <summary>
     /// What the last start's log lacks before the save fix may be switched on (the owner's rule, M5c): an observe
-    /// run over two saves or more, with buffers really looked at, none handed out again and none changed, and no
-    /// Fault Tolerant Heap on the exe, which can hide the very fault observe looks for (H-K1). Empty: nothing.
+    /// run over two saves or more that ended with "exit", with buffers really looked at, none handed out again and
+    /// none changed, and no Fault Tolerant Heap on the exe, which can hide the very fault observe looks for (H-K1). Empty: nothing.
     /// </summary>
     private List<string> NotYetForOn(GameState state)
     {
         var missing = new List<string>();
-        var run = state.Relight.LastRun.SaveFix;
+        var log = state.Relight.LastRun;
+        var run = log.SaveFix;
         if (run?.Mode != "observe")
         {
             missing.Add("the last start of the game has no observe run in its log");
         }
         else
         {
+            // The counts are written now and then and once more at exit: without "exit" the newest may be missing,
+            // a repeat seen last among them (final differential review F1).
+            if (log.SaveFixCountsStale())
+            {
+                missing.Add("the log reached its size limit and the game did not exit normally, so the newest counts are missing");
+            }
+            else if (!log.Lines.Contains("exit"))
+            {
+                missing.Add("the observe session did not end with a normal exit, so its newest counts may be missing");
+            }
+
             if (run.Saves < 2)
             {
                 missing.Add($"the observe run saw {run.Saves} save(s); at least 2 are needed");
