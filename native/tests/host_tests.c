@@ -462,11 +462,24 @@ static void test_guard_pieces(void)
 static void test_thunk(void)
 {
     u8 t[RL_THUNK_BYTES];
-    static const u8 expect[20] = { 0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x10, 0x8B, 0x4E, 0x0C, 0xFF, 0x56, 0x08, 0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3 };
+    static const u8 expect[26] = {
+        0x53, 0x57, 0x55, 0x56,             /* push ebx / push edi / push ebp / push esi */
+        0x8B, 0xF4,                         /* mov esi,esp */
+        0xFF, 0x76, 0x1C,                   /* push dword [esi+1Ch]  the argument */
+        0x8B, 0x4E, 0x18,                   /* mov ecx,[esi+18h]     the object */
+        0xFF, 0x56, 0x14,                   /* call dword [esi+14h]  the function */
+        0x8B, 0xC6, 0x2B, 0xC4,             /* mov eax,esi / sub eax,esp */
+        0x8B, 0xE6,                         /* mov esp,esi */
+        0x5E, 0x5D, 0x5F, 0x5B, 0xC3,       /* pop esi / pop ebp / pop edi / pop ebx / ret */
+    };
     rl_build_call_thunk(t);
-    CHECK("the call thunk, byte for byte", memcmp(t, expect, 20) == 0);
-    CHECK("it saves and restores the one register it uses, and returns plainly", t[0] == 0x56 && t[18] == 0x5E && t[19] == 0xC3);
-    CHECK("the stack is put back after the difference was taken", t[12] == 0x8B && t[13] == 0xC6 && t[14] == 0x2B && t[16] == 0x8B && t[17] == 0xE6);
+    CHECK("the call thunk, byte for byte", RL_THUNK_BYTES == 26 && memcmp(t, expect, 26) == 0);
+    /* Finding H-N15: a function that is not what the notes say may also change EBX, EDI or EBP,
+     * which the C code that called the thunk keeps its own values in. */
+    CHECK("it saves every register a C caller relies on, and puts them back in reverse order",
+        t[0] == 0x53 && t[1] == 0x57 && t[2] == 0x55 && t[3] == 0x56 && t[21] == 0x5E && t[22] == 0x5D && t[23] == 0x5F && t[24] == 0x5B && t[25] == 0xC3);
+    CHECK("the arguments are found above the four saved registers and the return address", t[8] == 4 * 4 + 4 + 8 && t[11] == 4 * 4 + 4 + 4 && t[14] == 4 * 4 + 4);
+    CHECK("the stack is put back after the difference was taken", t[15] == 0x8B && t[16] == 0xC6 && t[17] == 0x2B && t[19] == 0x8B && t[20] == 0xE6);
 }
 
 static void test_cfg_ui(void)
@@ -1109,11 +1122,20 @@ static void test_savefix(void)
 static void test_cdecl_thunk(void)
 {
     u8 t[RL_CDECL_THUNK_BYTES];
-    static const u8 expect[17] = { 0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x0C, 0xFF, 0x56, 0x08, 0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3 };
+    static const u8 expect[23] = {
+        0x53, 0x57, 0x55, 0x56,             /* push ebx / push edi / push ebp / push esi */
+        0x8B, 0xF4,                         /* mov esi,esp */
+        0xFF, 0x76, 0x18,                   /* push dword [esi+18h]  the argument */
+        0xFF, 0x56, 0x14,                   /* call dword [esi+14h]  the function */
+        0x8B, 0xC6, 0x2B, 0xC4,             /* mov eax,esi / sub eax,esp */
+        0x8B, 0xE6,                         /* mov esp,esi */
+        0x5E, 0x5D, 0x5F, 0x5B, 0xC3,       /* pop esi / pop ebp / pop edi / pop ebx / ret */
+    };
     rl_build_cdecl_thunk(t);
-    CHECK("the C-call thunk, byte for byte", memcmp(t, expect, 17) == 0);
-    CHECK("it pushes the argument found above the function, calls the function, and returns plainly", t[5] == 0x0C && t[8] == 0x08 && t[16] == 0xC3);
-    CHECK("it differs from the member-call thunk only where it must (no object in ECX)", t[3] == 0xFF && t[4] == 0x76 && t[6] == 0xFF && t[7] == 0x56);
+    CHECK("the C-call thunk, byte for byte", RL_CDECL_THUNK_BYTES == 23 && memcmp(t, expect, 23) == 0);
+    CHECK("it pushes the argument found above the function, calls the function, and returns plainly", t[8] == 4 * 4 + 4 + 4 && t[11] == 4 * 4 + 4 && t[22] == 0xC3);
+    CHECK("it saves and restores EBX, EDI, EBP and ESI like the member-call thunk", memcmp(t, expect, 6) == 0 && memcmp(t + 18, expect + 18, 5) == 0);
+    CHECK("it differs from the member-call thunk only where it must (no object in ECX)", t[6] == 0xFF && t[7] == 0x76 && t[9] == 0xFF && t[10] == 0x56);
 }
 
 static void test_ini_size(void)

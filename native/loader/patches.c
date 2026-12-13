@@ -240,39 +240,45 @@ static void put32(u8 *at, u32 value)
     at[3] = (u8)(value >> 24);
 }
 
+/* Both thunks below call a function of the game's that the notes describe but nothing here can
+ * prove. They put the stack back themselves, and they also save and restore every register the
+ * C code that calls them keeps its own values in (EBX, ESI, EDI, EBP): a function that is not
+ * what the notes say may change those, and the caller would then go on with wrong values
+ * (finding H-N15). They rely on the function keeping ESI, as every x86 calling convention
+ * requires; one that does not cannot be survived from here. */
 void rl_build_call_thunk(u8 *buf)
 {
-    /*   56          push esi
-     *   8B F4       mov  esi, esp          ; remember the stack
-     *   FF 76 10    push dword [esi+16]    ; the argument
-     *   8B 4E 0C    mov  ecx, [esi+12]     ; the object
-     *   FF 56 08    call dword [esi+8]     ; the game's function
-     *   8B C6       mov  eax, esi
-     *   2B C4       sub  eax, esp          ; 0 if it took exactly its one argument off
-     *   8B E6       mov  esp, esi          ; whatever it did, the stack is ours again
-     *   5E          pop  esi
-     *   C3          ret */
+    /*   53 57 55 56   push ebx / push edi / push ebp / push esi
+     *   8B F4         mov  esi, esp          ; remember the stack: [esi+14h] function, +18h object, +1Ch argument
+     *   FF 76 1C      push dword [esi+1Ch]   ; the argument
+     *   8B 4E 18      mov  ecx, [esi+18h]    ; the object
+     *   FF 56 14      call dword [esi+14h]   ; the game's function
+     *   8B C6         mov  eax, esi
+     *   2B C4         sub  eax, esp          ; 0 if it took exactly its one argument off
+     *   8B E6         mov  esp, esi          ; whatever it did, the stack is ours again
+     *   5E 5D 5F 5B   pop esi / pop ebp / pop edi / pop ebx
+     *   C3            ret */
     static const u8 code[RL_THUNK_BYTES] = {
-        0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x10, 0x8B, 0x4E, 0x0C, 0xFF, 0x56, 0x08,
-        0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3, 0x90, 0x90,
+        0x53, 0x57, 0x55, 0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x1C, 0x8B, 0x4E, 0x18, 0xFF, 0x56, 0x14,
+        0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0x5D, 0x5F, 0x5B, 0xC3,
     };
     rl_copy(buf, code, RL_THUNK_BYTES);
 }
 
 void rl_build_cdecl_thunk(u8 *buf)
 {
-    /*   56          push esi
-     *   8B F4       mov  esi, esp          ; remember the stack
-     *   FF 76 0C    push dword [esi+12]    ; the argument
-     *   FF 56 08    call dword [esi+8]     ; the game's function
-     *   8B C6       mov  eax, esi
-     *   2B C4       sub  eax, esp          ; 4 if it left its one argument for us to remove
-     *   8B E6       mov  esp, esi          ; whatever it did, the stack is ours again
-     *   5E          pop  esi
-     *   C3          ret */
+    /*   53 57 55 56   push ebx / push edi / push ebp / push esi
+     *   8B F4         mov  esi, esp          ; remember the stack: [esi+14h] function, +18h argument
+     *   FF 76 18      push dword [esi+18h]   ; the argument
+     *   FF 56 14      call dword [esi+14h]   ; the game's function
+     *   8B C6         mov  eax, esi
+     *   2B C4         sub  eax, esp          ; 4 if it left its one argument for us to remove
+     *   8B E6         mov  esp, esi          ; whatever it did, the stack is ours again
+     *   5E 5D 5F 5B   pop esi / pop ebp / pop edi / pop ebx
+     *   C3            ret */
     static const u8 code[RL_CDECL_THUNK_BYTES] = {
-        0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x0C, 0xFF, 0x56, 0x08,
-        0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0xC3, 0x90,
+        0x53, 0x57, 0x55, 0x56, 0x8B, 0xF4, 0xFF, 0x76, 0x18, 0xFF, 0x56, 0x14,
+        0x8B, 0xC6, 0x2B, 0xC4, 0x8B, 0xE6, 0x5E, 0x5D, 0x5F, 0x5B, 0xC3,
     };
     rl_copy(buf, code, RL_CDECL_THUNK_BYTES);
 }

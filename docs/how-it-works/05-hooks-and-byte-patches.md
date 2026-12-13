@@ -363,9 +363,10 @@ therefore builds its own version in two modes, both off by default
         on      (savefix=1): free ESI only if it is not null, 8-aligned, outside the game's
                              image, not within 1 MB of the stack, and readable. The call goes
                              through a small generated thunk:
-                               56 8B F4 FF 76 0C FF 56 08 8B C6 2B C4 8B E6 5E C3
-                             which puts the stack back itself and returns how many bytes the
-                             function left on it. A one-argument C function leaves 4; anything
+                               53 57 55 56 8B F4 FF 76 18 FF 56 14
+                               8B C6 2B C4 8B E6 5E 5D 5F 5B C3
+                             which puts the stack and EBX, EDI, EBP, ESI back itself and returns
+                             how many bytes the function left on it. A one-argument C function leaves 4; anything
                              else switches the fix off for the rest of the run ("disarmed").
 ```
 

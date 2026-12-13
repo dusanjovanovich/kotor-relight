@@ -26,8 +26,10 @@ u32 rl_ui_thread(void)
 
 /* The game's "set rectangle" is a member function: the object in ECX, one argument on the
  * stack, removed by the function itself. So say the notes. It is called through a few bytes of
- * generated code (rl_build_call_thunk) that put the stack back themselves and report whether
- * the function took off what was expected, so a wrong note here cannot derail the game. */
+ * generated code (rl_build_call_thunk) that put the stack and the registers our C code relies on
+ * back themselves and report whether the function took off what was expected, so a wrong
+ * address or calling convention in the notes is noticed and survived (it still runs that
+ * function once). */
 static u32 call_thunk;
 
 int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
