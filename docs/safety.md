@@ -375,10 +375,11 @@ before the save fix was switched on, if it ever was), Relight's own logs and cra
 record set aside by `--forget-record`. The output says where they are. The copies stay because a
 copy of someone's saves is not Relight's to delete unasked.
 
-`--purge` also removes Relight's record and logs for the game. `--delete-saves-backup`, which
+`--purge` also removes Relight's record and logs for the game, but never a record set aside by
+`--forget-record` (rule 4a): the plan says it is kept and where. `--delete-saves-backup`, which
 is only accepted together with `--purge`, also deletes those copies of the saves. Both are shown
 as steps of the plan and need the same yes as every change. After both, nothing of Relight is
-left for the game. The tool's own daily logs go last, as a step of the same plan, once no game
+left for the game, apart from a record set aside. The tool's own daily logs go last, as a step of the same plan, once no game
 is on record any more: only files named `relight-*.log` and `crash-*.txt` in its `logs` folder are deleted, and a
 folder is removed only if it is then empty, so anything else found there is left alone. This
 happens while the command still holds its lock; the data folder itself, which holds the lock's

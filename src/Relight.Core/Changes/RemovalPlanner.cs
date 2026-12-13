@@ -23,6 +23,9 @@ public sealed record RemovalOptions(bool RestoreSettingsFile, bool Purge = false
 /// <param name="LeavesNothing">True when, after this, nothing of Relight is left for this game: purge, and no saves copy kept.</param>
 public sealed record RemovalPlan(Journal? Journal, IReadOnlyList<PlanStep> Steps, IReadOnlyList<string> Notes, IReadOnlyList<string> Refusals, bool Orphan, bool DataOnly, string? GamePath, bool LeavesNothing = false, bool RecordSetAside = false)
 {
+    /// <summary>With purge: what of Relight's stays for this game ("the copy of your saves", "the record set aside").</summary>
+    public IReadOnlyList<string> Kept { get; init; } = [];
+
     /// <summary>True when there is nothing installed and nothing to clean up.</summary>
     public bool NothingToDo => Journal is null && !DataOnly && Refusals.Count == 0;
 }
@@ -163,7 +166,24 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             notes.Add("Relight's own logs stay in its data folder. 'relight uninstall --purge' removes them as well.");
         }
 
-        return new RemovalPlan(journal, steps, notes, refusals, orphan, dataOnly, game, options.Purge && (options.DeleteSavesBackup || saves.Count == 0), recordSetAside);
+        // A record set aside by --forget-record is never deleted, not even by purge (rule 4a, H-C21).
+        var asides = files.Directory.Exists(folder) ? files.Directory.EnumerateFiles(folder, ChangeEngine.SetAsidePattern).ToList() : [];
+        List<string> kept = [];
+        if (options.Purge)
+        {
+            if (saves.Count > 0 && !options.DeleteSavesBackup)
+            {
+                kept.Add("the copy of your saves");
+            }
+
+            if (asides.Count > 0 || recordSetAside)
+            {
+                kept.Add("the record set aside");
+                notes.Add($"A record set aside by --forget-record is kept: Relight never deletes one. It is in {folder}; delete it yourself once you no longer need it.");
+            }
+        }
+
+        return new RemovalPlan(journal, steps, notes, refusals, orphan, dataOnly, game, options.Purge && kept.Count == 0, recordSetAside) { Kept = kept };
     }
 
     /// <summary>The copies of the saves folder kept for a game, oldest first.</summary>

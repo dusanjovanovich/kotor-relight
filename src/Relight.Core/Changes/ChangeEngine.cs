@@ -266,6 +266,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         return new ChangeResult(ChangeOutcome.Done, done, []);
     }
 
+    /// <summary>The names of records set aside by --forget-record (journal.set-aside-time.json).</summary>
+    public const string SetAsidePattern = "journal.set-aside-*.json";
+
     /// <summary>
     /// Removes Relight's data for one game: the record, the two file backups and anything else in
     /// its folder. The copies of the saves are kept unless <paramref name="deleteSavesBackup"/> is set.
@@ -288,9 +291,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             {
                 foreach (var entry in files.Directory.EnumerateFileSystemEntries(folder).ToList())
                 {
-                    if (string.Equals(entry, backups, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(entry, backups, StringComparison.OrdinalIgnoreCase)
+                        || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(SetAsidePattern, files.Path.GetFileName(entry)))
                     {
-                        continue;
+                        continue; // the backups below; a record set aside is never deleted (rule 4a, H-C21)
                     }
 
                     DeleteEntry(entry);
@@ -322,7 +326,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     }
                 }
 
-                done.Add(files.Directory.Exists(folder) ? $"Removed Relight's record and logs for this game; the copy of your saves stays in {backups}" : "Removed Relight's data folder for this game");
+                done.Add(!files.Directory.Exists(folder) ? "Removed Relight's data folder for this game"
+                    : files.Directory.Exists(backups) ? $"Removed Relight's record and logs for this game; the copy of your saves stays in {backups}"
+                    : $"Removed Relight's record and logs for this game; the record set aside stays in {folder}");
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

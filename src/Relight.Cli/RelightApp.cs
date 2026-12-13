@@ -264,7 +264,7 @@ public static class RelightApp
                 {
                     var state = inspector.Inspect(parsed.GetValue(gameDir));
                     plan = services.GetRequiredService<RemovalPlanner>().Plan(state, options, host.Version);
-                    var left = plan.LeavesNothing ? " Nothing of Relight is left for this game." : options.Purge ? " Only the copy of your saves is kept." : string.Empty;
+                    var left = plan.LeavesNothing ? " Nothing of Relight is left for this game." : options.Purge && plan.Kept.Count > 0 ? $" Only {string.Join(" and ", plan.Kept)} {(plan.Kept.Count == 1 ? "is" : "are")} kept." : string.Empty;
                     return new Proposal(
                         restore ? "Restore" : "Uninstall",
                         state.Location.Path,

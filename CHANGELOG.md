@@ -78,6 +78,9 @@ their tags are never pushed.
   the command, as a changed file already did (H-C32).
 - `RELIGHT_HOME` set to a drive's root or the user's home folder is refused (exit 1, with the
   reason); it moves the data folder that purge and tidy delete in (H-C22).
+- `--purge` (also with `--forget-record`) keeps a record set aside as
+  `journal.set-aside-<time>.json`, as rule 4a promises; the plan says it is kept and where, and no
+  longer says "nothing of Relight is left" (H-C21).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

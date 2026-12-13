@@ -134,6 +134,37 @@ public class WaysOutTests
     }
 
     [Fact]
+    public void Purge_keeps_a_record_set_aside_and_says_so()
+    {
+        // H-C21 (rule 4a: a record set aside is never deleted): --forget-record --purge --delete-saves-backup.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllText(JournalPath(game), "{ not json");
+        var options = new RemovalOptions(false, Purge: true, DeleteSavesBackup: true, ForgetRecord: true);
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), options, "t");
+        Assert.Empty(plan.Refusals);
+        Assert.False(plan.LeavesNothing);
+        Assert.Equal(["the record set aside"], plan.Kept);
+        Assert.Contains(plan.Notes, n => n.Contains("set aside", StringComparison.Ordinal) && n.Contains("kept", StringComparison.Ordinal));
+        rig.Journals.SetAside(plan.GamePath!, "stamp");
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Remove(plan.Journal!, false).Outcome);
+        var purged = rig.Engine.Purge(plan.GamePath!, deleteSavesBackup: true);
+
+        Assert.Equal(ChangeOutcome.Done, purged.Outcome);
+        Assert.Single(game.Files.AllFiles, f => f.Contains("journal.set-aside-stamp.json", StringComparison.Ordinal));
+        Assert.Empty(rig.Removal.SavesBackups(game.GameFolder));
+        Assert.DoesNotContain(purged.Done, d => d.Contains("copy of your saves stays", StringComparison.Ordinal));
+
+        // Asked again, purge still keeps it, and says so.
+        var again = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false, Purge: true, DeleteSavesBackup: true), "t");
+        Assert.False(again.LeavesNothing);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Purge(game.GameFolder, deleteSavesBackup: true).Outcome);
+        Assert.Single(game.Files.AllFiles, f => f.Contains("journal.set-aside-stamp.json", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_record_from_a_newer_relight_is_called_that_even_when_this_one_cannot_parse_it()
     {
         var game = FakeGame.Create();
