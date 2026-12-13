@@ -1,0 +1,94 @@
+using System.Globalization;
+
+namespace Relight.Core.Changes;
+
+/// <summary>
+/// The loader's settings file (relight\relight.cfg) as the loader itself understands it. This is
+/// the C# twin of native/loader/cfg.c; the files in tests/contract/cfg are read by the tests of
+/// both, so the two cannot drift apart unnoticed.
+///
+/// The file is settings, not a pinned file: the guide tells people to edit it to switch parts
+/// off. What counts is what the loader will do with it.
+/// </summary>
+/// <param name="Enabled">The master switch.</param>
+/// <param name="GraphicsFix">Load the graphics fix.</param>
+/// <param name="CrashFixes">Apply the crash guards.</param>
+/// <param name="Wide">The widescreen size in effect, or null.</param>
+/// <param name="InterfaceScale">The interface scale in effect (2 or 4), or 0.</param>
+/// <param name="Ignored">What the file asks for and the loader will not do, in words.</param>
+/// <param name="Unknown">Lines that are not settings the loader knows.</param>
+public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixes, ScreenSize? Wide, int InterfaceScale, IReadOnlyList<string> Ignored, IReadOnlyList<string> Unknown)
+{
+    private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "uifonts", "uirows"];
+    private static readonly string[] Numbers = ["width", "height", "ui"];
+
+    /// <summary>True when the file holds only settings the loader knows and will honour as written.</summary>
+    public bool Sound => Ignored.Count == 0 && Unknown.Count == 0;
+
+    /// <summary>What the loader will do, as the plan and status word it.</summary>
+    public string Describe() =>
+        !Enabled ? "switched off (enabled is not 1)"
+        : $"graphics fix {(GraphicsFix ? "on" : "off")}, crash fixes {(CrashFixes ? "on" : "off")}, widescreen {Wide?.ToString() ?? "off"}, interface {(InterfaceScale == 0 ? "original size" : "x" + InterfaceScale.ToString(CultureInfo.InvariantCulture))}";
+
+    /// <summary>Reads the file's text the way the loader does: line by line, the last value of a key wins.</summary>
+    public static LoaderConfig Parse(string text)
+    {
+        var on = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var number = new Dictionary<string, int>(StringComparer.Ordinal);
+        var unknown = new List<string>();
+        foreach (var raw in text.TrimStart('﻿').Split('\n'))
+        {
+            var line = raw.TrimEnd('\r', ' ', '\t');
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            var equals = line.IndexOf('=', StringComparison.Ordinal);
+            var key = equals < 0 ? line : line[..equals];
+            var value = equals < 0 ? string.Empty : line[(equals + 1)..];
+            if (Switches.Contains(key, StringComparer.Ordinal))
+            {
+                on[key] = value == "1"; // exactly "1" is on; anything else is off
+            }
+            else if (Numbers.Contains(key, StringComparer.Ordinal))
+            {
+                // Up to five digits, as in the loader; anything else is no number.
+                number[key] = value.Length is > 0 and <= 5 && value.All(char.IsAsciiDigit) ? int.Parse(value, CultureInfo.InvariantCulture) : 0;
+            }
+            else
+            {
+                unknown.Add(line.Length > 40 ? line[..40] + "..." : line);
+            }
+        }
+
+        bool On(string key) => on.GetValueOrDefault(key);
+        var ignored = new List<string>();
+        var width = number.GetValueOrDefault("width");
+        var height = number.GetValueOrDefault("height");
+        ScreenSize? wide = new ScreenSize(width, height);
+        if (!wide.IsAllowed)
+        {
+            if (width != 0 || height != 0)
+            {
+                ignored.Add($"width={width} and height={height} are not a size Relight sets: widescreen stays off");
+            }
+
+            wide = null;
+        }
+
+        var scale = number.GetValueOrDefault("ui");
+        if (scale != 0 && (wide is null || scale != wide.InterfaceScale))
+        {
+            ignored.Add(wide is null ? $"ui={scale} needs a widescreen size: the interface keeps its original size" : $"ui={scale} does not go with {wide} (that size takes ui={wide.InterfaceScale}): the interface keeps its original size");
+            scale = 0;
+        }
+
+        if (scale == 0 && (On("uifonts") || On("uirows")))
+        {
+            ignored.Add("uifonts and uirows do nothing without ui");
+        }
+
+        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown);
+    }
+}

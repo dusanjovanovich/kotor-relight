@@ -123,12 +123,30 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         }
 
         var problems = new List<string>();
+        var notes = new List<string>();
         var reverted = false;
+        var config = ReadConfig(gamePath);
         foreach (var op in journal.Ops.Where(o => o.Kind == OpKind.File))
         {
             var state = StateOf(journal, op);
             if (state == OpState.After)
             {
+                continue;
+            }
+
+            if (op.Target == GameFiles.Config && config is not null)
+            {
+                // The settings file is meant to be edited. What matters is what the loader makes of it.
+                if (config.Sound)
+                {
+                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}. 'relight install' keeps that.");
+                }
+                else
+                {
+                    problems.AddRange(config.Ignored.Select(i => $"{GameFiles.Config.Replace('/', '\\')}: {i}."));
+                    problems.AddRange(config.Unknown.Select(u => $"{GameFiles.Config.Replace('/', '\\')}: the loader does not know the line \"{u}\"."));
+                }
+
                 continue;
             }
 
@@ -141,11 +159,30 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
             problems.Add(files.File.Exists(InGame(gamePath, op.Target)) ? $"{op.Target} has been changed." : $"{op.Target} is missing.");
         }
 
-        var size = WideOf(journal)?.ToString();
-        var scale = ConfiguredScale(gamePath);
-        return problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size, scale)
+        // What is in effect is what the settings file says; the record only says what install wrote.
+        var size = (config is null ? WideOf(journal) : config.Wide)?.ToString();
+        var scale = config?.InterfaceScale ?? 0;
+        if (config is { Enabled: false })
+        {
+            notes.Add("Relight is switched off in its settings file (enabled is not 1): the game starts as if Relight were not there. 'relight install' switches it back on.");
+        }
+
+        if (config is not null && WideOf(journal) is { } recorded && config.Wide != recorded && config.Sound)
+        {
+            notes.Add($"The game's settings were set up for {recorded}, but the loader's settings file says {config.Wide?.ToString() ?? "no widescreen"}: the game will fall back to a small 4:3 picture. 'relight install --resolution {recorded}' puts the two in step.");
+        }
+
+        return (problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size, scale)
             : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder, size, scale)
-            : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size, scale);
+            : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size, scale)) with
+        { Notes = notes };
+    }
+
+    /// <summary>The loader's settings file in the game folder as the loader will read it, or null if there is none.</summary>
+    public LoaderConfig? ReadConfig(string gamePath)
+    {
+        var path = InGame(gamePath, GameFiles.Config);
+        return files.File.Exists(path) ? LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(files.File.ReadAllBytes(path))) : null;
     }
 
     /// <summary>The widescreen size a journal was set up for: it records Width and Height only then.</summary>
@@ -156,18 +193,8 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         return width is null || height is null ? null : ScreenSize.Parse($"{width}x{height}");
     }
 
-    /// <summary>The interface scale in the loader's settings file in the game folder (2 or 4), or 0.</summary>
-    public int ConfiguredScale(string gamePath)
-    {
-        var path = InGame(gamePath, GameFiles.Config);
-        if (!files.File.Exists(path))
-        {
-            return 0;
-        }
-
-        var line = ReadLines(path).LastOrDefault(l => l.StartsWith("ui=", StringComparison.Ordinal)); // the loader takes the last one too
-        return line is "ui=2" ? 2 : line is "ui=4" ? 4 : 0;
-    }
+    /// <summary>The interface scale in effect according to the loader's settings file (2 or 4), or 0.</summary>
+    public int ConfiguredScale(string gamePath) => ReadConfig(gamePath)?.InterfaceScale ?? 0;
 
     /// <summary>The size the game had before an install switched widescreen on, if the journal records one.</summary>
     public static ScreenSize? BeforeWide(Journal? journal)

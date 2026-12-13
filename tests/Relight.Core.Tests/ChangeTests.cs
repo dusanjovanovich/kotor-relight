@@ -297,13 +297,13 @@ public class ChangeTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install();
-        game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), "enabled=0\r\n");
+        game.Files.File.WriteAllText(game.InGame("relight/LICENSES.txt"), "someone's own notes");
 
         Assert.Equal(RelightStatus.Damaged, rig.Inspector.Inspect(null).Relight.Status);
         var result = rig.Uninstall();
 
         Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
-        Assert.Contains(result.Problems, p => p.Contains("relight/relight.cfg", StringComparison.Ordinal));
+        Assert.Contains(result.Problems, p => p.Contains("relight/LICENSES.txt", StringComparison.Ordinal));
         Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
         Assert.NotNull(rig.Journals.Read(game.GameFolder)); // kept, so it can be retried
     }

@@ -5,8 +5,10 @@ Usage:
   Relight.Cli.Tests install [options]
 
 Options:
-  --without-graphics-fix               Install with the graphics fix switched off.
-  --without-crash-fixes                Install with the crash fixes switched off.
+  --graphics-fix <on|off>              The graphics fix for current drivers: 'on' or 'off'. Not given: keep what is set up (on for a first install).
+  --crash-fixes <on|off>               The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).
+  --without-graphics-fix               The same as --graphics-fix off.
+  --without-crash-fixes                The same as --crash-fixes off.
   --resolution <size>                  Widescreen: 'native' (the screen's size now), a size such as 1920x1200, or 'off'. Not given: keep what is set up.
   --ui-scale <auto|off>                EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by a whole number for the screen size (needs --resolution); other screens will look mismatched. 'off' keeps the original size. Not given: keep what is set up.
   --json                               Print the result as JSON (for scripts; see docs/json.md).

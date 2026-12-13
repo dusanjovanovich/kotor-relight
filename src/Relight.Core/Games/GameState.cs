@@ -129,7 +129,11 @@ public sealed record InterfaceRun(int Scale, bool Fonts, bool Rows, bool Switche
 /// <param name="DataFolder">Where the journal and backups for this game are.</param>
 /// <param name="Wide">The widescreen size this install was set up for, as "1920x1200"; null when widescreen is off.</param>
 /// <param name="InterfaceScale">The interface scale this install was set up for (2 or 4); 0 when the scaler is off.</param>
-public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder, string? Wide = null, int InterfaceScale = 0);
+public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder, string? Wide = null, int InterfaceScale = 0)
+{
+    /// <summary>Things worth knowing that are not problems, such as settings changed by hand.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}
 
 /// <summary>The main screen, as far as it can be read.</summary>
 /// <param name="Current">How it is driven now.</param>

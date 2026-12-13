@@ -540,7 +540,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     break;
                 }
 
-                if (state == OpState.Other && !reader.IsOurs(journal, op))
+                if (state == OpState.Other && !reader.IsOurs(journal, op) && op.Target != GameFiles.Config)
                 {
                     problems.Add($"{op.Target} was changed after install. It was left in place.");
                     break;

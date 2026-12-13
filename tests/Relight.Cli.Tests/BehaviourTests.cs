@@ -257,10 +257,10 @@ public class BehaviourTests
 
         var changed = FakeGame.Create();
         changed.Rig().Install();
-        await changed.Files.File.WriteAllTextAsync(changed.InGame("relight/relight.cfg"), "enabled=0\r\n", TestContext.Current.CancellationToken);
+        await changed.Files.File.WriteAllTextAsync(changed.InGame("relight/LICENSES.txt"), "someone's own notes", TestContext.Current.CancellationToken);
         var result = await CliRunner.Run(changed, ["uninstall", "--yes"]);
         Assert.Equal(4, result.ExitCode);
-        Assert.Contains("relight/relight.cfg was changed after install", result.Out, StringComparison.Ordinal);
+        Assert.Contains("relight/LICENSES.txt was changed after install", result.Out, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -576,5 +576,54 @@ public class BehaviourTests
 
         Assert.Equal(70, result.ExitCode);
         Assert.Contains("Press Enter to close this window", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Editing_the_settings_file_as_the_guide_says_is_not_damage_and_install_keeps_it()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        var cfg = game.InGame("relight/relight.cfg");
+        await game.Files.File.WriteAllTextAsync(cfg, "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", TestContext.Current.CancellationToken);
+
+        var status = await CliRunner.Run(game, ["status"]);
+        Assert.Contains("edited by hand", status.Out, StringComparison.Ordinal);
+        Assert.Contains("graphics fix off", status.Out, StringComparison.Ordinal);
+        Assert.Equal(0, (await CliRunner.Run(game, ["verify"])).ExitCode is 0 or 1 ? 0 : 1); // verify may fail on "not started yet", never on the edit
+        Assert.DoesNotContain("has been changed", (await CliRunner.Run(game, ["verify"])).Out, StringComparison.Ordinal);
+
+        // A plain install (the advice after a crash-guard stop) keeps the hand-set switch.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", await game.Files.File.ReadAllTextAsync(cfg, TestContext.Current.CancellationToken));
+
+        // Naming the part sets it.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "on", "--crash-fixes", "off"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\n", await game.Files.File.ReadAllTextAsync(cfg, TestContext.Current.CancellationToken));
+        Assert.Equal(2, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "on", "--without-graphics-fix"])).ExitCode);
+        Assert.Equal(2, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "maybe"])).ExitCode);
+
+        // Switched off by hand: said plainly; uninstall still leaves the PC as it was.
+        await game.Files.File.WriteAllTextAsync(cfg, "enabled=0\r\n", TestContext.Current.CancellationToken);
+        Assert.Contains("switched off in its settings file", (await CliRunner.Run(game, ["status"])).Out, StringComparison.Ordinal);
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--purge", "--delete-saves-backup", "--yes"])).ExitCode);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public async Task A_settings_file_asking_for_what_the_loader_will_not_do_is_reported_by_name()
+    {
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--resolution", "1920x1200"])).ExitCode);
+        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nui=4\r\nturbo=1\r\n", TestContext.Current.CancellationToken);
+
+        var verify = await CliRunner.Run(game, ["verify", "--json"]); // JSON: the text view wraps long lines
+
+        Assert.Equal(1, verify.ExitCode);
+        Assert.Contains("width=2560 and height=1440 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
+        Assert.Contains("ui=4 needs a widescreen size", verify.Out, StringComparison.Ordinal);
+        Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode); // repair
+        Assert.Contains("width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 }

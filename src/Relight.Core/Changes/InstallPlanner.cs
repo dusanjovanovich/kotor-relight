@@ -35,12 +35,12 @@ public enum InterfaceChoice
 }
 
 /// <summary>Which parts to switch on.</summary>
-/// <param name="GraphicsFix">Synchro's graphics fix.</param>
-/// <param name="CrashFixes">The four crash guards.</param>
+/// <param name="GraphicsFix">Synchro's graphics fix. Null: keep what is set up now (on for a first install).</param>
+/// <param name="CrashFixes">The four crash guards. Null: keep what is set up now (on for a first install).</param>
 /// <param name="Resolution">What to do about the screen size.</param>
 /// <param name="Size">The size, for <see cref="ResolutionChoice.Exact"/>.</param>
 /// <param name="Interface">What to do about the size of menus and text.</param>
-public sealed record InstallOptions(bool GraphicsFix = true, bool CrashFixes = true, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep);
+public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep);
 
 /// <summary>One line of a plan, as shown to the user.</summary>
 /// <param name="Text">What will be done.</param>
@@ -157,7 +157,17 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             notes.RemoveAll(n => n.Contains("small and centred", StringComparison.Ordinal)); // said better by the interface note
         }
 
-        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(options.GraphicsFix, options.CrashFixes, wide, scaled));
+        // A switch that was not named keeps its present value, hand-set or not: running a plain
+        // 'relight install' (the advice after a crash-guard stop) must not switch a part back on.
+        var present = existing is null ? null : reader.ReadConfig(game);
+        var graphicsFix = options.GraphicsFix ?? present?.GraphicsFix ?? true;
+        var crashFixes = options.CrashFixes ?? present?.CrashFixes ?? true;
+        if (present is { Enabled: false })
+        {
+            notes.Add("Relight was switched off in its settings file (enabled was not 1). This install switches it on again.");
+        }
+
+        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(graphicsFix, crashFixes, wide, scaled));
         var licences = Encoding.UTF8.GetBytes(payload.Licences);
         var content = new Dictionary<string, byte[]> { [GameFiles.Config] = config, [GameFiles.Licences] = licences };
         var loader = payload.Items.Single(i => i.Id == "loader");
@@ -181,7 +191,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         AddFile(GameFiles.Fix, fix.Sha256, $"Add {GameFiles.Fix.Replace('/', '\\')}  ({fix.Name} {fix.Version}, unmodified)");
-        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(options.GraphicsFix)}, crash fixes {OnOff(options.CrashFixes)}, widescreen {wide?.ToString() ?? "off"}, interface {(scaled ? "x" + wide!.InterfaceScale : "original size")})");
+        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(graphicsFix)}, crash fixes {OnOff(crashFixes)}, widescreen {wide?.ToString() ?? "off"}, interface {(scaled ? "x" + wide!.InterfaceScale : "original size")})");
         AddFile(GameFiles.Licences, GameFiles.Fingerprint(licences), $"Add {GameFiles.Licences.Replace('/', '\\')}");
         AddFile(GameFiles.Original, original, $"Keep the game's own video library as {GameFiles.Original}");
         var retired = AddSettings(state, game, existing, wide, ops, text, notes);

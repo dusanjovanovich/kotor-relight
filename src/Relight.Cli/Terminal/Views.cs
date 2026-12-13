@@ -164,6 +164,11 @@ internal static class StatusView
             relight.AddRow(string.Empty, Markup.Escape(problem));
         }
 
+        foreach (var note in info.Notes)
+        {
+            relight.AddRow(string.Empty, screen.Muted(note));
+        }
+
         if (info.Status != RelightStatus.NotInstalled)
         {
             var run = Relight.Core.Changes.LastRun.Check(state);
