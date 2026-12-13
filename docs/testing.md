@@ -183,7 +183,7 @@ Windows.
 
 ## First run on a real PC
 
-This is the owner's walk for version 1.0.0-rc.2, on the laptop with the Intel Arc 140V (and,
+This is the owner's walk for version 1.0.0-rc.3, on the laptop with the Intel Arc 140V (and,
 for some steps, the 16:9 monitor). It is one list; do it in order. Each stage adds one layer, so
 the first line that is missing from a log names the layer that failed.
 
@@ -199,7 +199,7 @@ Do not go on to the next stage.
 | # | Do | What you should see |
 |---|---|---|
 | 1 | On the PC: Windows 11, the game installed from Steam with no other mods, started once and closed | The game's main menu appeared once, so `swkotor.ini` exists |
-| 2 | Copy to the PC: `relight-1.0.0-rc.2-win-x64.zip`, `relight-selftest-1.0.0-rc.2-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
+| 2 | Copy to the PC: `relight-1.0.0-rc.3-win-x64.zip`, `relight-selftest-1.0.0-rc.3-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
 | 3 | In that folder, right-click an empty place > "Open in Terminal". For each zip: `Get-FileHash .\<name>.zip -Algorithm SHA256` | Each number equals its line in `SHA256SUMS.txt` (capital or small letters make no difference) |
 | 4 | Unzip the two zips into two folders of their own, anywhere outside the game folder | A folder with `relight.exe` and `first-test.ps1`; a folder with `run-all.cmd` |
 
@@ -253,7 +253,7 @@ From here on Relight works on the Steam install itself. Open a terminal in the f
 
 | # | Do | What you should see |
 |---|---|---|
-| 11 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.2`. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
+| 11 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.3`. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
 | 12 | `.\relight doctor` | No `[FAIL]` lines; "This copy of Relight" says "Whole" |
 | 13 | `.\relight status --json > status-before.json` and keep the file | It contains `"kind": "Original"` under `bink`, and `bink.sha256` (needed again in step 51) |
 | 14 | `.\relight install --dry-run` | A nine-step plan; nothing changed (`.\relight verify` says not installed) |
@@ -265,9 +265,13 @@ From here on Relight works on the Steam install itself. Open a terminal in the f
 | 20 | In the game folder, `relight\relight.cfg`: change `enabled=1` to `enabled=0`, start the game, quit | Looks as it did before Relight. `.\relight status` shows a note: switched off in its settings file. `.\relight verify`: "The loader stopped: switched off in relight.cfg" (`[warn]`, nothing broken). Then `.\relight install`: its notes say it switches Relight on again |
 | 21 | Steam > the game > Properties > Installed Files > "Verify integrity of game files", then `.\relight status` | It says the game's own video library is back (reverted by Steam). `.\relight install` puts the loader back; `.\relight verify` is whole again |
 
-If step 17 fails (no start, a crash, a wrong picture): start the game once more, then
+If step 17 fails (no start, a crash, a wrong picture): first `.\relight report` (the next start
+writes over the loader's log of the one that failed), and note whether a movie was playing when
+it died: the start-up movies play in the crash guard's first half minute, and the game's own
+"fullscreen bug" crashes there without any mod ([known issues](known-issues.md#the-movie-fullscreen-bug)
+says how to tell, by turning the movies off once). Then start the game once more, then
 `.\relight verify` (it says what the crash guard did, and what Windows recorded), then
-`.\relight report`.
+`.\relight report` again.
 
 ### Stage B: widescreen
 
@@ -373,7 +377,7 @@ looked at: the zip holds the loader's log of the last start (and the one before 
 was last reset). On a problem in the middle of the walk, do steps 46 to 48 at once, before
 backing out. **After any crash, make the report before the game is started again:** the next
 start replaces the loader's log, and with it the lines that show how far the crashed start got.
-If the game closed itself with a message box (for example "R6025" or "abnormal program
+Note whether a movie was playing when it died (see step 17's note). If the game closed itself with a message box (for example "R6025" or "abnormal program
 termination"), take a screenshot of it and note it: the loader counts such a close as a normal
 exit, not as a crash (docs/safety.md rule 9, finding H-N11).
 

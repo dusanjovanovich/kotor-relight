@@ -69,7 +69,10 @@ their tags are never pushed.
   (H-C2).
 - `restore` checks the backup of `swkotor.ini` against a fingerprint the record now keeps
   (`iniBackupSha256`, schema still 1) and refuses, before changing anything, a backup that differs
-  or a record without the fingerprint (made before this version), naming `relight uninstall`. It
+  or a record without the fingerprint (made before this version), naming `relight uninstall`.
+  So an install made with 1.0.0-rc.2 or earlier cannot be restored by this version; `relight
+  uninstall` still removes it (only rc.2 builds that were never installed exist, so no one is
+  known to be affected). It
   no longer clears a read-only flag the user set on `swkotor.ini`, and it no longer undoes the
   ini settings one by one first (the whole file comes back) (H-C17).
 - `install` over an empty or unreadable `relight\relight.cfg` switches the graphics fix and the
@@ -148,6 +151,27 @@ their tags are never pushed.
   by `eng/first-test-test.ps1`, a step of `check`.
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
   counts at its end are no longer lost (H-C11).
+- The Fault Tolerant Heap advice (`doctor`, the user guide) gives Microsoft's command as written
+  in its documentation, `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from an elevated command
+  prompt, with Microsoft's caution that it clears the list for every program.
+- For building from source: a Release build stops without the loader in `artifacts/payload/`; a
+  clone under a folder called `src` no longer turns the tests into shipped code;
+  `RELIGHT_LLVM_BIN` wins over Homebrew's LLVM, and `native.ps1 -UpdateLock` refuses a clang and
+  lld-link from different LLVM releases; `eng/pack.ps1 -Output` must be a folder inside
+  `artifacts/` (H-B1, H-B2, H-B6, H-C36).
+
+### Documentation
+
+- `docs/compatibility.md`: Flawless Widescreen is "do not combine" (the KOTOR FAQ links it to
+  save corruption); dgVoodoo2 and DXVK do nothing for this OpenGL game, and a replaced
+  `opengl32.dll` is the one that matters; Ultimate ASI Loader's other names and its `scripts\`,
+  `plugins\` and `update\` folders (H-K3, H-K5).
+- `docs/known-issues.md`: the game's own movie "fullscreen bug" and how to tell (movies off
+  once); the Fault Tolerant Heap stays after an uninstall; Steam Cloud is not a full backup; a
+  stale VirtualStore copy wins over the game folder (H-K1, H-K2, H-K4, H-K7).
+- `docs/user-guide.md` §9: the game's own driver switches in `swkotor.ini`
+  (`Disable Vertex Buffer Objects`, `Frame Buffer`), unrelated to Relight; a movie when a start
+  died; `relight report` before the next start (H-K6, H-K4).
 
 ## [1.0.0-rc.2] - 2026-12-13
 

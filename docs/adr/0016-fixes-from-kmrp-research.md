@@ -66,14 +66,26 @@ Rules for the installer:
   (`repeats=0`) and none changed (`changed=0`), and Windows' Fault Tolerant Heap is not on for
   `swkotor.exe` (`FaultTolerantHeap` under AppCompatFlags\Layers, for the user or for all users).
   The Fault Tolerant Heap works around heap faults, so an observe run made under it says nothing:
-  `on` is never judged from such a session. The refusal names what is missing; `doctor` warns.
-- Switching it on makes a fresh copy of the saves, named `saves-<time>-before-save-fix`.
+  `on` is never judged from such a session. Windows switches it on by itself after a few heap
+  crashes, and it stays on after an uninstall; clearing it is
+  `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from an elevated command prompt, which clears it
+  for every program ([Microsoft Learn, "Fault Tolerant Heap"](https://learn.microsoft.com/en-us/previous-versions/windows/win32/win7appqual/fault-tolerant-heap)).
+  `first-test.ps1` records it in `before.json`. The refusal names what is missing; `doctor` warns.
+- Switching it on makes a fresh copy of the saves every time it goes from not on to on, named
+  `saves-<time>-before-save-fix`; an older copy does not count (M5c, H-C19). While it stays on,
+  the plan names the copy that protects the saves and when it was made.
 - The plan shown before the question says, in these words: *the save fix changes how the game
   writes saves. If it is wrong for this build of the game it can damage the save being written,
   including an older save that is being overwritten. Only the saves as they are now are copied;
   saves made later, and copies in Steam Cloud, are not protected.*
 - `status` shows the mode. A `savefix=1` written into the file by hand gets no copy and no
   warning, and `status` says so.
+
+A clean observe run is evidence, not proof. Windows' low-fragmentation heap may leave the bytes
+of a freed buffer as they were, and hands addresses out again in no fixed order, so a buffer the
+game does free can look the same as one it forgets. `verify` therefore words a clean observe as
+"no free was seen", with a note that this is not proof (M5c, H-N10); a loader signal that would
+show a buffer still in use was left for after the first test (owner).
 
 What decides whether **on** is ever recommended: the observe log from the owner's PC. Any
 pointer seen again, any snapshot that changed, or any use of ESI in the 160 bytes after the

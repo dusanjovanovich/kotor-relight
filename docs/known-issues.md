@@ -26,11 +26,57 @@ can crash in the middle of writing it. A report from 2018 describes exactly that
   newest save that still works; Relight's copies of your saves are in its data folder
   (`relight status` shows where).
 
-### Steam Cloud can lose a save's main file
+### Steam Cloud is not a full backup
 
-If a save folder in the game's list has no `SAVEGAME.sav`, the game may freeze when loading it.
-KMRP's notes trace this to Steam Cloud not holding that file, with no mod at all. It is not
-something Relight does or can fix. Keep a copy of saves you care about outside the game folder.
+Steam Cloud keeps the game's `saves` folder only in part: players report that only the latest
+playthrough survives a new PC (a Steam community discussion of the game, thread
+4695658043402201794), and SteamDB lists the cloud folder as `swkotor/Saves` with a size limit
+([steamdb.info/app/32370/ufs](https://steamdb.info/app/32370/ufs/)). If a save folder in the
+game's list has no `SAVEGAME.sav`, the game may freeze when loading it; KMRP's notes trace this to
+Steam Cloud not holding that file, with no mod at all. None of this is something Relight does or
+can fix. Keep a copy of saves you care about outside the game folder. Relight's own copies of the
+saves (in its data folder) are taken before the first install and when the save fix is switched
+on; saves made after that are not in them.
+
+### The movie "fullscreen bug"
+
+The game can crash or minimise itself at start, or between two movies played one after the other,
+with no mod at all. The KOTOR FAQ calls this the "fullscreen bug"; a widescreen size makes it more
+likely ([kotor.neocities.org/faq/k1](https://kotor.neocities.org/faq/k1);
+[appuals.com](https://appuals.com/fix-kotor-crashing-on-windows-10/)). The start-up movies play in
+the first half minute, so with Relight installed such a crash counts against Relight in its crash
+guard (below), and two in a row switch Relight off.
+
+- **How to tell:** turn the movies off once, as the FAQ advises: in `swkotor.ini`, under
+  `[Game Options]`, set `Disable Movies=1` (the key KMRP's notes on the game's start-up code name;
+  it skips the start-up movies). "If you disable movies and you're still crashing, the fullscreen
+  bug isn't the problem" (FAQ). Set it back to `0` afterwards. Relight keeps a key you set by
+  hand, through install and uninstall.
+- When you report a start that died, say whether a movie was playing.
+
+### Windows' Fault Tolerant Heap outlives an uninstall
+
+After the game has crashed a few times, Windows may switch on its Fault Tolerant Heap for
+`swkotor.exe` by itself. It quietly works around some memory faults and stays on after Relight is
+uninstalled, and after the crashes stop. `relight doctor` says when it is on; the save fix's
+observe run cannot be judged while it is, so `relight install --save-fix on` is refused. To clear
+it, run `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from an elevated command prompt (a
+terminal opened as administrator). Microsoft's caution: this clears Windows' list for every
+program, so another program it was protecting may begin to crash again
+([Microsoft Learn, "Fault Tolerant Heap"](https://learn.microsoft.com/en-us/previous-versions/windows/win32/win7appqual/fault-tolerant-heap),
+written for Windows 7; not yet tried on Windows 11).
+
+### A stale copy in Windows' VirtualStore wins
+
+The game's exe is an old 32-bit program without a manifest. When the game is installed under
+`Program Files`, Windows may send its writes to `%LOCALAPPDATA%\VirtualStore\` instead, and from
+then on the game reads its `swkotor.ini`, its saves or the `relight` folder from there rather than
+from the game folder. Microsoft: virtualization "supports only 32-bit apps", is off for an app
+whose manifest names a requested execution level, and "Read requests are redirected to the
+virtualized per-user location first" ([Microsoft Learn, "User Account Control architecture"](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/architecture)). Relight changes the real game folder, so a stale copy there can bring the
+small 4:3 picture back, or hide saves. `relight doctor` warns, naming the folder (check
+"VirtualStore"). Move what you want to keep out of that folder, delete the rest, and start the
+game again.
 
 ### Alt-Tab rebuilds everything
 

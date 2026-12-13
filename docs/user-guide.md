@@ -512,10 +512,32 @@ program held that file when the game started (an editor, a backup or antivirus p
 Windows refused access to it; nothing was applied on that start. Close that program and start
 again; if it keeps happening, `.\relight install` writes the file again.
 
+If the start died while a movie was playing (the start-up movies play in that first half
+minute), it may be the game's own "fullscreen bug", not Relight: see
+[known issues](known-issues.md#the-movie-fullscreen-bug) for how to tell by turning the movies
+off once. After any crash, run `.\relight report` before you start the game again: the next
+start writes a new log over the one that shows what happened.
+
 When `install` resets the guard, it keeps the old log as `relight\relight.previous.log`, so the
 evidence survives the repair; `relight report` includes it. Limits: a crash after the first half
 minute (while saving, for example) is not noticed by the guard; verify's Windows crash record
 covers that case.
+
+### The game's own driver switches in `swkotor.ini`
+
+These are the game's own workarounds for graphics drivers, older than Relight and unrelated to
+it. Players use them when the game crashes while loading an area, or draws wrongly, with no mod
+at all. Under `[Graphics Options]` in `swkotor.ini`:
+
+| Line | What it does | Source |
+|---|---|---|
+| `Disable Vertex Buffer Objects=1` | The game stops using a newer OpenGL way of sending models to the driver | [VOGONS](https://www.vogons.org/viewtopic.php?p=769103); a GOG forum thread on crashes when loading |
+| `Frame Buffer=0` | Frame buffer effects off (also Options > Graphics in the game) | the KOTOR FAQ, as a fix for lag ([kotor.neocities.org/faq/k1](https://kotor.neocities.org/faq/k1)) |
+
+Relight never writes these lines, and keeps a line you added by hand through install and
+uninstall (`restore` puts the whole file back as it was before install, so a line added after
+install goes with it). If one of them helps, say so in a report: it tells where a problem comes
+from.
 
 ### VirtualStore
 
@@ -526,7 +548,7 @@ reads those copies instead: its settings, its saves, even a `relight` folder tha
 Relight installed. Do not delete that folder blindly: your newest saves may be there. Copy the
 saves you want to keep into the game's `saves` folder, move the VirtualStore folder somewhere
 else (do not delete it until the game runs as you expect), then start the game and run
-`.\relight doctor` again.
+`.\relight doctor` again. Why Windows does this: [known issues](known-issues.md#a-stale-copy-in-windows-virtualstore-wins).
 
 ### Relight itself failed (exit code 70)
 
