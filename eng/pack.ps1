@@ -148,6 +148,9 @@ Third-party parts and their licences: THIRD_PARTY_NOTICES.md and the licenses fo
     Compress-Archive -Path (Join-Path $diag '*') -DestinationPath (Join-Path $Output "relight-diag-saveleak-$version-win-x86.zip")
     Remove-Item -Recurse -Force $diag
 
+    # Nothing from this machine (paths, the user name) may travel in what is published.
+    & "$PSScriptRoot/scan-paths.ps1" -Path @(Get-ChildItem $Output -Filter *.zip | ForEach-Object FullName)
+    if ($LASTEXITCODE -ne 0) { throw 'The release files carry local paths or names.' }
     $lines = Get-ChildItem $Output -Filter *.zip | Sort-Object Name | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
     # Unix line ends on every build machine, so 'sha256sum -c' accepts the file anywhere.
     [IO.File]::WriteAllText((Join-Path (Resolve-Path $Output) 'SHA256SUMS.txt'), (($lines -join "`n") + "`n"))

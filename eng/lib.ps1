@@ -3,34 +3,83 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 $script:Failures = [System.Collections.Generic.List[string]]::new()
+# What each step did, for artifacts/gates/<gate>/summary.json (read by agents instead of the scrollback).
+$script:Results = [System.Collections.Generic.List[object]]::new()
+$script:GateName = if ($MyInvocation.PSCommandPath) { [IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) } else { 'gate' }
+$script:OnlySteps = @()
+
+# Runs only the named steps of this gate (for iterating on one failure). The last line then says so:
+# a run of some steps is never a pass of the gate.
+function Use-Only {
+    param([string[]]$Names)
+    $script:OnlySteps = @($Names | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function Get-GateFolder {
+    $folder = Join-Path $script:RepoRoot "artifacts/gates/$($script:GateName)"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    return $folder
+}
 
 # Runs one named step. Quiet on success; on failure prints the step's output and remembers it.
+# Every step's full output goes to artifacts/gates/<gate>/<step>.log.
 function Step {
     param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Action)
+    if ($script:OnlySteps.Count -gt 0 -and $Name -notin $script:OnlySteps) {
+        $script:Results.Add([ordered]@{ name = $Name; status = 'not-run'; seconds = 0; log = $null; firstLines = $null })
+        return
+    }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $global:LASTEXITCODE = 0
     $ok = $true
-    try { $output = & $Action 2>&1 | Out-String } catch { $output = "$_`n$($_.ScriptStackTrace)"; $ok = $false }
+    # Output is collected line by line, so what a step printed before it threw is kept in its log.
+    $lines = [System.Collections.Generic.List[string]]::new()
+    try { & $Action 2>&1 | ForEach-Object { $lines.Add("$_") } } catch { $lines.Add("$_"); $lines.Add($_.ScriptStackTrace); $ok = $false }
+    $output = ($lines -join "`n") + "`n"
     if ($LASTEXITCODE -ne 0) { $ok = $false }
     $seconds = [math]::Round($watch.Elapsed.TotalSeconds, 1)
+    $log = Join-Path (Get-GateFolder) (($Name -replace '[^A-Za-z0-9]+', '-').Trim('-') + '.log')
+    Set-Content -LiteralPath $log -Value $output
+    $status = 'ok'
     if ($ok -and $output -cmatch '(?m)^.*SKIPPED.*$') {
         # A step that could not run says so here, so it is never mistaken for a pass.
+        $status = 'skip'
         Write-Host ("  skip  {0}: {1}" -f $Name, $Matches[0].Trim())
     } elseif ($ok) {
         Write-Host ("  ok    {0} ({1}s)" -f $Name, $seconds)
     } else {
+        $status = 'fail'
         Write-Host ("  FAIL  {0} ({1}s)" -f $Name, $seconds)
         Write-Host $output
         $script:Failures.Add($Name)
     }
+    $first = @(($output -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 12) -join "`n"
+    $script:Results.Add([ordered]@{ name = $Name; status = $status; seconds = $seconds; log = [IO.Path]::GetRelativePath($script:RepoRoot, $log); firstLines = $(if ($status -eq 'ok') { $null } else { $first }) })
+}
+
+# Writes artifacts/gates/<gate>/summary.json: the gate, whether it passed, and each step.
+function Write-Summary {
+    $summary = [ordered]@{
+        gate = $script:GateName
+        passed = $script:Failures.Count -eq 0 -and $script:OnlySteps.Count -eq 0
+        only = $(if ($script:OnlySteps.Count -gt 0) { $script:OnlySteps } else { $null })
+        failed = @($script:Failures)
+        steps = @($script:Results)
+    }
+    $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path (Get-GateFolder) 'summary.json')
 }
 
 # Ends the script with the real result: exit 1 if any step failed.
 function Complete {
     param([Parameter(Mandatory)][string]$Gate)
+    Write-Summary
     if ($script:Failures.Count -gt 0) {
         Write-Host ("{0}: FAILED ({1})" -f $Gate, ($script:Failures -join ', '))
         exit 1
+    }
+    if ($script:OnlySteps.Count -gt 0) {
+        Write-Host ("{0}: the selected steps passed ({1}); this is not a pass of the whole gate" -f $Gate, ($script:OnlySteps -join ', '))
+        exit 0
     }
     Write-Host ("{0}: passed" -f $Gate)
     exit 0

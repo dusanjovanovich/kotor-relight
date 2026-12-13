@@ -1,10 +1,12 @@
 #!/usr/bin/env pwsh
 # The full gate, before a merge: everything in check, plus coverage, end-to-end tests,
 # a dependency audit, the native build (when the toolchain is installed) and a docs check.
-# Usage: pwsh eng/verify.ps1 [-Floor 80]
-param([int]$Floor = 80, [switch]$NoExit)
+# Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
+# Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.
+param([int]$Floor = 80, [switch]$NoExit, [string[]]$Only = @())
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
+Use-Only $Only
 $results = Join-Path $RepoRoot 'artifacts/coverage'
 
 # The native build comes first: the .NET build embeds the loader it produces.
@@ -52,5 +54,7 @@ Step 'dependency audit' {
     if ($report -match 'has the following vulnerable packages') { throw $report }
 }
 Step 'docs' { & "$PSScriptRoot/docs-check.ps1" }
-if ($NoExit) { if ($Failures.Count -gt 0) { exit 1 }; return }
+Step 'package age' { & "$PSScriptRoot/supply-chain.ps1" -Check age }
+Step 'secret scan' { & "$PSScriptRoot/supply-chain.ps1" -Check secrets }
+if ($NoExit) { Write-Summary; if ($Failures.Count -gt 0) { exit 1 }; return }
 Complete 'verify'

@@ -1,6 +1,7 @@
 #!/usr/bin/env pwsh
-# Checks the documentation: every relative link points at a file that exists, and every
-# how-it-works chapter has a diagram and a "How we know" section.
+# Checks the documentation: every relative link points at a file that exists; every script in eng/,
+# skill and agent the docs name exists; and every how-it-works chapter has a diagram and a
+# "How we know" section.
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 $problems = @()
@@ -13,6 +14,30 @@ foreach ($file in $files) {
         if ($target -match '^(https?:|mailto:|#)') { continue }
         $path = Join-Path $file.DirectoryName ($target -replace '#.*$', '')
         if (-not (Test-Path $path)) { $problems += "$($file.FullName.Substring($RepoRoot.Length + 1)): broken link $target" }
+    }
+}
+# Names that must exist: scripts in eng/, skills and agents in .claude/. History, the changelog and
+# milestone records describe the past and may name what no longer exists.
+$past = '[\\/](history\.md|CHANGELOG\.md|milestones[\\/][^\\/]+\.md)$'
+$skills = @(Get-ChildItem .claude/skills -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
+$agents = @(Get-ChildItem .claude/agents -Filter *.md -ErrorAction SilentlyContinue | ForEach-Object BaseName)
+foreach ($file in $files) {
+    if ($file.FullName -match $past) { continue }
+    $name = $file.FullName.Substring($RepoRoot.Length + 1)
+    $text = Get-Content $file.FullName -Raw
+    foreach ($m in [regex]::Matches($text, '\beng/([A-Za-z0-9-]+\.ps1)\b')) {
+        if (-not (Test-Path (Join-Path $RepoRoot "eng/$($m.Groups[1].Value)"))) { $problems += "${name}: names eng/$($m.Groups[1].Value), which does not exist" }
+    }
+    foreach ($m in [regex]::Matches($text, '\.claude/skills/([a-z0-9-]+)')) {
+        if ($m.Groups[1].Value -notin $skills) { $problems += "${name}: names the skill $($m.Groups[1].Value), which does not exist" }
+    }
+    foreach ($m in [regex]::Matches($text, '(?i)`([a-z][a-z0-9-]+)`\s+skill\b|\bskill\s+`([a-z][a-z0-9-]+)`')) {
+        $skill = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+        if ($skill -notin $skills) { $problems += "${name}: names the skill $skill, which does not exist" }
+    }
+    foreach ($m in [regex]::Matches($text, '(?i)`([a-z][a-z0-9-]+)`\s+(sub)?agent\b|\.claude/agents/([a-z0-9-]+)\.md')) {
+        $agent = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[3].Value }
+        if ($agent -notin $agents) { $problems += "${name}: names the agent $agent, which does not exist" }
     }
 }
 foreach ($chapter in Get-ChildItem docs/how-it-works -Filter '[0-9]*.md' -ErrorAction SilentlyContinue) {
