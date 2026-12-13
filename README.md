@@ -10,7 +10,8 @@ administrator rights, no change to the game's exe on disk, and one command undoe
 
 ## Status: release candidate, not yet run on a real PC
 
-> **Version 1.0.0-rc.4 (2026-12-13) is built, and has never been run on a real PC.**
+> **Version 1.0.0-rc.5 (2026-12-13) is built. A first PC test of rc.4 found two blockers, fixed in
+> rc.5; the loader has not yet run in the real game.**
 >
 > - The tool (`relight.exe`) is checked by unit tests on a simulated PC, and whole install and
 >   uninstall cycles run as real processes on a real disk, on macOS only.

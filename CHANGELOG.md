@@ -9,6 +9,10 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+## [1.0.0-rc.5] - 2026-12-13
+
+A test build for the second PC test: the two blockers the first PC test found.
+
 ### Fixed
 
 - Install refused the Steam game's own `binkw32.dll` ("has functions Relight's loader does not
@@ -484,7 +488,8 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 <!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
      1.0.0-rc.2 and 1.0.0-rc.3 are local candidates whose tags are not pushed. OWNER is replaced by
      eng/set-owner.ps1. -->
-[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.4...HEAD
+[Unreleased]: https://github.com/OWNER/kotor-relight/compare/v1.0.0-rc.5...HEAD
+[1.0.0-rc.5]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/OWNER/kotor-relight/releases/tag/v1.0.0-rc.2
