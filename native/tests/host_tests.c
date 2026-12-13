@@ -1,6 +1,7 @@
 /* Unit tests for the loader's portable parts, compiled and run on the build machine by
  * eng/native.ps1. The Windows-only part (loader.c) is not included here. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../loader/rl.h"
 #include "../loader/k1dc_pin.h"
@@ -241,15 +242,36 @@ static void test_imports(void)
     CHECK("absent import", rl_find_import(image, size, "kernel32.dll", "GetVersionExA") == 0);
     CHECK("not a program", rl_find_import((const u8 *)"hello", 5, "kernel32.dll", "GetVersion") == 0);
 
-    /* Cut the image short at every length, and damage every byte: it must never read outside. */
-    for (cut = 0; cut < size; cut += 3) {
-        (void)rl_find_import(image, cut, "kernel32.dll", "GetStartupInfoA");
+    /* Cut the image short at every length, and damage every byte: it must never read outside.
+     * Each try gets a heap copy of exactly the length it is told, so the address checker stops
+     * the run at the first byte read past the end (finding H-T7: the same 4 KB buffer for every
+     * length could not show that). */
+    for (cut = 0; cut <= size; cut++) {
+        u8 *copy = (u8 *)malloc(cut == 0 ? 1 : cut);
+        memcpy(copy, image, cut);
+        (void)rl_find_import(copy, cut, "kernel32.dll", "GetStartupInfoA");
+        free(copy);
     }
     for (cut = 0; cut < 0x900; cut++) {
-        u8 keep = image[cut];
-        image[cut] = 0xFF;
-        (void)rl_find_import(image, size, "kernel32.dll", "GetStartupInfoA");
-        image[cut] = keep;
+        u8 *copy = (u8 *)malloc(size);
+        u32 value;
+        memcpy(copy, image, size);
+        for (value = 0; value < 0x100; value += 0x7F) {
+            copy[cut] = (u8)value;
+            (void)rl_find_import(copy, size, "kernel32.dll", "GetStartupInfoA");
+        }
+        free(copy);
+    }
+    /* Names that run to the very end of the image, with no zero after them. */
+    {
+        u8 *copy = (u8 *)malloc(size);
+        memcpy(copy, image, size);
+        memset(copy + 0x610, 'K', size - 0x610);
+        CHECK("a dll name without an end is no match", rl_find_import(copy, size, "kernel32.dll", "GetStartupInfoA") == 0);
+        memcpy(copy, image, size);
+        memset(copy + 0x842, 'G', size - 0x842);
+        CHECK("a function name without an end is no match", rl_find_import(copy, size, "kernel32.dll", "GetStartupInfoA") == 0);
+        free(copy);
     }
 }
 
@@ -456,8 +478,50 @@ static void test_call_sites(void)
 /* ---- A pretend game memory for the scaler: 64 KB that stands for addresses from MEM_BASE up. */
 #define MEM_BASE 0x00700000u
 #define MEM_SIZE 0x10000u
-static u8 mem[MEM_SIZE];
+static _Alignas(4096) u8 mem[MEM_SIZE];
 static u32 unreadable_from, unreadable_to;
+
+/* What the pretend memory calls unreadable is also poisoned for the address checker, so code
+ * that reads it without asking rl_ui_readable / rl_save_readable first stops the run (finding
+ * H-T8). The checker works in steps of 8 bytes, so the range is widened to them. The tests' own
+ * look at the whole memory (snapshot, same_as) goes round the poison. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#define POISON(p, n) ASAN_POISON_MEMORY_REGION((p), (n))
+#define UNPOISON(p, n) ASAN_UNPOISON_MEMORY_REGION((p), (n))
+#endif
+#endif
+#ifndef POISON
+#define POISON(p, n) ((void)(p), (void)(n))
+#define UNPOISON(p, n) ((void)(p), (void)(n))
+#endif
+
+static void set_unreadable(u32 from, u32 to)
+{
+    UNPOISON(mem, sizeof mem);
+    unreadable_from = from & ~7u;
+    unreadable_to = (to + 7u) & ~7u;
+    if (unreadable_to > unreadable_from) {
+        POISON(mem + (unreadable_from - MEM_BASE), unreadable_to - unreadable_from);
+    }
+}
+
+static void snapshot(u8 *into)
+{
+    UNPOISON(mem, sizeof mem);
+    memcpy(into, mem, sizeof mem);
+    set_unreadable(unreadable_from, unreadable_to);
+}
+
+static int same_as(const u8 *before)
+{
+    int same;
+    UNPOISON(mem, sizeof mem);
+    same = memcmp(before, mem, sizeof mem) == 0;
+    set_unreadable(unreadable_from, unreadable_to);
+    return same;
+}
 static u32 calls, last_fn, last_control;
 static int last_rect[4];
 static u32 thread_now = 7;
@@ -514,11 +578,11 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
 static void fake_panel(u32 controls)
 {
     u32 i;
+    set_unreadable(0, 0);
     memset(mem, 0, sizeof mem);
     calls = 0;
     reenter = 0;
     misbehave_at = -1;
-    unreadable_from = unreadable_to = 0;
     unwritable_from = unwritable_to = 0;
     w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
     w32(PANEL + 0x18, MANAGER); w32(PANEL + 0x20, LIST); w32(PANEL + 0x24, controls);
@@ -580,15 +644,15 @@ static void test_panels(void)
     CHECK("not at the configured size: left alone", n.kind == RL_NOTE_LEFT && n.why == RL_WHY_SCREEN && calls == 0);
 
     /* Every refusal: nothing at all may change. */
-    #define REFUSED(what, setup, reason) do { fake_panel(3); start_ui(2, 0); setup; memcpy(before, mem, sizeof mem); n = panel_event(); \
-        CHECK(what, calls == 0 && memcmp(before, mem, sizeof mem) == 0 && (reason == 0 ? n.kind == 0 : (n.kind == RL_NOTE_LEFT && n.why == reason))); } while (0)
+    #define REFUSED(what, setup, reason) do { fake_panel(3); start_ui(2, 0); setup; snapshot(before); n = panel_event(); \
+        CHECK(what, calls == 0 && same_as(before) && (reason == 0 ? n.kind == 0 : (n.kind == RL_NOTE_LEFT && n.why == reason))); } while (0)
     REFUSED("not just loaded: ignored without a note", mem[PANEL + 0x44 - MEM_BASE] = 0, 0);
     REFUSED("an 800x600 panel is left", (w32(PANEL + 0x0C, 800), w32(PANEL + 0x10, 600)), RL_WHY_NOT_640);
     REFUSED("a panel not at 0,0 is left", w32(PANEL + 0x04, 5), RL_WHY_NOT_640);
     REFUSED("too many controls", w32(PANEL + 0x24, 5000), RL_WHY_COUNT);
-    REFUSED("an unreadable list", (unreadable_from = LIST, unreadable_to = LIST + 4), RL_WHY_COUNT);
-    REFUSED("an unreadable manager", (unreadable_from = MANAGER, unreadable_to = MANAGER + 0x70), RL_WHY_MEMORY);
-    REFUSED("an unreadable control", (unreadable_from = CONTROL(1), unreadable_to = CONTROL(1) + 4), RL_WHY_MEMORY);
+    REFUSED("an unreadable list", set_unreadable(LIST, LIST + 4), RL_WHY_COUNT);
+    REFUSED("an unreadable manager", set_unreadable(MANAGER, MANAGER + 0x70), RL_WHY_MEMORY);
+    REFUSED("an unreadable control", set_unreadable(CONTROL(1), CONTROL(1) + 4), RL_WHY_MEMORY);
     REFUSED("a control of another panel", w32(CONTROL(1) + 0x34, PANEL + 0x800), RL_WHY_CONTROL);
     REFUSED("a function table outside the game", w32(CONTROL(2), 0x12345678), RL_WHY_CONTROL);
     REFUSED("a function table inside code", w32(CONTROL(2), MEM_BASE + 0x200), RL_WHY_CONTROL);
@@ -596,7 +660,7 @@ static void test_panels(void)
     REFUSED("a control wider than the panel", w32(CONTROL(0) + 0x0C, 700), RL_WHY_CONTROL);
     REFUSED("a control hanging over the edge", (w32(CONTROL(0) + 0x04, 600), w32(CONTROL(0) + 0x0C, 100)), RL_WHY_CONTROL);
     REFUSED("a negative size", w32(CONTROL(1) + 0x10, 0xFFFFFFF0u), RL_WHY_CONTROL);
-    REFUSED("an unreadable panel: ignored", (unreadable_from = PANEL, unreadable_to = PANEL + 4), 0);
+    REFUSED("an unreadable panel: ignored", set_unreadable(PANEL, PANEL + 4), 0);
     REFUSED("a panel that cannot be written", (unwritable_from = PANEL, unwritable_to = PANEL + 0x40), RL_WHY_MEMORY);
     #undef REFUSED
 
@@ -654,8 +718,8 @@ static struct rl_note font_event(void)
 
 static void fake_font(const char *name, u32 name_offset)
 {
+    set_unreadable(0, 0);
     memset(mem, 0, sizeof mem);
-    unreadable_from = unreadable_to = 0;
     unwritable_from = unwritable_to = 0;
     w32(TEXTURE + 0x38, FONT);
     memcpy(mem + (TEXTURE + name_offset - MEM_BASE), name, strlen(name) > 16 ? 16 : strlen(name));
@@ -683,13 +747,13 @@ static void test_fonts(void)
     n = font_event();
     CHECK("times four, name found at the other documented place, any letter case", n.kind == RL_NOTE_FONT && rf(FONT + 0x04) == 0.64f && rf(FONT + 0x0C) == 10.24f);
 
-    #define UNTOUCHED(what, setup) do { fake_font("fnt_d16x16b", 0x98); start_ui(2, 1); setup; memcpy(before, mem, sizeof mem); n = font_event(); \
-        CHECK(what, n.kind == 0 && memcmp(before, mem, sizeof mem) == 0); } while (0)
+    #define UNTOUCHED(what, setup) do { fake_font("fnt_d16x16b", 0x98); start_ui(2, 1); setup; snapshot(before); n = font_event(); \
+        CHECK(what, n.kind == 0 && same_as(before)); } while (0)
     UNTOUCHED("the credits fonts are left alone", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "fnt_creditsa\0", 13));
     UNTOUCHED("a texture that is not a font", w32(TEXTURE + 0x38, 0));
     UNTOUCHED("a name that is not a font's", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "lbl_mapbg\0\0\0", 12));
     UNTOUCHED("a name that is not text", (mem[TEXTURE + 0x98 - MEM_BASE] = 0x07, mem[TEXTURE + 0x99 - MEM_BASE] = 0xFF));
-    UNTOUCHED("unreadable measurements", (unreadable_from = FONT, unreadable_to = FONT + 4));
+    UNTOUCHED("unreadable measurements", set_unreadable(FONT, FONT + 4));
     UNTOUCHED("measurements that cannot be written", (unwritable_from = FONT, unwritable_to = FONT + 0x18));
     UNTOUCHED("a height of zero", wf(FONT + 0x04, 0.0f));
     UNTOUCHED("a negative height", wf(FONT + 0x04, -0.16f));
@@ -844,7 +908,7 @@ static void save_start(u32 mode)
     free_leaves = 4;
     free_function_seen = 0;
     clock_now = 1000;
-    unreadable_from = unreadable_to = 0;
+    set_unreadable(0, 0);
     memset(mem, 0xAB, sizeof mem);
     rl_save_start(&c);
 }
@@ -882,7 +946,7 @@ static void test_savefix(void)
     save_hit(HEAP + 0xA00);
     rl_save_counts_now(&n);
     CHECK("observe: an earlier buffer that changed is counted once", n.changed == 1);
-    unreadable_from = HEAP + 0x100; unreadable_to = HEAP + 0x110;   /* an earlier buffer's memory is gone */
+    set_unreadable(HEAP + 0x100, HEAP + 0x110);   /* an earlier buffer's memory is gone */
     save_hit(HEAP + 0xB00);
     rl_save_counts_now(&n);
     CHECK("observe: an earlier buffer that is gone counts as changed", n.changed == 2 && free_calls == 0);
@@ -894,7 +958,7 @@ static void test_savefix(void)
     save_hit(HEAP + 0x200);
     rl_save_counts_now(&n);
     CHECK("observe: two resources of one save are one save", n.saves == 1 && n.hits == 2);
-    unreadable_from = HEAP + 0x200; unreadable_to = HEAP + 0x210;     /* the game frees it after the save */
+    set_unreadable(HEAP + 0x200, HEAP + 0x210);     /* the game frees it after the save */
     clock_now += 60000;                                               /* a minute later, the next save */
     save_hit(HEAP + 0x300);
     rl_save_counts_now(&n);
@@ -925,7 +989,7 @@ static void test_savefix(void)
     LEFT("on: a pointer below the first 64 KB is left", 0x00000100, 0x0012F000);
     LEFT("on: a pointer outside any memory is left", 0x30000000, 0x0012F000);
     save_start(RL_SAVE_ON);
-    unreadable_from = HEAP; unreadable_to = HEAP + 0x1000;
+    set_unreadable(HEAP, HEAP + 0x1000);
     save_hit(HEAP + 0x40);
     rl_save_counts_now(&n);
     CHECK("on: memory that cannot be read is left", free_calls == 0 && n.refused == 1);
