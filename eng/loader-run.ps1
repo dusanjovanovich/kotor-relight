@@ -51,6 +51,8 @@ Scenario 'a settings file with a byte-order mark is read as without' 'patched' {
 # The settings file open in an editor (another program holds it for writing) is still read (H-N6).
 Scenario 'a settings file held open for writing by another program is still read' 'patched' { $global:RelightHeld = [IO.File]::Open($cfg, 'Open', 'ReadWrite', 'ReadWrite') } @('k1dc loaded', 'memfix applied 4/4') $true -LogLacks @('relight.cfg is missing')
 # A log that cannot be written: nothing is applied, and the old log stays as it was (the next start still judges it).
+# Held shut by a program that shares no reading (a holder that shares reading lets the loader in, above): error 32, nothing applied.
+Scenario 'a settings file held shut by another program: stopped, said why, nothing applied' 'vanilla' { $global:RelightHeld = [IO.File]::Open($cfg, 'Open', 'ReadWrite', 'None') } @('stopped: relight\relight.cfg cannot be read (error 32)') $false -LogLacks @('applying')
 Scenario 'a read-only log: nothing applied, the old log left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 4 strikes=0 ui=on`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline; Set-ItemProperty "$work/relight/relight.log" -Name IsReadOnly -Value $true } @('relight-loader 4 strikes=0 ui=on', 'healthy') $false -LogLacks @('relight-loader 5')
 Scenario 'switched off in the config: game untouched' 'vanilla' { Set-Content $cfg "enabled=0`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline } @('switched off') $false
 Scenario 'no config file: game untouched' 'vanilla' { Remove-Item $cfg } @('relight.cfg is missing') $false

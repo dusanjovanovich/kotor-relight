@@ -169,7 +169,7 @@ static void unwrap(const char *line)
      *   005DDE2A  stc / std               the carry and direction flags set, as the game might have them
      *   005DDE32  mov ecx,[ebx+0C0]     <- the site: the original six bytes
      *   005DDE38  pushfd / pop [save_flags] / cld   what the flags are after it (then cleared for C)
-     *   005DDE45  mov eax,ecx / pop ebx / pop esi / ret
+     *   005DDE40  mov eax,ecx / pop ebx / pop esi / ret
      * It returns what the original instruction loaded, so a caller can tell that the instruction
      * still ran, with its registers intact, after our function was called in front of it, and
      * it notes the flags, which our wrapper must give back as they were (finding H-N19). */

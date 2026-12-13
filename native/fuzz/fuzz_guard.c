@@ -4,7 +4,8 @@
  * answer must be the same as for the whole log in one piece, for any log, any buffer size and any
  * way ReadFile splits the reads. The first two bytes choose the buffer size (32 to 1055 bytes, so
  * long lines are reachable; the loader's is 64 KB) and how reads are split. The whole log is also
- * judged by a plain reference reader below. Built by eng/fuzz.ps1. */
+ * judged by a plain reference reader below, with its own copy of the decision rule. Built by
+ * eng/fuzz.ps1. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -14,7 +15,9 @@
 /* The meaning of a whole log, written the plain way (the reader of loader version 4, which read
  * each piece whole): a word counts at the start of a line when the line ends right after it (line
  * feed, carriage return or the end of the log); the first line's last "strikes=N" and any "ui=off"
- * count. The loader's reader must agree with it, however the log is cut. */
+ * count. The decision is written here too, from docs/safety.md rule 9 and guard.c's header, not by
+ * calling rl_guard_decide: a mistake in the loader's own rule then shows as a disagreement (native
+ * review, M5c). The loader's reader must agree with it, however the log is cut. */
 static int word_at(const char *text, u32 len, u32 i, const char *word)
 {
     u32 j;
@@ -26,29 +29,45 @@ static int word_at(const char *text, u32 len, u32 i, const char *word)
 static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
 {
     static const char mark[] = "strikes=";
-    struct rl_guard_seen seen;
-    u32 i, j;
-    rl_guard_begin(&seen);
+    u32 i, j, before = 0;
+    int applying = 0, applying_ui = 0, healthy = 0, exited = 0, ended_well, died;
+    *ui_off = 0;
     for (i = 0; i < len && text[i] != '\n'; i++) {
         for (j = 0; mark[j] != 0 && i + j < len && text[i + j] == mark[j]; j++) {
         }
         if (mark[j] == 0 && i + j < len && text[i + j] >= '0' && text[i + j] <= '9') {
-            seen.strikes = (u32)(text[i + j] - '0');
+            before = (u32)(text[i + j] - '0');
         }
         if (i + 5 < len && text[i] == 'u' && text[i + 1] == 'i' && text[i + 2] == '=' && text[i + 3] == 'o' && text[i + 4] == 'f' && text[i + 5] == 'f') {
-            seen.ui_off = 1;
+            *ui_off = 1;
         }
     }
     for (i = 0; i < len; i++) {
         if (i == 0 || text[i - 1] == '\n') {
-            seen.applying |= word_at(text, len, i, "applying");
-            seen.applying_ui |= word_at(text, len, i, "applying ui");
-            seen.healthy |= word_at(text, len, i, "healthy");
-            seen.exit |= word_at(text, len, i, "exit");
+            applying |= word_at(text, len, i, "applying");
+            applying_ui |= word_at(text, len, i, "applying ui");
+            healthy |= word_at(text, len, i, "healthy");
+            exited |= word_at(text, len, i, "exit");
         }
     }
-    /* rl_guard_decide's rule, on these findings (nothing is left of a line in progress). */
-    return rl_guard_decide(&seen, strikes, ui_off);
+
+    /* Rule 9: a start that began applying and reported neither "healthy" nor "exit" died. */
+    ended_well = healthy || exited;
+    died = applying && !ended_well;
+    if (died && applying_ui) {
+        /* Died with the interface scaler in: only the scaler goes off; the count stands. */
+        *ui_off = 1;
+        *strikes = before;
+        return before >= 2 ? 1 : 0;
+    }
+    if (died) {
+        /* One more strike (the count stops at 9), and the next start runs without any change. */
+        *strikes = before < 9 ? before + 1 : 9;
+        return 1;
+    }
+    /* A start that applied and ended well clears the count; a start that applied nothing keeps it. */
+    *strikes = applying && ended_well ? 0 : before;
+    return *strikes >= 2 ? 1 : 0;
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
