@@ -10,6 +10,17 @@ $script:RelightStepResults = [System.Collections.Generic.List[object]]::new()
 $script:RelightGateName = if ($MyInvocation.PSCommandPath) { [IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) } else { 'gate' }
 $script:RelightOnlySteps = @()
 
+# PowerShell from Homebrew sets DOTNET_ROOT to its own .NET. Tools that load projects (the formatter's
+# full check) then use that runtime instead of the one holding the SDK global.json pins, load no
+# references and check whitespace only, while still reporting success. Point DOTNET_ROOT at the
+# installation that holds the pinned SDK.
+$pinnedSdk = (Get-Content -Raw (Join-Path $script:RepoRoot 'global.json') | ConvertFrom-Json).sdk.version
+$sdkLine = @(Push-Location $script:RepoRoot; dotnet --list-sdks 2>$null; Pop-Location) | Where-Object { $_ -like "$pinnedSdk *" } | Select-Object -First 1
+if ($sdkLine -match '\[(.+)\]$') { $env:DOTNET_ROOT = Split-Path -Parent $Matches[1] }
+
+# A summary from an earlier run must never be read as this run's: it is removed when a gate starts.
+Remove-Item -LiteralPath (Join-Path $script:RepoRoot "artifacts/gates/$($script:RelightGateName)/summary.json") -ErrorAction SilentlyContinue
+
 # Runs only the named steps of this gate (for iterating on one failure). The last line then says so:
 # a run of some steps is never a pass of the gate.
 function Use-Only {
@@ -74,6 +85,11 @@ function Write-Summary {
 # Ends the script with the real result: exit 1 if any step failed.
 function Complete {
     param([Parameter(Mandatory)][string]$Gate)
+    # A step name given to -Only that this gate does not have is a mistake, not a pass.
+    $known = @($script:RelightStepResults | ForEach-Object { $_.name })
+    foreach ($name in $script:RelightOnlySteps) {
+        if ($name -notin $known) { $script:Failures.Add("no step called '$name' (steps: $($known -join ', '))") }
+    }
     Write-Summary
     if ($script:Failures.Count -gt 0) {
         Write-Host ("{0}: FAILED ({1})" -f $Gate, ($script:Failures -join ', '))

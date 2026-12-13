@@ -11,6 +11,8 @@ Set-Location $RepoRoot
 
 if ($Check -eq 'secrets') {
     if (-not (Get-Command gitleaks -ErrorAction SilentlyContinue)) { Write-Output 'secret scan: SKIPPED (gitleaks is not installed: brew install gitleaks)'; exit 0 }
+    gitleaks git --help *> $null
+    if ($LASTEXITCODE -ne 0) { Write-Output 'secret scan: SKIPPED (this gitleaks has no "git" command: brew upgrade gitleaks)'; exit 0 }
     $output = gitleaks git . --redact --no-banner --exit-code 1 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { Write-Output $output; throw 'gitleaks found something that looks like a secret (shown redacted above).' }
     Write-Output 'secret scan: no leaks in the history'
@@ -38,6 +40,8 @@ foreach ($key in ($packages.Keys | Sort-Object)) {
             $leaf = Invoke-RestMethod -TimeoutSec 20 "https://api.nuget.org/v3/registration5-gz-semver2/$($id.ToLowerInvariant())/$($version.ToLowerInvariant()).json"
             $cache[$key] = ([datetimeoffset]$leaf.published).ToString('o')
         } catch {
+            New-Item -ItemType Directory -Force (Split-Path $cacheFile) | Out-Null
+            $cache | ConvertTo-Json | Set-Content $cacheFile
             Write-Output "package age: SKIPPED (nuget.org could not be asked about ${key}: $($_.Exception.Message))"
             exit 0
         }

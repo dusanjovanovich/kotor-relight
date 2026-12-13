@@ -42,6 +42,8 @@ Step 'publish' {
     # version as the SDK), so that one restore is not held to the lock files, and it rewrites
     # them. They are put back exactly as they were: the committed lock files describe a build.
     foreach ($entry in $locks.GetEnumerator()) { [IO.File]::WriteAllBytes($entry.Key, $entry.Value) }
+    # And the restore data back to the build's, so the next format or build sees all references.
+    dotnet restore Relight.slnx -v q --nologo | Out-Null
     if ($code -ne 0) { throw "dotnet publish failed ($code)." }
     $global:LASTEXITCODE = 0
 }

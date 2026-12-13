@@ -12,7 +12,20 @@ $results = Join-Path $RepoRoot 'artifacts/coverage'
 # The native build comes first: the .NET build embeds the loader it produces.
 Step 'native build' { & "$PSScriptRoot/native.ps1" }
 Step 'loader run test' { & "$PSScriptRoot/loader-run.ps1" }
-Step 'format' { dotnet format Relight.slnx --verify-no-changes --no-restore }
+Step 'format' {
+    # Right after a publish (eng/pack.ps1) the restore data can be the publish's: the formatter then
+    # loads no references, checks whitespace only, and still says nothing is wrong. Restore and retry.
+    $out = dotnet format Relight.slnx --verify-no-changes --no-restore 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    if ($out -match 'Required references did not load') {
+        dotnet restore Relight.slnx -v q --nologo | Out-Null
+        $out = dotnet format Relight.slnx --verify-no-changes --no-restore 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        if ($out -match 'Required references did not load') { throw "The formatter could not load the projects' references even after a restore:`n$out" }
+    }
+    Write-Output $out
+    $global:LASTEXITCODE = $code
+}
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
 Step 'tests with coverage' {
     Remove-Item -Recurse -Force $results -ErrorAction SilentlyContinue

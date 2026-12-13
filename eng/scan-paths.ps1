@@ -20,7 +20,8 @@ try {
         foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File) {
             $bytes = [IO.File]::ReadAllBytes($file.FullName)
             # Text as one byte per character, and UTF-16 (strings inside Windows programs) as well.
-            $texts = @($latin.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes))
+            $texts = @($latin.GetString($bytes), [Text.Encoding]::UTF8.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes))
+            if ($bytes.Length -gt 1) { $texts += [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) }
             # Programs carry build paths of Microsoft's own build machines (the .NET runtime was built on
             # theirs): only this machine's own name and home folder count there. Text files are checked
             # for any user folder at all.

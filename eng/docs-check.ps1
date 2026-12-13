@@ -19,8 +19,13 @@ foreach ($file in $files) {
 # Names that must exist: scripts in eng/, skills and agents in .claude/. History, the changelog and
 # milestone records describe the past and may name what no longer exists.
 $past = '[\\/](history\.md|CHANGELOG\.md|milestones[\\/][^\\/]+\.md)$'
-$skills = @(Get-ChildItem .claude/skills -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
-$agents = @(Get-ChildItem .claude/agents -Filter *.md -ErrorAction SilentlyContinue | ForEach-Object BaseName)
+# Names that are not this repository's but may be written about: Claude Code's own agents and the
+# third-party skills docs/ai.md recommends.
+$skills = @(Get-ChildItem .claude/skills -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) + @(
+    'improve', 'c-review', 'differential-review', 'dotnet', 'dotnet-test', 'dotnet-msbuild', 'csharp-lsp', 'clangd-lsp',
+    'superpowers', 'security-guidance', 'code-review', 'security-review', 'skill-creator', 'pr-review-toolkit')
+$agents = @(Get-ChildItem .claude/agents -Filter *.md -ErrorAction SilentlyContinue | ForEach-Object BaseName) + @(
+    'Explore', 'general-purpose', 'Plan', 'claude-code-guide', 'statusline-setup')
 foreach ($file in $files) {
     if ($file.FullName -match $past) { continue }
     $name = $file.FullName.Substring($RepoRoot.Length + 1)
@@ -29,7 +34,7 @@ foreach ($file in $files) {
         if (-not (Test-Path (Join-Path $RepoRoot "eng/$($m.Groups[1].Value)"))) { $problems += "${name}: names eng/$($m.Groups[1].Value), which does not exist" }
     }
     foreach ($m in [regex]::Matches($text, '\.claude/skills/([a-z0-9-]+)')) {
-        if ($m.Groups[1].Value -notin $skills) { $problems += "${name}: names the skill $($m.Groups[1].Value), which does not exist" }
+        if (-not (Test-Path (Join-Path $RepoRoot ".claude/skills/$($m.Groups[1].Value)"))) { $problems += "${name}: names the skill $($m.Groups[1].Value), which does not exist" }
     }
     foreach ($m in [regex]::Matches($text, '(?i)`([a-z][a-z0-9-]+)`\s+skill\b|\bskill\s+`([a-z][a-z0-9-]+)`')) {
         $skill = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
