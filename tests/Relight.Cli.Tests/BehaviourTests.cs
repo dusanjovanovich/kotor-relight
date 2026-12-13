@@ -893,7 +893,7 @@ public class BehaviourTests
         var started = Assert.Single(game.Launcher.Started);
         Assert.Null(started.SteamAppId);
         Assert.Equal(game.GameFolder, started.GamePath);
-        Assert.Contains("Not waiting", result.Out, StringComparison.Ordinal);
+        Assert.Equal($"Started {game.GameFolder.Replace(game.Root, "{PC}", StringComparison.Ordinal).Replace('\\', '/')}/swkotor.exe.\nNot waiting. Run 'relight verify' after you have closed the game.\n", result.Out); // without --resolution, no word about the size
     }
 
     [Fact]
