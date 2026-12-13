@@ -716,6 +716,45 @@ public class BehaviourTests
         game.Files.File.SetLastWriteTimeUtc(game.Files.Directory.EnumerateFiles(game.Files.Path.Combine(game.Environment.DataFolder, "games"), "journal.json", SearchOption.AllDirectories).Single(), when);
 
     [Fact]
+    public async Task A_report_cut_off_while_writing_leaves_no_partial_zip_and_an_empty_output_is_refused()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var empty = await CliRunner.Run(game, ["report", "--output", ""]);
+        Assert.Equal(2, empty.ExitCode);
+        Assert.Equal("--output needs the name of a file or a folder for the zip, for example --output report.zip.\n", empty.Error);
+        Assert.DoesNotContain(game.Files.AllFiles, f => game.Files.Path.GetFileName(f).StartsWith("crash-", StringComparison.Ordinal));
+
+        var folder = game.Files.Path.Combine(game.Root, "Reports");
+        game.Files.Directory.CreateDirectory(folder);
+        var target = game.Files.Path.Combine(folder, "report.zip");
+        var faults = new Faults { Mode = FaultMode.IOError };
+        var writes = 0;
+        faults.Watcher = (number, text) =>
+        {
+            if (faults.Fired is not null)
+            {
+                faults.Heal(); // the disk was full for one write; tidying up afterwards works
+            }
+            else if (text.Contains(folder, StringComparison.Ordinal) && text.Contains(" write ", StringComparison.Ordinal) && ++writes == 2)
+            {
+                faults.At = number; // the zip is already begun
+            }
+        };
+
+        var cut = await CliRunner.Run(game, ["report", "--output", target], files: new FaultyFileSystem(game.Files, faults));
+
+        Assert.NotNull(faults.Fired);
+        Assert.Equal(1, cut.ExitCode);
+        Assert.StartsWith($"The report could not be written to {target}: Simulated: ", cut.Error.Replace("{PC}", game.Root, StringComparison.Ordinal).Replace('/', game.Files.Path.DirectorySeparatorChar), StringComparison.Ordinal);
+        Assert.Empty(game.Files.Directory.EnumerateFileSystemEntries(folder)); // no partial zip, no temporary file
+
+        var whole = await CliRunner.Run(game, ["report", "--output", target]);
+        Assert.Equal(0, whole.ExitCode);
+        Assert.Equal([target], game.Files.Directory.EnumerateFileSystemEntries(folder));
+    }
+
+    [Fact]
     public async Task A_refusal_by_windows_from_before_the_loader_last_ran_is_over()
     {
         var game = FakeGame.Create();

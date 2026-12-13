@@ -10,7 +10,7 @@ public static partial class CliRunner
 {
     public const string Version = "0.0.0-test";
 
-    public static async Task<CliResult> Run(FakeGame game, string[] args, bool terminal = false, bool forceColor = false, string? typed = null, bool ownWindow = false)
+    public static async Task<CliResult> Run(FakeGame game, string[] args, bool terminal = false, bool forceColor = false, string? typed = null, bool ownWindow = false, System.IO.Abstractions.IFileSystem? files = null)
     {
         using var input = new StringReader(typed ?? string.Empty);
         using var output = new StringWriter();
@@ -18,7 +18,7 @@ public static partial class CliRunner
         var host = new AppHost(
             output,
             error,
-            game.Files,
+            files ?? game.Files,
             game.Registry,
             game.Processes,
             game.Environment,

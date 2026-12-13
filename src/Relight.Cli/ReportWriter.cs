@@ -19,7 +19,22 @@ internal static class ReportWriter
         string path;
         if (output is not null)
         {
-            path = files.Path.GetFullPath(output);
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                host.Error.WriteLine("--output needs the name of a file or a folder for the zip, for example --output report.zip.");
+                return (int)ExitCode.Usage;
+            }
+
+            try
+            {
+                path = files.Path.GetFullPath(output);
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                host.Error.WriteLine($"--output: '{output}' is not a path Windows accepts ({e.Message}).");
+                return (int)ExitCode.Usage;
+            }
+
             if (files.Directory.Exists(path))
             {
                 path = files.Path.Combine(path, name);
@@ -39,9 +54,12 @@ internal static class ReportWriter
             return (int)ExitCode.Refused;
         }
 
+        // Written to a new file of its own beside the target, then moved: a zip cut off half way
+        // never sits under the name, and a file that appears at that name meanwhile is never replaced (H-C10).
+        var temporary = path + "." + Guid.NewGuid().ToString("N")[..8] + ".partial";
         try
         {
-            using (var stream = files.File.Create(path))
+            using (var stream = files.FileStream.New(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
             {
                 foreach (var entry in entries)
@@ -52,9 +70,23 @@ internal static class ReportWriter
                     writer.Write(entry.Text);
                 }
             }
+
+            files.File.Move(temporary, path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            try
+            {
+                if (files.File.Exists(temporary))
+                {
+                    files.File.Delete(temporary);
+                }
+            }
+            catch (Exception again) when (again is IOException or UnauthorizedAccessException)
+            {
+                host.Error.WriteLine($"A part-written file is left at {temporary}; delete it.");
+            }
+
             host.Error.WriteLine($"The report could not be written to {path}: {e.Message}");
             return (int)ExitCode.Failure;
         }

@@ -191,7 +191,8 @@ list.
 covers a user name of one or two letters, looked for only there), and the organisation in a work
 OneDrive folder (`OneDrive - <org>`), in every entry. Each name is also looked for in the
 spelling JSON gives it (`JsonEncodedText.Encode`: `'`, `&`, `+`, letters outside ASCII as
-`\uXXXX`). A file over a million characters keeps its end. A file that cannot be read becomes
+`\uXXXX`). A file over a million characters keeps its end. The zip is written to a new
+`<name>.<random>.partial` beside the target and then moved to its name, never over a file. A file that cannot be read becomes
 `<name>.unreadable.txt` with the reason. Without `--output` the zip goes to the Desktop folder
 of the user profile if it exists, otherwise to the current folder, as
 `relight-report-<date>-<time>.zip`; an existing file is never overwritten (exit code 3).

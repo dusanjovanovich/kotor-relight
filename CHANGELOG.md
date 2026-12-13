@@ -30,6 +30,10 @@ their tags are never pushed.
   paths, as before, and left alone elsewhere (H-C12).
 - `report` includes Relight's newest three crash files (`crash-*.txt`, names taken out), so the
   stack trace of an exit code 70 reaches the bug report (H-C34).
+- `report` writes the zip to a new temporary file beside the target and then moves it into
+  place: a write cut off half way leaves no partial zip, and a file that appears at that name
+  meanwhile is never replaced. `--output ""` is refused with a message (exit code 2) instead of
+  a crash (exit code 70) (H-C10).
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
   counts at its end are no longer lost (H-C11).
 
