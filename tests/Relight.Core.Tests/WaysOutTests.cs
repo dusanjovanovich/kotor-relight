@@ -176,6 +176,8 @@ public class WaysOutTests
     public void With_the_game_in_two_libraries_removal_asks_which_one_and_touches_neither()
     {
         var game = FakeGame.Create(new FakeGameOptions { SecondLibrary = true });
+        game.Files.AddFile(game.Files.Path.Combine(game.SteamRoot, "steamapps", "appmanifest_32370.acf"), new("\"AppState\"\n{\n\t\"installdir\"\t\t\"swkotor\"\n}\n"));
+        game.Files.AddFile(game.Files.Path.Combine(game.SteamRoot, "steamapps", "common", "swkotor", "swkotor.exe"), new("x"));
         var rig = game.Rig();
         var state = rig.Inspector.Inspect(null);
         Assert.True(state.Location.Ambiguous);
