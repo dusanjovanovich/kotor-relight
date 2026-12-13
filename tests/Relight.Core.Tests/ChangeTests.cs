@@ -540,6 +540,38 @@ public class ChangeTests
         Assert.Equal([first, second], rig.Removal.SavesBackups(game.GameFolder));
     }
 
+    [Fact]
+    public void The_backups_folder_and_the_names_of_the_saves_copies_are_pinned()
+    {
+        // Pins what the M5c refactor (one place for these names) must keep: where backups live, a copy's
+        // name with its time, the next free name on a clash, the save fix's copy, and what purge keeps.
+        var game = FakeGame.Create();
+        game.Clock = new FixedClock();
+        var rig = game.Rig();
+        rig.Install();
+        var backups = game.Files.Path.Combine(rig.Journals.FolderFor(game.GameFolder), "backups");
+        var first = rig.Journals.Read(game.GameFolder)!.SavesBackup!;
+        Assert.Equal(game.Files.Path.Combine(backups, "saves-20261213-120000"), first);
+        Assert.Equal(game.Files.Path.Combine(backups, "binkw32.dll"), rig.Journals.BackupPath(game.GameFolder, "binkw32.dll"));
+        Assert.Equal("incomplete-saves-", ChangeEngine.UnfinishedPrefix);
+
+        game.Add("relight/relight.log", "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n");
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(SaveFix: SaveFixChoice.On), "t")).Outcome);
+        var fix = game.Files.Path.Combine(backups, "saves-20261213-120000-before-save-fix");
+        Assert.Equal([first, fix], rig.Removal.SavesBackups(game.GameFolder));
+        var stay = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(SaveFix: SaveFixChoice.On), "t");
+        Assert.Contains(stay.Notes, n => n.Contains($"The copy made before it was switched on is {fix}, made 2026-12-13 12:00 UTC;", StringComparison.Ordinal));
+
+        rig.Uninstall();
+        rig.Install();
+        Assert.Equal(game.Files.Path.Combine(backups, "saves-20261213-120000-2"), rig.Journals.Read(game.GameFolder)!.SavesBackup);
+        game.Files.Directory.CreateDirectory(game.Files.Path.Combine(backups, "incomplete-saves-20200101-000000"));
+        rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Purge(game.GameFolder, deleteSavesBackup: false).Outcome);
+        Assert.Equal([first, game.Files.Path.Combine(backups, "saves-20261213-120000-2"), fix], game.Files.Directory.EnumerateDirectories(backups).Order(StringComparer.Ordinal));
+    }
+
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
