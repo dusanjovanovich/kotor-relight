@@ -287,9 +287,11 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         // The game wrote its settings file after the first install, and this install is the first to change it:
-        // back it up as it is now, before anything of Relight's is in it (finding H-C3).
-        var backUpSettings = existing is not null && !existing.Ops.Any(o => o.Kind == OpKind.IniKey) && ops.Any(o => o.Kind == OpKind.IniKey)
-            && files.File.Exists(settings) && !files.File.Exists(journals.BackupPath(game, profiles.Profile.IniName));
+        // back it up as it is now, before anything of Relight's is in it (finding H-C3). Decided by the record, not
+        // by a backup file being there: one left by an install cut off before its journal was written has no
+        // recorded fingerprint, so restore could never check it; it is taken again (final differential review F2).
+        var backUpSettings = existing is { IniBackupSha256: null } && !existing.Ops.Any(o => o.Kind == OpKind.IniKey) && ops.Any(o => o.Kind == OpKind.IniKey)
+            && files.File.Exists(settings);
         if (backUpSettings)
         {
             steps.Add(new PlanStep($"Back up {profiles.Profile.IniName} to Relight's data folder (before Relight first changes it)", false));

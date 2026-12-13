@@ -71,6 +71,7 @@ public class FaultInjectionTests
         (Command.Purge, Pc.Plain),
         (Command.Install, Pc.ReadOnlySave),
         (Command.Purge, Pc.ReadOnlySave),
+        (Command.Install, Pc.IniCreatedAfterFirstInstall),
         (Command.Restore, Pc.IniCreatedAfterFirstInstall),
     ];
 
@@ -130,7 +131,7 @@ public class FaultInjectionTests
         Exception? escaped = null;
         try
         {
-            result = Run(command, game.Rig(faults), game.Environment.DataFolder);
+            result = Run(command, game.Rig(faults), game.Environment.DataFolder, pc);
         }
         catch (SimulatedCrash) when (mode == FaultMode.Crash && n > 0)
         {
@@ -172,17 +173,19 @@ public class FaultInjectionTests
         }
 
         // (b): the same command once more, by a new run of the tool, ends as a clean run does.
-        var again = Run(command, game.Rig(), game.Environment.DataFolder);
+        var again = Run(command, game.Rig(), game.Environment.DataFolder, pc);
         Assert.True(again.Outcome == ChangeOutcome.Done, $"{at}: running {command} again ended {Describe(again)}");
         AssertSame(clean.After, game.Snapshot(), $"{at}: after running {command} again");
         Assert.Equal(clean.DataFolderLeft, game.Files.Directory.Exists(game.Environment.DataFolder));
         AssertNoLeftovers(game, at);                      // (f)
         AssertBackupsWhileRecorded(game, pristine, at);   // (e)
 
-        // (c)
-        var uninstall = Run(Command.Uninstall, game.Rig(), game.Environment.DataFolder);
-        Assert.True(uninstall.Outcome == ChangeOutcome.Done, $"{at}: the uninstall after it ended {Describe(uninstall)}");
-        AssertSame(pristine, game.Snapshot(), $"{at}: after uninstall");
+        // (c); on the PC whose settings file came after the first install, restore is the way out that
+        // needs the backup taken at the install that first changed it (H-C3, final differential review F2).
+        var wayOut = pc == Pc.IniCreatedAfterFirstInstall ? Command.Restore : Command.Uninstall;
+        var uninstall = Run(wayOut, game.Rig(), game.Environment.DataFolder, pc);
+        Assert.True(uninstall.Outcome == ChangeOutcome.Done, $"{at}: the {wayOut} after it ended {Describe(uninstall)}");
+        AssertSame(pristine, game.Snapshot(), $"{at}: after {wayOut}");
     }
 
     private sealed record Clean(int Operations, ChangeOutcome Outcome, Dictionary<string, string> After, bool DataFolderLeft, IReadOnlyList<string> Seen);
@@ -196,7 +199,7 @@ public class FaultInjectionTests
                 using var noPauses = AtomicFile.WithoutRetryPauses();
                 var (game, _) = Arrange(command, pc);
                 var faults = new Faults();
-                var result = Run(command, game.Rig(faults), game.Environment.DataFolder);
+                var result = Run(command, game.Rig(faults), game.Environment.DataFolder, pc);
                 clean = new Clean(faults.Count, result.Outcome, game.Snapshot(), game.Files.Directory.Exists(game.Environment.DataFolder), faults.Seen);
                 CleanRuns[(command, pc)] = clean;
             }
@@ -231,7 +234,10 @@ public class FaultInjectionTests
             pristine = twin.Snapshot();
             Assert.Equal(ChangeOutcome.Done, game.Rig().Install().Outcome);
             game.Add("swkotor.ini", FakeGame.Ini);
-            Assert.Equal(ChangeOutcome.Done, game.Rig().Install(new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200))).Outcome);
+            if (command != Command.Install)
+            {
+                Assert.Equal(ChangeOutcome.Done, game.Rig().Install(SettingsFirstChanged).Outcome);
+            }
         }
         else if (command == Command.Resize)
         {
@@ -250,15 +256,18 @@ public class FaultInjectionTests
         return (game, pristine);
     }
 
+    /// <summary>The install that first changes a settings file the game wrote after the first install.</summary>
+    private static readonly InstallOptions SettingsFirstChanged = new(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200));
+
     /// <summary>Plans and carries out a command the way the command line does after the user's yes.</summary>
-    private static ChangeResult Run(Command command, Rig rig, string dataFolder)
+    private static ChangeResult Run(Command command, Rig rig, string dataFolder, Pc pc = Pc.Plain)
     {
         var state = rig.Inspector.Inspect(null);
         if (command is Command.Install or Command.Update or Command.Resize)
         {
             var options = command switch
             {
-                Command.Install => new InstallOptions(),
+                Command.Install => pc == Pc.IniCreatedAfterFirstInstall ? SettingsFirstChanged : new InstallOptions(),
                 Command.Resize => new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1080)),
                 _ => new InstallOptions(CrashFixes: false, Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200)),
             };
@@ -323,7 +332,10 @@ public class FaultInjectionTests
 
         var bink = rig.Journals.BackupPath(game.GameFolder, "binkw32.dll");
         Assert.True(game.Files.File.Exists(bink) && game.Files.File.ReadAllBytes(bink).AsSpan().SequenceEqual(FakeDll.Original()), $"(e) {at}: a record exists but the backup of binkw32.dll does not");
-        if (pristine.ContainsKey(game.InGame("swkotor.ini")))
+        // The settings file is backed up once the record names a change to it or the fingerprint of its backup
+        // (a settings file the game wrote after the first install has none until an install first changes it).
+        var record = rig.Journals.Read(game.GameFolder);
+        if (pristine.ContainsKey(game.InGame("swkotor.ini")) && record is not null && (record.IniBackupSha256 is not null || record.Ops.Any(o => o.Kind == OpKind.IniKey)))
         {
             Assert.True(game.Files.File.Exists(rig.Journals.BackupPath(game.GameFolder, "swkotor.ini")), $"(e) {at}: a record exists but the backup of swkotor.ini does not");
         }
