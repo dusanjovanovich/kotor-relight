@@ -49,6 +49,9 @@ their tags are never pushed.
 - Switching the save fix on again after it was off makes a fresh copy of the saves every time;
   an old `-before-save-fix` copy no longer counts. When it is on already, the plan names the copy
   that protects the saves and when it was made (H-C19).
+- Uninstall without a record (the data folder was lost) also removes a graphics fix in
+  `relight\` that another Relight build put there; it used to end "incomplete" on every run
+  (H-C30).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

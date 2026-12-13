@@ -463,6 +463,27 @@ public class ChangeTests
     }
 
     [Fact]
+    public void Files_without_a_record_are_removed_even_with_another_build_of_the_graphics_fix()
+    {
+        // H-C30: installed by another Relight build that bundled another build of the fix, then the data folder was lost.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Add("relight/k1-modern-driver-compatibility.asi", "another build of the graphics fix");
+        game.Files.Directory.Delete(game.Environment.DataFolder, recursive: true);
+
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Orphaned, state.Relight.Status);
+
+        var result = rig.Engine.Remove(rig.Engine.ForOrphan(state, "t")!, false);
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Empty(result.Problems);
+        Assert.False(game.Files.Directory.Exists(game.InGame("relight")));
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+    }
+
+    [Fact]
     public void Saves_are_copied_out_before_the_first_install_and_kept_after_uninstall()
     {
         var game = FakeGame.Create();

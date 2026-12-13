@@ -418,9 +418,13 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         var kept = reader.Describe(reader.InGame(game, GameFiles.Original));
         var ops = new List<JournalOp>();
+        // Relight's own folder holds the graphics fix under this name: without a record it is recognised by where
+        // it is, as the two text files below are. It may be another build than this one bundles (an older or
+        // newer Relight): the fingerprint on disk is recorded (H-C30). A recorded install keeps the rule that
+        // a changed fix is reported.
         foreach (var item in payload.Items.Where(i => i.Id == "k1dc"))
         {
-            ops.Add(new JournalOp(OpKind.File, GameFiles.Fix, null, item.Sha256));
+            ops.Add(new JournalOp(OpKind.File, GameFiles.Fix, null, reader.Fingerprint(reader.InGame(game, GameFiles.Fix)) ?? item.Sha256));
         }
 
         foreach (var target in new[] { GameFiles.Config, GameFiles.Licences })
