@@ -265,12 +265,14 @@ Only `src/Relight.Cli/Terminal/` references Spectre.Console.
   the letter-spaced name, the tagline, the version, `GET STARTED` with a thin rule and the first
   three commands; narrow or plain, the name, the tagline and the commands only, as plain text.
 - The emblems: `eng/make-icon.py` holds each shape as one brightness function and writes it as
-  characters (`--ascii 44 21 --shape forge|sun` -> `Terminal/emblem-forge.txt`, `emblem-sun.txt`,
+  characters (`--ascii 44 21 --shape forge|eclipse` -> `Terminal/emblem-forge.txt`, `emblem-eclipse.txt`,
   both embedded). The Star Forge is the default and the program icon (`assets/relight.ico`) is drawn
-  from the same function; the sun is kept as a backup. `Emblem.Shown` in `Views.cs` picks the one the
-  start screen shows: to switch, change `Shown` and run `pwsh eng/screens.ps1` (and re-accept the
-  `home.colour` snapshot). A test pins both files: 20-22 rows, 44-48 columns, ramp characters only,
-  mirror symmetric.
+  from the same function; the Eclipse (a dark disc with a blazing rim reaching `@`, a corona and eight
+  soft rays; it replaced the sun in M5e, the owner's pick) is kept as a backup. `Emblem.Shown` in
+  `Views.cs` picks the one the start screen shows: to switch, change `Shown` and run
+  `pwsh eng/screens.ps1` (and re-accept the `home.colour` snapshot). A test pins both files: 20-22
+  rows, 44-48 columns, ramp characters only, mirror symmetric; the Star Forge with a hot core of a
+  few `@`, the Eclipse with a dark middle and its rim reaching `@`.
 
 When stdout is not a terminal the width is fixed at 100 columns so piped output is stable.
 

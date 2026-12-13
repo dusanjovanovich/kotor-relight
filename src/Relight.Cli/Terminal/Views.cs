@@ -88,8 +88,8 @@ internal enum EmblemArt
     /// <summary>The Star Forge: a white-hot core in an open cage, an inner ring and eight separate arms (emblem-forge.txt).</summary>
     StarForge,
 
-    /// <summary>The backup: a dense diamond-shaped sun, a filled furnace and eight beams (emblem-sun.txt).</summary>
-    Sun,
+    /// <summary>The backup: a total eclipse, a dark disc with a blazing rim, a corona and eight soft rays (emblem-eclipse.txt).</summary>
+    Eclipse,
 }
 
 /// <summary>
@@ -102,7 +102,7 @@ internal static class Emblem
     public const int Indent = 2;
 
     /// <summary>
-    /// The one switch for the start screen's art: the Star Forge by default, the sun kept as a backup.
+    /// The one switch for the start screen's art: the Star Forge by default, the eclipse kept as a backup.
     /// To switch, change this and run eng/screens.ps1 (and re-accept the home.colour snapshot).
     /// </summary>
     private const EmblemArt Shown = EmblemArt.StarForge;
@@ -117,7 +117,7 @@ internal static class Emblem
     /// <summary>The rows of one emblem as embedded, without trailing blanks or empty lines.</summary>
     public static string[] RowsOf(EmblemArt art)
     {
-        var name = art == EmblemArt.Sun ? "emblem-sun.txt" : "emblem-forge.txt";
+        var name = art == EmblemArt.Eclipse ? "emblem-eclipse.txt" : "emblem-forge.txt";
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
         using var reader = new StreamReader(stream);
         return [.. reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r', ' ')).Where(l => l.Length > 0)];

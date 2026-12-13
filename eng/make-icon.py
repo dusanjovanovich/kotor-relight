@@ -5,14 +5,14 @@ Two shapes, each one brightness function and the only source of that shape:
 - forge (the default): the Star Forge (the ancient factory at the end of the game, drawn as a generic shape), a
   white-hot core inside an open cage: a crisp inner ring and eight separate arms with dark space between them,
   their tips fading outwards, and a soft halo at the ring. The icon is drawn from it.
-- sun (kept as a backup): a dense diamond-shaped star, a white-hot core in a filled furnace and ring, eight beams,
-  the long ones level and upright.
+- eclipse (kept as a backup): a total eclipse, a dark disc with a blazing rim, an inner corona and eight soft
+  rays, the long ones level and upright.
 The icon colours the default shape in blue on a dark tile; --ascii turns a shape into characters for the start
 screen. Which emblem the start screen shows is one constant in src/Relight.Cli/Terminal/Views.cs
-(Emblem.Shown); to make the icon from the sun instead, change ICON_SHAPE below.
+(Emblem.Shown); to make the icon from the eclipse instead, change ICON_SHAPE below.
 Original artwork, made by this script and nothing else: no fonts, no images from elsewhere.
 Run it again only to change the icon:  python3 eng/make-icon.py
-The start screen's emblems:             python3 eng/make-icon.py --ascii 44 21 --shape forge   (or --shape sun)
+The start screen's emblems:             python3 eng/make-icon.py --ascii 44 21 --shape forge   (or --shape eclipse)
 """
 import math
 import struct
@@ -69,36 +69,37 @@ def forge(x: float, y: float) -> float:
     return value
 
 
-def sun(x: float, y: float) -> float:
-    """How bright the sun is at a point, 0 to 1. The centre is (0, 0); the beams reach about 0.95."""
+def eclipse(x: float, y: float) -> float:
+    """How bright the eclipse is at a point, 0 to 1. The centre is (0, 0); the rays reach about 0.95.
+
+    A total eclipse: a dark disc (the moon) with a blazing rim where the sun's light just reaches round it, an inner
+    corona that glows out from the rim, and eight soft rays, the long ones level and upright, fading as they go.
+    """
     distance, across, along = _arm_coordinates(x, y)
-    core, furnace, ring_width = 0.20, 0.52, 0.07
+    disc, rim_middle = 0.46, 0.505
+    if distance < disc:
+        return 0.0  # the moon: no light at all
     value = 0.0
-    # The core: white-hot in the middle.
-    if distance < core:
-        value = 0.70 + 0.30 * (1.0 - distance / core) ** 0.7
-    # A filled furnace that dims towards the ring, so the centre carries weight.
-    if distance < furnace:
-        value = max(value, 0.62 - 0.36 * (distance / furnace) ** 1.4)
-    # A ring brighter than the fill on either side of it.
-    ring = 1.0 - abs(distance - furnace) / ring_width
-    if ring > 0:
-        value = max(value, 0.60 * min(1.0, ring * 1.8))
-    # Eight beams with crisp edges and a brighter spine, narrowing and dimming outwards.
-    if 0.10 < along < REACH:
-        t = (along - 0.10) / (REACH - 0.10)
-        width = 0.10 - 0.045 * t
-        if across < width:
-            spine = min(1.0, 2.0 * (1.0 - across / width))
-            value = max(value, (0.84 - 0.36 * t) * (0.70 + 0.30 * spine))
-    # A broad halo that fills the diamond between the beams.
-    if distance < 0.90:
-        fade = 1.0 - max(0.0, distance - 0.74) / (0.90 - 0.74)
-        value = max(value, 0.40 * math.exp(-max(0.0, distance - furnace) / 0.34) * fade)
+    # The blazing rim: full brightness in a band just outside the disc, falling off quickly on both sides.
+    rim = abs(distance - rim_middle)
+    if rim < 0.045:
+        value = 1.0
+    elif rim < 0.095:
+        value = 1.0 - (rim - 0.045) / 0.05
+    # The inner corona: a glow out from the rim, gone before the rays' middles.
+    value = max(value, 0.55 * math.exp(-(distance - rim_middle) / 0.17))
+    # Eight soft rays: no hard edge, a broad glow across that narrows and dims outwards. The level and upright ones
+    # reach the edges of the grid; the slanting ones end sooner.
+    level = round(math.atan2(y, x) / (math.pi / 4)) % 2 == 0
+    end = 1.04 if level else 0.88
+    if rim_middle < along < end:
+        t = (along - rim_middle) / (end - rim_middle)
+        width = 0.085 - 0.04 * t
+        value = max(value, 0.66 * (1.0 - t) ** 0.6 * math.exp(-((across / width) ** 2)))
     return value
 
 
-SHAPES = {"forge": forge, "sun": sun}
+SHAPES = {"forge": forge, "eclipse": eclipse}
 ICON_SHAPE = "forge"
 
 

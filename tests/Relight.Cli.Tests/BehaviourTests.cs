@@ -1354,7 +1354,7 @@ public class BehaviourTests
 
     [Theory]
     [InlineData("StarForge")]
-    [InlineData("Sun")]
+    [InlineData("Eclipse")]
     public void Each_emblem_is_44_to_48_columns_by_20_to_22_rows_drawn_only_from_the_ramp_and_mirror_symmetric(string art)
     {
         var rows = Terminal.Emblem.RowsOf(Enum.Parse<Terminal.EmblemArt>(art));
@@ -1369,7 +1369,20 @@ public class BehaviourTests
         }
 
         Assert.Equal(rows, rows.AsEnumerable().Reverse()); // top matches bottom
-        Assert.InRange(rows.Sum(r => r.Count(c => c == '@')), 1, 12); // a hot core, only a few cells of it
+        var middle = rows[rows.Length / 2].PadRight(width);
+        if (art == "StarForge")
+        {
+            Assert.InRange(rows.Sum(r => r.Count(c => c == '@')), 1, 12); // a hot core, only a few cells of it
+            Assert.Equal('@', middle[width / 2]);
+        }
+        else
+        {
+            // The eclipse (M5e B): a dark disc in the middle, its rim blazing to the brightest character, a corona round it.
+            Assert.Equal(' ', middle[width / 2]);
+            Assert.True(middle[(width / 2 - 4)..(width / 2 + 4)].All(c => c == ' '), "the disc is dark: " + middle);
+            Assert.InRange(rows.Sum(r => r.Count(c => c == '@')), 8, 80);
+            Assert.Contains('@', middle);
+        }
     }
 
     [Fact]
