@@ -12,4 +12,4 @@ Use Homebrew's LLVM (clang, lld-link, llvm-dlltool) on macOS, targeting `i686-pc
 
 ## Consequences
 
-Proven in M1: clang and lld-link produce correct 32-bit DLLs and exes, including a forwarded export. Not yet decided: where Windows headers and libraries come from for real code (docs/open-questions.md, 1). Two compilers means two sets of warnings to keep clean, which is a feature.
+Proven early on: clang and lld-link produce correct 32-bit DLLs and exes, including a forwarded export. Not yet decided: where Windows headers and libraries come from for real code (an open question at the time). Two compilers means two sets of warnings to keep clean, which is a feature.

@@ -25,7 +25,7 @@ administrator rights, no change to the game's exe on disk, and one command undoe
 >
 > **Who should wait:** everyone who simply wants to play. Wait for version 1.0.0.
 
-This box stays until the first test on a real PC is done (milestone M6, [docs/plan.md](docs/plan.md)).
+This box stays until the first test on a real PC is done.
 
 ## What it does
 

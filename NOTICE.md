@@ -17,7 +17,7 @@ Relight is a derivative of **KMRP - KOTOR Modern Restoration Patch**, Copyright 
 by its author, and removes large parts of it (the installer, the controller and Xbox-style interface,
 the art packs, audio changes, Linux and macOS support).
 
-What was changed relative to KMRP is recorded per milestone in `docs/history.md`. As of version
+What was changed relative to KMRP is recorded in the project's history and its commits. As of version
 1.0.0-rc.2 no KMRP source code and no KMRP file is in this repository or in a release: the
 command-line tool and the loader are Relight's own, written from the research and the documented
 addresses that KMRP and others published, and the loader deliberately does not follow KMRP's

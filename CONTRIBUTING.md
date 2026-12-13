@@ -27,8 +27,7 @@ that runs inside the game. Nothing here needs the game itself, and no game file 
 
 ## The rules that are not negotiable
 
-They are listed in [AGENTS.md](AGENTS.md) and explained, with what enforces each, in
-[docs/safety.md](docs/safety.md). The ones that surprise people most:
+They are explained, with what enforces each, in [docs/safety.md](docs/safety.md). The ones that surprise people most:
 
 - No network code of any kind.
 - A fingerprint check, an original-byte check or a refusal is never weakened to make something pass.

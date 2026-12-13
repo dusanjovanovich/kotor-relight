@@ -305,7 +305,7 @@ written, including an older save being overwritten. So ([ADR 0016](adr/0016-fixe
   loader writes its last counts when the game exits, so a save made just before quitting counts.
 
 This handler is the one exception to the rule "no memory work in code the game calls"
-(`native/AGENTS.md`).
+([ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
 
 *Enforced by:* `SaveFixTests` (among them `Switching_it_on_with_a_first_install_is_refused_but_observing_is_not`,
 `Switching_it_on_warns_in_plain_words_and_copies_the_saves_as_they_are_now`,
@@ -473,4 +473,4 @@ whose fingerprint is locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence t
 everything inside; and, for a public release, a software bill of materials and build
 provenance. Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft Defender scan
 by the owner before publishing; an upload to VirusTotal is the owner's decision.
-See [releasing.md](releasing.md) and [publishing.md](publishing.md).
+See [releasing.md](releasing.md).

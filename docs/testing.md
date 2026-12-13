@@ -179,20 +179,17 @@ site, the save fix's stack check dropped).
 Anything that needs the real game, a real Windows registry, a real graphics driver, Steam,
 Windows' event logs, or Microsoft Defender. As of 2026-12-13 that includes every line of the
 loader running inside a process, the tool itself on Windows, `relight run` starting the game,
-the reading of Windows' crash record, and `first-test.ps1`. Those are tested by the owner on
-Windows.
+the reading of Windows' crash record, and `first-test.ps1`. Those are tested by hand on Windows
+([the walk below](#first-run-on-a-real-pc)).
 
 ## First run on a real PC
 
-This is the owner's walk for version 1.0.0-rc.5, on the laptop with the Intel Arc 140V (and,
-for some steps, the 16:9 monitor). It is one list; do it in order. Each stage adds one layer, so
-the first line that is missing from a log names the layer that failed.
-
-The first attempt, with rc.4 on 2026-12-13, stopped in stage 1: install refused the game's own
-`binkw32.dll` (the loader lacked 28 of its 85 functions; fixed in rc.5), and the copy of the game
-could not be started (Steam's copy protection; stage 1 no longer starts it). Nothing past that has
-been done. The tool has otherwise only run against a simulated PC on macOS, and the loader has
-never run at all. Expect surprises, and treat every one as a finding.
+This is the walk for a first test of a new version on a real PC: Windows 10 or 11, the Steam
+version of the game, best on a PC with Intel or AMD graphics (the fix the graphics part brings is
+for them), and for some steps a second screen. `<version>` below is the version in the zips'
+names. It is one list; do it in order. Each stage adds one layer, so the first line that is
+missing from a log names the layer that failed. Expect surprises, and treat every one as a
+finding.
 
 **The rule for the whole walk:** when a step does not show what the table says, stop. Run
 `.\relight report`, take a screenshot, and go to [Backing out completely](#backing-out-completely).
@@ -203,7 +200,7 @@ Do not go on to the next stage.
 | # | Do | What you should see |
 |---|---|---|
 | 1 | On the PC: Windows 11, the game installed from Steam with no other mods, started once and closed | The game's main menu appeared once, so `swkotor.ini` exists |
-| 2 | Copy to the PC: `relight-1.0.0-rc.5-win-x64.zip`, `relight-selftest-1.0.0-rc.5-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
+| 2 | Copy to the PC: `relight-<version>-win-x64.zip`, `relight-selftest-<version>-win-x86.zip`, `SHA256SUMS.txt` (and, if wanted, the diagnostic zip) | Three files in one folder (four with the diagnostic zip) |
 | 3 | In that folder, right-click an empty place > "Open in Terminal". For each zip: `Get-FileHash .\<name>.zip -Algorithm SHA256` | Each number equals its line in `SHA256SUMS.txt` (capital or small letters make no difference) |
 | 4 | Unzip the two zips into two folders of their own, anywhere outside the game folder | A folder with `relight.exe` and `first-test.ps1`; a folder with `run-all.cmd` |
 
@@ -252,7 +249,7 @@ copy's (HKCU and HKLM): under it, a save-fix observe run proves nothing.
 | 9 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Check` | "Comparing the copy..."; `ok    the copy differs from how it started only by what install puts in:` and the list (`changed: binkw32.dll`, `new: relight_bink.dll`, `new: relight\k1-modern-driver-compatibility.asi`, `new: relight\LICENSES.txt`, `new: relight\relight.cfg`, and perhaps `changed: swkotor.ini`); `ok    relight_bink.dll is the game's own binkw32.dll, byte for byte`; `ok    binkw32.dll in the copy is Relight's loader`; `ok    no file a game start writes in the copy`; `relight verify` with exit code 0; a report zip written to `C:\RelightTest` (keep it) |
 | 10 | `powershell -ExecutionPolicy Bypass -File .\first-test.ps1 -Stage Finish` | `relight restore --purge --delete-saves-backup --yes` with exit code 0; "every file of the copy is exactly as it was" (the copy was never started, so any difference is a FAIL); the compatibility setting as it was; Relight's data folder gone; `ok    the earlier stages (Prepare, Check) passed their checks`; `RESULT: PASS` |
 
-Optional, after a pass: steps 7 to 10 again with `-Resolution 1920x1200` added to step 7, to check a
+Optional, after a pass: steps 7 to 10 again with `-Resolution <size>` (your screen's size, for example 1920x1080) added to step 7, to check a
 widescreen install on the copy too (files and settings only; the copy is still not started). Then
 delete `C:\RelightTest` (keep the report zips).
 
@@ -266,7 +263,7 @@ typed as `.\relight ...`.
 
 | # | Do | What you should see |
 |---|---|---|
-| 11 | `.\relight --version`, then `.\relight about` | `1.0.0-rc.5`. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
+| 11 | `.\relight --version`, then `.\relight about` | The version in the zips' names. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
 | 12 | `.\relight doctor` | No `[FAIL]` lines; "This copy of Relight" says "Whole" |
 | 13 | `.\relight status --json > status-before.json` and keep the file | It contains `"kind": "Original"` under `bink`, and `bink.sha256` (needed again in step 51) |
 | 14 | `.\relight install --dry-run` | A nine-step plan; nothing changed (`.\relight verify` says not installed) |
@@ -293,13 +290,13 @@ Only after stage A has passed.
 | # | Do | What you should see |
 |---|---|---|
 | 22 | `.\relight status --json` | `exe.startCalls` lists at least one function (keep the list); `display.modes` lists your screen's modes |
-| 23 | On the laptop screen: `.\relight install --resolution 1920x1200 --dry-run`, then without `--dry-run`. Name the size; do not use `native`: the panel may run at a size that is not one of the three (2880x1800, for example), and `native` would then be refused | The plan sets Width=1920, Height=1200 and a RefreshRate your screen offers; exit code 0 |
-| 24 | Start the game from Steam | It runs at 1920x1200. Menus and HUD are small and centred; the mouse lands where it points; the 3D view fills the screen |
-| 25 | `.\relight verify` | "Last game start": `widescreen 1920x1200 in place`. In `relight\relight.log`: `gate reached`, `wide applied 1920x1200`, `gate released held=N ms` (note N) |
-| 26 | [The saving routine](#the-saving-routine) at 1920x1200, with the memory check | Every check of the routine; note the two memory numbers |
+| 23 | On the built-in screen (or the only one): `.\relight install --resolution <size> --dry-run` with the screen's width and height (for example 1920x1080), then without `--dry-run`. Name the size; do not use `native`: a laptop panel may run at a size that is not one of the three (2880x1800, for example), and `native` would then be refused | The plan sets that Width and Height and a RefreshRate your screen offers; exit code 0 |
+| 24 | Start the game from Steam | It runs at that size. Menus and HUD are small and centred; the mouse lands where it points; the 3D view fills the screen |
+| 25 | `.\relight verify` | "Last game start": `widescreen <size> in place`. In `relight\relight.log`: `gate reached`, `wide applied <size>`, `gate released held=N ms` (note N) |
+| 26 | [The saving routine](#the-saving-routine) at that size, with the memory check | Every check of the routine; note the two memory numbers |
 | 27 | In the game, in full screen: Alt-Tab to the desktop and back, twice | Note how long the game takes to come back, and any freeze or black picture. A slow return is the game's own (it reloads everything; [known-issues.md](known-issues.md)) |
-| 28 | Connect the monitor. On it: `.\relight install --resolution <size>` for each of 1920x1080, 1920x1200 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
-| 29 | With the laptop panel and the monitor both on, play a few minutes on one of them | Note whether the mouse can leave the game onto the other screen (expected: it can; [known-issues.md](known-issues.md)) and whether the picture goes black |
+| 28 | If there is a second screen, connect it. On it: `.\relight install --resolution <size>` for each of 1920x1080, 1920x1200 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
+| 29 | With both screens on, play a few minutes on one of them | Note whether the mouse can leave the game onto the other screen (expected: it can; [known-issues.md](known-issues.md)) and whether the picture goes black |
 | 30 | In the game: anti-aliasing on; watch a movie (it switches the screen to 640x480 and back, as the original game does) | Note anything odd: a black rectangle, a wrong size after the movie, a movie that does not show. Do not change the size in the game's options: that is a documented limit, not part of this test |
 | 31 | Quit within 30 seconds of starting, then start again | Normal start: quitting cleanly is not a strike |
 | 32 | End the game from Task Manager within 30 seconds of starting; `.\relight verify` | `[warn]` "The last start did not finish"; it says the next start runs once without Relight's changes |
@@ -364,7 +361,7 @@ seeing the game, and it is expected to look unfinished.
 
 | # | Do | What you should see |
 |---|---|---|
-| 42 | `.\relight install --resolution 1920x1200 --ui-scale auto` | The plan says "interface x2" (x4 at 3840x2160) and, under "Good to know", that it is EXPERIMENTAL and what is not covered |
+| 42 | `.\relight install --resolution <size> --ui-scale auto` | The plan says "interface x2" (x4 at 3840x2160) and, under "Good to know", that it is EXPERIMENTAL and what is not covered |
 | 43 | Start the game. Expect the main menu to look wrong (large text, original-size boxes). Load a save | The game starts and a save loads |
 | 44 | Open inventory, character sheet, journal, map, options, equipment; click buttons, scroll lists; read long item descriptions in the inventory | These full-screen menus are twice the size, centred, readable; clicks land on what they point at; no freeze on a long description |
 | 45 | Play a few minutes: a conversation, a fight, a level-up if one is due; save, quit, start, load. Then `.\relight verify` | Note every screen that looks wrong or misbehaves; take a screenshot of each. Verify: "interface x2 with text: N menu(s) enlarged, M panel(s) left at original size"; the log has `uiwrap applied` before `uifonts applied` |
@@ -445,18 +442,18 @@ files is taken from other projects' notes; it has not been observed by us.
 It is not part of Relight as installed. Since rc.2 the normal loader's observe mode (above) logs
 the most important part of the same evidence itself; the diagnostic build writes more (about
 10 KB of the running game's code around every caller, as text, to `relight\diag-saveleak.txt`).
-Run it only if the developer asks for it after reading the observe log
-([open question 12](open-questions.md)). Send the file with an issue, or next to the zip from
+Run it only if the developer asks for it after reading the observe log (the save-buffer question
+below). Send the file with an issue, or next to the zip from
 `relight report`.
 
 ### Questions only this test can answer
 
 | Question | Where the answer is | Yes looks like | No looks like |
 |---|---|---|---|
-| [4](open-questions.md): does the start gate work on the real game? | Step 22: `exe.startCalls` in `status --json`. Steps 24 and 25: `relight\relight.log` | `exe.startCalls` is not empty; the log has `gate reached`, then `wide applied 1920x1200`, then `gate released held=N ms`; verify says `widescreen 1920x1200 in place` | `exe.startCalls` is empty; or the log has `gate missed` and `wide not applied: ...`; verify says "too late" |
-| [12](open-questions.md): does the game free the save buffer itself? | Steps 38 to 40: `relight\relight.log` | `savefix observed` lines with `saves=` 2 or more and `repeats=0 changed=0`; `callers=` large for `0x006FB7B2`; nothing in the 160 bytes after the site that uses the buffer again (read by the developer) | `repeats=` or `changed=` above 0; verify says "do NOT switch the save fix on" |
-| [19](open-questions.md): are the documented offsets of the interface right? | Steps 43 to 45: `relight\relight.log` | `ui applied s=2`; then for each full-screen menu a line `panel 0x... l,t,w,h controls=N scaled`, and `font <name> scaled` lines | `ui not applied: ...`; or `panel ... left: a control is not as documented`, `left: memory not readable or writable`, or `the set-rectangle function is not as documented; scaler stopped` |
-| [21](open-questions.md): do the two new groups go in on the real game? | Steps 39 and 45: `relight\relight.log` | `savefix applied mode=observe`; `uiwrap applied` | `savefix not applied: ...`; `uiwrap not applied: ...` followed by `uifonts not applied: the line-breaker fix did not go in` |
+| Does the start gate work on the real game? | Step 22: `exe.startCalls` in `status --json`. Steps 24 and 25: `relight\relight.log` | `exe.startCalls` is not empty; the log has `gate reached`, then `wide applied <size>`, then `gate released held=N ms`; verify says `widescreen <size> in place` | `exe.startCalls` is empty; or the log has `gate missed` and `wide not applied: ...`; verify says "too late" |
+| Does the game free the save buffer itself? | Steps 38 to 40: `relight\relight.log` | `savefix observed` lines with `saves=` 2 or more and `repeats=0 changed=0`; `callers=` large for `0x006FB7B2`; nothing in the 160 bytes after the site that uses the buffer again (read by the developer) | `repeats=` or `changed=` above 0; verify says "do NOT switch the save fix on" |
+| Are the documented offsets of the interface right? | Steps 43 to 45: `relight\relight.log` | `ui applied s=2`; then for each full-screen menu a line `panel 0x... l,t,w,h controls=N scaled`, and `font <name> scaled` lines | `ui not applied: ...`; or `panel ... left: a control is not as documented`, `left: memory not readable or writable`, or `the set-rectangle function is not as documented; scaler stopped` |
+| Do the two new groups go in on the real game? | Steps 39 and 45: `relight\relight.log` | `savefix applied mode=observe`; `uiwrap applied` | `savefix not applied: ...`; `uiwrap not applied: ...` followed by `uifonts not applied: the line-breaker fix did not go in` |
 
 A panel line `left: not 640x480` is not a "no": it is a panel the scaler leaves alone on
 purpose. Those lines, with the `layout 0x... <name>` lines before them, are the list of what

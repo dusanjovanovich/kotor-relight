@@ -314,8 +314,8 @@ option, check, exit code or `--json` output is different.
 - Citations as their sources say them: Steam Cloud stops syncing once the saves exceed the
   game's 10 MB (Steam community, 25 October 2024); the GOG thread on the driver switch named in
   full; `Disable Movies=1` marked unconfirmed for KOTOR 1 (H-K8).
-- `docs/deferred.md`: every M5c finding not fully fixed, with the scenario, a fix sketch and the
-  test that would prove it.
+- A record of every hardening finding not fully fixed, with the scenario, a fix sketch and the
+  test that would prove it (kept with the project's working notes).
 
 ## [1.0.0-rc.2] - 2026-12-13
 

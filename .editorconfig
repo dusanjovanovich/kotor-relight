@@ -33,7 +33,7 @@ dotnet_diagnostic.IDE0130.severity = none
 # Analyzer rules switched off on purpose, each with its reason.
 # A console tool has no synchronisation context; ConfigureAwait adds noise only.
 dotnet_diagnostic.CA2007.severity = none
-# User-facing text is English only for now (docs/open-questions.md).
+# User-facing text is English only for now.
 dotnet_diagnostic.CA1303.severity = none
 # Logging here is rare and not on a hot path.
 dotnet_diagnostic.CA1848.severity = none

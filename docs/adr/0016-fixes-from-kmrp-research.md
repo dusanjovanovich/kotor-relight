@@ -110,6 +110,6 @@ and no `exit` line, and a Windows crash record with code `c0000374` (heap corrup
 - The loader's log format changes: loader version 4, and `native/LOADER.lock` is updated on purpose.
 - Two of the three extra fixes the owner chose are not built. This is reported, with the reason.
 - The handler of the save fix is the first of ours that calls into the game's memory routines.
-  `native/AGENTS.md` records it as the one exception to "no memory work in handlers".
+  It is recorded as the one exception to "no memory work in handlers" (docs/safety.md).
 - Credits: the save fix and the wrap fix are ideas documented by KotOR Patch Manager and KMRP;
   the code here is our own. `CREDITS.md`, `THIRD_PARTY_NOTICES.md` and `relight about` say so.

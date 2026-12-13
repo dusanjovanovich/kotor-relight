@@ -39,7 +39,7 @@ ways that do not depend on a certificate:
 | `SHA256SUMS.txt` | The file arrived whole | Compare the SHA-256 of the zip with the line in the file |
 | Build provenance attestation | The file was built by this repository's release workflow, on GitHub's machine, from the tagged commit | `gh attestation verify <zip> -R dusanjovanovich/kotor-relight` |
 | Software bill of materials | Which packages are inside | `relight-<version>.spdx.json` next to the zips; it is in `SHA256SUMS.txt` and attested too |
-| Immutable releases | Nobody, the owner included, can swap a file or move the tag after publishing | A repository setting (docs/publishing.md) |
+| Immutable releases | Nobody, the owner included, can swap a file or move the tag after publishing | A repository setting (docs/releasing.md) |
 
 Signing is prepared as one switch so that turning it on later changes no code:
 
@@ -76,7 +76,7 @@ or switch off Smart App Control.
   refuse to load the loader. The README has to say this plainly and offer no workaround.
   Reports of it are a reason to move to step 2.
 - An antivirus program may question the loader for its shape (SECURITY.md). A false positive is
-  reported to the vendor by the owner (docs/publishing.md); with a signature this would be
+  reported to the vendor by the owner (docs/releasing.md); with a signature this would be
   rarer, not gone.
 - With SignPath the publisher shown would be "SignPath Foundation", not the project; with
   Certum it would be the owner's legal name. The second is a privacy decision for the owner.

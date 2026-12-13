@@ -68,7 +68,7 @@ The scripts are quiet when things pass. Read the last line and the exit code.
 - The body says why, in two to four lines.
 - Nothing is pushed, tagged, released or uploaded without the owner asking for it each time.
 - Once the repository is public, changes arrive as pull requests, and a pull request is merged
-  only when `verify` passes on GitHub's Windows and macOS machines ([publishing.md](publishing.md)).
+  only when `verify` passes on GitHub's Windows and macOS machines ([releasing.md](releasing.md)).
 
 ## Dependencies
 
@@ -79,8 +79,8 @@ library we tried first required a sponsorship declaration to build).
 
 ## Docs
 
-Docs change in the same commit as the behaviour they describe. Small decisions get a line in
-`docs/history.md`; decisions that are expensive to reverse get an ADR. Write what is true: say
+Docs change in the same commit as the behaviour they describe. Small decisions are explained in
+the commit message; decisions that are expensive to reverse get an ADR. Write what is true: say
 "built", "checked by unit tests on a simulated PC" or "not yet run on a real PC". Nothing in
 the docs may claim that something works on real hardware before it has been seen to. GitHub
 links point at `github.com/dusanjovanovich/kotor-relight`; no personal names or local paths.

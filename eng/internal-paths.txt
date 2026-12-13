@@ -1,5 +1,6 @@
 # Internal paths: the project's working notes and AI set-up. They stay on the owner's machine
-# (gitignored from M5e on) and must not be in any public commit. eng/clean-history.ps1 removes them
+# (gitignored; .gitignore lists the same paths) and must not be in any public commit. This file is
+# the single list: change a path here and in .gitignore together. eng/clean-history.ps1 removes them
 # from every commit and tag of a fresh clone; the publishing kit's "history" kind reads this file and
 # refuses to push a history in which any commit still holds one of them.
 # One git pathspec per line, matched as a glob (":(glob)<line>"); "#" starts a comment.
@@ -8,6 +9,8 @@ plans/**
 .claude/**
 **/AGENTS.md
 **/CLAUDE.md
+eng/hooks-test.ps1
+# where the working notes were before they moved to internal/
 docs/milestones/**
 docs/outreach/**
 docs/history.md

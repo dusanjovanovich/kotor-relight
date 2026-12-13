@@ -19,3 +19,25 @@ swkotor.exe
 *.rim
 *.bif
 chitin.key
+# internal material: working notes and the AI set-up stay on the owner's machine, never on GitHub
+# (the list of these paths is eng/internal-paths.txt; keep both in step)
+/internal/
+/.claude/
+.claude/settings.local.json
+AGENTS.md
+**/AGENTS.md
+CLAUDE.md
+**/CLAUDE.md
+/eng/hooks-test.ps1
+# secrets, logs and local leftovers that must never be committed
+*.pem
+*.key
+*.age
+.env*
+*.binlog
+*.gif
+Thumbs.db
+desktop.ini
+._*
+ci-zips/
+release-check/

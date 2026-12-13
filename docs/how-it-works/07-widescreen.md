@@ -335,7 +335,7 @@ how, and which screens are not covered. Built; not yet run in the game.
 | The "Screen" check in `relight doctor` | Relight source: `ScreenCheck`; `WidescreenTests.Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to` | Tested on a fake game |
 | Reading the screen's modes on Windows (`EnumDisplaySettings`) | Relight source: `WindowsDisplayModes` | Our own code, read; not yet run on a Windows PC |
 | Three of KMRP's interface groups derive from an unlicensed project | Our reading of KMRP's notes on the dialogue bars, list rows and minimap | No - from upstream docs |
-| Full-size movies, the HUD and HD fonts are not in version 1; the interface scaler is experimental | Relight plan (`docs/open-questions.md`, closed questions 14, 17, 18) | Decided, not built |
+| Full-size movies, the HUD and HD fonts are not in version 1; the interface scaler is experimental | Relight's plan for version 1 | Decided, not built |
 
 Previous: [6. Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md) |
 Next: [8. How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md)

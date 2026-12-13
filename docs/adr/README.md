@@ -1,8 +1,8 @@
 # Decisions
 
 One page each, for decisions that are expensive to reverse. To change one, write a new ADR and set
-the old one's status to `superseded by NNNN`; do not rewrite it. Small calls go in
-[../history.md](../history.md) instead. Template: [template.md](template.md).
+the old one's status to `superseded by NNNN`; do not rewrite it. Small calls are recorded in the
+commit that makes them. Template: [template.md](template.md).
 
 | ADR | Decision |
 |---|---|
@@ -27,4 +27,4 @@ the old one's status to `superseded by NNNN`; do not rewrite it. Small calls go 
 
 | Decision | When | Why it needs no ADR |
 |---|---|---|
-| The C# types stay `public`; analyzer rule CA1515 ("make types internal") stays switched off, with its reason in `.editorconfig` | M5, closed in M5a (2026-12-13) | The tool is an exe; no one builds against its types, so making them internal changes no behaviour and costs churn across four assemblies. Cheap to reverse at any time. Recorded in [../history.md](../history.md) (M5) and [../open-questions.md](../open-questions.md) (closed) |
+| The C# types stay `public`; analyzer rule CA1515 ("make types internal") stays switched off, with its reason in `.editorconfig` | 2026-12-13 | The tool is an exe; no one builds against its types, so making them internal changes no behaviour and costs churn across four assemblies. Cheap to reverse at any time. |

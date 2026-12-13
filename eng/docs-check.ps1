@@ -16,6 +16,11 @@ foreach ($file in $files) {
         if ($target -match '^(https?:|mailto:|#)') { continue }
         $path = Join-Path $file.DirectoryName ($target -replace '#.*$', '')
         if (-not (Test-Path $path)) { $problems += "$($file.FullName.Substring($RepoRoot.Length + 1)): broken link $target" }
+        # A link into a gitignored file (internal/, AGENTS.md, ...) works here and is broken in every public clone.
+        else {
+            git check-ignore -q --no-index -- $path 2>$null
+            if ($LASTEXITCODE -eq 0) { $problems += "$($file.FullName.Substring($RepoRoot.Length + 1)): links to $target, which is local only (gitignored)" }
+        }
     }
 }
 # Names that must exist: scripts in eng/, and skills and agents in .claude/. The changelog describes

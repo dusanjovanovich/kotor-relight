@@ -5,7 +5,7 @@
 - [ ] `pwsh eng/verify.ps1` passed on my machine, judged by its exit code and last line
 - [ ] New behaviour has tests at the lowest level that can prove it (docs/testing.md)
 - [ ] Docs changed with the behaviour: ARCHITECTURE.md, docs/, the how-it-works chapter it touches
-- [ ] A decision that is expensive to reverse has an ADR; a small one has a line in docs/history.md
+- [ ] A decision that is expensive to reverse has an ADR; a small one is explained in the commit message
 - [ ] A new package has a reason and a line in THIRD_PARTY_NOTICES.md
 
 ## Safety (tick, or explain below)

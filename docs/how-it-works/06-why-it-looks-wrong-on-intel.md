@@ -160,7 +160,7 @@ workaround when K1DC fixes it.
 For Relight: the workaround is **not in version 1**. Relight ships the fix without it. How much the stall
 matters without KMRP's large art files is not established: slow texture loads (hitches when a menu or an
 area opens) are the thing to watch for in the first test. If the owner sees them, the workaround is looked
-at again ([open question 11](../open-questions.md)), measured first. The fix's own documentation does not
+at again, measured first. The fix's own documentation does not
 mention this side effect. The workaround itself is untested on Intel and AMD.
 
 ## The config-only fallback
