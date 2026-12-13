@@ -70,7 +70,7 @@ the in-memory disk is forgiving about flushing, renaming over a file, read-only 
 ## The contract between the loader and the tool
 
 The loader (C) and the tool (C#) both read `relight\relight.cfg`. The files in
-`tests/contract/cfg` (25 cases: a BOM, Unix line ends, keys that only start like a real key,
+`tests/contract/cfg` (26 cases: a BOM, Unix line ends, leading zeros, keys that only start like a real key,
 the last value of a key winning, a line without `=`, a file longer than 512 and one longer than
 4096 bytes, a BOM with a setting cut at byte 4096, trailing spaces, and so on) are
 read by the tests of both sides, each listing the folder: `ContractTests` and `host_tests.c`. Each
