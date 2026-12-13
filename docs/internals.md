@@ -337,6 +337,13 @@ healthy                                 (30 s after start, if the game is still 
 exit                                    (when the game closes normally; the save fix's counts first)
 ```
 
+`StateReader` reads a log of up to 2 MB whole; a longer one (an older loader, or something else
+at that path) as its first and last megabyte, leaving out the line cut at each seam, so the
+first line's `strikes=`, `exit` and the newest save-fix counts are always seen. `verify` reads
+`stopped: ... cannot be read (error N)` as its own reason (error 32: another program holds the
+file; 5: no access), says when the panel notes stopped at the size limit, and calls the save-fix
+counts missing when the size limit was reached and the game did not exit normally.
+
 **Call sites.** A site of kind `RL_CALL` is replaced by a jump to a wrapper built at run time:
 `pushfd, pushad, cld, push esp, mov eax,<our function>, call eax, add esp,4, popad, popfd`,
 then the site's original bytes, then a jump back. Our function gets one pointer, `struct

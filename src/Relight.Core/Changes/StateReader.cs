@@ -298,18 +298,52 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
             return [];
         }
 
-        // Logs are small; cap what is read in case something else is at that path. The game may
-        // still have the file open for writing, so share it, and treat "cannot read now" as "no log".
+        // The game may still have the file open for writing, so share it, and treat "cannot read now"
+        // as "no log". A long log is read as its head and its tail (design review 1, H-C11): the
+        // first line holds the guard's count, the end holds "exit" and the newest save-fix counts.
         try
         {
             using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var buffer = new byte[(int)Math.Min(stream.Length, 262144)];
-            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-            return [.. System.Text.Encoding.Latin1.GetString(buffer, 0, read).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~')).Take(4000)];
+            if (stream.Length <= 2 * LogPart)
+            {
+                return Lines(Read(stream, (int)stream.Length), cutStart: false, cutEnd: false);
+            }
+
+            var head = Read(stream, LogPart);
+            stream.Seek(-LogPart, SeekOrigin.End);
+            var tail = Read(stream, LogPart);
+            return [.. Lines(head, cutStart: false, cutEnd: true), .. Lines(tail, cutStart: true, cutEnd: false)];
         }
         catch (IOException)
         {
             return [];
         }
+    }
+
+    /// <summary>How much of each end of a long log is read: the loader's own budget is 512 KB (log.c).</summary>
+    private const int LogPart = 1024 * 1024;
+
+    private static string Read(Stream stream, int count)
+    {
+        var buffer = new byte[count];
+        var read = stream.ReadAtLeast(buffer, count, throwOnEndOfStream: false);
+        return System.Text.Encoding.Latin1.GetString(buffer, 0, read);
+    }
+
+    /// <summary>The lines of a piece of log; a line cut in two where the piece begins or ends is left out.</summary>
+    private static List<string> Lines(string text, bool cutStart, bool cutEnd)
+    {
+        var lines = text.Split('\n').ToList();
+        if (cutStart && lines.Count > 0)
+        {
+            lines.RemoveAt(0);
+        }
+
+        if (cutEnd && lines.Count > 0)
+        {
+            lines.RemoveAt(lines.Count - 1);
+        }
+
+        return [.. lines.Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~'))];
     }
 }

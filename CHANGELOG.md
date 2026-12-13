@@ -14,6 +14,19 @@ their tags are never pushed.
 - `verify` (and so `run`) no longer fails "Installed files" after a sound hand edit of
   `relight\relight.cfg` such as the guide's `k1dc=0`: the file is judged by what the loader makes of
   it, as `status` does; a line the loader ignores or does not know still fails (H-C27).
+- After a start that died once the interface scaler was in, `verify` says the crash guard
+  switched only the scaler off; it no longer says every change is kept out (H-C29).
+- `verify` reads loader 5's words: `stopped: relight\relight.cfg cannot be read (error N)` is its
+  own reason with advice; the log's size-limit lines are not read as trouble, a panel count cut
+  by the limit says so, and save-fix counts cut off by the limit of a start that did not exit
+  are called missing.
+- A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
+  counts at its end are no longer lost (H-C11).
+
+### Changed
+
+- A clean save-fix observe is worded as "no free was seen", with a plain note that this is not
+  proof (Windows may leave freed memory as it was) (H-N10).
 
 ## [1.0.0-rc.2] - 2026-12-13
 

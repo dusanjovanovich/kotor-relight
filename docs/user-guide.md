@@ -204,7 +204,9 @@ The order is fixed on purpose:
 2. `--save-fix observe`, then play and save at least twice in one session, a minute or more
    apart (one save alone proves nothing), then quit normally.
 3. `.\relight verify`. The "Last game start" line says, for example, "save fix observing: 24 save
-   buffer(s) looked at over 2 saves, none handed out again and none changed". Then
+   buffer(s) looked at over 2 saves; no free was seen (none handed out again, none changed)".
+   That is not proof: Windows may leave freed memory as it was and reuse it much later, so a
+   clean count is evidence for the developer to weigh, not a green light. Then
    `.\relight report`, and send it. If verify says any were handed out again or changed, the
    game frees that memory itself: do **not** switch the fix on. If it says one save is not
    enough, or that nothing could be judged, do not switch it on either.
@@ -469,6 +471,11 @@ That is the crash guard reporting. Before the loader changes anything it writes 
 | One start did not finish | `[warn]` | The next start applies nothing; the one after tries again | Usually nothing. Ending the game from Task Manager or Steam's Stop button in its first half minute also counts |
 | The second in a row | `[FAIL]` | Stays off until `relight install` is run | `.\relight report` first (it keeps the log), then `.\relight install` to try again; `--resolution off`, `--ui-scale off` or `uninstall` if it keeps happening |
 | A start died with the scaler in | `[warn]` | Only the scaler is switched off, at once; the rest keeps working | `.\relight install` switches it back on; `--ui-scale off` removes it |
+
+`verify` may also say "The loader stopped: relight\relight.cfg cannot be read". Then another
+program held that file when the game started (an editor, a backup or antivirus program), or
+Windows refused access to it; nothing was applied on that start. Close that program and start
+again; if it keeps happening, `.\relight install` writes the file again.
 
 When `install` resets the guard, it keeps the old log as `relight\relight.previous.log`, so the
 evidence survives the repair; `relight report` includes it. Limits: a crash after the first half

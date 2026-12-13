@@ -198,6 +198,21 @@ public static class LastRun
         }
 
         var stopped = run.Lines.FirstOrDefault(l => l.StartsWith("stopped:", StringComparison.Ordinal));
+        const string unreadable = "stopped: relight\\relight.cfg cannot be read (error ";
+        if (stopped is not null && stopped.StartsWith(unreadable, StringComparison.Ordinal))
+        {
+            // Loader 5 opens the file sharing it for writing too; what is left is a program holding it shut, or no access.
+            var error = stopped[unreadable.Length..].TrimEnd(')');
+            var why = error switch
+            {
+                "32" or "33" => "another program has it open",
+                "5" => "Windows refused access to it",
+                _ => "Windows gave that error when the loader opened it",
+            };
+            return new CheckResult(id, title, CheckStatus.Warn, "The loader " + stopped + ": " + why + ". Nothing was applied on that start.",
+                "Close any editor, backup or antivirus program that may hold relight\\relight.cfg, then start the game again. If it keeps happening, 'relight install' writes the file again.");
+        }
+
         if (stopped is not null)
         {
             return stopped.Contains("did not finish", StringComparison.Ordinal)
@@ -213,6 +228,15 @@ public static class LastRun
         var ended = run.Lines.Contains("healthy") || run.Lines.Contains("exit");
         if (began && !ended && !state.GameRunning)
         {
+            // The loader judges the scaler on its own (guard.c, rl_guard_decide): a start that died after
+            // "applying ui" switches only the scaler off and is not counted against the rest.
+            if (run.Lines.Contains("applying ui"))
+            {
+                return new CheckResult(id, title, CheckStatus.Warn,
+                    "The last start did not finish after the interface scaler went in. Relight's crash guard has switched the interface scaler off; everything else stays on.",
+                    "The scaler stays off until you run 'relight install', which tries it again. To keep it off for good: 'relight install --ui-scale off'. 'relight report' collects the log.");
+            }
+
             var next = run.Strikes + 1;
             return new CheckResult(id, title, next >= 2 ? CheckStatus.Fail : CheckStatus.Warn,
                 "The last start did not finish: the game ended within half a minute of starting, without a normal exit.",
@@ -248,7 +272,8 @@ public static class LastRun
             if (ui.Scale != 0)
             {
                 var left = ui.PanelsLeft.Sum(p => p.Value);
-                parts.Add($"interface x{ui.Scale}{(ui.Fonts ? " with text" : ", text NOT scaled")}: {ui.PanelsScaled} menu(s) enlarged, {left} panel(s) left at original size");
+                var cut = run.Lines.Any(l => l.StartsWith("notes: limit reached", StringComparison.Ordinal)) ? " (the log stopped listing panels at its size limit, so there were more)" : string.Empty;
+                parts.Add($"interface x{ui.Scale}{(ui.Fonts ? " with text" : ", text NOT scaled")}: {ui.PanelsScaled} menu(s) enlarged, {left} panel(s) left at original size{cut}");
             }
             else if (ui.SwitchedOff)
             {
@@ -267,6 +292,14 @@ public static class LastRun
         var saveFixAsked = state.Relight.SaveFix;
         if (run.SaveFix is { } save)
         {
+            // Past the log's size limit the loader writes the counts only once more, at exit.
+            var stale = save.Mode is not null && !run.Lines.Contains("exit") && !state.GameRunning
+                && run.Lines.Any(l => l.StartsWith("savefix: log size limit reached", StringComparison.Ordinal));
+            if (stale)
+            {
+                worries.Add("the log reached its size limit and the game did not exit normally, so the save fix's newest counts are missing: judge nothing from this session");
+            }
+
             if (save.Mode is null)
             {
                 worries.Add(save.Problem ?? "the save fix did not go in");
@@ -295,7 +328,8 @@ public static class LastRun
                 }
                 else
                 {
-                    parts.Add($"save fix observing: {examined} save buffer(s) looked at over {save.Saves} saves, none handed out again and none changed, which is what a forgotten buffer looks like{(save.Refused > 0 ? $" ({save.Refused} pointer(s) did not look like a buffer and were not looked at)" : string.Empty)}. Send the report: the decision to switch it on is taken from it");
+                    // Weak evidence (H-N10): Windows' heap may leave a freed block untouched and reuse its place late.
+                    parts.Add($"save fix observing: {examined} save buffer(s) looked at over {save.Saves} saves; no free was seen (none handed out again, none changed){(save.Refused > 0 ? $" ({save.Refused} pointer(s) did not look like a buffer and were not looked at)" : string.Empty)}. That is not proof that the game never frees it: Windows may leave a freed buffer as it was and hand its place out much later. Send the report: the decision to switch it on is taken from it");
                 }
             }
             else if (save.Disarmed)
