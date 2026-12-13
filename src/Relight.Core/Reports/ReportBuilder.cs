@@ -167,6 +167,12 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
             {
                 Add(entries, redactor, "relight/" + files.Path.GetFileName(log), log, "Relight's own log of the commands run that day");
             }
+
+            // The stack trace of an exit 70 lives only here; the first test's last stage purges it (H-C34).
+            foreach (var crash in files.Directory.EnumerateFiles(logs, "crash-*.txt").Order(StringComparer.Ordinal).TakeLast(3))
+            {
+                Add(entries, redactor, "relight/" + files.Path.GetFileName(crash), crash, "a crash file: what Relight knew when it failed unexpectedly (exit code 70)");
+            }
         }
 
         return entries;

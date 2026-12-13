@@ -512,6 +512,7 @@ OneDrive holds it), otherwise to the current folder. It prints where, and lists 
 | `relight/journal.json` | Relight's record of what it changed |
 | `windows-record.txt` | What Windows recorded about crashes of the game in the last seven days (on Windows only) |
 | `relight/relight-<date>.log` | Relight's own logs, the last five days |
+| `relight/crash-<date>-<time>.txt` | Relight's crash files (after an exit code 70), the newest three |
 
 Your user name, home folder and PC name are replaced by `<user>`, `<home>` and `<pc>`, and the
 organisation in a work OneDrive folder ("OneDrive - Contoso") by `<org>`. Nothing

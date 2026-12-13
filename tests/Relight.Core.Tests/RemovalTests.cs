@@ -322,6 +322,28 @@ public class RemovalTests
     }
 
     [Fact]
+    public void A_report_holds_the_newest_three_crash_files_with_names_taken_out()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        game.Environment.Variables["USERNAME"] = "Jane Doe";
+        var rig = game.Rig();
+        var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        game.Files.Directory.CreateDirectory(logs);
+        foreach (var stamp in new[] { "20261210-090000", "20261211-090000", "20261212-090000", "20261213-090000" })
+        {
+            game.Files.File.WriteAllText(game.Files.Path.Combine(logs, $"crash-{stamp}.txt"), $"Relight failed on {stamp}\nat C:\\Users\\Jane Doe\\relight.exe\n");
+        }
+
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System, game.Crashes, game.Profiles);
+
+        var entries = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []);
+
+        Assert.Equal(["about.txt", "windows-record.txt", "relight/crash-20261211-090000.txt", "relight/crash-20261212-090000.txt", "relight/crash-20261213-090000.txt"], entries.Select(e => e.Name));
+        Assert.Equal("Relight failed on 20261213-090000\nat C:\\Users\\<user>\\relight.exe\n", entries[^1].Text);
+        Assert.Equal("a crash file: what Relight knew when it failed unexpectedly (exit code 70)", entries[^1].What);
+    }
+
+    [Fact]
     public void A_report_on_a_pc_without_the_game_still_says_what_this_copy_is()
     {
         var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });

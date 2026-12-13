@@ -28,6 +28,8 @@ their tags are never pushed.
   folder with such a name is taken out whole (H-C28). The organisation in a work OneDrive folder
   ("OneDrive - Contoso") becomes `<org>`; a user name of one or two letters is taken out of
   paths, as before, and left alone elsewhere (H-C12).
+- `report` includes Relight's newest three crash files (`crash-*.txt`, names taken out), so the
+  stack trace of an exit code 70 reaches the bug report (H-C34).
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
   counts at its end are no longer lost (H-C11).
 

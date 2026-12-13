@@ -184,6 +184,7 @@ list.
 | `relight/journal.json` | The data folder for this game |
 | `windows-record.txt` | `ICrashLog`, the last seven days (only where it is available: Windows) |
 | `relight/relight-YYYYMMDD.log` | The tool's own logs, the last five |
+| `relight/crash-YYYYMMDD-HHMMSS.txt` | The tool's crash files (exit code 70), the newest three |
 
 `Redactor` replaces the user name, the home folder and the PC name (from the environment) by
 `<user>`, `<home>` and `<pc>`, any other folder under `Users` or `home` by `<user>` (which also
