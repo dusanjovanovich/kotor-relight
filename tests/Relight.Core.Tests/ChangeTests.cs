@@ -255,6 +255,30 @@ public class ChangeTests
     }
 
     [Fact]
+    public void Restore_after_the_game_wrote_its_settings_later_puts_back_the_file_the_game_wrote()
+    {
+        // A first install before the game wrote swkotor.ini; a backup of it left from an older install whose
+        // removal was cut short (H-C6 now deletes the record first); then the game writes the file and an
+        // install changes the size in it (H-C3).
+        var game = FakeGame.Create(new FakeGameOptions { Ini = false });
+        var rig = game.Rig();
+        var stale = rig.Journals.BackupPath(game.GameFolder, "swkotor.ini");
+        game.Files.Directory.CreateDirectory(game.Files.Path.GetDirectoryName(stale)!);
+        game.Files.File.WriteAllText(stale, "[Graphics Options]\r\nWidth=640\r\n");
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.False(game.Files.File.Exists(stale));
+        game.Add("swkotor.ini", FakeGame.Ini);
+        var written = game.Files.File.ReadAllBytes(game.InGame("swkotor.ini"));
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200)), "t");
+        Assert.Contains(plan.Steps, s => s.Text == "Back up swkotor.ini to Relight's data folder (before Relight first changes it)");
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall(restoreSettingsFile: true).Outcome);
+
+        Assert.Equal(written, game.Files.File.ReadAllBytes(game.InGame("swkotor.ini")));
+    }
+
+    [Fact]
     public void Files_written_while_the_game_ran_are_removed_unless_they_were_there_before()
     {
         var game = FakeGame.Create();

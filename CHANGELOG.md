@@ -24,6 +24,9 @@ their tags are never pushed.
   cleared away by the next install (before, every later install failed), and `--purge
   --delete-saves-backup` deletes a copy holding it. A read-only record, backup or log in Relight's
   data folder is deleted all the same (H-C1, H-C9).
+- Uninstall deletes its record before the two file backups, so a cut-off uninstall never leaves a
+  record without the backups it relies on; a backup of `swkotor.ini` left that way is cleared by
+  the next first install when the game has no `swkotor.ini` (H-C6).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

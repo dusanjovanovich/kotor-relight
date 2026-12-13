@@ -55,29 +55,6 @@ public class FaultInjectionTests
     /// </summary>
     private static readonly Dictionary<(Command, FaultMode, int, Pc), string> KnownFailing = new()
     {
-        // H-C6: Remove deletes the two backups (operations 15, 16) before the record (17): a fault at 16 or 17
-        // leaves a record without the backups it relies on. Fails (e).
-        [(Command.Uninstall, FaultMode.Crash, 16, Pc.Plain)] = "H-C6",
-        [(Command.Uninstall, FaultMode.Crash, 17, Pc.Plain)] = "H-C6",
-        [(Command.Uninstall, FaultMode.IOError, 16, Pc.Plain)] = "H-C6",
-        [(Command.Uninstall, FaultMode.IOError, 17, Pc.Plain)] = "H-C6",
-        [(Command.Restore, FaultMode.Crash, 16, Pc.Plain)] = "H-C6",
-        [(Command.Restore, FaultMode.Crash, 17, Pc.Plain)] = "H-C6",
-        [(Command.Restore, FaultMode.IOError, 16, Pc.Plain)] = "H-C6",
-        [(Command.Restore, FaultMode.IOError, 17, Pc.Plain)] = "H-C6",
-        [(Command.Purge, FaultMode.Crash, 16, Pc.Plain)] = "H-C6",
-        [(Command.Purge, FaultMode.Crash, 17, Pc.Plain)] = "H-C6",
-        [(Command.Purge, FaultMode.IOError, 16, Pc.Plain)] = "H-C6",
-        [(Command.Purge, FaultMode.IOError, 17, Pc.Plain)] = "H-C6",
-        [(Command.Purge, FaultMode.Crash, 16, Pc.ReadOnlySave)] = "H-C6",
-        [(Command.Purge, FaultMode.Crash, 17, Pc.ReadOnlySave)] = "H-C6",
-        [(Command.Purge, FaultMode.IOError, 16, Pc.ReadOnlySave)] = "H-C6",
-        [(Command.Purge, FaultMode.IOError, 17, Pc.ReadOnlySave)] = "H-C6",
-        [(Command.Restore, FaultMode.Crash, 24, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
-        [(Command.Restore, FaultMode.Crash, 25, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
-        [(Command.Restore, FaultMode.IOError, 24, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
-        [(Command.Restore, FaultMode.IOError, 25, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
-
         // H-C37: TidyDataFolder swallows a failure to remove the empty games folder (21) or the data folder
         // itself (22); the purge still says Done and Relight's folder stays. Fails (d).
         [(Command.Purge, FaultMode.IOError, 21, Pc.Plain)] = "H-C37",
@@ -87,10 +64,7 @@ public class FaultInjectionTests
     };
 
     /// <summary>Scenarios that fail as a whole today, the clean run (operation 0) included: every case is left out.</summary>
-    private static readonly Dictionary<(Command, Pc), string> KnownFailingScenarios = new()
-    {
-
-    };
+    private static readonly Dictionary<(Command, Pc), string> KnownFailingScenarios = [];
 
     private static readonly (Command Command, Pc Pc)[] Scenarios =
     [

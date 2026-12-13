@@ -219,10 +219,12 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             return new ChangeResult(ChangeOutcome.Incomplete, done, problems);
         }
 
-        // Only now, with everything back, do the record and the two file backups go. Saves stay.
+        // Only now, with everything back, do the record and the two file backups go, the record first: a
+        // record never stays without the backups it relies on (H-C6). Leftover backups without a record
+        // harm nothing; the next install replaces them and purge removes them. Saves stay.
+        journals.Delete(journal.GamePath);
         AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, GameFiles.Proxy));
         AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, profiles.Profile.IniName));
-        journals.Delete(journal.GamePath);
         Checkpoint?.Invoke("removed");
         return new ChangeResult(ChangeOutcome.Done, done, []);
     }
@@ -475,6 +477,11 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         if (files.File.Exists(ini))
         {
             AtomicFile.Write(files, journals.BackupPath(game, profiles.Profile.IniName), files.File.ReadAllBytes(ini));
+        }
+        else
+        {
+            // A backup left by an earlier install whose removal was cut short belongs to no record now.
+            AtomicFile.Delete(files, journals.BackupPath(game, profiles.Profile.IniName));
         }
 
         done.Add($"Backed up {GameFiles.Proxy} and {profiles.Profile.IniName}");
