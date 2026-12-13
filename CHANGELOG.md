@@ -9,6 +9,18 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+### Fixed
+
+- Install refused the Steam game's own `binkw32.dll` ("has functions Relight's loader does not
+  pass on"), found by the first PC test on 2026-12-13. The loader forwarded 59 names copied from
+  KotOR Patch Manager's KOTOR 1 and 2 list; the real file exports 85, and 28 of them
+  (`_RADSetMemory@8`, `_RADTimerRead@0`, `_radfree@4`, `_radmalloc@4`, `_YUV_init@4` and 23
+  `_YUV_blit_*` functions) were missing. The loader now forwards exactly the 85 names of the real
+  file, each with the same ordinal, recorded in `tests/contract/binkw32-exports.txt`, and no
+  longer lists the two KOTOR 2 names the file lacks. The stand-in video library exports the same
+  set, and tests compare both built files with that list. A new loader fingerprint is in
+  `native/LOADER.lock`; the loader's log format and version (5) are unchanged.
+
 ## [1.0.0-rc.4] - 2026-12-13
 
 The start screen in blue, a new emblem (M5d). Only what the screen looks like changed: no command,

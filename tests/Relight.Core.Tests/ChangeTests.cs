@@ -809,6 +809,24 @@ public class ChangeTests
     }
 
     [Fact]
+    public void Install_accepts_the_steam_games_video_library_with_the_real_loader()
+    {
+        // The first PC test (2026-12-13): the real game's binkw32.dll has 85 exports and the
+        // loader passed on only 57, so install refused. With the built loader as the payload, a
+        // library exporting exactly the names in tests/contract/binkw32-exports.txt is accepted.
+        var path = Path.Combine(RepoPaths.Root, "artifacts", "payload", "binkw32.dll");
+        Assert.SkipUnless(File.Exists(path), "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
+        var game = FakeGame.Create();
+        game.Payload.Replace("loader", File.ReadAllBytes(path));
+        game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), FakeDll.Build([.. PeExportTable.GameBinkContract().Select(e => e.Name)], null));
+
+        var plan = game.Rig().Planner.Plan(game.Rig().Inspector.Inspect(null), new InstallOptions(), "t");
+
+        Assert.Empty(plan.Refusals);
+        Assert.NotNull(plan.Journal);
+    }
+
+    [Fact]
     public void Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read()
     {
         var odd = FakeGame.Create();

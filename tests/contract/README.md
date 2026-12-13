@@ -16,6 +16,16 @@ To add a case, add the two files. A case that one side reads differently fails t
 Write a `.cfg` with a script that writes exact bytes (line ends, a mark, a length past 4096 are
 the point of most cases), never with an editor.
 
+## The video library's exports
+
+`binkw32-exports.txt` is the export table of the game's own `binkw32.dll` (the Steam build of
+KOTOR 1), one `ordinal name` per line: names and ordinals only, read with `llvm-readobj
+--coff-exports` from a copy that was deleted afterwards. `native/loader/proxy.def` forwards each
+name with the same ordinal to `relight_bink`, and `native/testgame/fakebink.def` exports the same
+set. Readers: `eng/native.ps1` (inspection of both built DLLs) and `FileFormatTests` and
+`ChangeTests` (the built loader, the stand-in library, and install accepting a library with
+exactly these exports). The file's header says how to refresh it.
+
 ## The random files
 
 `cfg/random-digest.txt` holds one SHA-256. Both test suites generate the same 10,000 settings

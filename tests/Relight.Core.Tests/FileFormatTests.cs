@@ -115,8 +115,42 @@ public class FileFormatTests
 
         Assert.True(pe is { Valid: true, Is32Bit: true, IsDll: true, Forwards: true });
         Assert.Contains(GameFiles.MarkerExport, pe.Exports);
-        Assert.Equal(60, pe.Exports.Count);
+        Assert.Equal(86, pe.Exports.Count);
         Assert.Contains("_BinkCopyToBuffer@28", pe.Exports);
+    }
+
+    [Fact]
+    public void The_real_loader_forwards_every_export_of_the_games_library_with_the_same_ordinal()
+    {
+        // The first PC test (2026-12-13) found the game's binkw32.dll exporting 28 functions the
+        // loader did not pass on, and install refused. tests/contract/binkw32-exports.txt is that
+        // library's own export table; the loader must mirror it, ordinal for ordinal.
+        var path = Path.Combine(RepoPaths.Root, "artifacts", "payload", "binkw32.dll");
+        Assert.SkipUnless(File.Exists(path), "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
+
+        var contract = PeExportTable.GameBinkContract();
+        var exports = PeExportTable.Read(File.ReadAllBytes(path));
+
+        Assert.Equal(85, contract.Count);
+        var expected = contract.Select(e => $"{e.Ordinal} {e.Name} -> relight_bink.{e.Name}").ToList();
+        var actual = exports.Where(e => e.Name != GameFiles.MarkerExport).Select(e => $"{e.Ordinal} {e.Name} -> {e.ForwardedTo}").ToList();
+        Assert.Equal(expected, actual);
+        var marker = Assert.Single(exports, e => e.Name == GameFiles.MarkerExport);
+        Assert.Null(marker.ForwardedTo);
+        Assert.DoesNotContain(contract, e => e.Ordinal == marker.Ordinal);
+    }
+
+    [Fact]
+    public void The_stand_in_video_library_exports_what_the_games_library_exports()
+    {
+        // The stand-in once exported a single name, so no run of the stand-in game could notice a missing forward.
+        var path = Path.Combine(RepoPaths.Root, "native", "build", "x86-clang", "relight_bink.dll");
+        Assert.SkipUnless(File.Exists(path), "The stand-in video library is not built (eng/native.ps1 builds it).");
+
+        var exports = PeExportTable.Read(File.ReadAllBytes(path));
+
+        Assert.Equal(PeExportTable.GameBinkContract().Select(e => $"{e.Ordinal} {e.Name}"), exports.Select(e => $"{e.Ordinal} {e.Name}"));
+        Assert.All(exports, e => Assert.Null(e.ForwardedTo));
     }
 
     [Fact]

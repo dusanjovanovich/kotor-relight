@@ -110,9 +110,16 @@ $allowed = 'CloseHandle', 'CreateFileW', 'CreateThread', 'FlushInstructionCache'
     'VirtualProtect', 'VirtualQuery', 'WriteFile'
 $importedDlls = @([regex]::Matches($imports, '(?m)^  Name: (.+)$') | ForEach-Object { $_.Groups[1].Value })
 $importedSymbols = @([regex]::Matches($imports, 'Symbol: (\S+)') | ForEach-Object { $_.Groups[1].Value })
-$wanted = @(Get-Content "$loader/proxy.def" | ForEach-Object { if ($_ -match '^\s+(_Bink\S+) = (relight_bink\.\S+)\s*$') { "$($Matches[1]) -> $($Matches[2])" } })
-$got = @([regex]::Matches($exports, 'Name: (_Bink\S+)\s+ForwardedTo: (\S+)') | ForEach-Object { "$($_.Groups[1].Value) -> $($_.Groups[2].Value)" })
+# The game's own video library's exports (ordinal name), read from the Steam build's file: the
+# loader forwards each with the same ordinal, and the stand-in library exports the same set.
+$contract = @(Get-Content (Join-Path $RepoRoot 'tests/contract/binkw32-exports.txt') | Where-Object { $_ -and -not $_.StartsWith('#') })
+$wanted = @($contract | ForEach-Object { $ordinal, $name = $_ -split ' '; "$ordinal $name -> relight_bink.$name" })
+$got = @([regex]::Matches($exports, 'Ordinal: (\d+)\s+Name: (\S+)\s+ForwardedTo: (\S+)') | ForEach-Object { "$($_.Groups[1].Value) $($_.Groups[2].Value) -> $($_.Groups[3].Value)" })
 $exportNames = @([regex]::Matches($exports, '(?m)^\s+Name: (\S+)') | ForEach-Object { $_.Groups[1].Value })
+$marker = [regex]::Match($exports, 'Ordinal: (\d+)\s+Name: RelightLoader\s+RVA:')
+$fakeExports = (llvm-readobj --coff-exports "$out/relight_bink.dll") -join "`n"
+$fakeGot = @([regex]::Matches($fakeExports, 'Ordinal: (\d+)\s+Name: (\S+)\s+RVA:') | ForEach-Object { "$($_.Groups[1].Value) $($_.Groups[2].Value)" })
+$fakeNames = @([regex]::Matches($fakeExports, '(?m)^\s+Name: (\S+)') | ForEach-Object { $_.Groups[1].Value })
 $pinText = [BitConverter]::ToString([Convert]::FromHexString((Sha $pinned))) # bytes as they sit in the file
 $dllText = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32.dll"))
 # Where the fake game starts: the entry point must lie in its ".bind" section, as on Steam.
@@ -129,9 +136,9 @@ $checks = [ordered]@{
     'loader links the same twice (reproducible)'         = $first -eq (Sha "$out/again/binkw32.dll")
     'loader imports kernel32.dll and nothing else'       = $importedDlls.Count -eq 1 -and $importedDlls[0] -eq 'kernel32.dll'
     'loader imports only the listed functions'           = $importedSymbols.Count -gt 0 -and -not ($importedSymbols | Where-Object { $_ -notin $allowed })
-    'loader forwards exactly the 59 Bink names in proxy.def' = $wanted.Count -eq 59 -and -not (Compare-Object $wanted $got)
-    'every forward goes to the same name in relight_bink'  = -not ($got | Where-Object { $_ -notmatch '^(\S+) -> relight_bink\.\1$' -or $_ -notmatch '^(\S+) -> relight_bink\.' -or ($_ -split ' -> ')[1] -ne "relight_bink.$(($_ -split ' -> ')[0])" })
-    'loader exports nothing else but RelightLoader'      = $exportNames.Count -eq 60 -and 'RelightLoader' -in $exportNames
+    'loader forwards the 85 exports of the game library, same ordinals' = $wanted.Count -eq 85 -and $got.Count -eq 85 -and -not (Compare-Object $wanted $got -SyncWindow 0)
+    'loader exports nothing else but RelightLoader (ordinal 86)' = $exportNames.Count -eq 86 -and $marker.Success -and $marker.Groups[1].Value -eq '86'
+    'stand-in video library exports the same 85 names and ordinals' = $fakeNames.Count -eq 85 -and -not (Compare-Object @($contract) $fakeGot -SyncWindow 0)
     'loader carries the pinned fingerprint'              = $dllText.Contains($pinText)
     'pin matches third_party/k1dc/MANIFEST.json'         = (Sha $pinned) -eq $manifest.sha256 -and (Get-Item $pinned).Length -eq $manifest.size
     'no floating-point or SSE instruction in the loader'  = -not ((llvm-objdump -d "$out/binkw32.dll") -match '^\s*[0-9a-f]+:.*(\b(xmm\d|mm\d|st\(\d\))|\tf[a-z0-9]+\b|\temms\b)')

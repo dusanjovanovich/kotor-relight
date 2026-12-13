@@ -296,7 +296,7 @@ each bundled file with its SHA-256, so a user can compare the loader with `nativ
 
 | File | Holds |
 |---|---|
-| `proxy.def` | The 59 forwards to `relight_bink.dll`, and the marker export |
+| `proxy.def` | The 85 forwards to `relight_bink.dll` with the game library's own ordinals (`tests/contract/binkw32-exports.txt`), and the marker export (ordinal 86) |
 | `loader.c`, `loader.h` | `DllEntry` and the thread: the order of everything (config, crash guard, image check, loading the pinned fix, the wait, the groups); what the loader's files share |
 | `log.c` | The log file and the paths |
 | `gate.c` | The start gate: the borrowed import slots and their wrappers |

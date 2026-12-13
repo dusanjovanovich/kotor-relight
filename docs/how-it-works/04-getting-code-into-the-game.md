@@ -70,10 +70,12 @@ With `binkw32.dll`, as `relight install` does it:
    second copy goes to Relight's data folder (chapter 9).
 2. A new, small `binkw32.dll` is put in its place, last of all and in one step. This is the proxy: Relight's
    loader.
-3. The proxy exports 59 Bink function names. Each export is only a signpost that says "this function is
-   really in `relight_bink.dll`". Windows supports such signposts natively; they are called **forwarded
-   exports**. The game's video calls reach the original library unchanged. A signpost is only followed when
-   the game asks for that name, so listing a name the original lacks does no harm.
+3. The proxy exports the same 85 function names as the game's own library, with the same numbers
+   (ordinals). Each export is only a signpost that says "this function is really in `relight_bink.dll`".
+   Windows supports such signposts natively; they are called **forwarded exports**. The game's video calls
+   reach the original library unchanged. The list is the Steam build's own export table, recorded in
+   `tests/contract/binkw32-exports.txt`; the installer refuses a library that exports a name the proxy
+   does not forward.
 4. The proxy has one export of its own, `RelightLoader`. It does nothing; it is a marker. The installer
    recognises its own loader by it, and treats any other `binkw32.dll` that forwards calls as another mod's.
 5. When the proxy is loaded, it starts one thread of its own (next sections).
@@ -122,7 +124,7 @@ list).
   Steam starts swkotor.exe
         │  Windows loads the DLLs the exe asks for
         ▼
-   binkw32.dll  ◄── Relight's loader: same name, 59 forwards to relight_bink.dll
+   binkw32.dll  ◄── Relight's loader: same name, 85 forwards to relight_bink.dll
         │  its entry function does ONE thing: start a thread, then return
         ▼
    the loader thread
@@ -219,8 +221,8 @@ surprised by it.
 | How the Windows loader fills import slots; forwarded exports; exe folder searched before system folders | Microsoft documentation (PE format, DLL search order) | No - public platform documentation |
 | Steam's `.rdata` import table is readable from the start | KMRP: `docs/kpm-edition.md` (section 4: only `.text` is described as encrypted; the import table differs only in letter case) | No - from upstream docs |
 | Upstream's proxy forwards every Bink export to `binkw32Hooked.dll` and loads `KotorPatcher.dll` | KPM source read on 2026-12-12: `src/KProxy/kproxy.cpp`, `bink_forwards.def` | No - code reading only |
-| The 59 names Relight's proxy forwards | Taken from KPM's `bink_forwards.def` (the Bink exports of KOTOR 1 and 2 together). The exports of the real KOTOR 1 `binkw32.dll` have not been seen by us; the installer refuses a library with a name outside the list | No - from upstream source |
-| Relight's loader: exactly 59 forwards to `relight_bink`, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` inspects the built DLL; seen to fail on a renamed forward and an added import | Built and inspected; not yet run inside a game |
+| The 85 names and ordinals Relight's proxy forwards | The export table of the Steam build's own `binkw32.dll`, read with `llvm-readobj` from the owner's copy on 2026-12-13 (names and ordinals only, `tests/contract/binkw32-exports.txt`; the copy was deleted). The earlier list, from KPM's `bink_forwards.def`, missed 28 names and install refused the real file | Yes - read from the real file |
+| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; not yet run inside a game |
 | The loader's four steps, its log lines and its rules | Our own source, `native/loader/loader.c` | Built and inspected, portable parts unit-tested; not yet run inside a game |
 | Windows starts a thread created in a DLL's entry function only after the loader lock is released | Microsoft documentation (DllMain best practices) | No - public platform documentation |
 | A missing forward target stops the game from starting | Microsoft documentation (forwarded exports are resolved by the Windows loader) | No - public platform documentation |

@@ -24,7 +24,10 @@ game's code to be unwrapped and hooks its own 28 places.
 
 Write our own loader: `native/loader`, about 400 lines of C, built as `binkw32.dll`.
 
-- It forwards the 59 Bink functions to the game's own library, kept as `relight_bink.dll`.
+- It forwards every export of the game's own video library to that library, kept as
+  `relight_bink.dll`: the 85 names and ordinals of the Steam build's file, recorded in
+  `tests/contract/binkw32-exports.txt` (until 2026-12-13, 59 names from KotOR Patch Manager's
+  KOTOR 1 and 2 list, which missed 28; the first PC test found it).
 - Its entry point starts one thread and returns; nothing else runs under Windows' loader lock.
 - It loads exactly one file, `relight\k1-modern-driver-compatibility.asi`, and only if its SHA-256
   equals the one compiled in.
