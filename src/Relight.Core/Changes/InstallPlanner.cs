@@ -224,7 +224,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             // A fresh copy every time the save fix goes from not on to on (rule 8b, H-C19). Only while it
             // is on already, and a copy from before it exists, is none made: the plan names that copy.
             var backups = journals.BackupsFolder(game);
-            var newest = files.Directory.Exists(backups) ? files.Directory.EnumerateDirectories(backups, SavesCopies.BeforeSaveFixPattern).Order(StringComparer.Ordinal).LastOrDefault() : null;
+            var newest = files.Directory.Exists(backups) ? files.Directory.EnumerateDirectories(backups, SavesCopies.BeforeSaveFixPattern).OrderBy(c => SavesCopies.Order(files.Path.GetFileName(c))).ThenBy(c => c, StringComparer.Ordinal).LastOrDefault() : null;
             if (present?.SaveFix != 1 || newest is null)
             {
                 copySavesAs = SavesCopies.BeforeSaveFix;

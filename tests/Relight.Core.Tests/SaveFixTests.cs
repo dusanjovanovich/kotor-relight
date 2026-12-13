@@ -263,6 +263,28 @@ public class SaveFixTests
     }
 
     [Fact]
+    public void Staying_on_names_the_newest_copy_by_its_time_and_number_not_by_its_spelling()
+    {
+        // Name clashes give saves-<t>-before-save-fix, then -2-, ... -10-: as text, "-10" and "-2" sort before
+        // "-b", so the oldest of them looked newest (final differential review F4).
+        var game = WithSaves();
+        var rig = game.Rig();
+        rig.Install();
+        Observe(game);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(Plan(rig, SaveFixChoice.On)).Outcome);
+        var backups = rig.Journals.BackupsFolder(game.GameFolder);
+        foreach (var name in new[] { "saves-20991231-235959-before-save-fix", "saves-20991231-235959-2-before-save-fix", "saves-20991231-235959-10-before-save-fix", "saves-20991231-235958-11-before-save-fix" })
+        {
+            game.Files.Directory.CreateDirectory(game.Files.Path.Combine(backups, name));
+        }
+
+        var stay = Plan(rig, SaveFixChoice.On);
+
+        var note = Assert.Single(stay.Notes, n => n.Contains("already on", StringComparison.Ordinal));
+        Assert.Contains($"The copy made before it was switched on is {game.Files.Path.Combine(backups, "saves-20991231-235959-10-before-save-fix")}, made 2099-12-31 23:59 UTC;", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_save_fix_written_into_the_settings_by_hand_is_said_so()
     {
         var game = WithSaves();

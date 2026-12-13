@@ -43,6 +43,26 @@ public static class SavesCopies
     /// <summary>True for the name of a finished copy.</summary>
     public static bool IsCopy(string name) => name.StartsWith(Prefix, StringComparison.Ordinal);
 
+    /// <summary>
+    /// What orders copies' names as they were made: the time in the name, then n. Not the text, where "-10" and
+    /// "-2" sort before "-before-save-fix" (final differential review F4). A name without a time comes first.
+    /// </summary>
+    public static (DateTime Made, int N) Order(string name) => (MadeAt(name) ?? DateTime.MinValue, Number(name));
+
+    /// <summary>The n of a finished copy's name (1 when it has none, the first try).</summary>
+    public static int Number(string name)
+    {
+        var at = Prefix.Length + StampFormat.Length;
+        if (name.Length <= at + 1 || name[at] != '-')
+        {
+            return 1;
+        }
+
+        var end = name.IndexOf('-', at + 1);
+        var digits = name.AsSpan(at + 1, (end < 0 ? name.Length : end) - at - 1);
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 1;
+    }
+
     /// <summary>When a finished copy was made, read from its name; null when the name holds no time.</summary>
     public static DateTime? MadeAt(string name) =>
         name.Length >= Prefix.Length + StampFormat.Length && DateTime.TryParseExact(name.AsSpan(Prefix.Length, StampFormat.Length), StampFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var made)
