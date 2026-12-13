@@ -24,7 +24,7 @@ chapter is that list.
 | `relight install` | **yes** | installs; run again it repairs (after a Steam file check, an interrupted run, antivirus removing the loader), updates, and resets the crash guard |
 | `relight install --resolution <native\|WxH\|off>` | **yes** | the same, and switches widescreen on (at the screen's own size, or a given one) or off |
 | `relight install --ui-scale <auto\|off>` | **yes** | the same, and switches the experimental interface scaler on or off (it needs widescreen) |
-| `relight install --save-fix <observe\|on\|off>` | **yes** | the same, and sets the experimental save fix (`on` is refused on a first install, and takes a fresh copy of the saves first) |
+| `relight install --save-fix <observe\|on\|off>` | **yes** | the same, and sets the experimental save fix (`on` is refused on a first install and until an observe run over two saves saw nothing wrong without Windows' Fault Tolerant Heap, and takes a fresh copy of the saves first) |
 | `relight install --graphics-fix <on\|off>`, `--crash-fixes <on\|off>` | **yes** | the same, with that part switched on or off |
 | `relight uninstall` | **yes** | removes Relight and puts back what it changed |
 | `relight restore` | **yes** | uninstall, and also puts `swkotor.ini` back byte for byte as it was before install |
@@ -399,7 +399,7 @@ half minute counts as a strike (the next start runs without Relight once; harmle
 | A size the screen cannot show is refused | `install --resolution` checks the screen's modes and writes a refresh rate it offers | M3, tested on a fake game |
 | Kill switch | `enabled=0` in `relight\relight.cfg` turns everything off without uninstalling; `k1dc=0`, `memfix=0` and `savefix=0` switch one part off. The tool reads the file exactly as the loader does (shared contract cases), so such an edit is not "damage". (Do not edit `width=` / `height=` by hand: use `--resolution`, which also sets the game's own settings) | M2, built; not yet run inside a game. Reading it the same way: M5a, unit-tested on both sides |
 | A way out of every state | From every state at least one of install, uninstall and restore makes progress; `binkw32.dll` is never left missing or without its original | M5a, tested on a fake game |
-| The save fix only when asked | Off by default; observe before on; `on` refused on a first install; a fresh saves copy first ([ADR 0016](../adr/0016-fixes-from-kmrp-research.md)) | M5a, built; not yet run inside a game |
+| The save fix only when asked | Off by default; observe before on; `on` refused on a first install and until a clean observe run over two saves (no Fault Tolerant Heap); a fresh saves copy every time it is switched on ([ADR 0016](../adr/0016-fixes-from-kmrp-research.md)) | M5a, built; the observe rule M5c; not yet run inside a game |
 | One Relight at a time | A lock file in the data folder | M2 |
 | Crash guard | A start that died early with Relight's changes in makes the next start run without them; twice in a row switches them off until `relight install` (above) | M3, unit-tested; not yet run inside a game |
 
