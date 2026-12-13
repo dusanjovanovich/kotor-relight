@@ -22,7 +22,8 @@ public static class RelightApp
     {
         await using var services = BuildServices(host);
         var root = BuildCommands(host, services);
-        var configuration = new InvocationConfiguration { Output = host.Out, Error = host.Error };
+        // Errors are reported here, in one place and in words, not by the library's stack trace.
+        var configuration = new InvocationConfiguration { Output = host.Out, Error = host.Error, EnableDefaultExceptionHandler = false };
         try
         {
             var parsed = root.Parse(args);
@@ -43,6 +44,44 @@ public static class RelightApp
         {
             return (int)ExitCode.Cancelled;
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            // Something on this PC stopped us: a file in use, a folder we may not read or write.
+            var message = $"Relight could not go on: {e.Message}";
+            const string Advice = "Nothing more was changed. Close the game and anything else using its folder, check that you may read and write there, then run the command again. 'relight doctor' looks for the usual causes.";
+            Fail(args, host, ExitCode.Failure, "blocked", message, Advice);
+            return (int)ExitCode.Failure;
+        }
+#pragma warning disable CA1031 // The last line of defence: whatever it is, the user gets a sentence and a file, never a stack trace.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            var file = CrashFile.Write(host, args, e);
+            var message = "Relight failed in a way it did not expect. This is a fault in Relight, not something you did.";
+            var advice = file is null
+                ? "The details could not be saved. Please report what you were doing."
+                : $"The details are in {file}. Please attach that file to a bug report ('relight report' collects the rest).";
+            Fail(args, host, ExitCode.Internal, "internal", message, advice);
+            if (host.OwnWindow)
+            {
+                await host.Error.WriteAsync("Press Enter to close this window.");
+                await host.In.ReadLineAsync(CancellationToken.None);
+            }
+
+            return (int)ExitCode.Internal;
+        }
+    }
+
+    /// <summary>Says what went wrong: as text on stderr, and in --json mode also as an object on stdout.</summary>
+    private static void Fail(string[] args, AppHost host, ExitCode code, string kind, string message, string advice)
+    {
+        if (args.Contains("--json"))
+        {
+            JsonOutput.WriteError(host.Out, host.Version, new ErrorInfo(kind, (int)code, message, advice));
+        }
+
+        host.Error.WriteLine(message);
+        host.Error.WriteLine(advice);
     }
 
     internal static ServiceProvider BuildServices(AppHost host)

@@ -108,7 +108,10 @@ public sealed class FakeLock : IInstanceLock
 {
     public bool Busy { get; set; }
 
-    public IDisposable? TryAcquire(string folder) => Busy ? null : new Held();
+    /// <summary>Set to make taking the lock fail the way a broken data folder would.</summary>
+    public Exception? Fault { get; set; }
+
+    public IDisposable? TryAcquire(string folder) => Fault is not null ? throw Fault : Busy ? null : new Held();
 
     private sealed class Held : IDisposable
     {

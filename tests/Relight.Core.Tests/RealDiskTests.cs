@@ -111,4 +111,27 @@ public sealed class RealDiskTests : IDisposable
     private string Tree() => string.Join('\n', Directory.GetFiles(Path.Combine(temp, "pc"), "*", SearchOption.AllDirectories)
         .Order(StringComparer.Ordinal)
         .Select(f => Path.GetRelativePath(temp, f) + " " + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))));
+
+    [Fact]
+    public void The_lock_is_held_by_one_and_says_truthfully_when_the_folder_is_the_problem()
+    {
+        var locks = new Relight.Infrastructure.FileInstanceLock();
+        var folder = Path.Combine(temp, "lock-here");
+
+        using (var first = locks.TryAcquire(folder))
+        {
+            Assert.NotNull(first);
+            Assert.Null(locks.TryAcquire(folder)); // another Relight is at work
+        }
+
+        using (var again = locks.TryAcquire(folder))
+        {
+            Assert.NotNull(again); // released: free again
+        }
+
+        // A data "folder" that cannot be a folder is not "another Relight": the real error comes up.
+        var file = Path.Combine(temp, "a-file");
+        File.WriteAllText(file, "x");
+        Assert.ThrowsAny<IOException>(() => locks.TryAcquire(Path.Combine(file, "inside")));
+    }
 }

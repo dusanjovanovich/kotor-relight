@@ -8,6 +8,16 @@ namespace Relight.Cli.Output;
 /// <summary>The envelope every --json result is wrapped in, so scripts can check what they got.</summary>
 internal sealed record JsonEnvelope<T>(int SchemaVersion, string RelightVersion, string Command, T Result);
 
+/// <summary>What went wrong, for scripts: printed instead of a result when a command could not finish.</summary>
+/// <param name="Kind">"blocked": something on the PC stopped it; "internal": a fault in Relight.</param>
+/// <param name="ExitCode">The process exit code that goes with it.</param>
+/// <param name="Message">One sentence.</param>
+/// <param name="Advice">What to do next.</param>
+internal sealed record ErrorInfo(string Kind, int ExitCode, string Message, string Advice);
+
+/// <summary>The envelope of an error: the same first fields as a result, with "error" in place of "result".</summary>
+internal sealed record JsonError(int SchemaVersion, string RelightVersion, ErrorInfo Error);
+
 /// <summary>What `relight about --json` prints.</summary>
 internal sealed record AboutInfo(string Version, bool DeveloperBuild, IReadOnlyList<Relight.Core.Ports.PayloadItem> Bundled, IReadOnlyList<Relight.Core.About.Credit> Credits);
 
@@ -20,6 +30,7 @@ internal sealed record AboutInfo(string Version, bool DeveloperBuild, IReadOnlyL
 [JsonSerializable(typeof(JsonEnvelope<DoctorReport>))]
 [JsonSerializable(typeof(JsonEnvelope<ChangeReport>))]
 [JsonSerializable(typeof(JsonEnvelope<AboutInfo>))]
+[JsonSerializable(typeof(JsonError))]
 internal sealed partial class OutputJsonContext : JsonSerializerContext;
 
 /// <summary>Writes results as JSON on stdout.</summary>
@@ -38,4 +49,7 @@ internal static class JsonOutput
 
     public static void Write(TextWriter writer, string version, string command, AboutInfo about) =>
         writer.WriteLine(JsonSerializer.Serialize(new JsonEnvelope<AboutInfo>(SchemaVersion, version, command, about), OutputJsonContext.Default.JsonEnvelopeAboutInfo));
+
+    public static void WriteError(TextWriter writer, string version, ErrorInfo error) =>
+        writer.WriteLine(JsonSerializer.Serialize(new JsonError(SchemaVersion, version, error), OutputJsonContext.Default.JsonError));
 }

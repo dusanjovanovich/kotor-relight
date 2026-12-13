@@ -509,4 +509,72 @@ public class BehaviourTests
         Assert.Contains("Press Enter", clicked.Out, StringComparison.Ordinal);
         Assert.Equal(0, clicked.ExitCode);
     }
+
+    [Fact]
+    public async Task Something_on_the_pc_in_the_way_gets_a_sentence_and_exit_1_not_a_stack_trace()
+    {
+        var game = FakeGame.Create();
+        game.Lock.Fault = new UnauthorizedAccessException("Access to the path 'C:\\Data' is denied.");
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Relight could not go on: Access to the path", result.Error, StringComparison.Ordinal);
+        Assert.Contains("relight doctor", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("   at ", result.Error + result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled", result.Error + result.Out, StringComparison.Ordinal);
+        Assert.Equal(before.Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)), game.Snapshot().Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_fault_in_relight_itself_writes_a_crash_file_without_names_and_exits_70()
+    {
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = "Jane Doe";
+        game.Lock.Fault = new InvalidOperationException("thought impossible, seen by Jane Doe");
+
+        var result = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(70, result.ExitCode);
+        Assert.Contains("a fault in Relight, not something you did", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("   at ", result.Error + result.Out, StringComparison.Ordinal);
+        var file = Assert.Single(game.Files.AllFiles, f => game.Files.Path.GetFileName(f).StartsWith("crash-", StringComparison.Ordinal));
+        Assert.Contains(game.Files.Path.GetFileName(file), result.Error, StringComparison.Ordinal);
+        var text = await game.Files.File.ReadAllTextAsync(file, TestContext.Current.CancellationToken);
+        Assert.Contains("InvalidOperationException", text, StringComparison.Ordinal);
+        Assert.Contains("relight install --yes", text, StringComparison.Ordinal);
+        Assert.Contains("   at ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Jane", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_json_mode_an_error_is_an_object_too()
+    {
+        var game = FakeGame.Create();
+        game.Lock.Fault = new IOException("The disk is full.");
+
+        var result = await CliRunner.Run(game, ["install", "--yes", "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        var last = result.Out[result.Out.LastIndexOf("{\n  \"schemaVersion\"", StringComparison.Ordinal)..];
+        using var json = JsonDocument.Parse(last);
+        var error = json.RootElement.GetProperty("error");
+        Assert.Equal("blocked", error.GetProperty("kind").GetString());
+        Assert.Equal(1, error.GetProperty("exitCode").GetInt32());
+        Assert.Contains("The disk is full", error.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.False(json.RootElement.TryGetProperty("result", out _));
+    }
+
+    [Fact]
+    public async Task A_double_clicked_window_stays_open_after_a_fault()
+    {
+        var game = FakeGame.Create();
+        game.Lock.Fault = new InvalidOperationException("x");
+
+        var result = await CliRunner.Run(game, ["install", "--yes"], typed: "\n", ownWindow: true);
+
+        Assert.Equal(70, result.ExitCode);
+        Assert.Contains("Press Enter to close this window", result.Error, StringComparison.Ordinal);
+    }
 }

@@ -18,6 +18,9 @@ public enum ExitCode
     /// <summary>A change or an undo finished, but something could not be put back; the output lists what.</summary>
     Incomplete = 4,
 
+    /// <summary>Relight itself failed in a way it did not expect. A crash file says more.</summary>
+    Internal = 70,
+
     /// <summary>Cancelled with Ctrl+C, or the question was answered with no.</summary>
     Cancelled = 130,
 }

@@ -108,14 +108,17 @@ public sealed class FileInstanceLock : IInstanceLock
     /// <inheritdoc />
     public IDisposable? TryAcquire(string folder)
     {
+        // A folder that cannot be made, or a file that may not be written, is not "another Relight":
+        // those errors go up as they are, so the user is told what is really wrong.
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "lock");
         try
         {
-            Directory.CreateDirectory(folder);
-            return new FileStream(Path.Combine(folder, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
-        catch (IOException)
+        catch (IOException) when (File.Exists(path))
         {
-            return null;
+            return null; // the file is there and held open: another Relight is at work
         }
     }
 }

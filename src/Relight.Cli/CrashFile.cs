@@ -1,0 +1,38 @@
+using System.Globalization;
+using System.Text;
+using Relight.Core.Reports;
+
+namespace Relight.Cli;
+
+/// <summary>
+/// Writes what is known about an unexpected failure of Relight itself to a text file in its
+/// logs folder, with the user's and the PC's names taken out. Never throws.
+/// </summary>
+internal static class CrashFile
+{
+    public static string? Write(AppHost host, string[] args, Exception error)
+    {
+        try
+        {
+            var redactor = new Redactor(host.Environment);
+            var now = host.Clock.GetLocalNow();
+            var folder = host.Files.Path.Combine(host.Environment.DataFolder, "logs");
+            var path = host.Files.Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"crash-{now:yyyyMMdd-HHmmss}.txt"));
+            var text = new StringBuilder();
+            text.AppendLine(CultureInfo.InvariantCulture, $"Relight {host.Version} failed unexpectedly on {now:yyyy-MM-dd HH:mm:ss}.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"Command: relight {string.Join(' ', args)}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"Windows: {(host.Environment.IsWindows ? "yes" : "no (simulated)")}");
+            text.AppendLine();
+            text.AppendLine(error.ToString());
+            host.Files.Directory.CreateDirectory(folder);
+            host.Files.File.WriteAllText(path, redactor.Clean(text.ToString()));
+            return path;
+        }
+#pragma warning disable CA1031 // Reporting a failure must not fail.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
+    }
+}
