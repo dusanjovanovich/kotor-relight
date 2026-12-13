@@ -39,6 +39,14 @@ their tags are never pushed.
 - `run` counts the game as closed only after ten looks in a row (a second apart) without it, so
   Steam ending the first process and starting the game again no longer ends the wait early
   (H-C33).
+- `first-test.ps1` refuses a drive, the home folder, a folder that holds the game or the home
+  folder, and any folder it did not make itself (marker `relight-first-test.marker`) as `-Work`,
+  which it empties; prefixes are compared with a trailing separator (H-C18). A difference in
+  `swkotor.ini` after `restore` counts as Relight's (H-C24). `verify` must exit 0, the loader's
+  log must hold the lines of a good start, and `Finish` counts the results of every stage, so a
+  stage that failed or was skipped no longer ends in `RESULT: PASS` (H-C31). `before.json`
+  records whether Fault Tolerant Heap is on for the game's exe (H-K1). Its pure parts are tested
+  by `eng/first-test-test.ps1`, a step of `check`.
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
   counts at its end are no longer lost (H-C11).
 

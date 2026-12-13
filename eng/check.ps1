@@ -29,6 +29,8 @@ Step 'build' { dotnet build Relight.slnx --nologo -v q }
 Step 'core tests' { dotnet test --project tests/Relight.Core.Tests --no-build }
 Step 'cli tests' { dotnet test --project tests/Relight.Cli.Tests --no-build }
 Step 'hook tests' { & "$PSScriptRoot/hooks-test.ps1" }
+# A child process keeps the script's RELIGHT_HOME out of the gate.
+Step 'first-test script' { pwsh -NoProfile -File "$PSScriptRoot/first-test-test.ps1" }
 Step 'no stray snapshots' {
     $received = Get-ChildItem -Recurse -Filter '*.received.txt' tests
     if ($received) { throw "Unreviewed snapshot output: $($received.Name -join ', ')" }

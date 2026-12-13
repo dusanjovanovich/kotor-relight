@@ -27,11 +27,14 @@ param(
     [string]$Resolution = ''
 )
 $ErrorActionPreference = 'Stop'
-$relight = Join-Path $PSScriptRoot 'relight.exe'
-$copy = Join-Path $Work 'swkotor'
-$before = Join-Path $Work 'before.json'
-$env:RELIGHT_HOME = Join-Path $Work 'relight-data'
+# [IO.Path]::Combine, not Join-Path: Join-Path wants the drive to exist, and the tests of this script run on macOS.
+$relight = [IO.Path]::Combine($PSScriptRoot, 'relight.exe')
+$copy = [IO.Path]::Combine($Work, 'swkotor')
+$before = [IO.Path]::Combine($Work, 'before.json')
+$env:RELIGHT_HOME = [IO.Path]::Combine($Work, 'relight-data')
 $layers = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+$machineLayers = 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+$markerName = 'relight-first-test.marker'
 $script:failed = 0
 
 function Say { param([string]$Text) Write-Host $Text }
@@ -76,10 +79,107 @@ function Compare-Fingerprints {
 }
 
 function Get-LayersValue {
-    $exe = Join-Path $copy 'swkotor.exe'
-    $item = Get-ItemProperty -Path $layers -Name $exe -ErrorAction SilentlyContinue
+    param([string]$Key = $layers, [string]$Exe = (Join-Path $copy 'swkotor.exe'))
+    $item = Get-ItemProperty -Path $Key -Name $Exe -ErrorAction SilentlyContinue
     if ($null -eq $item) { return $null }
-    return [string]$item.$exe
+    return [string]$item.$Exe
+}
+
+# H-K1: Windows' Fault Tolerant Heap hides some memory errors from a program that crashed a few times.
+# A save-fix observe run under it proves nothing, so it is recorded and said.
+function Test-FaultTolerantHeap {
+    param([string]$Value)
+    if (-not $Value) { return $false }
+    return @($Value -split '\s+') -contains 'FaultTolerantHeap'
+}
+
+# Where Fault Tolerant Heap is on for these exes, as "HKCU <exe>" / "HKLM <exe>". Empty where none (or no registry).
+function Get-FaultTolerantHeap {
+    param([string[]]$Exes)
+    $found = @()
+    foreach ($exe in $Exes) {
+        foreach ($pair in @(@('HKCU', $layers), @('HKLM', $machineLayers))) {
+            if (Test-FaultTolerantHeap (Get-LayersValue -Key $pair[1] -Exe $exe)) { $found += ($pair[0] + ' ' + $exe) }
+        }
+    }
+    return ,@($found)
+}
+
+# A path in one spelling for comparing: backslashes, no trailing one, lower case.
+function Get-NormalPath {
+    param([string]$Path)
+    return ($Path -replace '/', '\').TrimEnd('\').ToLowerInvariant()
+}
+
+# H-C18: why a folder must not be the work folder (it is emptied after "yes"), or '' when it may.
+# Written with strings only, so it can be tested anywhere; prefixes are compared with a trailing separator.
+function Test-WorkFolder {
+    param([string]$Work, [string]$Source, [string]$HomeFolder)
+    $w = Get-NormalPath $Work
+    if ($Work.StartsWith('\\') -or $Work.StartsWith('//') -or $w -notmatch '^[a-z]:\\.') {
+        return "Give a folder on a local drive with -Work, for example 'D:\RelightTest' (not a drive, a network path or a relative path)."
+    }
+    $s = Get-NormalPath $Source
+    $h = Get-NormalPath $HomeFolder
+    if (($w + '\').StartsWith($s + '\')) { return "The work folder ($Work) must not be inside the game folder." }
+    if (($s + '\').StartsWith($w + '\')) { return "The work folder ($Work) holds the game folder: emptying it would delete the game. Give a new folder, for example 'D:\RelightTest'." }
+    if ($h -and ($h + '\').StartsWith($w + '\')) { return "The work folder ($Work) is your home folder or holds it. Give a new folder, for example 'D:\RelightTest'." }
+    return ''
+}
+
+# H-C18: 'new' (does not exist), 'empty', 'ours' (holds this script's marker) or 'foreign' (anything else).
+function Get-WorkFolderKind {
+    param([string]$Folder)
+    if (-not (Test-Path -LiteralPath $Folder)) { return 'new' }
+    if (Test-Path -LiteralPath ([IO.Path]::Combine($Folder, $markerName))) { return 'ours' }
+    if (@(Get-ChildItem -LiteralPath $Folder -Force).Count -eq 0) { return 'empty' }
+    return 'foreign'
+}
+
+function Set-WorkFolderMarker {
+    param([string]$Folder)
+    Set-Content -LiteralPath ([IO.Path]::Combine($Folder, $markerName)) -Value 'Made by Relight''s first-test.ps1. The script empties this folder when it is run again.'
+}
+
+# H-C24: the differences that are Relight's doing. After 'restore' swkotor.ini must be as it was;
+# only an ini that did not exist before (the game made it) is the game's.
+function Get-RelightDifferences {
+    param([string[]]$Differences)
+    return ,@($Differences | Where-Object { $_ -match 'binkw32\.dll|relight' -or ($_ -match 'swkotor\.ini$' -and $_ -notmatch '^new: ') })
+}
+
+# H-C31: what a loader log of a good start must say and does not. Empty when it says it all.
+function Get-MissingLogLines {
+    param([string[]]$Lines, [string]$Resolution = '')
+    $Lines = @($Lines | ForEach-Object { $_.Trim() })
+    $missing = @()
+    if (-not ($Lines | Where-Object { $_ -match '^relight-loader \d+ strikes=0\b' })) { $missing += 'relight-loader <version> strikes=0 (first line)' }
+    foreach ($line in 'applying', 'k1dc loaded', 'exit') {
+        if ($Lines -notcontains $line) { $missing += $line }
+    }
+    if (-not ($Lines | Where-Object { $_ -match '^memfix applied \d+/\d+' })) { $missing += 'memfix applied N/N' }
+    if ($Resolution -and $Lines -notcontains "wide applied $Resolution") { $missing += "wide applied $Resolution" }
+    return ,@($missing)
+}
+
+# H-C31: each stage is its own process; Finish reads what the earlier ones found.
+function Save-StageResult {
+    param([string]$Folder, [string]$Name, [int]$Failed)
+    Set-Content -LiteralPath ([IO.Path]::Combine($Folder, "result-$Name.txt")) -Value ([string]$Failed)
+}
+
+function Get-EarlierStageProblems {
+    param([string]$Folder)
+    $problems = @()
+    foreach ($name in 'Prepare', 'AfterGame') {
+        $file = [IO.Path]::Combine($Folder, "result-$name.txt")
+        if (-not (Test-Path -LiteralPath $file)) { $problems += "-Stage $name was not run to its end, so this is not a full pass" }
+        else {
+            $count = [int](Get-Content -LiteralPath $file -Raw).Trim()
+            if ($count -gt 0) { $problems += "-Stage $name had $count failed check(s): send what it printed" }
+        }
+    }
+    return ,@($problems)
 }
 
 function Find-SteamGame {
@@ -107,17 +207,19 @@ if ($Stage -eq 'Prepare') {
         throw "The game was not found. Give its folder: -SteamGame 'C:\Program Files (x86)\Steam\steamapps\common\swkotor'"
     }
     $source = (Resolve-Path -LiteralPath $source).Path.TrimEnd('\')
-    if ($Work.TrimEnd('\').ToLowerInvariant().StartsWith($source.ToLowerInvariant())) { throw "The work folder ($Work) must not be inside the game folder." }
+    $refusal = Test-WorkFolder -Work $Work -Source $source -HomeFolder $HOME
+    if ($refusal) { throw $refusal }
     if (Get-Process -Name swkotor -ErrorAction SilentlyContinue) { throw 'The game is running. Close it first.' }
-    if ($Work.StartsWith('\\') -or -not [IO.Path]::IsPathRooted($Work) -or [IO.Path]::GetPathRoot($Work).Length -lt 2) { throw "Give a folder on a local drive with -Work, for example 'D:\RelightTest' (not a network path)." }
+    $kind = Get-WorkFolderKind $Work
+    if ($kind -eq 'foreign') { throw "The folder $Work exists and was not made by this script (there is no $markerName in it). Give an empty or a new folder with -Work." }
     $size = (Get-ChildItem -LiteralPath $source -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum
     $drive = Get-PSDrive -Name ([IO.Path]::GetPathRoot($Work).Substring(0, 1))
     Say ("The game:      $source  (" + [math]::Round($size / 1GB, 1) + ' GB)')
     Say ("The copy:      $copy")
     Say ("Relight data:  $env:RELIGHT_HOME")
     if ($drive.Free -lt ($size * 1.1 + 500MB)) { throw ('Not enough room on that drive: ' + [math]::Round($drive.Free / 1GB, 1) + ' GB free. Choose another folder with -Work.') }
-    if (Test-Path -LiteralPath $Work) {
-        $answer = Read-Host "The folder $Work exists. Everything in it will be replaced. Type yes to go on"
+    if ($kind -eq 'ours') {
+        $answer = Read-Host "The folder $Work holds an earlier first test. Everything in it will be replaced. Type yes to go on"
         if ($answer -ne 'yes') { Say 'Stopped. Nothing was changed.'; return }
         Remove-Item -LiteralPath $Work -Recurse -Force
     } else {
@@ -125,6 +227,7 @@ if ($Stage -eq 'Prepare') {
         if ($answer -ne 'yes') { Say 'Stopped. Nothing was changed.'; return }
     }
     New-Item -ItemType Directory -Force -Path $Work | Out-Null
+    Set-WorkFolderMarker $Work
     Say 'Copying (a few minutes)...'
     robocopy $source $copy /E /COPY:DAT /R:1 /W:1 /NFL /NDL /NJH /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)." }
@@ -132,14 +235,20 @@ if ($Stage -eq 'Prepare') {
 
     Say 'Taking fingerprints of the copy (a few minutes)...'
     $table = Get-Fingerprints $copy
-    $record = @{ files = $table; layers = (Get-LayersValue); source = $source }
+    $heap = Get-FaultTolerantHeap @((Join-Path $source 'swkotor.exe'), (Join-Path $copy 'swkotor.exe'))
+    $record = @{ files = $table; layers = (Get-LayersValue); source = $source; resolution = $Resolution; faultTolerantHeap = $heap }
     $record | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $before -Encoding UTF8
     Ok ("$($table.Count) files recorded")
+    if ($heap.Count -gt 0) {
+        Say ('  NOTE  Windows'' Fault Tolerant Heap is on for: ' + ($heap -join '; ') + '. It hides some memory errors, so a save-fix observe run proves nothing while it is on. Send this line with the results.')
+    } else {
+        Ok 'no Fault Tolerant Heap on the game''s exe'
+    }
 
     Relight -Expect 0, 1 -Arguments @('doctor')
     Relight -Expect 0 -Arguments @('install', '--yes')
     if ($Resolution) { Relight -Expect 0 -Arguments @('install', '--yes', '--resolution', $Resolution) }
-    Relight -Expect 0, 1 -Arguments @('verify')
+    Relight -Expect 0 -Arguments @('verify')
 
     Say ''
     Say 'NOW IT IS YOUR TURN'
@@ -150,6 +259,7 @@ if ($Stage -eq 'Prepare') {
     Say '     - It is there: the copy ran with Relight. Go on with  -Stage AfterGame'
     Say '     - It is NOT there: Steam started its own install instead of the copy. That is a'
     Say '       finding, not a failure of yours: note it and run  -Stage Finish  to clean up.'
+    Save-StageResult -Folder $Work -Name 'Prepare' -Failed $script:failed
 }
 
 if ($Stage -eq 'AfterGame') {
@@ -158,15 +268,23 @@ if ($Stage -eq 'AfterGame') {
     if (Test-Path -LiteralPath $log) {
         Ok 'the loader left a log in the copy:'
         Get-Content -LiteralPath $log | Select-Object -First 40 | ForEach-Object { Say ('        ' + $_) }
+        $wanted = ''
+        if (Test-Path -LiteralPath $before) { $wanted = [string](Get-Content -LiteralPath $before -Raw | ConvertFrom-Json).resolution }
+        $missing = Get-MissingLogLines -Lines (Get-Content -LiteralPath $log) -Resolution $wanted
+        foreach ($line in $missing) { Bad "the loader's log has no line '$line'" }
+        if ($missing.Count -eq 0) { Ok "the loader's log has every line a good start writes" }
     } else {
         Bad 'no relight\relight.log in the copy: the copy did not run with Relight (did Steam start its own install?)'
     }
-    Relight -Expect 0, 1 -Arguments @('verify')
+    $heap = Get-FaultTolerantHeap @(Join-Path $copy 'swkotor.exe')
+    if ($heap.Count -gt 0) { Say ('  NOTE  Fault Tolerant Heap is on for the copy now: ' + ($heap -join '; ') + '. Windows switched it on after crashes; send this line.') }
+    Relight -Expect 0 -Arguments @('verify')
     $zip = Join-Path $Work ('relight-report-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.zip')
     Relight -Expect 0 -Arguments @('report', '--output', $zip)
     Say ''
     Say "Send this file back:  $zip   (look inside first; names of user and PC are replaced)"
     Say 'Then run  -Stage Finish  to take everything out again.'
+    Save-StageResult -Folder $Work -Name 'AfterGame' -Failed $script:failed
 }
 
 if ($Stage -eq 'Finish') {
@@ -181,7 +299,7 @@ if ($Stage -eq 'Finish') {
     Say 'Comparing the copy with how it started (a few minutes)...'
     $differences = Compare-Fingerprints $then (Get-Fingerprints $copy)
     # Files the game itself writes when it runs are not Relight's doing: name them apart.
-    $ours = @($differences | Where-Object { $_ -match 'binkw32\.dll|relight' })
+    $ours = Get-RelightDifferences $differences
     if ($differences.Count -eq 0) { Ok 'every file of the copy is exactly as it was' }
     elseif ($ours.Count -eq 0) {
         Ok 'nothing of Relight is left; these differences are files the game wrote or changed by itself when it ran:'
@@ -193,6 +311,9 @@ if ($Stage -eq 'Finish') {
     $value = Get-LayersValue
     if ($value -eq $record.layers) { Ok 'the compatibility setting for the copy is as it was' } else { Bad "the compatibility setting is '$value', it was '$($record.layers)'" }
     if (Test-Path -LiteralPath $env:RELIGHT_HOME) { Bad "Relight's data folder is still there: $env:RELIGHT_HOME" } else { Ok "Relight's data folder is gone" }
+    $earlier = Get-EarlierStageProblems $Work
+    foreach ($problem in $earlier) { Bad $problem }
+    if ($earlier.Count -eq 0) { Ok 'the earlier stages (Prepare, AfterGame) passed their checks' }
     Say ''
     if ($script:failed -eq 0) {
         Say 'RESULT: PASS. Relight went in and came out of the copy without leaving anything.'
