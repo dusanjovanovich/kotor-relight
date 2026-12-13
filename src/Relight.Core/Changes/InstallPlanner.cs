@@ -77,6 +77,10 @@ public sealed record PlanStep(string Text, bool AlreadyDone);
 /// <param name="Retired">Changes of an earlier install that this one no longer wants (widescreen switched off): undone first.</param>
 /// <param name="ClearGuard">True when the loader's crash guard has a strike against it: its log is removed so it starts clean.</param>
 /// <param name="CopySavesAs">Not null when a fresh copy of the saves is to be made first; the text is the copy's name suffix.</param>
+/// <param name="BackUpSettingsFile">
+/// True when an earlier install never changed the game's settings file and this one will: the file is backed
+/// up first, so `restore` can put it back (the game wrote it after the first install).
+/// </param>
 public sealed record InstallPlan(
     Journal? Journal,
     IReadOnlyList<PlanStep> Steps,
@@ -86,7 +90,8 @@ public sealed record InstallPlan(
     bool Fresh,
     IReadOnlyList<JournalOp>? Retired = null,
     bool ClearGuard = false,
-    string? CopySavesAs = null)
+    string? CopySavesAs = null,
+    bool BackUpSettingsFile = false)
 {
     /// <summary>True when the game is already exactly as an install would leave it.</summary>
     public bool NothingToDo => Journal is { Phase: JournalPhase.Installed } && !Fresh && Steps.All(s => s.AlreadyDone);
@@ -269,6 +274,15 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             steps.Add(new PlanStep($"Back up {GameFiles.Proxy}, {profiles.Profile.IniName} and your saves to Relight's data folder", false));
         }
 
+        // The game wrote its settings file after the first install, and this install is the first to change it:
+        // back it up as it is now, before anything of Relight's is in it (finding H-C3).
+        var backUpSettings = existing is not null && !existing.Ops.Any(o => o.Kind == OpKind.IniKey) && ops.Any(o => o.Kind == OpKind.IniKey)
+            && files.File.Exists(settings) && !files.File.Exists(journals.BackupPath(game, profiles.Profile.IniName));
+        if (backUpSettings)
+        {
+            steps.Add(new PlanStep($"Back up {profiles.Profile.IniName} to Relight's data folder (before Relight first changes it)", false));
+        }
+
         if (copySavesAs is not null && existing is not null)
         {
             steps.Add(new PlanStep("Copy your saves as they are now to Relight's data folder (before the save fix is switched on)", false));
@@ -285,7 +299,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || text[i].StartsWith("Keep the record", StringComparison.Ordinal))));
-        return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard, existing is null ? null : copySavesAs);
+        return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard, existing is null ? null : copySavesAs, backUpSettings);
     }
 
     private static string OnOff(bool on) => on ? "on" : "off";

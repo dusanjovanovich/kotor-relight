@@ -17,6 +17,9 @@ their tags are never pushed.
   undo write through the ini editor into another file (even `swkotor.exe`), and an empty entry
   ended every command with exit 70; now the record "cannot be read" and
   `relight uninstall --forget-record` removes Relight's files (H-C4).
+- `restore` finishes after a first install made before the game had written `swkotor.ini`
+  (the tool's own advice, "start the game once, then run install again", led there): the install
+  that first changes the file now backs it up first, as a step of its plan (H-C3).
 
 ## [1.0.0-rc.2] - 2026-12-13
 

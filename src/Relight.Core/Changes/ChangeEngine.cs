@@ -87,6 +87,15 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 }
             }
 
+            if (plan.BackUpSettingsFile)
+            {
+                // Before the journal that names the first change to the settings file: restore relies on it.
+                var name = profiles.Profile.IniName;
+                AtomicFile.Write(files, journals.BackupPath(journal.GamePath, name), files.File.ReadAllBytes(reader.InGame(journal.GamePath, name)));
+                done.Add($"Backed up {name}");
+                Checkpoint?.Invoke("settings backup");
+            }
+
             // Changes of the earlier install that are no longer wanted are undone while the earlier
             // journal still describes them: a crash here leaves a state that journal explains.
             var notUndone = new List<string>();

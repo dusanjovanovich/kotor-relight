@@ -74,6 +74,10 @@ public class FaultInjectionTests
         [(Command.Purge, FaultMode.Crash, 17, Pc.Plain)] = "H-C6",
         [(Command.Purge, FaultMode.IOError, 16, Pc.Plain)] = "H-C6",
         [(Command.Purge, FaultMode.IOError, 17, Pc.Plain)] = "H-C6",
+        [(Command.Restore, FaultMode.Crash, 24, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
+        [(Command.Restore, FaultMode.Crash, 25, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
+        [(Command.Restore, FaultMode.IOError, 24, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
+        [(Command.Restore, FaultMode.IOError, 25, Pc.IniCreatedAfterFirstInstall)] = "H-C6",
 
         // H-C37: TidyDataFolder swallows a failure to remove the empty games folder (21) or the data folder
         // itself (22); the purge still says Done and Relight's folder stays. Fails (d).
@@ -88,9 +92,6 @@ public class FaultInjectionTests
         // even without a fault (operation 18 of 18, "delete folder and contents"). Fails at 0..18, both modes.
         [(Command.Purge, Pc.ReadOnlySave)] = "H-C1",
 
-        // H-C3: no backup of swkotor.ini is ever taken, so restore ends Incomplete ("There is no backup of
-        // swkotor.ini to restore from") even without a fault, and on every run after. Fails at 0..N, both modes.
-        [(Command.Restore, Pc.IniCreatedAfterFirstInstall)] = "H-C3",
     };
 
     private static readonly (Command Command, Pc Pc)[] Scenarios =
