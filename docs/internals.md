@@ -3,7 +3,7 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State on 2026-12-13 (version 1.0.0-rc.3): the .NET side is checked by unit tests on a simulated
+State on 2026-12-13 (version 1.0.0-rc.4): the .NET side is checked by unit tests on a simulated
 PC; the native side is built, inspected and unit-tested in its portable parts, and has never
 been run. The Windows adapters (event logs, starting the game) have never run on Windows.
 
@@ -247,12 +247,22 @@ and the lock.
 
 Only `src/Relight.Cli/Terminal/` references Spectre.Console.
 
-- `Theme.cs`: the six colours and the two symbol sets (rich and plain). Nowhere else names a colour.
+- `Theme.cs`: the colours and the two symbol sets (rich and plain). Nowhere else names a colour. One blue
+  (`Accent`, #4fa8f5) carries headings, the product name and plan numbers; amber (`Warn`) means a warning and
+  red (`Fail`) a failure, nothing else. `Emblem` is the start screen's seven-step blue ramp, `Dim` its prompt sign.
 - `Screen.cs`: decides once per command whether output is rich. Rich needs a real terminal and no
   `--no-color`, no `NO_COLOR`, and `TERM` not `dumb`. Plain output is ASCII only (a test checks).
-- `Views.cs`: one static class per screen. `HomeView` draws the start screen: on a wide rich
-  terminal the emblem (`emblem.txt`, made by `eng/make-icon.py --ascii`) coloured by character,
-  then the name and the first three commands; narrow or plain, the name and the commands only.
+- `Views.cs`: one static class per screen. `HomeView` draws the start screen: on a rich terminal
+  wide enough for the emblem and the tagline, the emblem coloured by character along the blue ramp,
+  the letter-spaced name, the tagline, the version, `GET STARTED` with a thin rule and the first
+  three commands; narrow or plain, the name, the tagline and the commands only, as plain text.
+- The emblems: `eng/make-icon.py` holds each shape as one brightness function and writes it as
+  characters (`--ascii 44 21 --shape forge|sun` -> `Terminal/emblem-forge.txt`, `emblem-sun.txt`,
+  both embedded). The Star Forge is the default and the program icon (`assets/relight.ico`) is drawn
+  from the same function; the sun is kept as a backup. `Emblem.Shown` in `Views.cs` picks the one the
+  start screen shows: to switch, change `Shown` and run `pwsh eng/screens.ps1` (and re-accept the
+  `home.colour` snapshot). A test pins both files: 20-22 rows, 44-48 columns, ramp characters only,
+  mirror symmetric.
 
 When stdout is not a terminal the width is fixed at 100 columns so piped output is stable.
 

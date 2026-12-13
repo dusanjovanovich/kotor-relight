@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Draws Relight's emblem, the Star Forge, and writes assets/relight.ico and the start screen's emblem.
+"""Draws Relight's emblem and writes assets/relight.ico and the start screen's emblems.
 
-The Star Forge (the ancient factory at the end of the game, drawn as a generic shape): a blazing core caged by a
-ring and eight radiating arms, with a soft halo. One brightness function below is the only source of the shape:
-the icon colours it in blue on a dark tile, and --ascii turns it into characters for the start screen.
+Two shapes, each one brightness function and the only source of that shape:
+- forge (the default): the Star Forge (the ancient factory at the end of the game, drawn as a generic shape), a
+  blazing core caged by a ring and eight radiating arms, with a soft halo. The icon is drawn from it.
+- sun (kept as a backup): a dense diamond-shaped glow with a white-hot core and eight rays, the long ones level.
+The icon colours the default shape in blue on a dark tile; --ascii turns a shape into characters for the start
+screen. Which emblem the start screen shows is one constant in src/Relight.Cli/Terminal/Views.cs
+(Emblem.Shown); to make the icon from the sun instead, change ICON_SHAPE below.
 Original artwork, made by this script and nothing else: no fonts, no images from elsewhere.
 Run it again only to change the icon:  python3 eng/make-icon.py
-The start screen's emblem:              python3 eng/make-icon.py --ascii 44 21
+The start screen's emblems:             python3 eng/make-icon.py --ascii 44 21 --shape forge   (or --shape sun)
 """
 import math
 import struct
@@ -30,7 +34,7 @@ ARM_WIDTH_ROOT, ARM_WIDTH_TIP = 0.10, 0.055
 HALO_REACH = 0.90
 
 
-def brightness(x: float, y: float) -> float:
+def forge(x: float, y: float) -> float:
     """How bright the Star Forge is at a point, 0 to 1. The centre is (0, 0); the arms reach about 0.95."""
     distance = math.hypot(x, y)
     angle = math.atan2(y, x)
@@ -63,6 +67,37 @@ def brightness(x: float, y: float) -> float:
     return value
 
 
+def sun(x: float, y: float) -> float:
+    """How bright the sun is at a point, 0 to 1. The centre is (0, 0); the level and upright rays reach 0.97."""
+    distance = math.hypot(x, y)
+    angle = math.atan2(y, x)
+    step = 2 * math.pi / 8
+    off_axis = angle - round(angle / step) * step
+    across = abs(distance * math.sin(off_axis))
+    along = distance * math.cos(off_axis)
+    diagonal = 0.4 < abs(math.sin(angle)) < 0.9
+    value = 0.0
+    # The core: white-hot in the middle.
+    if distance < 0.28:
+        value = 0.62 + 0.38 * (1.0 - distance / 0.28) ** 0.9
+    # The glow: half round, half diamond, so the body reads as a diamond-shaped star.
+    diamond = 0.55 * distance + 0.45 * (abs(x) + abs(y)) / 1.2
+    value = max(value, 0.66 * max(0.0, 1.0 - diamond) ** 1.3)
+    # Eight rays with crisp edges and a brighter spine: the level and upright ones long, the slanted ones shorter.
+    end = 0.80 if diagonal else 0.97
+    if 0.15 < along < end:
+        t = (along - 0.15) / (end - 0.15)
+        width = 0.07 - 0.035 * t
+        if across < width:
+            spine = min(1.0, 2.0 * (1.0 - across / width))
+            value = max(value, (0.80 - 0.38 * t) * (0.72 + 0.28 * spine))
+    return value
+
+
+SHAPES = {"forge": forge, "sun": sun}
+ICON_SHAPE = "forge"
+
+
 def blue(value: float) -> tuple[float, float, float]:
     """The ramp's colour at a brightness: the dark tile at 0, then the four blues a quarter apart."""
     stops = (TILE, *BLUES)
@@ -73,13 +108,13 @@ def blue(value: float) -> tuple[float, float, float]:
 
 
 def colour_at(x: float, y: float) -> tuple[float, float, float, float]:
-    """Colour and opacity at a point of the unit square: the Star Forge on a rounded dark tile."""
+    """Colour and opacity at a point of the unit square: the icon's shape on a rounded dark tile."""
     radius = 0.22
     dx = max(abs(x - 0.5) - (0.5 - radius), 0.0)
     dy = max(abs(y - 0.5) - (0.5 - radius), 0.0)
     if math.hypot(dx, dy) > radius:
         return (0.0, 0.0, 0.0, 0.0)
-    return (*blue(brightness((x - 0.5) * 2.15, (y - 0.5) * 2.15)), 1.0)
+    return (*blue(SHAPES[ICON_SHAPE]((x - 0.5) * 2.15, (y - 0.5) * 2.15)), 1.0)
 
 
 def render(size: int) -> bytes:
@@ -113,8 +148,8 @@ def render(size: int) -> bytes:
 RAMP = " -=+*#%@"  # dark to bright, the usual character-art scale
 
 
-def emblem(columns: int, rows: int) -> list[str]:
-    """The Star Forge as rows of characters, its arm tips on the edges of the grid.
+def emblem(columns: int, rows: int, shape=forge) -> list[str]:
+    """A shape as rows of characters, its arm tips on the edges of the grid.
 
     A terminal cell is about twice as tall as it is wide, so a grid of about two columns per row (44 x 21) keeps the
     shape round on screen to within a few percent.
@@ -128,7 +163,7 @@ def emblem(columns: int, rows: int) -> list[str]:
                 for sx in range(SAMPLES):
                     x = (2.0 * (column + (sx + 0.5) / SAMPLES) / columns - 1.0) * ARM_END
                     y = (2.0 * (row + (sy + 0.5) / SAMPLES) / rows - 1.0) * ARM_END
-                    total += brightness(x, y)
+                    total += shape(x, y)
             value = total / (SAMPLES * SAMPLES)
             line.append(RAMP[min(len(RAMP) - 1, int(value * len(RAMP)))])
         cells.append(line)
@@ -151,9 +186,10 @@ def main() -> None:
     if "--ascii" in sys.argv:
         at = sys.argv.index("--ascii")
         columns = int(sys.argv[at + 1])
-        rows = int(sys.argv[at + 2]) if len(sys.argv) > at + 2 else columns // 2 - 1  # odd for 44: one middle row
-        target = Path(__file__).resolve().parent.parent / "src" / "Relight.Cli" / "Terminal" / "emblem.txt"
-        lines = emblem(columns, rows)
+        rows = int(sys.argv[at + 2]) if len(sys.argv) > at + 2 and sys.argv[at + 2].isdigit() else columns // 2 - 1  # odd for 44
+        name = sys.argv[sys.argv.index("--shape") + 1] if "--shape" in sys.argv else "forge"
+        target = Path(__file__).resolve().parent.parent / "src" / "Relight.Cli" / "Terminal" / f"emblem-{name}.txt"
+        lines = emblem(columns, rows, SHAPES[name])
         target.write_text("\n".join(lines) + "\n", encoding="ascii")
         print(f"wrote {target.name}: {len(lines)} rows of up to {max(len(line) for line in lines)} characters")
         return

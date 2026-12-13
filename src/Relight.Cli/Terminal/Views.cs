@@ -82,22 +82,46 @@ internal static class HomeView
     }
 }
 
+/// <summary>The emblems the start screen can show; both are made by eng/make-icon.py.</summary>
+internal enum EmblemArt
+{
+    /// <summary>The Star Forge: a blazing core caged by a ring and eight radiating arms (emblem-forge.txt).</summary>
+    StarForge,
+
+    /// <summary>The backup: a dense diamond-shaped sun with eight rays (emblem-sun.txt).</summary>
+    Sun,
+}
+
 /// <summary>
-/// The emblem: the Star Forge, a blazing core caged by a ring and eight radiating arms, drawn in
-/// characters, darker ones for dim light and denser ones for bright, coloured along one blue ramp
-/// (eng/make-icon.py draws it from the same shape as the program's icon). Our own artwork.
+/// The emblem, drawn in characters, darker ones for dim light and denser ones for bright, coloured
+/// along one blue ramp (eng/make-icon.py draws it; the icon comes from the Star Forge). Our own artwork.
 /// </summary>
 internal static class Emblem
 {
     public const string Ramp = "-=+*#%@";
     public const int Indent = 2;
 
-    private static readonly Lazy<string[]> Lines = new(Load);
+    /// <summary>
+    /// The one switch for the start screen's art: the Star Forge by default, the sun kept as a backup.
+    /// To switch, change this and run eng/screens.ps1 (and re-accept the home.colour snapshot).
+    /// </summary>
+    private const EmblemArt Shown = EmblemArt.StarForge;
 
-    /// <summary>The emblem's rows as stored in emblem.txt, without trailing blanks.</summary>
+    private static readonly Lazy<string[]> Lines = new(() => RowsOf(Shown));
+
+    /// <summary>The shown emblem's rows, without trailing blanks.</summary>
     public static IReadOnlyList<string> Rows => Lines.Value;
 
     public static int Width => Lines.Value.Max(l => l.Length);
+
+    /// <summary>The rows of one emblem as embedded, without trailing blanks or empty lines.</summary>
+    public static string[] RowsOf(EmblemArt art)
+    {
+        var name = art == EmblemArt.Sun ? "emblem-sun.txt" : "emblem-forge.txt";
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
+        using var reader = new StreamReader(stream);
+        return [.. reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r', ' ')).Where(l => l.Length > 0)];
+    }
 
     public static void Render(Screen screen)
     {
@@ -124,13 +148,6 @@ internal static class Emblem
         }
 
         screen.Line();
-    }
-
-    private static string[] Load()
-    {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("emblem.txt")!;
-        using var reader = new StreamReader(stream);
-        return [.. reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r', ' ')).Where(l => l.Length > 0)];
     }
 }
 
