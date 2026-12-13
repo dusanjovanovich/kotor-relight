@@ -170,6 +170,13 @@ three (2880x1800, for example), and then `native` is refused. The refusal names 
 screen does offer. Menus and HUD keep their original size: small and centred. If you move
 between a laptop panel and a monitor, run the command again on the screen you play on.
 
+**Switching screens.** `run` takes the same `--resolution`, so one command sets the size for the
+screen you are on and starts the game: `.\relight run --resolution 1920x1080` on the monitor,
+`.\relight run --resolution 1920x1200` on the laptop panel. When that size is already set up it
+says so in one line and starts the game; otherwise it shows the plan (the size alone: every other
+part stays as it is), asks, makes the change and then starts the game. Add `--yes` to skip the
+question.
+
 ### Interface scaler (optional, experimental)
 
 ```
@@ -241,7 +248,15 @@ Or let Relight start the game and check afterwards:
 ```
 .\relight run              starts the game, waits until you close it, then shows what verify shows
 .\relight run --no-wait    starts the game and returns at once
+.\relight run --resolution 1920x1080    first switches the widescreen size, then starts the game
 ```
+
+With `--resolution` (the same sizes, `native` and `off` as `install`), `run` first compares the
+size with what is set up. The same size: one line, then the game starts. Another size: the plan
+of `install --resolution <size>` with nothing else in it, the question (or `--yes`), the change
+under the same lock as `install`, then the game starts. A refusal (a size the screen does not
+offer, the game running, the answer no) starts nothing and gives `install`'s reason and exit
+code. Without `--resolution`, `run` is as before.
 
 `run` asks Steam to start the game (`steam://rungameid/32370`) when the game is Steam's own
 install, and starts `swkotor.exe` directly for a copy named with `--game-dir`. It waits up to
@@ -283,15 +298,15 @@ only reads this record.
 |---|---|---|
 | `--game-dir <folder>` | every command | Use this game folder instead of looking in Steam. A stray `"` around it (Windows PowerShell 5.1 leaves one after `"D:\Games\swkotor\"`) is ignored |
 | `--no-color` | every command | Plain text, no colour |
-| `--json` | status, doctor, verify, about, install, uninstall, restore | The result as JSON for scripts ([json.md](json.md)). A changing command then needs `--yes` |
+| `--json` | status, doctor, verify, about, install, uninstall, restore, run | The result as JSON for scripts ([json.md](json.md)). A changing command (and `run --resolution` with another size) then needs `--yes` |
 | `--dry-run` | install, uninstall, restore | Show the plan, change nothing |
-| `--yes`, `-y` | install, uninstall, restore | Do not ask |
-| `--no-input` | install, uninstall, restore | Never ask; refuse instead |
+| `--yes`, `-y` | install, uninstall, restore, run | Do not ask (for `run`: before changing the size) |
+| `--no-input` | install, uninstall, restore, run | Never ask; refuse instead |
 | `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d` and the names `minimal` and `diagnostic` are understood too |
 | `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
 | `--graphics-fix on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off; not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
-| `--resolution`, `--ui-scale`, `--save-fix` | install | See above |
+| `--resolution`, `--ui-scale`, `--save-fix` | install (`--resolution` also run) | See above |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
 | `--forget-record` | uninstall, restore | When Relight's record cannot be read; see troubleshooting |
 | `--no-wait` | run | Start the game and return at once |

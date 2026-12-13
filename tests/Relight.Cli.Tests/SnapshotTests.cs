@@ -251,4 +251,18 @@ public class SnapshotTests
 
     [Fact]
     public Task Unknown_command() => Check("usage-error", null, ["instal"]);
+
+    private static void InstalledWide(FakeGame game) => Assert.Equal(0, CliRunner.Run(game, ["install", "--yes", "--resolution", "1920x1200"]).GetAwaiter().GetResult().ExitCode);
+
+    [Fact]
+    public Task Run_with_the_size_already_set_says_so_and_starts() => CheckAfter("run.resolution.same", InstalledWide, ["run", "--resolution", "1920x1200", "--no-wait"]);
+
+    [Fact]
+    public Task Run_with_a_new_size_shows_the_plan_changes_it_and_starts() => CheckAfter("run.resolution.change", InstalledWide, ["run", "--resolution", "1920x1080", "--yes", "--no-wait"]);
+
+    [Fact]
+    public Task Run_with_a_size_the_screen_does_not_offer_is_refused_and_starts_nothing() => CheckAfter("run.resolution.refused", InstalledWide, ["run", "--resolution", "3840x2160", "--yes", "--no-wait"]);
+
+    [Fact]
+    public Task Run_with_a_new_size_as_json() => CheckAfter("run.resolution.json", InstalledWide, ["run", "--resolution", "off", "--yes", "--no-wait", "--json"]);
 }

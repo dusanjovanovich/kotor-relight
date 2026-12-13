@@ -1,0 +1,5 @@
+Widescreen is already set up for 1920x1200: nothing to change.
+Asked Steam to start the game.
+Not waiting. Run 'relight verify' after you have closed the game.
+
+--- exit 0

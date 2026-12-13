@@ -11,6 +11,13 @@ their tags are never pushed.
 
 ### Added
 
+- `relight run --resolution <size|native|off>` (the owner's addition for switching screens): the
+  same option and parser as `install`. The size already set up: one line, then the game starts.
+  Another size: the plan of `install --resolution <size>` alone (every other part stays as it
+  is), the question or `--yes`, the change under the lock, then the start. A refusal starts
+  nothing and gives install's reason and exit code. Without `--resolution`, `run` is unchanged.
+  `run` also takes `--json` (one document when it ends: outcome, the size change, verify),
+  `--yes` and `--no-input`.
 - `doctor` has a check "VirtualStore" (`virtualstore`): it warns, naming the folder, when Windows
   keeps its own copy of `swkotor.ini`, the saves or the `relight` folder in
   `%LOCALAPPDATA%\VirtualStore`, which the game then reads instead of the game folder (H-K2).

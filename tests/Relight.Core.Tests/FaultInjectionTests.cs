@@ -26,6 +26,9 @@ public class FaultInjectionTests
     {
         Install,
         Update,
+
+        /// <summary>Only the widescreen size, as 'relight run --resolution' changes it.</summary>
+        Resize,
         Uninstall,
         Restore,
         Purge,
@@ -97,6 +100,7 @@ public class FaultInjectionTests
     [
         (Command.Install, Pc.Plain),
         (Command.Update, Pc.Plain),
+        (Command.Resize, Pc.Plain),
         (Command.Uninstall, Pc.Plain),
         (Command.Restore, Pc.Plain),
         (Command.Purge, Pc.Plain),
@@ -264,6 +268,10 @@ public class FaultInjectionTests
             game.Add("swkotor.ini", FakeGame.Ini);
             Assert.Equal(ChangeOutcome.Done, game.Rig().Install(new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200))).Outcome);
         }
+        else if (command == Command.Resize)
+        {
+            Assert.Equal(ChangeOutcome.Done, game.Rig().Install(new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200))).Outcome);
+        }
         else if (command != Command.Install)
         {
             Assert.Equal(ChangeOutcome.Done, game.Rig().Install().Outcome);
@@ -281,9 +289,14 @@ public class FaultInjectionTests
     private static ChangeResult Run(Command command, Rig rig, string dataFolder)
     {
         var state = rig.Inspector.Inspect(null);
-        if (command is Command.Install or Command.Update)
+        if (command is Command.Install or Command.Update or Command.Resize)
         {
-            var options = command == Command.Install ? new InstallOptions() : new InstallOptions(CrashFixes: false, Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200));
+            var options = command switch
+            {
+                Command.Install => new InstallOptions(),
+                Command.Resize => new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1080)),
+                _ => new InstallOptions(CrashFixes: false, Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200)),
+            };
             var plan = rig.Planner.Plan(state, options, "0.0.0-test");
             return plan.Refusals.Count > 0 ? Refused(plan.Refusals) : rig.Engine.Install(plan);
         }

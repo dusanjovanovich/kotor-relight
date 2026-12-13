@@ -101,9 +101,12 @@ relight report                GameInspector ──► ReportBuilder (reads the l
                               Windows' crash record, replaces user, home and PC names)
                               ──► ReportWriter (one zip; nothing is sent)
 
-relight run                   GameInspector (refuse unless installed and whole) ──► IGameLauncher
-                              (steam://rungameid/32370, or the exe of a --game-dir copy)
-                              ──► wait for the process to appear and to end ──► Verifier
+relight run                   GameInspector (refuse unless installed and whole)
+                              ──► with --resolution and another size: InstallPlanner (the size
+                                  alone) ──► ChangeFlow ──► ChangeEngine, as install
+                              ──► IGameLauncher (steam://rungameid/32370, or the exe of a
+                              --game-dir copy) ──► wait for the process to appear and to be
+                              gone ten polls in a row ──► Verifier
 
 any command, anything unexpected   RelightApp.RunAsync catches it once: one sentence, exit 70,
                                    CrashFile writes logs\crash-<time>.txt (names replaced)

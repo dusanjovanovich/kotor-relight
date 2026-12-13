@@ -46,14 +46,19 @@ internal sealed record Proposal(
 /// </summary>
 internal static class ChangeFlow
 {
-    public static int Run(AppHost host, string command, ChangeSwitches switches, Func<Proposal> propose, Func<ChangeResult> apply, string lockFolder)
+    /// <param name="jsonReport">With --json: receives the report instead of it being printed (a command that wraps it in its own result, as run does).</param>
+    public static int Run(AppHost host, string command, ChangeSwitches switches, Func<Proposal> propose, Func<ChangeResult> apply, string lockFolder, Action<ChangeReport>? jsonReport = null)
     {
         var screen = Screen.For(host.Out, host, switches.NoColor);
         var proposal = propose();
         int Finish(ExitCode code, string outcome, string summary, ChangeResult? result = null)
         {
             var report = new ChangeReport(outcome, summary, proposal.Steps, proposal.Notes, proposal.Refusals, result?.Done ?? [], result?.Problems ?? []);
-            if (switches.Json)
+            if (switches.Json && jsonReport is not null)
+            {
+                jsonReport(report);
+            }
+            else if (switches.Json)
             {
                 JsonOutput.Write(host.Out, host.Version, command, report);
             }

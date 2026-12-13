@@ -1,0 +1,34 @@
+NEW WIDESCREEN SIZE, THEN THE GAME
+  Game folder   {PC}/Steam/steamapps/common/swkotor
+  Data folder   {PC}/RelightData/games/{id}
+
+PLAN
+   1 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,
+     unmodified)  (already so)
+   2 Add relight\relight.cfg  (graphics fix on, crash fixes on, widescreen 1920x1080, interface
+     original size)
+   3 Add relight\LICENSES.txt  (already so)
+   4 Keep the game's own video library as relight_bink.dll  (already so)
+   5 Set V-Sync=1 in swkotor.ini  (already so)
+   6 Set RefreshRate=60 in swkotor.ini  (already so)
+   7 Set Width=1920 in swkotor.ini  (already so)
+   8 Set Height=1080 in swkotor.ini  (now 1200)
+   9 Add the per-user compatibility flag HIGHDPIAWARE for swkotor.exe  (already so)
+  10 Replace binkw32.dll with Relight's loader (last, in one step)  (already so)
+
+GOOD TO KNOW
+  - The game's own menus and HUD keep their size for now: at 1920x1080 they are small and centred.
+    '--ui-scale auto' enlarges the full-screen menus (experimental).
+
+The game's exe is not touched. 'relight uninstall' undoes every step.
+
+DONE
+  [ok] Wrote relight\relight.cfg
+  [ok] Set Height=1080 in swkotor.ini
+
+The size is set. Now the game is started.
+
+Asked Steam to start the game.
+Not waiting. Run 'relight verify' after you have closed the game.
+
+--- exit 0

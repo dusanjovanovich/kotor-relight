@@ -897,6 +897,73 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Run_with_a_new_size_changes_the_size_and_nothing_else_then_starts_the_game()
+    {
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--resolution", "1920x1200", "--graphics-fix", "off", "--save-fix", "observe"])).ExitCode);
+        var planned = await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--dry-run", "--json"]);
+        var cfg = await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken);
+        var ini = await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken);
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["run", "--resolution", "1920x1080", "--yes", "--no-wait", "--json"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(game.Launcher.Started);
+        using var json = JsonDocument.Parse(result.Out);
+        using var install = JsonDocument.Parse(planned.Out);
+        var run = json.RootElement.GetProperty("result");
+        Assert.Equal("started", run.GetProperty("outcome").GetString());
+        Assert.Equal("done", run.GetProperty("resolution").GetProperty("outcome").GetString());
+        // The same plan install would make for the size alone: nothing else of what is set up moves.
+        static string[] Steps(JsonElement plan) => [.. plan.EnumerateArray().Select(s => s.GetProperty("text").GetString() + (s.GetProperty("alreadyDone").GetBoolean() ? "  (already so)" : string.Empty))];
+        Assert.Equal(Steps(install.RootElement.GetProperty("result").GetProperty("plan")), Steps(run.GetProperty("resolution").GetProperty("plan")));
+        Assert.Equal(cfg.Replace("height=1200", "height=1080", StringComparison.Ordinal), await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal(ini.Replace("Height=1200", "Height=1080", StringComparison.Ordinal), await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken));
+        var after = game.Snapshot();
+        Assert.Equal([game.InGame("relight/relight.cfg"), game.InGame("swkotor.ini")], after.Keys.Where(k => !before.TryGetValue(k, out var then) || then != after[k]).Order(StringComparer.Ordinal));
+        Assert.Equal(before.Keys.Order(StringComparer.Ordinal), after.Keys.Order(StringComparer.Ordinal)); // no file, folder or registry value came or went
+    }
+
+    [Fact]
+    public async Task Run_with_a_size_starts_nothing_when_it_is_refused_cancelled_or_not_understood()
+    {
+        var notInstalled = FakeGame.Create();
+        var first = await CliRunner.Run(notInstalled, ["run", "--resolution", "1920x1080", "--yes"]);
+        Assert.Equal(3, first.ExitCode);
+        Assert.Equal("Relight is not installed in this game. Run 'relight install' first (or start the game from Steam as usual).\n", first.Error);
+        Assert.Empty(notInstalled.Launcher.Started);
+
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--resolution", "1920x1200"])).ExitCode);
+        var before = game.Snapshot();
+
+        var notAsked = await CliRunner.Run(game, ["run", "--resolution", "1920x1080", "--no-wait", "--json"]); // --json never asks
+        Assert.Equal(3, notAsked.ExitCode);
+        Assert.Equal("Not confirmed. Run this in a terminal and answer the question, or add --yes.\nThe game was not started.\n", notAsked.Error); // with --json, words for people go to stderr
+        using (var json = JsonDocument.Parse(notAsked.Out))
+        {
+            Assert.Equal("not-started", json.RootElement.GetProperty("result").GetProperty("outcome").GetString());
+            Assert.Equal("refused", json.RootElement.GetProperty("result").GetProperty("resolution").GetProperty("outcome").GetString());
+        }
+
+        var no = await CliRunner.Run(game, ["run", "--resolution", "1920x1080", "--no-wait"], typed: "n\n");
+        Assert.Equal(130, no.ExitCode);
+        Assert.EndsWith("Cancelled. Nothing was changed.\nThe game was not started.\n", no.Out, StringComparison.Ordinal);
+
+        game.Processes.Running.Add("swkotor");
+        Assert.Equal(3, (await CliRunner.Run(game, ["run", "--resolution", "1920x1080", "--yes"])).ExitCode);
+        game.Processes.Running.Clear();
+
+        var garbled = await CliRunner.Run(game, ["run", "--resolution", "wide", "--yes"]);
+        Assert.Equal(2, garbled.ExitCode);
+        Assert.Equal("--resolution: 'wide' is not 'native', 'off' or a size such as 1920x1200.\n", garbled.Error);
+
+        Assert.Empty(game.Launcher.Started);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
     public async Task Run_refuses_what_makes_no_sense_and_starts_nothing()
     {
         var notInstalled = FakeGame.Create();
