@@ -129,10 +129,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             Checkpoint?.Invoke("journal");
             foreach (var op in journal.Ops)
             {
-                if (reader.StateOf(journal, op) != OpState.After)
+                if (reader.StateOf(journal, op) != OpState.After && Apply(journal, op, plan.Content))
                 {
-                    Apply(journal, op, plan.Content);
-                    done.Add(Describe(op));
+                    done.Add(Describe(op)); // a setting that could not be written is not said to be set (H-C8)
                 }
 
                 Checkpoint?.Invoke(op.Target + (op.Key is null ? string.Empty : ":" + op.Key));
@@ -648,7 +647,8 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
     }
 
-    private void Apply(Journal journal, JournalOp op, IReadOnlyDictionary<string, byte[]> content)
+    /// <summary>Makes one change. Returns false when it was skipped on purpose (a settings file that cannot be edited now).</summary>
+    private bool Apply(Journal journal, JournalOp op, IReadOnlyDictionary<string, byte[]> content)
     {
         var game = journal.GamePath;
         switch (op.Kind)
@@ -673,13 +673,13 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 }
 
                 AtomicFile.Write(files, reader.InGame(game, op.Target), bytes);
-                break;
+                return true;
 
             case OpKind.IniKey:
                 var path = reader.InGame(game, op.Target);
                 if (!files.File.Exists(path) || files.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
                 {
-                    break; // a record carried over from an earlier install; the file cannot be edited now
+                    return false; // a record carried over from an earlier install; the file cannot be edited now
                 }
 
                 var ini = IniEditor.Parse(files.File.ReadAllBytes(path));
@@ -688,7 +688,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     AtomicFile.Write(files, path, ini.ToBytes());
                 }
 
-                break;
+                return true;
 
             default:
                 registry.WriteString(GameFiles.LayersKey, op.Target, op.After!);
@@ -697,7 +697,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     throw new IOException("The compatibility flag could not be written to the registry.");
                 }
 
-                break;
+                return true;
         }
     }
 

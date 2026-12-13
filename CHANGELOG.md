@@ -89,6 +89,8 @@ their tags are never pushed.
 - `status` and `doctor` read `swkotor.ini` with the same reader that install and uninstall use:
   a comment after a section name no longer hides the section's values, and of two sections with
   the same name only the first counts, as when Relight writes the file (H-C15).
+- A setting in `swkotor.ini` that could not be written (the file had become read-only) is no
+  longer listed as done (H-C8).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

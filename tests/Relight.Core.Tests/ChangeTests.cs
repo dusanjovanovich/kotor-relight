@@ -779,6 +779,25 @@ public class ChangeTests
     }
 
     [Fact]
+    public void A_setting_that_could_not_be_written_is_not_reported_as_done()
+    {
+        // H-C8: the settings file became read-only after an install that changed it; a repair keeps the record
+        // but cannot write, and must not say it set the value.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install(new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1200)));
+        var ini = game.InGame("swkotor.ini");
+        game.Files.File.WriteAllText(ini, game.Files.File.ReadAllText(ini).Replace("Width=1920", "Width=800", StringComparison.Ordinal));
+        game.Files.File.SetAttributes(ini, FileAttributes.ReadOnly);
+
+        var result = rig.Install();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Contains("Width=800", game.Files.File.ReadAllText(ini), StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Done, d => d.Contains("Width", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_journal_from_a_newer_relight_is_not_touched()
     {
         var game = FakeGame.Create();
