@@ -299,7 +299,7 @@ each bundled file with its SHA-256, so a user can compare the loader with `nativ
 
 `loader.c`, `log.c`, `gate.c`, `apply.c`, `interface.c`, `save.c` and `diag.c` talk to Windows.
 The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `savefix.c`) are
-portable C with unit tests in `native/tests/host_tests.c`. The built loader is about 38 KB and
+portable C with unit tests in `native/tests/host_tests.c`. The built loader is about 39 KB and
 imports exactly nineteen `kernel32.dll` functions.
 
 The log, `relight\relight.log` (version 5), is what `StateReader` parses. If it cannot be created,
