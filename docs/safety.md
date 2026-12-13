@@ -77,7 +77,10 @@ done is read from the disk, so a run cut off at any instant can be finished or u
 or Relight's loader with the game's own file beside it, so the game can always start. Undo never
 guesses: a file is removed only if it is still exactly what Relight wrote, a setting is put back
 only if it still holds Relight's value. The journal itself is not trusted blindly: one that names
-another folder, or any file that is not one of Relight's own, is rejected.
+another folder, or any file that is not one of Relight's own, is rejected; so is one with an empty
+entry, a fingerprint that is not a SHA-256, or an ini change outside `swkotor.ini` or with a line
+break, `]` or `=` in a section or key name. A file is put back as the game's own video library only
+if it has the recorded fingerprint and is a library with its own code, never Relight's loader.
 
 *Enforced by:* `ChangeTests.A_crash_at_any_moment_of_install_can_be_undone_exactly_and_the_game_can_always_start`
 (and the two tests beside it), `Install_then_uninstall_leaves_the_pc_byte_identical`,
@@ -108,7 +111,7 @@ backup are deleted only after that holds.
 | Found at uninstall | What happens |
 |---|---|
 | A newer version of the game's own `binkw32.dll` (a game update) | Left as it is; uninstall finishes |
-| Another mod's `binkw32.dll` | Left alone; uninstall ends "incomplete" (exit 4) and names the way on: remove that mod, or Steam's "Verify integrity of game files" |
+| Another mod's `binkw32.dll` (one that passes calls on to another file, or any library while Relight's loader sits in the game folder under another name) | Left alone, with `relight_bink.dll` and the backup; uninstall ends "incomplete" (exit 4) and names the way on: remove that mod, or Steam's "Verify integrity of game files" |
 | An emptied or cut-short `binkw32.dll` | Replaced by the game's own |
 | Relight's loader, and no copy of the game's file anywhere | Not reported as done: "incomplete", with Steam's file check named |
 | Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`: it removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder (never deleted). `restore` refuses with it: without the record the settings file cannot be restored |

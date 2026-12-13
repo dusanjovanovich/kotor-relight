@@ -154,7 +154,7 @@ public class WaysOutTests
     }
 
     /// <summary>Ways a record on disk can be damaged or edited so that, believed, it would make undo do harm (H-C4).</summary>
-    public static TheoryData<string> DamagedRecords => ["an ini change names the exe", "an ini change names another top-level file", "a section with a bracket", "a section with a line break", "a key with an equals sign", "a key with a line break", "a value with a line break", "a null change", "a change without a target", "a change without its value", "an ini change without a key"];
+    public static TheoryData<string> DamagedRecords => ["an ini change names the exe", "an ini change names another top-level file", "a section with a bracket", "a section with a line break", "a key with an equals sign", "a key with a line break", "a value with a line break", "a null change", "a change without a target", "a change without its value", "an ini change without a key", "an original fingerprint that is not one", "a file fingerprint that is not one"];
 
     private static void Damage(System.Text.Json.Nodes.JsonObject journal, string how)
     {
@@ -195,6 +195,12 @@ public class WaysOutTests
             case "a change without its value":
                 ini["after"] = null;
                 break;
+            case "an original fingerprint that is not one":
+                journal["originalBinkSha256"] = "relight_bink.dll";
+                break;
+            case "a file fingerprint that is not one":
+                ops.Select(o => o!.AsObject()).First(o => (string?)o["kind"] == "File")["after"] = "anything";
+                break;
             default:
                 ini["key"] = null;
                 break;
@@ -226,6 +232,54 @@ public class WaysOutTests
         Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
         Assert.False(game.Files.Directory.Exists(game.InGame("relight")));
         Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
+    }
+
+    [Fact]
+    public void A_record_that_calls_the_loader_the_games_own_file_never_costs_the_game_its_library()
+    {
+        // H-C20: originalBinkSha256 edited to the loader's fingerprint. Believed, undo would "put back" the
+        // loader over itself and then delete relight_bink.dll: the game could not start.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var path = JournalPath(game);
+        var journal = System.Text.Json.Nodes.JsonNode.Parse(game.Files.File.ReadAllText(path))!.AsObject();
+        journal["originalBinkSha256"] = GameFiles.Fingerprint(game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        game.Files.File.WriteAllText(path, journal.ToJsonString());
+
+        var result = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t") is { Refusals.Count: 0, Journal: { } plan } ? rig.Engine.Remove(plan, false) : null;
+
+        Assert.NotEqual(ChangeOutcome.Done, result?.Outcome);
+        Assert.Equal(BinkKind.RelightProxy, rig.Reader.Describe(game.InGame("binkw32.dll")).Kind);
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("relight_bink.dll")));
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(rig.Journals.BackupPath(game.GameFolder, "binkw32.dll")));
+    }
+
+    [Fact]
+    public void Another_mods_loader_without_forwarders_that_renamed_relights_loader_is_left_alone()
+    {
+        // H-C23: a GetProcAddress-style proxy (no PE forwarders, no Relight marker) put in as binkw32.dll, with
+        // Relight's loader renamed to be the "original" it loads. It is not the game's own newer library.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.Move(game.InGame("binkw32.dll"), game.InGame("binkw32_orig.dll"));
+        var proxy = FakeDll.Build(FakeDll.BinkExports, null, seed: 9);
+        game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), proxy);
+
+        var result = Uninstall(rig);
+
+        Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
+        Assert.Contains(result.Problems, p => p.Contains("another mod", StringComparison.Ordinal) && p.Contains("Verify integrity", StringComparison.Ordinal));
+        Assert.Equal(proxy, game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("relight_bink.dll")));
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(rig.Journals.BackupPath(game.GameFolder, "binkw32.dll")));
+
+        // The way on that the message names: remove that mod (its file, and Relight's loader back under its name).
+        game.Files.File.Delete(game.InGame("binkw32.dll"));
+        game.Files.File.Move(game.InGame("binkw32_orig.dll"), game.InGame("binkw32.dll"));
+        Assert.Equal(ChangeOutcome.Done, Uninstall(rig).Outcome);
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
     }
 
     [Fact]

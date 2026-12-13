@@ -154,6 +154,13 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             throw new InvalidDataException("The journal holds an empty entry.");
         }
 
+        // Fingerprints are SHA-256 in hex: anything else is damage, not a file someone could have (H-C20).
+        static bool Fingerprint(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
+        if (!Fingerprint(journal.OriginalBinkSha256))
+        {
+            throw new InvalidDataException("The journal's fingerprint of the game's own binkw32.dll is not a fingerprint.");
+        }
+
         // A null change, or one without a target or the value Relight set, cannot be undone safely: the record
         // is damaged, and saying so leads to 'uninstall --forget-record' (finding H-C4).
         foreach (var op in journal.Ops)
@@ -169,7 +176,7 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             static bool OneLine(string? value) => value is null || value.IndexOfAny(['\r', '\n']) < 0;
             var ok = op.Kind switch
             {
-                OpKind.File => GameFiles.Installed.Contains(op.Target),
+                OpKind.File => GameFiles.Installed.Contains(op.Target) && Fingerprint(op.After) && (op.Before is null || Fingerprint(op.Before)) && (op.Prior is null || Fingerprint(op.Prior)),
                 OpKind.IniKey => string.Equals(op.Target, profiles.Profile.IniName, StringComparison.OrdinalIgnoreCase) && Plain(op.Section) && Plain(op.Key) && OneLine(op.Before) && OneLine(op.After) && OneLine(op.Prior),
                 OpKind.RegistryToken => op.Key is not null && string.Equals(Trim(files.Path.GetDirectoryName(op.Target) ?? string.Empty), game, StringComparison.OrdinalIgnoreCase),
                 _ => false,

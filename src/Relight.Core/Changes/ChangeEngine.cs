@@ -639,13 +639,40 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         ];
         foreach (var source in sources)
         {
-            if (reader.Fingerprint(source) == journal.OriginalBinkSha256)
+            // The recorded fingerprint and a library with its own code: a record that names Relight's loader
+            // (or any proxy) as the game's own file is never believed here (H-C20).
+            var found = reader.Describe(source);
+            if (found.Sha256 == journal.OriginalBinkSha256 && found.Kind == BinkKind.Original)
             {
                 return files.File.ReadAllBytes(source);
             }
         }
 
         throw new InvalidDataException($"No copy of the game's own {GameFiles.Proxy} with the recorded fingerprint was found.");
+    }
+
+    /// <summary>
+    /// True when a file is the game's own video library: a library with its own code that is the recorded one,
+    /// or a newer version a game update brought. A library that only looks like one is another mod's when
+    /// Relight's loader sits in the game folder under another name: a proxy that resolves its calls by hand
+    /// (no forwarders) and renamed the loader as the "original" it loads (H-C23).
+    /// </summary>
+    private bool IsGamesOwn(Journal journal, string path)
+    {
+        var found = reader.Describe(path);
+        if (found.Kind != BinkKind.Original)
+        {
+            return false;
+        }
+
+        if (found.Sha256 == journal.OriginalBinkSha256)
+        {
+            return true;
+        }
+
+        var full = files.Path.GetFullPath(path);
+        return !files.Directory.EnumerateFiles(journal.GamePath, "*.dll")
+            .Any(f => !string.Equals(files.Path.GetFullPath(f), full, StringComparison.OrdinalIgnoreCase) && reader.Describe(f).Kind == BinkKind.RelightProxy);
     }
 
     private void Undo(Journal journal, JournalOp op, List<string> done, List<string> problems)
@@ -661,7 +688,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     break; // already the game's own file (Steam put it back)
                 }
 
-                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind == BinkKind.Original)
+                if (state == OpState.Other && files.File.Exists(proxy) && IsGamesOwn(journal, proxy))
                 {
                     // A genuine video library, but not the one recorded: the game was updated and
                     // brought its own new file. That file is the game's; there is nothing to put back.
@@ -671,7 +698,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
                 // Anything else that is not a usable library (cut short, emptied by an antivirus) is
                 // simply replaced by the game's own file below.
-                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind == BinkKind.ForeignProxy)
+                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind is BinkKind.ForeignProxy or BinkKind.Original)
                 {
                     problems.Add($"{GameFiles.Proxy} now belongs to another mod (it is neither Relight's loader nor the game's own file). It was left alone. Remove that mod, or use Steam's \"Verify integrity of game files\", then run this again.");
                     break;
@@ -694,8 +721,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                     break;
                 }
 
-                if (op.Target == GameFiles.Original && reader.Fingerprint(reader.InGame(game, GameFiles.Proxy)) != journal.OriginalBinkSha256
-                    && reader.Describe(reader.InGame(game, GameFiles.Proxy)).Kind != BinkKind.Original)
+                if (op.Target == GameFiles.Original && !IsGamesOwn(journal, reader.InGame(game, GameFiles.Proxy)))
                 {
                     problems.Add($"{GameFiles.Original} was kept, because {GameFiles.Proxy} is not the game's own file yet.");
                     break;

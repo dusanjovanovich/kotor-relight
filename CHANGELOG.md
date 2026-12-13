@@ -27,6 +27,13 @@ their tags are never pushed.
 - Uninstall deletes its record before the two file backups, so a cut-off uninstall never leaves a
   record without the backups it relies on; a backup of `swkotor.ini` left that way is cleared by
   the next first install when the game has no `swkotor.ini` (H-C6).
+- Uninstall never deletes `relight_bink.dll` (the game's own video library) because of a record
+  whose fingerprint of the game's file is Relight's loader's; a record whose fingerprints are not
+  SHA-256 values "cannot be read" (H-C20).
+- A `binkw32.dll` without forwarders is no longer taken for a newer version of the game's own file
+  while Relight's loader sits in the game folder under another name (another mod's proxy that
+  renamed it): uninstall leaves it, `relight_bink.dll` and the backup alone and names the way on
+  (H-C23).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 
