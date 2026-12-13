@@ -43,13 +43,7 @@ public sealed class LifecycleTests : IDisposable
         home = Path.Combine(temp, "home");
     }
 
-    private static string HostPath()
-    {
-        var configuration = typeof(LifecycleTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "Configuration").Value!;
-        var path = Path.Combine(RepoPaths.Root, "tests", "Relight.E2E.Host", "bin", configuration, "net10.0", "relight-e2e-host.dll");
-        Assert.True(File.Exists(path), $"The test host is not built: {path}");
-        return path;
-    }
+    private static string HostPath() => Programs.PathOf("relight-e2e-host");
 
     private Process Start(params string[] args) => Start(args, null);
 

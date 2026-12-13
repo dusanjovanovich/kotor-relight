@@ -14,10 +14,27 @@ add_link_options(/NODEFAULTLIB /NXCOMPAT /Brepro)
 
 set(PORTABLE loader/sha256.c loader/cfg.c loader/patches.c loader/imports.c loader/guard.c loader/ui.c loader/savefix.c loader/crt.c)
 
+set(LOADER loader/loader.c loader/log.c loader/gate.c loader/apply.c loader/interface.c loader/save.c ${PORTABLE} loader/proxy.def)
+
 # The real thing: installed as binkw32.dll.
-add_library(binkw32 SHARED loader/loader.c loader/log.c loader/gate.c loader/apply.c loader/interface.c loader/save.c ${PORTABLE} loader/proxy.def)
+add_library(binkw32 SHARED ${LOADER})
 target_link_options(binkw32 PRIVATE /ENTRY:DllEntry /DYNAMICBASE)
 target_link_libraries(binkw32 PRIVATE kernel32)
+
+# The two other builds of the same source that eng/native.ps1 makes, so every line compiles here
+# too (finding H-B4): the diagnostic loader (native/diag/README.md) and the test loader. The test
+# pin is a placeholder: eng/native.ps1 writes the stand-in fix's real fingerprint, and nothing
+# built here is ever run.
+add_library(binkw32_diag SHARED ${LOADER} loader/diag.c)
+target_compile_definitions(binkw32_diag PRIVATE RELIGHT_DIAG)
+target_link_options(binkw32_diag PRIVATE /ENTRY:DllEntry /DYNAMICBASE)
+target_link_libraries(binkw32_diag PRIVATE kernel32)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pin/test_pin.h "static const unsigned char rl_k1dc_sha256[32] = { 0 };\n")
+add_library(binkw32_test SHARED ${LOADER})
+target_compile_definitions(binkw32_test PRIVATE RELIGHT_TEST_PIN)
+target_include_directories(binkw32_test PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/pin)
+target_link_options(binkw32_test PRIVATE /ENTRY:DllEntry /DYNAMICBASE)
+target_link_libraries(binkw32_test PRIVATE kernel32)
 
 # Stand-ins for tests (see testgame/fakegame.c).
 add_library(relight_bink SHARED testgame/fakebink.c testgame/fakebink.def)

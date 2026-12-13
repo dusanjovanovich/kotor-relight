@@ -232,7 +232,7 @@ stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`,
 | 2 | the command line was not understood |
 | 3 | refused: unknown or unsafe state, or not confirmed |
 | 4 | something could not be put back; the output lists it and the journal is kept |
-| 70 | a fault in Relight itself: caught once in `RelightApp.RunAsync`, `CrashFile` writes `logs\crash-<stamp>.txt` (redacted). (`relight --help` does not list this code yet) |
+| 70 | a fault in Relight itself: caught once in `RelightApp.RunAsync`, `CrashFile` writes `logs\crash-<stamp>.txt` (redacted). `relight --help` lists it |
 | 130 | Ctrl+C, or the question was answered with no |
 
 An `IOException`, `UnauthorizedAccessException` or `InvalidDataException` that reaches
@@ -370,5 +370,6 @@ developer build, and fails where `RELIGHT_REQUIRE_NATIVE=1` is set. A different 
 from the locked version fails until `pwsh eng/native.ps1 -UpdateLock` records it on purpose.
 `eng/loader-run.ps1` runs the loader in the stand-in game, on Windows only.
 `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
-opinion. As of 2026-12-13 the loader has been built, unit-tested and inspected, and has not
+opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails
+when a C file in `native/loader` is missing from its own list or from `CMakeLists.txt`. As of 2026-12-13 the loader has been built, unit-tested and inspected, and has not
 been run; neither the CI jobs nor `eng/loader-run.ps1` have run anywhere.

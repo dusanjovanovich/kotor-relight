@@ -17,16 +17,27 @@ Set-Location $RepoRoot
 $required = $env:RELIGHT_REQUIRE_NATIVE -eq '1'
 # Whatever happens below, an old loader must never be left where the .NET build would pick it up.
 Remove-Item -Recurse -Force (Join-Path $RepoRoot 'artifacts/payload') -ErrorAction SilentlyContinue
-if ($env:RELIGHT_LLVM_BIN) { $env:PATH = "$env:RELIGHT_LLVM_BIN$([IO.Path]::PathSeparator)$env:PATH" }
 foreach ($prefix in '/opt/homebrew/opt/llvm/bin', '/opt/homebrew/opt/lld/bin', '/usr/local/opt/llvm/bin', '/usr/local/opt/lld/bin') {
     if (Test-Path $prefix) { $env:PATH = "$prefix$([IO.Path]::PathSeparator)$env:PATH" }
 }
+# Last, so it goes in front of Homebrew's: the folder named on purpose wins (finding H-B6).
+if ($env:RELIGHT_LLVM_BIN) { $env:PATH = "$env:RELIGHT_LLVM_BIN$([IO.Path]::PathSeparator)$env:PATH" }
 function Run { param([string]$Tool, [string[]]$Arguments) & $Tool @Arguments; if ($LASTEXITCODE -ne 0) { throw "$Tool failed ($LASTEXITCODE)" } }
 function Sha { param([string]$Path) (Get-FileHash $Path -Algorithm SHA256).Hash }
 
 $loader = Join-Path $RepoRoot 'native/loader'
 $testgame = Join-Path $RepoRoot 'native/testgame'
 $pinned = Join-Path $RepoRoot 'third_party/k1dc/k1-modern-driver-compatibility.asi'
+# The loader's units besides loader.c (and diag.c, which only the diagnostic build has).
+$units = 'sha256', 'cfg', 'patches', 'imports', 'guard', 'ui', 'crt', 'log', 'gate', 'apply', 'interface', 'save', 'savefix'
+
+# 0. The file lists are written twice, here and in native/CMakeLists.txt (Microsoft's compiler, in
+#    CI): a C file in native/loader that either leaves out would go unbuilt there (finding H-B4).
+$onDisk = @(Get-ChildItem "$loader/*.c" | ForEach-Object BaseName | Sort-Object)
+$here = @(($units + 'loader', 'diag') | Sort-Object)
+$cmake = @([regex]::Matches((Get-Content (Join-Path $RepoRoot 'native/CMakeLists.txt') -Raw), 'loader/(\w+)\.c\b') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+if (Compare-Object $onDisk $here) { Write-Output "native: FAILED, native/loader has $($onDisk -join ', ') but eng/native.ps1 builds $($here -join ', ')"; exit 1 }
+if (Compare-Object $onDisk $cmake) { Write-Output "native: FAILED, native/loader has $($onDisk -join ', ') but native/CMakeLists.txt builds $($cmake -join ', ')"; exit 1 }
 
 # 1. Unit tests on the build machine (address and undefined-behaviour checks on). Any report of
 #    either stops the run with a failing exit code: by default the undefined-behaviour checker only
@@ -64,7 +75,7 @@ function LinkLoader { param([string]$Name, [string]$LoaderObject, [string[]]$Mor
 
 # 2. The loader.
 Run llvm-dlltool @('-m', 'i386', '-k', '-d', "$loader/kernel32.def", '-l', "$out/kernel32.lib")
-foreach ($unit in 'sha256', 'cfg', 'patches', 'imports', 'guard', 'ui', 'crt', 'log', 'gate', 'apply', 'interface', 'save', 'savefix') { Compile "$loader/$unit.c" "$unit.obj" }
+foreach ($unit in $units) { Compile "$loader/$unit.c" "$unit.obj" }
 Compile "$loader/loader.c" 'loader.obj'
 LinkLoader 'binkw32.dll' 'loader.obj'
 $first = Sha "$out/binkw32.dll"
@@ -156,6 +167,15 @@ Set-Content "$self/swkotor.ini" "[Graphics Options]`r`nWidth=1920`r`nHeight=1200
 # must be a decision (-UpdateLock), never an accident.
 $lockFile = Join-Path $RepoRoot 'native/LOADER.lock'
 $llvm = if ((clang --version | Select-Object -First 1) -match 'version (\d+\.\d+\.\d+)') { $Matches[1] } else { 'unknown' }
+# The linker shapes the file as much as the compiler: both must come from the one LLVM release the
+# lock names, or CI could not reproduce it (finding H-B6).
+$lld = if ((lld-link --version | Select-Object -First 1) -match 'LLD (\d+\.\d+\.\d+)') { $Matches[1] } else { 'unknown' }
+Write-Output "native: clang $llvm ($((Get-Command clang).Source)), lld-link $lld ($((Get-Command lld-link).Source))"
+if ($lld -ne $llvm) {
+    Write-Output "native: clang is LLVM $llvm but lld-link is $lld; the release loader needs both from one LLVM release."
+    if ($UpdateLock) { Write-Output 'native: FAILED, the lock is not updated from a mixed toolchain.'; exit 1 }
+    $llvm = "$llvm with lld $lld"
+}
 if ($UpdateLock) {
     Set-Content $lockFile "sha256=$first`nllvm=$llvm"
     Write-Output "native: native/LOADER.lock updated ($first, LLVM $llvm)"

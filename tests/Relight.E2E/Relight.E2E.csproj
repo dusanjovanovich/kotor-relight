@@ -3,6 +3,18 @@
     <!-- Built first, but run as a separate process: these tests exercise the real program. -->
     <ProjectReference Include="../../src/Relight.Cli/Relight.Cli.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Relight.E2E.Host/Relight.E2E.Host.csproj" ReferenceOutputAssembly="false" />
-    <AssemblyMetadata Include="Configuration" Value="$(Configuration)" />
   </ItemGroup>
+  <!--
+    Where each program run by these tests was built, as MSBuild itself says (GetTargetPath), so the
+    tests never guess bin/<configuration>/net10.0/ (a runtime, an artifacts folder or another
+    framework would move it) (H-B3). Read with Programs.PathOf("relight").
+  -->
+  <Target Name="RelightProgramPaths" BeforeTargets="GetAssemblyAttributes">
+    <MSBuild Projects="@(ProjectReference->WithMetadataValue('ReferenceOutputAssembly', 'false'))" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="RelightProgram" />
+    </MSBuild>
+    <ItemGroup>
+      <AssemblyMetadata Include="program:%(RelightProgram.Filename)" Value="%(RelightProgram.FullPath)" />
+    </ItemGroup>
+  </Target>
 </Project>

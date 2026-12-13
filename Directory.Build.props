@@ -43,7 +43,9 @@
     the file system, registry, console or clock directly (they go through ports). See docs/adr/0003.
   -->
   <PropertyGroup>
-    <IsShippedCode Condition="$(MSBuildProjectDirectory.Replace('\','/').Contains('/src/'))">true</IsShippedCode>
+    <!-- Relative to the repository, so a clone under a folder called src (~/src/relight) does not
+         make the tests shipped code (H-B1). -->
+    <IsShippedCode Condition="$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\','/').StartsWith('src/'))">true</IsShippedCode>
   </PropertyGroup>
   <!-- Shipped code is published for Windows x64. Saying so here keeps the lock files the same
        whether the last command was a build or a publish. -->

@@ -119,13 +119,7 @@ public sealed class EndToEndTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(temp, "home", "games")));
     }
 
-    private static string ToolPath()
-    {
-        var configuration = typeof(EndToEndTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "Configuration").Value!;
-        var path = Path.Combine(RepoPaths.Root, "src", "Relight.Cli", "bin", configuration, "net10.0", "relight.dll");
-        Assert.True(File.Exists(path), $"The tool is not built: {path}");
-        return path;
-    }
+    private static string ToolPath() => Programs.PathOf("relight");
 
     private async Task<(int Exit, string Out, string Error)> Run(params string[] args)
     {

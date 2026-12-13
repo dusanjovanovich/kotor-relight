@@ -11,8 +11,11 @@ the scripts and the GitHub workflows are written and have never run.
 - .NET SDK 10 (the exact version is pinned in `global.json`; SDK 11 alongside is fine).
 - PowerShell 7 (`pwsh`) for the scripts in `eng/`.
 - LLVM (clang, lld-link and the llvm tools) for the loader. On macOS: `brew install llvm lld`.
-  `RELIGHT_LLVM_BIN` points the scripts at another folder.
-- Optional: `brew install vhs` for screenshots. Without it that step says "skipped" and passes.
+  `RELIGHT_LLVM_BIN` points the scripts at another folder; it wins over Homebrew's. clang and
+  lld-link must be the same LLVM version: `native.ps1` prints both, and `-UpdateLock` refuses a mix.
+- Optional: `brew install vhs` for screenshots. Without it that step says "SKIPPED" and passes.
+- A Release build (`dotnet build -c Release`, as `eng/pack.ps1` publishes) stops when the loader
+  is not in `artifacts/payload/`: run `pwsh eng/native.ps1` first.
 
 What you get depends on the LLVM you have:
 
