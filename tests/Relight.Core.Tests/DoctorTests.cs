@@ -9,7 +9,7 @@ public class DoctorTests
     private static IDoctorCheck[] AllChecks(FakeGame game) =>
     [
         new PlatformCheck(), new GameFoundCheck(), new ExeBuildCheck(), new GameNotRunningCheck(),
-        new ConflictsCheck(), new CompatibilityModeCheck(game.Registry, game.Profiles), new SettingsFileCheck(), new GamePathCheck(),
+        new ConflictsCheck(), new CompatibilityModeCheck(game.Registry, game.Profiles), new FaultTolerantHeapCheck(game.Registry, game.Profiles), new SettingsFileCheck(), new GamePathCheck(),
     ];
 
     private static DoctorReport Run(FakeGameOptions? options = null, string? gameDir = null)
@@ -62,6 +62,33 @@ public class DoctorTests
     [InlineData("~ HIGHDPIAWARE DISABLEDXMAXIMIZEDWINDOWEDMODE", CheckStatus.Pass)]
     public void Old_windows_compatibility_modes_warn(string flags, CheckStatus expected) =>
         Assert.Equal(expected, Status(Run(new FakeGameOptions { CompatibilityFlags = flags }), "compat-mode"));
+
+    [Theory]
+    [InlineData("~ FaultTolerantHeap", null, CheckStatus.Warn, "for your user")]
+    [InlineData("~ HIGHDPIAWARE faulttolerantheap", null, CheckStatus.Warn, "for your user")]
+    [InlineData(null, "FaultTolerantHeap", CheckStatus.Warn, "for all users")]
+    [InlineData("~ HIGHDPIAWARE", "~ WINXPSP3", CheckStatus.Pass, "not switched on")]
+    [InlineData("~ FaultTolerantHeapX", null, CheckStatus.Pass, "not switched on")]
+    public void Windows_fault_tolerant_heap_on_the_game_is_a_warning_that_says_what_it_means(string? user, string? machine, CheckStatus expected, string says)
+    {
+        // H-K1: Windows switches it on by itself after a few crashes; it can hide the double free the save
+        // fix's observe run is meant to catch.
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = user });
+        if (machine is not null)
+        {
+            game.Registry.Machine[Relight.Core.Changes.GameFiles.LayersKey + "|" + game.InGame("swkotor.exe")] = machine;
+        }
+
+        var result = new DoctorRunner(AllChecks(game)).Run(game.Rig().Inspector.Inspect(null)).Checks.Single(c => c.Id == "fault-tolerant-heap");
+
+        Assert.Equal(expected, result.Status);
+        Assert.Contains(says, result.Detail, StringComparison.Ordinal);
+        if (expected == CheckStatus.Warn)
+        {
+            Assert.Contains("save fix", result.Advice, StringComparison.Ordinal);
+            Assert.Contains("FthSysprepSpecialize", result.Advice, StringComparison.Ordinal);
+        }
+    }
 
     [Fact]
     public void Running_game_missing_ini_and_simulation_warn()

@@ -9,6 +9,13 @@ their tags are never pushed.
 
 ## [Unreleased]
 
+### Added
+
+- `doctor` has a check "Fault Tolerant Heap" (`fault-tolerant-heap`): a warning, with a plain
+  explanation and how to clear it, when Windows has switched its Fault Tolerant Heap on for
+  `swkotor.exe` (for the user, or for all users), which it does by itself after a few crashes and
+  which can hide the fault the save fix's observe run looks for (H-K1).
+
 ### Fixed
 
 - A damaged or edited record (`journal.json`) is no longer believed when an ini change in it names

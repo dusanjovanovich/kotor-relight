@@ -186,8 +186,9 @@ Each check:
 | `advice` | string or null | What to do. Always present for `Warn` and `Fail` |
 
 The ids of `doctor`, in order: `platform`, `this-copy`, `game-found`, `exe-build`,
-`game-closed`, `other-mods`, `video-library`, `compat-mode`, `settings-file`, `game-path`,
-`screen`, `relight`, `last-run`.
+`game-closed`, `other-mods`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
+`settings-file`, `game-path`, `screen`, `relight`, `last-run` (`fault-tolerant-heap` added in
+1.0.0-rc.3; an added check, so `schemaVersion` stays `1`).
 
 The ids of `verify`, in order: `install`, then, only when an install record can be read,
 `files`, `payload`, `backups`, `exe`, `settings`, `last-run`, `windows-record`. The last one

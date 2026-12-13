@@ -120,6 +120,46 @@ public sealed class ConflictsCheck : IDoctorCheck
     }
 }
 
+/// <summary>
+/// What Windows keeps about the game's exe under AppCompatFlags\Layers: for this user (HKCU, in the snapshot) and
+/// for all users (HKLM, read only). Shared by the compatibility-mode check, the Fault Tolerant Heap check and
+/// the save fix's rules.
+/// </summary>
+public static class CompatibilityLayers
+{
+    /// <summary>The words Windows puts on the exe when its Fault Tolerant Heap has taken over (H-K1).</summary>
+    public const string FaultTolerantHeap = "FaultTolerantHeap";
+
+    /// <summary>The words of a compatibility-flags value that one of the tests accepts.</summary>
+    public static List<string> Tokens(string? flags, Func<string, bool> wanted) =>
+        [.. (flags ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(wanted)];
+
+    /// <summary>The value for all users of this PC ("Change settings for all users" writes there), or null.</summary>
+    public static string? ForAllUsers(Ports.IRegistryStore registry, Ports.IGameProfileProvider profiles, GameState state)
+    {
+        var exe = state.Location.Path is null ? null : System.IO.Path.Combine(state.Location.Path, profiles.Profile.ExeName).Replace('/', System.IO.Path.DirectorySeparatorChar);
+        return exe is null ? null : registry.ReadMachineString(Changes.GameFiles.LayersKey, exe);
+    }
+
+    /// <summary>Where Windows' Fault Tolerant Heap is on for the game's exe: "for your user", "for all users of this PC", or none.</summary>
+    public static IReadOnlyList<string> FaultTolerantHeapOn(Ports.IRegistryStore registry, Ports.IGameProfileProvider profiles, GameState state)
+    {
+        static bool Fth(string token) => token.Equals(FaultTolerantHeap, StringComparison.OrdinalIgnoreCase);
+        var where = new List<string>();
+        if (Tokens(state.CompatibilityFlags, Fth).Count > 0)
+        {
+            where.Add("for your user");
+        }
+
+        if (Tokens(ForAllUsers(registry, profiles, state), Fth).Count > 0)
+        {
+            where.Add("for all users of this PC");
+        }
+
+        return where;
+    }
+}
+
 /// <summary>Is a Windows compatibility mode set on the exe? Those break in-memory patching.</summary>
 public sealed class CompatibilityModeCheck(Ports.IRegistryStore registry, Ports.IGameProfileProvider profiles) : IDoctorCheck
 {
@@ -133,13 +173,10 @@ public sealed class CompatibilityModeCheck(Ports.IRegistryStore registry, Ports.
 
     public CheckResult Run(GameState state)
     {
-        static List<string> Modes(string? flags) => [.. (flags ?? string.Empty)
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(token => ModePrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))];
+        static List<string> Modes(string? flags) => CompatibilityLayers.Tokens(flags, token => ModePrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
 
         // "Change settings for all users" in the same dialog writes to the machine-wide key.
-        var exe = state.Location.Path is null ? null : System.IO.Path.Combine(state.Location.Path, profiles.Profile.ExeName).Replace('/', System.IO.Path.DirectorySeparatorChar);
-        var forAll = exe is null ? [] : Modes(registry.ReadMachineString(Changes.GameFiles.LayersKey, exe));
+        var forAll = Modes(CompatibilityLayers.ForAllUsers(registry, profiles, state));
         if (forAll.Count > 0)
         {
             return new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe for all users of this PC: " + string.Join(", ", forAll) + ".", "Turn it off: right-click swkotor.exe > Properties > Compatibility > Change settings for all users (this needs an administrator; Relight never changes machine-wide settings). Old-Windows modes cause black screens with modern fixes.");
@@ -149,6 +186,29 @@ public sealed class CompatibilityModeCheck(Ports.IRegistryStore registry, Ports.
         return modes.Count > 0
             ? new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe: " + string.Join(", ", modes) + ".", "Turn it off: right-click swkotor.exe > Properties > Compatibility. Old-Windows modes cause black screens with modern fixes.")
             : new CheckResult(Id, Title, CheckStatus.Pass, "No old-Windows compatibility mode is set.");
+    }
+}
+
+/// <summary>
+/// Has Windows' Fault Tolerant Heap taken over the game's memory? Windows does that by itself after a program has
+/// crashed a few times. It hides some memory faults instead of letting the program crash, which can hide the very
+/// fault the save fix's observe run looks for (H-K1, docs/adr/0016).
+/// </summary>
+public sealed class FaultTolerantHeapCheck(Ports.IRegistryStore registry, Ports.IGameProfileProvider profiles) : IDoctorCheck
+{
+    public string Id => "fault-tolerant-heap";
+
+    public string Title => "Fault Tolerant Heap";
+
+    public bool NeedsGame => true;
+
+    public CheckResult Run(GameState state)
+    {
+        var where = CompatibilityLayers.FaultTolerantHeapOn(registry, profiles, state);
+        return where.Count == 0
+            ? new CheckResult(Id, Title, CheckStatus.Pass, "Windows' Fault Tolerant Heap is not switched on for the game.")
+            : new CheckResult(Id, Title, CheckStatus.Warn, $"Windows' Fault Tolerant Heap is switched on for {profiles.Profile.ExeName} ({string.Join(" and ", where)}). Windows does this by itself after the game has crashed a few times: it quietly works around some memory faults instead of letting the game crash.",
+                "The game runs with it, but the save fix's observe run cannot be judged while it is on, so 'relight install --save-fix on' is refused. To clear it, open a terminal as administrator and run: rundll32.exe fthsvc.dll,FthSysprepSpecialize (it resets Windows' list for every program), then start the game again.");
     }
 }
 

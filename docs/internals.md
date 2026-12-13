@@ -148,9 +148,9 @@ Each check is a small class implementing `IDoctorCheck` and registered in
 the game; if it does and the game was not found, the runner reports it as skipped. A warning or
 failure always carries advice (a test enforces it).
 
-Thirteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
+Fourteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
 `game-found`, `exe-build`, `game-closed`, `other-mods`, `video-library`, `compat-mode`,
-`settings-file`, `game-path`, `screen`, `relight`, `last-run`.
+`fault-tolerant-heap`, `settings-file`, `game-path`, `screen`, `relight`, `last-run`.
 
 | Id | Fails when | Warns when |
 |---|---|---|
@@ -161,6 +161,7 @@ Thirteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `game-closed` | - | the game is running |
 | `other-mods` | a conflicting mod is present | a loader is present |
 | `compat-mode` | - | an old-Windows compatibility mode is set on the exe |
+| `fault-tolerant-heap` | - | Windows' Fault Tolerant Heap is on for the exe (`FaultTolerantHeap` under AppCompatFlags\Layers, for this user or, read only, for all users); `--save-fix on` is then refused |
 | `settings-file` | - | `swkotor.ini` does not exist yet |
 | `game-path` | - | very long path, non-ASCII path, or inside OneDrive/Documents |
 | `video-library` | `binkw32.dll` is missing, another mod's proxy, or not a 32-bit library | - |

@@ -7,6 +7,7 @@ HEALTH CHECKS
   [ok]   Other mods                   No conflicting mods found.
   [ok]   Video library                binkw32.dll is the game's own.
   [ok]   Windows compatibility mode   No old-Windows compatibility mode is set.
+  [ok]   Fault Tolerant Heap          Windows' Fault Tolerant Heap is not switched on for the game.
   [ok]   Settings file                swkotor.ini exists.
   [ok]   Folder location              Nothing unusual about the folder.
   [ok]   Screen                       1280x960 is offered by this screen.

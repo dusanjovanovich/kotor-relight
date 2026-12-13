@@ -89,7 +89,7 @@ button; Relight then cannot be used on that PC and offers no workaround.
 .\relight doctor
 ```
 
-It changes nothing. It runs thirteen checks and prints one line each:
+It changes nothing. It runs fourteen checks and prints one line each:
 
 | Mark | Means |
 |---|---|
@@ -99,8 +99,15 @@ It changes nothing. It runs thirteen checks and prints one line each:
 
 "Everything looks good." at the end means you can go on. The checks: Windows, this copy of
 Relight (is the download whole), the game folder, the game exe (is it exactly Steam's build),
-the game is closed, other mods, the video library, Windows compatibility mode, the settings
-file, the folder location, the screen, Relight's own state, and the last game start.
+the game is closed, other mods, the video library, Windows compatibility mode, Windows' Fault
+Tolerant Heap, the settings file, the folder location, the screen, Relight's own state, and the
+last game start.
+
+"Fault Tolerant Heap" warns when Windows has switched its Fault Tolerant Heap on for the game,
+which it does by itself after the game has crashed a few times. The game runs with it, but it
+quietly works around some memory faults, so the save fix's observe run cannot be judged while
+it is on. To clear it, run `rundll32.exe fthsvc.dll,FthSysprepSpecialize` in a terminal opened
+as administrator (it resets Windows' list for every program).
 
 If the game is not found, point at it: `.\relight doctor --game-dir "D:\Games\swkotor"`.
 `.\relight status` shows the same facts as a summary.

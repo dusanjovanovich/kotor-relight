@@ -19,6 +19,7 @@ HEALTH CHECKS
                                       Turn it off: right-click swkotor.exe > Properties >
                                       Compatibility. Old-Windows modes cause black screens with
                                       modern fixes.
+  [ok]   Fault Tolerant Heap          Windows' Fault Tolerant Heap is not switched on for the game.
   [ok]   Settings file                swkotor.ini exists.
   [ok]   Folder location              Nothing unusual about the folder.
   [ok]   Screen                       1280x960 is offered by this screen.
