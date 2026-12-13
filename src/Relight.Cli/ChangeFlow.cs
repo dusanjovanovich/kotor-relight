@@ -47,7 +47,8 @@ internal sealed record Proposal(
 internal static class ChangeFlow
 {
     /// <param name="jsonReport">With --json: receives the report instead of it being printed (a command that wraps it in its own result, as run does).</param>
-    public static int Run(AppHost host, string command, ChangeSwitches switches, Func<Proposal> propose, Func<ChangeResult> apply, string lockFolder, Action<ChangeReport>? jsonReport = null)
+    /// <param name="afterUnlock">Work that can only be done once the lock is let go (the purge removes the data folder that holds the lock's file); it sees the result and may turn it into another, before anything is reported (H-C40).</param>
+    public static int Run(AppHost host, string command, ChangeSwitches switches, Func<Proposal> propose, Func<ChangeResult> apply, string lockFolder, Action<ChangeReport>? jsonReport = null, Func<ChangeResult, ChangeResult>? afterUnlock = null)
     {
         var screen = Screen.For(host.Out, host, switches.NoColor);
         var proposal = propose();
@@ -108,22 +109,31 @@ internal static class ChangeFlow
             }
         }
 
-        using var held = host.Lock.TryAcquire(lockFolder);
-        if (held is null)
+        ChangeResult result;
+        using (var held = host.Lock.TryAcquire(lockFolder))
         {
-            host.Error.WriteLine("Another Relight is working on this game. Wait for it to finish.");
-            return Finish(ExitCode.Refused, "refused", "Nothing was changed.");
+            if (held is null)
+            {
+                host.Error.WriteLine("Another Relight is working on this game. Wait for it to finish.");
+                return Finish(ExitCode.Refused, "refused", "Nothing was changed.");
+            }
+
+            // The question may have been on screen for a while: look again, and stop if anything moved.
+            var again = propose();
+            if (again.Refusals.Count > 0 || again.Fingerprint != proposal.Fingerprint)
+            {
+                proposal = again with { Refusals = again.Refusals.Count > 0 ? again.Refusals : ["The game folder changed while the question was on screen. Run the command again."] };
+                return Finish(ExitCode.Refused, "refused", "Nothing was changed.");
+            }
+
+            result = apply();
         }
 
-        // The question may have been on screen for a while: look again, and stop if anything moved.
-        var again = propose();
-        if (again.Refusals.Count > 0 || again.Fingerprint != proposal.Fingerprint)
+        if (afterUnlock is not null)
         {
-            proposal = again with { Refusals = again.Refusals.Count > 0 ? again.Refusals : ["The game folder changed while the question was on screen. Run the command again."] };
-            return Finish(ExitCode.Refused, "refused", "Nothing was changed.");
+            result = afterUnlock(result);
         }
 
-        var result = apply();
         return result.Outcome switch
         {
             ChangeOutcome.Done => Finish(ExitCode.Ok, "done", proposal.Success, result),

@@ -450,6 +450,41 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_purge_whose_empty_data_folder_stays_says_incomplete_in_its_json_and_its_exit_code()
+    {
+        // H-C40: the data folder can only go once the lock is let go. When it cannot be removed then, the
+        // JSON (and the screen) must not already have said "done" while the exit code says 4.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        var data = game.Environment.DataFolder;
+        var faults = new Faults { Mode = FaultMode.IOError };
+        faults.Watcher = (number, text) =>
+        {
+            if (faults.At is null && text == $"{number} delete folder {data}")
+            {
+                faults.At = number; // a scanner holds the empty folder
+            }
+        };
+
+        var purge = await CliRunner.Run(game, ["uninstall", "--purge", "--delete-saves-backup", "--yes", "--json"], files: new FaultyFileSystem(game.Files, faults));
+
+        Assert.NotNull(faults.Fired);
+        Assert.Equal(4, purge.ExitCode);
+        using var json = JsonDocument.Parse(purge.Out);
+        var result = json.RootElement.GetProperty("result");
+        Assert.Equal("incomplete", result.GetProperty("outcome").GetString());
+        // CliRunner turns the backslash of an escaped quote into a slash; the folder is spelled per OS; the last retry speaks.
+        var problem = Assert.Single(result.GetProperty("problems").EnumerateArray()).GetString()!.Replace("/u0027", "'", StringComparison.Ordinal);
+        Assert.StartsWith("Relight's data folder ", problem, StringComparison.Ordinal);
+        Assert.Contains(" is empty but could not be removed (Simulated: ", problem, StringComparison.Ordinal);
+        Assert.EndsWith(" fails again (the path is held).). It holds nothing of Relight's any more; delete it by hand if you like.", problem, StringComparison.Ordinal);
+        Assert.Empty(game.Files.Directory.EnumerateFileSystemEntries(data));
+
+        faults.Heal();
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--purge", "--yes"])).ExitCode); // nothing to do
+    }
+
+    [Fact]
     public async Task Purge_with_nothing_to_do_or_without_a_yes_deletes_nothing()
     {
         var game = FakeGame.Create();

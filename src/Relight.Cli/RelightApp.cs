@@ -289,13 +289,14 @@ public static class RelightApp
                     return purged ? result : new ChangeResult(ChangeOutcome.Incomplete, result.Done, left);
                 }
 
-                var code = ChangeFlow.Run(host, name, Switches(parsed), Propose, Apply, host.Environment.DataFolder);
-                if (purged && ChangeEngine.RemoveEmptyDataFolder(host.Files, host.Environment.DataFolder) is { } stays)
-                {
-                    // The lock's own file is in the data folder: the folder can only go once the lock is let go.
-                    host.Error.WriteLine(stays);
-                    code = (int)ExitCode.Incomplete;
-                }
+                // The lock's own file is in the data folder: the folder can only go once the lock is let go, and
+                // what comes of that is part of the result that is reported (H-C40).
+                ChangeResult AfterUnlock(ChangeResult result) =>
+                    purged && ChangeEngine.RemoveEmptyDataFolder(host.Files, host.Environment.DataFolder) is { } stays
+                        ? new ChangeResult(ChangeOutcome.Incomplete, result.Done, [.. result.Problems, stays])
+                        : result;
+
+                var code = ChangeFlow.Run(host, name, Switches(parsed), Propose, Apply, host.Environment.DataFolder, afterUnlock: AfterUnlock);
 
                 if (options.Purge && !host.Files.Directory.Exists(host.Files.Path.Combine(host.Environment.DataFolder, "logs")))
                 {

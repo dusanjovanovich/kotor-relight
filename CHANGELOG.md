@@ -84,7 +84,9 @@ their tags are never pushed.
   after a last line without a line end leaves the file without one (H-C38).
 - `--purge` tidies Relight's own logs and folders while it still holds its lock (before, after
   letting it go), and a tidy step that fails ends the command "incomplete" (exit 4) with the
-  reason, no longer "done" while Relight's folder stays (H-C14, H-C37).
+  reason, no longer "done" while Relight's folder stays (H-C14, H-C37). The same holds for the
+  empty data folder itself, which can only go once the lock is let go: when it stays, the screen
+  and the `--json` result say "incomplete", as the exit code 4 does (H-C40).
 - The look after the "y" compares the whole plan: a backup, a crash-guard reset, a copy of the
   saves or a setting taken back that joined the plan while the question was on screen now stops
   the command, as a changed file already did (H-C32).
