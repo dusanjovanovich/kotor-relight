@@ -1,0 +1,121 @@
+/* libFuzzer target: the crash guard (native/loader/guard.c). The loader reads the previous log in
+ * pieces (crash_guard in native/loader/loader.c): a buffer, ReadFile filling what is free of it,
+ * whole lines fed and the rest carried over, a line longer than the buffer fed as it comes. The
+ * answer must be the same as for the whole log in one piece, for any log, any buffer size and any
+ * way ReadFile splits the reads. The first two bytes choose the buffer size (32 to 1055 bytes, so
+ * long lines are reachable; the loader's is 64 KB) and how reads are split. The whole log is also
+ * judged by a plain reference reader below. Built by eng/fuzz.ps1. */
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../loader/rl.h"
+
+/* The meaning of a whole log, written the plain way (the reader of loader version 4, which read
+ * each piece whole): a word counts at the start of a line when the line ends right after it (line
+ * feed, carriage return or the end of the log); the first line's last "strikes=N" and any "ui=off"
+ * count. The loader's reader must agree with it, however the log is cut. */
+static int word_at(const char *text, u32 len, u32 i, const char *word)
+{
+    u32 j;
+    for (j = 0; word[j] != 0 && i + j < len && text[i + j] == word[j]; j++) {
+    }
+    return word[j] == 0 && (i + j == len || text[i + j] == '\r' || text[i + j] == '\n');
+}
+
+static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
+{
+    static const char mark[] = "strikes=";
+    struct rl_guard_seen seen;
+    u32 i, j;
+    rl_guard_begin(&seen);
+    for (i = 0; i < len && text[i] != '\n'; i++) {
+        for (j = 0; mark[j] != 0 && i + j < len && text[i + j] == mark[j]; j++) {
+        }
+        if (mark[j] == 0 && i + j < len && text[i + j] >= '0' && text[i + j] <= '9') {
+            seen.strikes = (u32)(text[i + j] - '0');
+        }
+        if (i + 5 < len && text[i] == 'u' && text[i + 1] == 'i' && text[i + 2] == '=' && text[i + 3] == 'o' && text[i + 4] == 'f' && text[i + 5] == 'f') {
+            seen.ui_off = 1;
+        }
+    }
+    for (i = 0; i < len; i++) {
+        if (i == 0 || text[i - 1] == '\n') {
+            seen.applying |= word_at(text, len, i, "applying");
+            seen.applying_ui |= word_at(text, len, i, "applying ui");
+            seen.healthy |= word_at(text, len, i, "healthy");
+            seen.exit |= word_at(text, len, i, "exit");
+        }
+    }
+    /* rl_guard_decide's rule, on these findings (nothing is left of a line in progress). */
+    return rl_guard_decide(&seen, strikes, ui_off);
+}
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+    struct rl_guard_seen seen;
+    const char *log;
+    u32 len, cap, at = 0, carried = 0, pieces = 0, split;
+    u32 whole_strikes = 0, piece_strikes = 0;
+    int whole_ui = 0, piece_ui = 0, whole_skip, piece_skip;
+    char *buffer;
+
+    if (size < 2) {
+        return 0;
+    }
+    cap = 32 + ((u32)data[0] | ((u32)(data[1] & 3) << 8));
+    split = data[1] >> 2;   /* 0: ReadFile fills what it is asked; otherwise at most this many bytes per read */
+    log = (const char *)data + 2;
+    len = (u32)(size - 2);
+    buffer = (char *)malloc(cap);
+
+    whole_skip = rl_guard(log, len, &whole_strikes, &whole_ui);
+    {
+        u32 ref_strikes = 0;
+        int ref_ui = 0, ref_skip = reference(log, len, &ref_strikes, &ref_ui);
+        if (ref_skip != whole_skip || ref_strikes != whole_strikes || ref_ui != whole_ui) {
+            __builtin_trap();   /* read whole, the log means something else than it should */
+        }
+    }
+
+    /* As crash_guard does it. */
+    rl_guard_begin(&seen);
+    for (;;) {
+        u32 got = cap - carried, have, whole;
+        if (split != 0 && got > split) {
+            got = split;
+        }
+        if (got > len - at) {
+            got = len - at;
+        }
+        if (got == 0) {
+            break;
+        }
+        memcpy(buffer + carried, log + at, got);
+        at += got;
+        have = carried + got;
+        whole = rl_guard_whole_lines(buffer, have);
+        if (whole == 0) {
+            whole = have;
+        }
+        rl_guard_feed(&seen, buffer, whole);
+        carried = have - whole;
+        memmove(buffer, buffer + whole, carried);
+        if (++pieces > 4096) {
+            break;
+        }
+    }
+    if (carried != 0) {
+        rl_guard_feed(&seen, buffer, carried);
+    }
+    piece_skip = rl_guard_decide(&seen, &piece_strikes, &piece_ui);
+    free(buffer);
+
+    if (pieces <= 4096 && (whole_skip != piece_skip || whole_strikes != piece_strikes || whole_ui != piece_ui)) {
+        __builtin_trap();   /* read in pieces, the log says something else than read whole */
+    }
+    if (whole_strikes > 9) {
+        __builtin_trap();
+    }
+    return 0;
+}
