@@ -131,7 +131,7 @@ Why version 1 is unsigned, and what is planned: [ADR 0015](docs/adr/0015-signing
 |---|---|---|
 | `relight` | Start screen | no |
 | `relight status` | The game, its exe, other mods, settings, Relight's own state | no |
-| `relight doctor` | Fourteen health checks, with advice for each problem | no |
+| `relight doctor` | Fifteen health checks, with advice for each problem | no |
 | `relight install` | Shows a plan, asks, then installs. Also repairs and updates | yes |
 | `relight install --resolution native` | The same, with the game at the screen's size (or name a size, such as `1920x1200`; `off` switches it back) | yes |
 | `relight install --resolution native --ui-scale auto` | And the full-screen menus enlarged (experimental; `--ui-scale off` switches it back) | yes |

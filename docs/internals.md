@@ -148,7 +148,7 @@ Each check is a small class implementing `IDoctorCheck` and registered in
 the game; if it does and the game was not found, the runner reports it as skipped. A warning or
 failure always carries advice (a test enforces it).
 
-Fourteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
+Fifteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `this-copy`,
 `game-found`, `exe-build`, `game-closed`, `other-mods`, `video-library`, `compat-mode`,
 `fault-tolerant-heap`, `settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`.
 

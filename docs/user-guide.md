@@ -89,7 +89,7 @@ button; Relight then cannot be used on that PC and offers no workaround.
 .\relight doctor
 ```
 
-It changes nothing. It runs fourteen checks and prints one line each:
+It changes nothing. It runs fifteen checks and prints one line each:
 
 | Mark | Means |
 |---|---|
