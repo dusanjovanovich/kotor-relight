@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
-# Checks the documentation: every relative link points at a file that exists; every script in eng/,
-# skill and agent the docs name exists; and every how-it-works chapter has a diagram and a
-# "How we know" section.
+# Checks the documentation: every relative link points at a file that exists; every script in eng/
+# the docs name exists, and every skill and agent when the local AI set-up (.claude/) is there; and
+# every how-it-works chapter has a diagram and a "How we know" section.
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 $problems = @()
@@ -18,11 +18,13 @@ foreach ($file in $files) {
         if (-not (Test-Path $path)) { $problems += "$($file.FullName.Substring($RepoRoot.Length + 1)): broken link $target" }
     }
 }
-# Names that must exist: scripts in eng/, skills and agents in .claude/. History, the changelog and
-# milestone records describe the past and may name what no longer exists.
-$past = '[\\/](history\.md|CHANGELOG\.md|milestones[\\/][^\\/]+\.md)$'
-# Names that are not this repository's but may be written about: Claude Code's own agents and the
-# third-party skills docs/ai.md recommends.
+# Names that must exist: scripts in eng/, and skills and agents in .claude/. The changelog describes
+# the past and may name what no longer exists.
+$past = '[\\/]CHANGELOG\.md$'
+# The AI set-up (.claude/) is local only: a public clone has none, and then skill and agent names are not
+# checked. Names that are not this repository's but may be written about: Claude Code's own agents and
+# the third-party skills the local AI notes recommend.
+$aiSetup = Test-Path -LiteralPath (Join-Path $RepoRoot '.claude') -PathType Container
 $skills = @(Get-ChildItem .claude/skills -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) + @(
     'improve', 'c-review', 'differential-review', 'dotnet', 'dotnet-test', 'dotnet-msbuild', 'csharp-lsp', 'clangd-lsp',
     'superpowers', 'security-guidance', 'code-review', 'security-review', 'skill-creator', 'pr-review-toolkit')
@@ -35,6 +37,7 @@ foreach ($file in $files) {
     foreach ($m in [regex]::Matches($text, '\beng/([A-Za-z0-9-]+\.ps1)\b')) {
         if (-not (Test-Path (Join-Path $RepoRoot "eng/$($m.Groups[1].Value)"))) { $problems += "${name}: names eng/$($m.Groups[1].Value), which does not exist" }
     }
+    if (-not $aiSetup) { continue }
     foreach ($m in [regex]::Matches($text, '(?<![~\w/])\.claude/skills/([a-z0-9-]+)')) {
         if (-not (Test-Path (Join-Path $RepoRoot ".claude/skills/$($m.Groups[1].Value)"))) { $problems += "${name}: names the skill $($m.Groups[1].Value), which does not exist" }
     }

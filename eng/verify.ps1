@@ -21,20 +21,7 @@ $results = Join-Path $RepoRoot 'artifacts/coverage'
 Step 'native build' { & "$PSScriptRoot/native.ps1" }
 Step 'native fuzzing' { & "$PSScriptRoot/fuzz.ps1" -Seconds 25 }
 Step 'loader run test' { & "$PSScriptRoot/loader-run.ps1" }
-Step 'format' {
-    # Right after a publish (eng/pack.ps1) the restore data can be the publish's: the formatter then
-    # loads no references, checks whitespace only, and still says nothing is wrong. Restore and retry.
-    $out = dotnet format Relight.slnx --verify-no-changes --no-restore 2>&1 | Out-String
-    $code = $LASTEXITCODE
-    if ($out -match 'Required references did not load') {
-        dotnet restore Relight.slnx -v q --nologo | Out-Null
-        $out = dotnet format Relight.slnx --verify-no-changes --no-restore 2>&1 | Out-String
-        $code = $LASTEXITCODE
-        if ($out -match 'Required references did not load') { throw "The formatter could not load the projects' references even after a restore:`n$out" }
-    }
-    Write-Output $out
-    $global:LASTEXITCODE = $code
-}
+Step 'format' { Invoke-FormatCheck }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
 Step 'tests with coverage' {
     Remove-Item -Recurse -Force $results -ErrorAction SilentlyContinue
@@ -71,7 +58,14 @@ Step 'no stray snapshots' {
     $received = Get-ChildItem -Recurse -Filter '*.received.txt' tests
     if ($received) { throw "Unreviewed snapshot output: $($received.Name -join ', ')" }
 }
-Step 'hook tests' { & "$PSScriptRoot/hooks-test.ps1" -Full }
+# The AI set-up (.claude/ and its hook tests) is local only: a public clone has neither, and says so.
+Step 'hook tests' {
+    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.claude/hooks')) -or -not (Test-Path -LiteralPath "$PSScriptRoot/hooks-test.ps1")) {
+        Write-Output 'SKIPPED: no .claude/hooks or eng/hooks-test.ps1 here (the AI set-up is local only, not in a public clone)'
+        return
+    }
+    & "$PSScriptRoot/hooks-test.ps1" -Full
+}
 Step 'dependency audit' {
     $report = dotnet list Relight.slnx package --vulnerable --include-transitive 2>&1 | Out-String
     if ($report -match 'has the following vulnerable packages') { throw $report }

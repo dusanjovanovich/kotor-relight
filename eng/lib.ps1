@@ -111,3 +111,28 @@ function Complete {
     Write-Host ("{0}: passed" -f $Gate)
     exit 0
 }
+
+# The format step of check and verify. `dotnet format --no-restore` needs every project's restore data
+# (obj/project.assets.json): on a fresh clone there is none, and the formatter then reports ~1400
+# CS0246 errors instead of formatting problems. Restore first when any project has none.
+# Right after a publish (eng/pack.ps1) the restore data can be the publish's: the formatter then
+# loads no references, checks whitespace only, and still says nothing is wrong. Restore and retry.
+function Invoke-FormatCheck {
+    $projects = @(Select-Xml -LiteralPath (Join-Path $script:RepoRoot 'Relight.slnx') -XPath '//Project' | ForEach-Object { $_.Node.Path })
+    $missing = @($projects | Where-Object { -not (Test-Path -LiteralPath (Join-Path $script:RepoRoot (Join-Path (Split-Path -Parent $_) 'obj/project.assets.json'))) })
+    if ($projects.Count -eq 0 -or $missing.Count -gt 0) {
+        Write-Output "restoring first: no restore data for $($missing.Count) of $($projects.Count) project(s) (a fresh clone?)"
+        dotnet restore Relight.slnx -v q --nologo | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'dotnet restore failed.' }
+    }
+    $out = dotnet format Relight.slnx --verify-no-changes --no-restore 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    if ($out -match 'Required references did not load') {
+        dotnet restore Relight.slnx -v q --nologo | Out-Null
+        $out = dotnet format Relight.slnx --verify-no-changes --no-restore 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        if ($out -match 'Required references did not load') { throw "The formatter could not load the projects' references even after a restore:`n$out" }
+    }
+    Write-Output $out
+    $global:LASTEXITCODE = $code
+}

@@ -11,24 +11,18 @@ Use-Only $Only
 Step 'snapshots not being accepted' { Assert-NoSnapshotAccepting }
 if ($Failures.Count -gt 0) { Complete 'check' } # stop before a test could overwrite an accepted snapshot
 
-Step 'format' {
-    # Right after a publish (eng/pack.ps1) the restore data can be the publish's: the formatter then
-    # loads no references, checks whitespace only, and still says nothing is wrong. Restore and retry.
-    $out = dotnet format Relight.slnx --verify-no-changes --no-restore 2>&1 | Out-String
-    $code = $LASTEXITCODE
-    if ($out -match 'Required references did not load') {
-        dotnet restore Relight.slnx -v q --nologo | Out-Null
-        $out = dotnet format Relight.slnx --verify-no-changes --no-restore 2>&1 | Out-String
-        $code = $LASTEXITCODE
-        if ($out -match 'Required references did not load') { throw "The formatter could not load the projects' references even after a restore:`n$out" }
-    }
-    Write-Output $out
-    $global:LASTEXITCODE = $code
-}
+Step 'format' { Invoke-FormatCheck }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
 Step 'core tests' { dotnet test --project tests/Relight.Core.Tests --no-build }
 Step 'cli tests' { dotnet test --project tests/Relight.Cli.Tests --no-build }
-Step 'hook tests' { & "$PSScriptRoot/hooks-test.ps1" }
+# The AI set-up (.claude/ and its hook tests) is local only: a public clone has neither, and says so.
+Step 'hook tests' {
+    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.claude/hooks')) -or -not (Test-Path -LiteralPath "$PSScriptRoot/hooks-test.ps1")) {
+        Write-Output 'SKIPPED: no .claude/hooks or eng/hooks-test.ps1 here (the AI set-up is local only, not in a public clone)'
+        return
+    }
+    & "$PSScriptRoot/hooks-test.ps1"
+}
 # A child process keeps the script's RELIGHT_HOME out of the gate.
 Step 'first-test script' { pwsh -NoProfile -File "$PSScriptRoot/first-test-test.ps1" }
 Step 'no stray snapshots' {
