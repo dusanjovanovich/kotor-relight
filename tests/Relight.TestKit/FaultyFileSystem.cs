@@ -1,0 +1,290 @@
+using System.IO.Abstractions;
+using Relight.Core.Ports;
+
+namespace Relight.TestKit;
+
+/// <summary>
+/// A power cut or a killed process, imitated by the test kit. It derives from <see cref="Exception"/>
+/// directly, so it is none of the types the tool handles (IOException, UnauthorizedAccessException,
+/// InvalidDataException, OperationCanceledException): nothing in src catches it, and a test that
+/// expects it cannot mistake a refusal or a bug for the crash it planted.
+/// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1710:Identifiers should have correct suffix", Justification = "The name says what it imitates; the plan and the findings table name it so.")]
+public sealed class SimulatedCrash : Exception
+{
+    public SimulatedCrash()
+    {
+    }
+
+    public SimulatedCrash(string message)
+        : base(message)
+    {
+    }
+
+    public SimulatedCrash(string message, Exception inner)
+        : base(message, inner)
+    {
+    }
+}
+
+/// <summary>What happens at the chosen operation.</summary>
+public enum FaultMode
+{
+    /// <summary>A <see cref="SimulatedCrash"/> is thrown before the operation; nothing after it runs.</summary>
+    Crash,
+
+    /// <summary>
+    /// The operation fails with an IOException, and so does every later write to the same path (a file
+    /// another program holds open), until <see cref="Faults.Heal"/>.
+    /// </summary>
+    IOError,
+}
+
+/// <summary>
+/// The one counter shared by <see cref="FaultyFileSystem"/> and <see cref="FaultyRegistry"/>: every
+/// change to the disk or the registry is one numbered operation. Count them in a clean pass, then
+/// set <see cref="At"/> to make operation N fail.
+/// </summary>
+public sealed class Faults
+{
+    private readonly HashSet<string> failing = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Operations seen so far.</summary>
+    public int Count { get; private set; }
+
+    /// <summary>Every operation seen, as "number what path", for messages.</summary>
+    public List<string> Seen { get; } = [];
+
+    /// <summary>The operation that fails (1 is the first), or null for none.</summary>
+    public int? At { get; set; }
+
+    public FaultMode Mode { get; set; }
+
+    /// <summary>The operation that failed, once it has; null before.</summary>
+    public string? Fired { get; private set; }
+
+    /// <summary>
+    /// Windows' rules, whatever the wrapped disk allows: a read-only file cannot be deleted or
+    /// overwritten, a recursive folder delete stops at a read-only file, and a folder cannot be moved
+    /// onto one that exists. The in-memory disk (23.1.1) keeps these rules itself; a real disk on macOS
+    /// or Linux does not.
+    /// </summary>
+    public bool WindowsRules { get; set; } = true;
+
+    /// <summary>Called before each operation with its number and description (the end-to-end host kills itself here).</summary>
+    public Action<int, string>? Watcher { get; set; }
+
+    /// <summary>Ends every fault: no more failing paths, no operation chosen. Counting goes on.</summary>
+    public void Heal()
+    {
+        failing.Clear();
+        At = null;
+    }
+
+    /// <summary>Counts one operation and fails it if it is the chosen one or touches a failing path.</summary>
+    internal void Step(string what, params string[] paths)
+    {
+        var number = ++Count;
+        var text = $"{number} {what} {string.Join(" -> ", paths)}";
+        Seen.Add(text);
+        Watcher?.Invoke(number, text);
+        if (paths.Any(failing.Contains))
+        {
+            throw new IOException($"Simulated: {text} fails again (the path is held).");
+        }
+
+        if (number != At)
+        {
+            return;
+        }
+
+        Fired = text;
+        if (Mode == FaultMode.Crash)
+        {
+            throw new SimulatedCrash("crash at " + text);
+        }
+
+        failing.UnionWith(paths);
+        throw new IOException($"Simulated: {text} fails (the path is held).");
+    }
+}
+
+/// <summary>
+/// A file system that counts every change made through it and can fail any one of them: a
+/// <see cref="SimulatedCrash"/> or a persistent IOException at the Nth file create, write, move,
+/// copy, delete or attribute change, folder create, delete or move. Reads pass straight through.
+/// It wraps any <see cref="IFileSystem"/>: the in-memory disk of <see cref="FakeGame"/> or the
+/// real one (the end-to-end host). See <see cref="Faults.WindowsRules"/> for what it adds.
+/// </summary>
+public sealed class FaultyFileSystem : IFileSystem
+{
+    private readonly IFileSystem inner;
+
+    public FaultyFileSystem(IFileSystem inner, Faults faults)
+    {
+        this.inner = inner;
+        Faults = faults;
+        File = new FaultyFile(inner.File, this);
+        Directory = new FaultyDirectory(inner.Directory, this);
+        FileStream = new FaultyFileStreamFactory(inner.FileStream, this);
+    }
+
+    public Faults Faults { get; }
+
+    public IFile File { get; }
+
+    public IDirectory Directory { get; }
+
+    public IFileStreamFactory FileStream { get; }
+
+    // Only read through these in Relight (file sizes, drive room); writes through them would not be counted.
+    public IFileInfoFactory FileInfo => inner.FileInfo;
+
+    public IDirectoryInfoFactory DirectoryInfo => inner.DirectoryInfo;
+
+    public IDriveInfoFactory DriveInfo => inner.DriveInfo;
+
+    public IFileSystemWatcherFactory FileSystemWatcher => inner.FileSystemWatcher;
+
+    public IFileVersionInfoFactory FileVersionInfo => inner.FileVersionInfo;
+
+    public IPath Path => inner.Path;
+
+    public IRandomAccess RandomAccess => inner.RandomAccess;
+
+    internal void Writing(string what, string path)
+    {
+        Faults.Step(what, path);
+        RefuseReadOnly(path);
+    }
+
+    internal void Changing(string what, string path) => Faults.Step(what, path);
+
+    internal void Deleting(string path)
+    {
+        Faults.Step("delete", path);
+        RefuseReadOnly(path);
+    }
+
+    internal void Moving(string what, string source, string destination, bool overwrite)
+    {
+        Faults.Step(what, source, destination);
+        if (Faults.WindowsRules && inner.File.Exists(destination))
+        {
+            if (!overwrite)
+            {
+                throw new IOException($"The file '{destination}' already exists.");
+            }
+
+            RefuseReadOnly(destination);
+        }
+    }
+
+    internal void Opening(string path, FileMode mode, FileAccess? access)
+    {
+        var writes = access is { } given ? given.HasFlag(FileAccess.Write) : true;
+        if (writes || mode is FileMode.Append or FileMode.Create or FileMode.CreateNew or FileMode.Truncate)
+        {
+            Writing("open", path);
+        }
+    }
+
+    internal void CreatingFolder(string path) => Faults.Step("create folder", path);
+
+    internal void DeletingFolder(string path, bool recursive)
+    {
+        Faults.Step(recursive ? "delete folder and contents" : "delete folder", path);
+        if (Faults.WindowsRules && recursive && inner.Directory.Exists(path))
+        {
+            var held = inner.Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).FirstOrDefault(IsReadOnly);
+            if (held is not null)
+            {
+                throw new UnauthorizedAccessException($"Access to the path '{held}' is denied.");
+            }
+        }
+    }
+
+    internal void MovingFolder(string source, string destination)
+    {
+        Faults.Step("move folder", source, destination);
+        if (Faults.WindowsRules && (inner.Directory.Exists(destination) || inner.File.Exists(destination)))
+        {
+            throw new IOException($"Cannot create '{destination}' because a file or directory with the same name already exists.");
+        }
+    }
+
+    /// <summary>A stream that writes is watched too: each write is an operation (a crash there leaves the file cut short).</summary>
+    internal FileSystemStream Watch(FileSystemStream stream, string path) => stream.CanWrite ? new FaultyStream(stream, path, Faults) : stream;
+
+    private bool IsReadOnly(string path) => inner.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly);
+
+    private void RefuseReadOnly(string path)
+    {
+        if (Faults.WindowsRules && inner.File.Exists(path) && IsReadOnly(path))
+        {
+            throw new UnauthorizedAccessException($"Access to the path '{path}' is denied.");
+        }
+    }
+}
+
+/// <summary>The per-user registry, with each write and delete counted on the same counter as the disk.</summary>
+public sealed class FaultyRegistry(IRegistryStore inner, Faults faults) : IRegistryStore
+{
+    public bool IsSimulated => inner.IsSimulated;
+
+    public string? ReadString(string keyPath, string valueName) => inner.ReadString(keyPath, valueName);
+
+    public string? ReadMachineString(string keyPath, string valueName) => inner.ReadMachineString(keyPath, valueName);
+
+    public void WriteString(string keyPath, string valueName, string value)
+    {
+        faults.Step("registry write", "registry:" + keyPath + "|" + valueName);
+        inner.WriteString(keyPath, valueName, value);
+    }
+
+    public void DeleteValue(string keyPath, string valueName)
+    {
+        faults.Step("registry delete", "registry:" + keyPath + "|" + valueName);
+        inner.DeleteValue(keyPath, valueName);
+    }
+}
+
+/// <summary>A writing stream whose every write is a counted operation.</summary>
+internal sealed class FaultyStream : FileSystemStream
+{
+    private readonly FileSystemStream inner;
+    private readonly string path;
+    private readonly Faults faults;
+
+    public FaultyStream(FileSystemStream inner, string path, Faults faults)
+        : base(inner, path, inner.IsAsync)
+    {
+        this.inner = inner;
+        this.path = path;
+        this.faults = faults;
+    }
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        faults.Step("write", path);
+        inner.Write(buffer, offset, count);
+    }
+
+    public override void Write(ReadOnlySpan<byte> buffer)
+    {
+        faults.Step("write", path);
+        inner.Write(buffer);
+    }
+
+    public override void WriteByte(byte value)
+    {
+        faults.Step("write", path);
+        inner.WriteByte(value);
+    }
+}
+
+internal sealed partial class FaultyFile(IFile inner, FaultyFileSystem owner) : IFile;
+
+internal sealed partial class FaultyDirectory(IDirectory inner, FaultyFileSystem owner) : IDirectory;
+
+internal sealed partial class FaultyFileStreamFactory(IFileStreamFactory inner, FaultyFileSystem owner) : IFileStreamFactory;

@@ -15,7 +15,7 @@ been run. The Windows adapters (event logs, starting the game) have never run on
 | `src/Relight.Infrastructure` | Environment, log file, embedded payload, lock file, simulations for non-Windows | Core |
 | `src/Relight.Infrastructure.Windows` | Registry, process and screen-mode adapters | Core |
 | `src/Relight.Cli` | Composition root, commands, drawing, JSON | all of the above |
-| `tests/Relight.TestKit` | `FakeGame`, `FakeExe`, fake ports | Core |
+| `tests/Relight.TestKit` | `FakeGame`, `FakeExe`, fake ports, `FaultyFileSystem` | Core |
 | `tests/Relight.Core.Tests`, `Relight.Cli.Tests` | In-process tests | what they test + TestKit |
 | `tests/Relight.E2E` | Runs the built program as a process | TestKit |
 | `tests/Relight.Screens` | Draws the real UI against a fake PC for screenshots | Cli, TestKit |

@@ -14,6 +14,8 @@ public static class AtomicFile
 
     private const int Attempts = 3;
 
+    private static readonly AsyncLocal<bool> NoPauses = new();
+
     /// <summary>Writes the bytes and returns their fingerprint as found on disk afterwards.</summary>
     /// <exception cref="IOException">The file could not be written, or what was read back differs.</exception>
     public static string Write(IFileSystem files, string path, byte[] bytes)
@@ -76,6 +78,18 @@ public static class AtomicFile
         }
     }
 
+    /// <summary>
+    /// For tests only; the tool never calls it. Until the returned object is disposed, a retry on the
+    /// calling flow follows at once instead of after a pause. Nothing else changes: the same attempts,
+    /// the same errors. Tests that make a file fail on purpose would otherwise wait 600 ms each time.
+    /// </summary>
+    internal static IDisposable WithoutRetryPauses()
+    {
+        var before = NoPauses.Value;
+        NoPauses.Value = true;
+        return new PauseScope(before);
+    }
+
     /// <summary>Another program (a scanner, an indexer) may hold a file for a moment: try a few times.</summary>
     private static void Retry(Action action)
     {
@@ -88,8 +102,16 @@ public static class AtomicFile
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < Attempts)
             {
-                Thread.Sleep(200 * attempt);
+                if (!NoPauses.Value)
+                {
+                    Thread.Sleep(200 * attempt);
+                }
             }
         }
+    }
+
+    private sealed class PauseScope(bool before) : IDisposable
+    {
+        public void Dispose() => NoPauses.Value = before;
     }
 }

@@ -92,6 +92,9 @@ public sealed class FakeGame
 
     public FakeDisplay Display { get; } = new();
 
+    /// <summary>The clock the engine reads (for the names of saves copies). The real one unless a test sets another.</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
     public FakeProfiles Profiles { get; private set; } = new(new EmbeddedGameProfileProvider().Profile);
 
     /// <summary>The top of the pretend disk. Different per operating system; scrub it from snapshots.</summary>
@@ -197,6 +200,9 @@ public sealed class FakeGame
 
     /// <summary>The services wired to this fake PC.</summary>
     public Rig Rig() => new(this);
+
+    /// <summary>The services wired to this fake PC through a disk and registry that count every change and can fail one.</summary>
+    public Rig Rig(Faults faults) => new(this, new FaultyFileSystem(Files, faults), Environment, new FaultyRegistry(Registry, faults));
 
     /// <summary>Copies the whole pretend disk into a real folder, for tests that run the real program.</summary>
     public string WriteToDisk(string realFolder)

@@ -162,6 +162,22 @@ public sealed class FakeCrashLog : ICrashLog
     public IReadOnlyList<CrashRecord> Recent(string exeName, string loaderName, DateTimeOffset since) => [.. Records.Where(r => r.When >= since).OrderByDescending(r => r.When)];
 }
 
+/// <summary>A clock that moves on a minute each time it is read: a run cut off and run again never shares a second with the first.</summary>
+public sealed class SteppingClock : TimeProvider
+{
+    private readonly Lock gate = new();
+    private DateTimeOffset now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        lock (gate)
+        {
+            now = now.AddMinutes(1);
+            return now;
+        }
+    }
+}
+
 /// <summary>The Core services wired to a fake PC, as the tool wires them to the real one.</summary>
 public sealed class Rig
 {
@@ -172,14 +188,24 @@ public sealed class Rig
 
     /// <summary>The same wiring on another file system: used to run the engine against a real disk.</summary>
     public Rig(FakeGame game, IFileSystem files, IEnvironment environment)
+        : this(game, files, environment, game.Registry)
     {
+    }
+
+    /// <summary>The same wiring on another file system and registry: used to put a faulty disk and registry in between.</summary>
+    public Rig(FakeGame game, IFileSystem files, IEnvironment environment, IRegistryStore registry)
+    {
+        Files = files;
         Journals = new JournalStore(files, environment);
-        Reader = new StateReader(files, game.Registry, Journals);
-        Inspector = new GameInspector(files, game.Registry, game.Processes, game.Profiles, new GameLocator(files, game.Registry, environment, game.Profiles), Reader, game.Display);
-        Planner = new InstallPlanner(files, game.Registry, game.Payload, Journals, Reader, game.Profiles);
-        Engine = new ChangeEngine(files, game.Registry, game.Payload, Journals, Reader, game.Profiles, TimeProvider.System);
+        Reader = new StateReader(files, registry, Journals);
+        Inspector = new GameInspector(files, registry, game.Processes, game.Profiles, new GameLocator(files, registry, environment, game.Profiles), Reader, game.Display);
+        Planner = new InstallPlanner(files, registry, game.Payload, Journals, Reader, game.Profiles);
+        Engine = new ChangeEngine(files, registry, game.Payload, Journals, Reader, game.Profiles, game.Clock);
         Removal = new RemovalPlanner(files, Journals, Engine, game.Profiles);
     }
+
+    /// <summary>The file system the services were wired to.</summary>
+    public IFileSystem Files { get; }
 
     public RemovalPlanner Removal { get; }
 
