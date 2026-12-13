@@ -105,6 +105,24 @@ public sealed class EmbeddedPayloadStore : IPayloadStore
 /// <summary>A lock file in Relight's data folder, held open for as long as a change runs.</summary>
 public sealed class FileInstanceLock : IInstanceLock
 {
+    private const int PendingTries = 6;
+
+    private readonly Func<string, FileStream> open;
+    private readonly Action<TimeSpan> pause;
+
+    /// <summary>The real lock file.</summary>
+    public FileInstanceLock()
+        : this(path => new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose), Thread.Sleep)
+    {
+    }
+
+    /// <summary>For tests: how the file is opened, and how a pause between tries is made.</summary>
+    public FileInstanceLock(Func<string, FileStream> open, Action<TimeSpan> pause)
+    {
+        this.open = open;
+        this.pause = pause;
+    }
+
     /// <inheritdoc />
     public IDisposable? TryAcquire(string folder)
     {
@@ -112,13 +130,28 @@ public sealed class FileInstanceLock : IInstanceLock
         // those errors go up as they are, so the user is told what is really wrong.
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, "lock");
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-        }
-        catch (IOException) when (File.Exists(path))
-        {
-            return null; // the file is there and held open: another Relight is at work
+            try
+            {
+                return open(path);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                return null; // the file is there and held open: another Relight is at work
+            }
+            catch (UnauthorizedAccessException) when (File.Exists(path))
+            {
+                // On Windows the previous run's lock file stays "delete pending" while a scanner still has it
+                // open, and opening such a file is "access denied". It goes away in a moment; if it does not,
+                // it is still another Relight's file, not a permission problem (H-C36).
+                if (attempt == PendingTries)
+                {
+                    return null;
+                }
+
+                pause(TimeSpan.FromMilliseconds(200));
+            }
         }
     }
 }

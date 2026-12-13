@@ -151,6 +151,41 @@ public sealed class RealDiskTests : IDisposable
     }
 
     [Fact]
+    public void A_lock_file_windows_still_holds_for_deletion_is_waited_for_then_called_held()
+    {
+        // H-C36 (lock), M5e A4: a scanner holding the previous run's lock file keeps it delete-pending, and opening
+        // a delete-pending file is "access denied" on Windows. That is another Relight's file going away, not a
+        // permission problem: wait a moment, then say it is held. (The real delete-pending state exists only on
+        // Windows; the opener here imitates it.)
+        var folder = Path.Combine(temp, "lock-pending");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "lock"), string.Empty);
+        var tries = 0;
+        var pauses = 0;
+        FileStream Pending(string path)
+        {
+            tries++;
+            throw new UnauthorizedAccessException($"Access to the path '{path}' is denied.");
+        }
+
+        Assert.Null(new Relight.Infrastructure.FileInstanceLock(Pending, _ => pauses++).TryAcquire(folder));
+        Assert.True(tries > 1);
+        Assert.Equal(tries - 1, pauses);
+
+        // It goes away after a moment: the lock is taken.
+        var once = 0;
+        FileStream Briefly(string path) => once++ == 0 ? throw new UnauthorizedAccessException("denied") : new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        using (var held = new Relight.Infrastructure.FileInstanceLock(Briefly, _ => { }).TryAcquire(folder))
+        {
+            Assert.NotNull(held);
+        }
+
+        // Without a lock file it is a real permission problem and goes up as it is.
+        File.Delete(Path.Combine(folder, "lock"));
+        Assert.Throws<UnauthorizedAccessException>(() => new Relight.Infrastructure.FileInstanceLock(Pending, _ => { }).TryAcquire(folder));
+    }
+
+    [Fact]
     public void The_lock_is_held_by_one_and_says_truthfully_when_the_folder_is_the_problem()
     {
         var locks = new Relight.Infrastructure.FileInstanceLock();

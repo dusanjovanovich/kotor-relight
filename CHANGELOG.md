@@ -49,6 +49,9 @@ their tags are never pushed.
 
 - `relight report` reads only the last 4 MB of a long log (a graphics fix log of hundreds of
   megabytes could end it with exit 70, out of memory), and a cut file starts at a line.
+- Two Relight commands in quick succession with a scanner holding the first one's lock file no
+  longer end in "access denied" (exit 1): Relight waits about a second for Windows to finish
+  deleting it, then says another Relight is at work (exit 3).
 
 ### Changed
 
