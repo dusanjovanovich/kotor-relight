@@ -106,8 +106,11 @@ Relight's own state, and the last game start.
 "Fault Tolerant Heap" warns when Windows has switched its Fault Tolerant Heap on for the game,
 which it does by itself after the game has crashed a few times. The game runs with it, but it
 quietly works around some memory faults, so the save fix's observe run cannot be judged while
-it is on. To clear it, run `rundll32.exe fthsvc.dll,FthSysprepSpecialize` in a terminal opened
-as administrator (it resets Windows' list for every program).
+it is on. To clear it, run `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from an elevated
+command prompt (a terminal opened as administrator). Microsoft's caution: this clears Windows'
+list for every program, so another program it was protecting may begin to crash again
+([Microsoft Learn, "Fault Tolerant Heap"](https://learn.microsoft.com/en-us/previous-versions/windows/win32/win7appqual/fault-tolerant-heap),
+written for Windows 7; not yet tried on Windows 11).
 
 If the game is not found, point at it: `.\relight doctor --game-dir "D:\Games\swkotor"`.
 `.\relight status` shows the same facts as a summary.

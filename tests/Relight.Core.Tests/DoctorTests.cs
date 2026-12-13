@@ -120,7 +120,9 @@ public class DoctorTests
         if (expected == CheckStatus.Warn)
         {
             Assert.Contains("save fix", result.Advice, StringComparison.Ordinal);
-            Assert.Contains("FthSysprepSpecialize", result.Advice, StringComparison.Ordinal);
+            // Microsoft's own words (learn.microsoft.com, "Fault Tolerant Heap", Win7 app quality): the command,
+            // from an elevated command prompt, clears every program from the list, so others may crash again.
+            Assert.EndsWith("To clear it, run Rundll32.exe fthsvc.dll,FthSysprepSpecialize from an elevated command prompt (a terminal opened as administrator). This clears Windows' list for every program, so another program it was protecting may begin to crash again. Then start the game again.", result.Advice, StringComparison.Ordinal);
         }
     }
 
