@@ -140,6 +140,11 @@ folder, the user's own registry hive (one compatibility value), and Relight's da
 HKLM, never system folders, never antivirus settings. Relight will never suggest adding an
 antivirus exclusion.
 
+The data folder is `%LOCALAPPDATA%\Relight`. The environment variable `RELIGHT_HOME` moves it
+(the tests and `first-test.ps1` use it, and it works in the shipped exe too). A drive's root or
+the user's home folder is refused as `RELIGHT_HOME`: purge and tidy delete Relight's files and
+empty folders in the data folder, so it must be a folder of Relight's own.
+
 One exception, asked for by name: `relight report` writes its zip to the Desktop folder, or
 to the place given with `--output`. It never overwrites a file that is already there.
 

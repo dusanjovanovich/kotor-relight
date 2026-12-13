@@ -76,6 +76,8 @@ their tags are never pushed.
 - The look after the "y" compares the whole plan: a backup, a crash-guard reset, a copy of the
   saves or a setting taken back that joined the plan while the question was on screen now stops
   the command, as a changed file already did (H-C32).
+- `RELIGHT_HOME` set to a drive's root or the user's home folder is refused (exit 1, with the
+  reason); it moves the data folder that purge and tidy delete in (H-C22).
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 

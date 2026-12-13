@@ -109,6 +109,22 @@ public sealed class RealDiskTests : IDisposable
         .Order(StringComparer.Ordinal));
 
     [Fact]
+    public void Relights_data_folder_is_never_a_drive_root_or_the_home_folder()
+    {
+        // H-C22: RELIGHT_HOME moves the data folder in the shipped exe too; purge and tidy delete there.
+        var home = Path.Combine(Path.GetTempPath(), "relight-home-test", "someone");
+        var root = Path.GetPathRoot(Path.GetFullPath(home))!;
+        var appData = Path.Combine(home, "AppData", "Local");
+
+        Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(root, home, appData));
+        Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(home, home, appData));
+        Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(home + Path.DirectorySeparatorChar, home, appData));
+        Assert.Equal(Path.Combine(home, "relight-data"), Relight.Infrastructure.SystemEnvironment.DataFolderFor(Path.Combine(home, "relight-data"), home, appData));
+        Assert.Equal(Path.Combine(appData, "Relight"), Relight.Infrastructure.SystemEnvironment.DataFolderFor(null, home, appData));
+        Assert.Equal(Path.Combine(appData, "Relight"), Relight.Infrastructure.SystemEnvironment.DataFolderFor("  ", home, appData));
+    }
+
+    [Fact]
     public void The_lock_is_held_by_one_and_says_truthfully_when_the_folder_is_the_problem()
     {
         var locks = new Relight.Infrastructure.FileInstanceLock();
