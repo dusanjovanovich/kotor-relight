@@ -386,6 +386,77 @@ static void test_guard_long_log(void)
     CHECK("whole lines", rl_guard_whole_lines("ab\ncd", 5) == 3 && rl_guard_whole_lines("abcd", 4) == 0 && rl_guard_whole_lines("ab\n", 3) == 3);
 }
 
+/* The loader reads the log as it comes from ReadFile (crash_guard in loader.c): whole lines are
+ * fed, the rest carried over, and a buffer with no line end in it is fed as it is. ReadFile may
+ * return fewer bytes than asked, and a line may be longer than the buffer: the answer must still
+ * be the one the whole log gives (finding H-N20, found by fuzzing). */
+static int guard_in_reads(const char *log, u32 len, u32 cap, u32 most, u32 *strikes, int *ui_off)
+{
+    struct rl_guard_seen seen;
+    char buffer[256];
+    u32 at = 0, carried = 0;
+    rl_guard_begin(&seen);
+    for (;;) {
+        u32 got = cap - carried, have, whole;
+        if (got > most) {
+            got = most;
+        }
+        if (got > len - at) {
+            got = len - at;
+        }
+        if (got == 0) {
+            break;
+        }
+        memcpy(buffer + carried, log + at, got);
+        at += got;
+        have = carried + got;
+        whole = rl_guard_whole_lines(buffer, have);
+        if (whole == 0) {
+            whole = have;
+        }
+        rl_guard_feed(&seen, buffer, whole);
+        carried = have - whole;
+        memmove(buffer, buffer + whole, carried);
+    }
+    if (carried != 0) {
+        rl_guard_feed(&seen, buffer, carried);
+    }
+    return rl_guard_decide(&seen, strikes, ui_off);
+}
+
+static void test_guard_pieces(void)
+{
+    static const char *const logs[] = {
+        "relight-loader 5 strikes=1 ui=off\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4\r\n",
+        "relight-loader 5 strikes=0 ui=on\r\napplying\r\napplying ui\r\nui applied s=2\r\nhealthy\r\nexit\r\n",
+        "relight-loader 5 strikes=2 ui=on\r\napplyingX\r\nhealthy-ish\r\nexit\r\n",
+        "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nhealthy",
+        "relight-loader 5 strikes=1 ui=on\napplying\napplying ui\n",
+        "applying",
+    };
+    u32 k, cap, most;
+    for (k = 0; k < sizeof logs / sizeof logs[0]; k++) {
+        u32 len = (u32)strlen(logs[k]), whole_strikes = 0, strikes = 0;
+        int whole_ui = 0, ui = 0;
+        int whole = rl_guard(logs[k], len, &whole_strikes, &whole_ui), all_same = 1;
+        for (cap = 4; cap <= 64; cap++) {
+            for (most = 1; most <= cap; most++) {
+                int got = guard_in_reads(logs[k], len, cap, most, &strikes, &ui);
+                all_same &= got == whole && strikes == whole_strikes && ui == whole_ui;
+            }
+        }
+        CHECK("the log read in short pieces says what it says whole", all_same);
+    }
+    {
+        u32 strikes = 0;
+        int ui = 0;
+        CHECK("short reads: the counts on the first line are still read",
+            guard_in_reads(logs[0], (u32)strlen(logs[0]), 64, 7, &strikes, &ui) == 1 && strikes == 2 && ui == 1);
+        CHECK("short reads: a word that is only the start of a line is not taken for the line",
+            guard_in_reads(logs[2], (u32)strlen(logs[2]), 64, 8, &strikes, &ui) == 1 && strikes == 2);
+    }
+}
+
 static void test_thunk(void)
 {
     u8 t[RL_THUNK_BYTES];
@@ -1106,6 +1177,7 @@ int main(int argc, char **argv)
     test_guard();
     test_guard_ui();
     test_guard_long_log();
+    test_guard_pieces();
     test_thunk();
     test_cfg_ui();
     test_call_sites();
