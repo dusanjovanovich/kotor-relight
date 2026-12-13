@@ -186,8 +186,11 @@ list.
 | `relight/relight-YYYYMMDD.log` | The tool's own logs, the last five |
 
 `Redactor` replaces the user name, the home folder and the PC name (from the environment) by
-`<user>`, `<home>` and `<pc>`, and any other folder under `Users` or `home` by `<user>`, in
-every entry. A file over a million characters keeps its end. A file that cannot be read becomes
+`<user>`, `<home>` and `<pc>`, any other folder under `Users` or `home` by `<user>` (which also
+covers a user name of one or two letters, looked for only there), and the organisation in a work
+OneDrive folder (`OneDrive - <org>`), in every entry. Each name is also looked for in the
+spelling JSON gives it (`JsonEncodedText.Encode`: `'`, `&`, `+`, letters outside ASCII as
+`\uXXXX`). A file over a million characters keeps its end. A file that cannot be read becomes
 `<name>.unreadable.txt` with the reason. Without `--output` the zip goes to the Desktop folder
 of the user profile if it exists, otherwise to the current folder, as
 `relight-report-<date>-<time>.zip`; an existing file is never overwritten (exit code 3).

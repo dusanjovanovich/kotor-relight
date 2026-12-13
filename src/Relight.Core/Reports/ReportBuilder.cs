@@ -60,18 +60,22 @@ public sealed partial class Redactor
         }
 
         // Folders of any other account that happens to be named (a second user, a redirected Documents).
+        // This also covers a user name too short to look for anywhere else (H-C12).
         text = UsersFolder().Replace(text, "$1<user>");
+
+        // A work OneDrive is named after the organisation: "OneDrive - Contoso Ltd".
+        text = OneDriveFolder().Replace(text, "$1<org>");
         return text;
     }
 
     private void Add(string find, string put)
     {
-        // JSON writes letters outside ASCII as escapes (an accented e as a backslash, a u and four
-        // hex digits). A name must go in that spelling too.
-        var escaped = string.Concat(find.Select(c => c < 128 ? c.ToString() : "\\u" + ((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture)));
-        if (escaped != find)
+        // JSON written with the default encoder spells ' & + < > ` and every letter outside ASCII as
+        // \uXXXX and a backslash as two: a name must also be found in that spelling (H-C28).
+        var json = System.Text.Json.JsonEncodedText.Encode(find).ToString();
+        if (json != find)
         {
-            AddOne(escaped, put);
+            AddOne(json, put);
         }
 
         AddOne(find, put);
@@ -88,8 +92,12 @@ public sealed partial class Redactor
 
     private static readonly string[] Reserved = ["true", "false", "null"];
 
-    [GeneratedRegex(@"([\\/]+(?:Users|home)[\\/]+)(?!<user>)[^\\/""<>|\r\n]+", RegexOptions.IgnoreCase)]
+    // A name may hold JSON's \uXXXX escapes; a path separator inside JSON (two backslashes) still ends it.
+    [GeneratedRegex(@"([\\/]+(?:Users|home)[\\/]+)(?!<user>)(?:\\u[0-9A-Fa-f]{4}|[^\\/""<>|\r\n])+", RegexOptions.IgnoreCase)]
     private static partial Regex UsersFolder();
+
+    [GeneratedRegex(@"(OneDrive - )(?!<org>)(?:\\u[0-9A-Fa-f]{4}|[^\\/""<>|\r\n])+", RegexOptions.IgnoreCase)]
+    private static partial Regex OneDriveFolder();
 }
 
 /// <summary>
@@ -119,7 +127,7 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
         }
 
         about.AppendLine();
-        about.AppendLine("Names of the user, the home folder and the PC were replaced by <user>, <home> and <pc>.");
+        about.AppendLine("Names of the user, the home folder and the PC were replaced by <user>, <home> and <pc>; the organisation in a work OneDrive folder by <org>.");
         about.AppendLine("Look through the files before you attach this zip anywhere public.");
         entries.Add(new ReportEntry("about.txt", about.ToString(), "Relight's version and what is bundled in it"));
         entries.AddRange(outputs.Select(o => o with { Text = redactor.Clean(o.Text) }));

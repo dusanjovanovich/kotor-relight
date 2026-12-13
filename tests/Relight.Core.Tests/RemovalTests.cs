@@ -232,6 +232,74 @@ public class RemovalTests
         Assert.Contains("saved by <user>", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("O'Brien", "Brien")]
+    [InlineData("Tom & Jerry", "Jerry")]
+    [InlineData("Ann+Bo Smith", "Smith")]
+    public void A_name_with_characters_json_escapes_is_taken_out_of_json_too(string name, string telltale)
+    {
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = name;
+        game.Environment.Variables["USERPROFILE"] = @"C:\Users\" + name;
+        var json = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["dataFolder"] = @"C:\Users\" + name + @"\AppData\Local\Relight",
+            ["note"] = "saved by " + name,
+        });
+        Assert.DoesNotContain(name, json, StringComparison.Ordinal); // the serializer escaped it: that is the trap
+
+        var text = new Redactor(game.Environment).Clean(json);
+
+        Assert.DoesNotContain(telltale, text, StringComparison.OrdinalIgnoreCase);
+        using var parsed = System.Text.Json.JsonDocument.Parse(text);
+        Assert.Equal(@"<home>\AppData\Local\Relight", parsed.RootElement.GetProperty("dataFolder").GetString());
+        Assert.Equal("saved by <user>", parsed.RootElement.GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public void Another_accounts_folder_with_an_escaped_name_is_taken_out_whole()
+    {
+        var game = FakeGame.Create();
+        var json = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["path"] = @"D:\Users\Zo" + (char)0xEB + @" O'Hara\Saved Games" });
+
+        var text = new Redactor(game.Environment).Clean(json);
+
+        Assert.DoesNotContain("Hara", text, StringComparison.Ordinal);
+        using var parsed = System.Text.Json.JsonDocument.Parse(text);
+        Assert.Equal(@"D:\Users\<user>\Saved Games", parsed.RootElement.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public void A_short_user_name_is_taken_out_of_paths_and_left_alone_elsewhere()
+    {
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = "Al";
+        game.Environment.Variables["USERPROFILE"] = @"E:\Profiles\Al";
+        const string Text = @"C:\Users\Al\Documents and C:/Users/Al/Saved Games; the game is all right; installed: true";
+
+        var text = new Redactor(game.Environment).Clean(Text);
+
+        Assert.Equal(@"C:\Users\<user>\Documents and C:/Users/<user>/Saved Games; the game is all right; installed: true", text);
+    }
+
+    [Fact]
+    public void The_organisation_in_a_onedrive_folder_is_taken_out()
+    {
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = "jdoe";
+        game.Environment.Variables["USERPROFILE"] = @"C:\Users\jdoe";
+        var json = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["path"] = @"C:\Users\jdoe\OneDrive - Smith & Sons Ltd\Desktop\relight-report.zip" });
+        const string Plain = @"saved to D:\Data\OneDrive - Contoso\Documents";
+
+        var redactor = new Redactor(game.Environment);
+        var text = redactor.Clean(json);
+
+        Assert.DoesNotContain("Sons", text, StringComparison.Ordinal);
+        using var parsed = System.Text.Json.JsonDocument.Parse(text);
+        Assert.Equal(@"<home>\OneDrive - <org>\Desktop\relight-report.zip", parsed.RootElement.GetProperty("path").GetString());
+        Assert.Equal(@"saved to D:\Data\OneDrive - <org>\Documents", redactor.Clean(Plain));
+    }
+
     [Fact]
     public void A_report_holds_the_logs_the_record_and_what_is_bundled()
     {

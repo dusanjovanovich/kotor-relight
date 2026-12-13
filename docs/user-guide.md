@@ -513,7 +513,8 @@ OneDrive holds it), otherwise to the current folder. It prints where, and lists 
 | `windows-record.txt` | What Windows recorded about crashes of the game in the last seven days (on Windows only) |
 | `relight/relight-<date>.log` | Relight's own logs, the last five days |
 
-Your user name, home folder and PC name are replaced by `<user>`, `<home>` and `<pc>`. Nothing
+Your user name, home folder and PC name are replaced by `<user>`, `<home>` and `<pc>`, and the
+organisation in a work OneDrive folder ("OneDrive - Contoso") by `<org>`. Nothing
 is sent anywhere: open the zip, look, and attach it yourself to an issue
 ([SUPPORT.md](../SUPPORT.md)). Also useful: screenshots, your graphics chip and driver version,
 and what you did step by step. Never attach game files.

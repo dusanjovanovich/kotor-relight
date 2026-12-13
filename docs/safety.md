@@ -369,8 +369,9 @@ which Relight is still installed.
 
 Nothing leaves the PC by Relight's doing. `relight report` writes one zip to the user's own
 disk and sends nothing. Before anything goes into the zip, the user name, the home folder and
-the PC name are replaced by `<user>`, `<home>` and `<pc>`, and any other account's folder
-under `Users` by `<user>`. The command lists every file it put in, and tells the user to look
+the PC name are replaced by `<user>`, `<home>` and `<pc>` (also in the spelling JSON gives them),
+any other account's folder under `Users` by `<user>`, and the organisation in a work OneDrive
+folder by `<org>`. The command lists every file it put in, and tells the user to look
 before attaching the zip anywhere. A report is something people post in public: it must not
 name them. What it cannot promise: a game folder path outside the home folder is kept as it is.
 

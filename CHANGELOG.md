@@ -23,6 +23,11 @@ their tags are never pushed.
 - "Windows crash record": a refusal of the loader older than the loader's latest log no longer
   fails `verify` for seven days (the loader has run since); a heap crash from before the current
   install no longer gets the "switch the save fix off" advice from today's setting (H-C26).
+- A report no longer publishes a name that JSON escapes (`O'Brien`, `Tom & Jerry`, `Ann+Bo`):
+  each name is also looked for in the spelling the JSON files give it, and another account's
+  folder with such a name is taken out whole (H-C28). The organisation in a work OneDrive folder
+  ("OneDrive - Contoso") becomes `<org>`; a user name of one or two letters is taken out of
+  paths, as before, and left alone elsewhere (H-C12).
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
   counts at its end are no longer lost (H-C11).
 
