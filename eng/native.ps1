@@ -24,7 +24,7 @@ if (Get-Command cc -ErrorAction SilentlyContinue) {
     $hostOut = Join-Path $RepoRoot 'native/build/host'
     New-Item -ItemType Directory -Force $hostOut | Out-Null
     Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-fsanitize=address,undefined',
-        "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
+        "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
     Run "$hostOut/host_tests" @($pinned)
 } else {
     Write-Output 'native: host tests skipped (no C compiler)'
@@ -37,18 +37,19 @@ if ($missing) { Write-Output "native: cross-build SKIPPED (not installed: $($mis
 $out = Join-Path $RepoRoot 'native/build/x86-clang'
 Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $out | Out-Null
-$cflags = '--target=i686-pc-windows-msvc', '-ffreestanding', '-fno-stack-protector', '-O2', '-Wall', '-Wextra', '-Werror', '-c'
+# No SSE, MMX or x87 code of our own: parts of the loader run in the middle of the game's functions.
+$cflags = '--target=i686-pc-windows-msvc', '-ffreestanding', '-fno-stack-protector', '-mno-sse', '-mno-mmx', '-msoft-float', '-O2', '-Wall', '-Wextra', '-Werror', '-c'
 $dll = '/nologo', '/machine:x86', '/dll', '/nodefaultlib', '/entry:DllEntry', '/Brepro', '/nxcompat'
 
 function Compile { param([string]$Source, [string]$Object, [string[]]$Extra = @()) Run clang ($cflags + $Extra + @($Source, '-o', "$out/$Object")) }
 function LinkLoader { param([string]$Name, [string]$LoaderObject)
     New-Item -ItemType Directory -Force (Split-Path "$out/$Name") | Out-Null
-    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/crt.obj", "$out/kernel32.lib"))
+    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/ui.obj", "$out/crt.obj", "$out/kernel32.lib"))
 }
 
 # 2. The loader.
 Run llvm-dlltool @('-m', 'i386', '-k', '-d', "$loader/kernel32.def", '-l', "$out/kernel32.lib")
-foreach ($unit in 'sha256', 'cfg', 'patches', 'imports', 'guard', 'crt') { Compile "$loader/$unit.c" "$unit.obj" }
+foreach ($unit in 'sha256', 'cfg', 'patches', 'imports', 'guard', 'ui', 'crt') { Compile "$loader/$unit.c" "$unit.obj" }
 Compile "$loader/loader.c" 'loader.obj'
 LinkLoader 'binkw32.dll' 'loader.obj'
 $first = Sha "$out/binkw32.dll"
@@ -78,7 +79,7 @@ $exports = (llvm-readobj --coff-exports "$out/binkw32.dll") -join "`n"
 $game = (llvm-readobj --file-headers --sections --coff-imports "$out/fakegame.exe") -join "`n"
 
 $allowed = 'CloseHandle', 'CreateFileW', 'CreateThread', 'FlushInstructionCache', 'GetCurrentProcess', 'GetLastError',
-    'GetModuleFileNameW', 'GetModuleHandleW', 'GetTickCount', 'LoadLibraryW', 'ReadFile', 'Sleep', 'VirtualAlloc', 'VirtualFree',
+    'GetCurrentThreadId', 'GetModuleFileNameW', 'GetModuleHandleW', 'GetTickCount', 'LoadLibraryW', 'ReadFile', 'Sleep', 'VirtualAlloc', 'VirtualFree',
     'VirtualProtect', 'VirtualQuery', 'WriteFile'
 $importedDlls = @([regex]::Matches($imports, '(?m)^  Name: (.+)$') | ForEach-Object { $_.Groups[1].Value })
 $importedSymbols = @([regex]::Matches($imports, 'Symbol: (\S+)') | ForEach-Object { $_.Groups[1].Value })

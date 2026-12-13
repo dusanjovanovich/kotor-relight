@@ -27,6 +27,7 @@ IMPORT BOOL WINAPI FlushInstructionCache(HANDLE process, const void *address, DW
 IMPORT HANDLE WINAPI GetCurrentProcess(void);
 IMPORT void WINAPI Sleep(DWORD milliseconds);
 IMPORT DWORD WINAPI GetTickCount(void);
+IMPORT DWORD WINAPI GetCurrentThreadId(void);
 IMPORT DWORD WINAPI GetLastError(void);
 
 /* The 32-bit layout of MEMORY_BASIC_INFORMATION. */

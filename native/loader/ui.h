@@ -1,0 +1,58 @@
+/* The interface scaler's functions (ui.c) and the small log ring they write to.
+ * See patches.c ("The interface") for what is patched and docs/adr/0014 for why. */
+#ifndef RELIGHT_UI_H
+#define RELIGHT_UI_H
+#include "rl.h"
+
+/* What the scaler needs to know. Filled in by the loader before any hook can run. */
+struct rl_ui_config {
+    u32 scale;                  /* 2 or 4 */
+    u32 width, height;          /* the screen size the scale was chosen for */
+    u32 image_start, image_end; /* the game's image in memory */
+    u32 code_start, code_end;   /* its first code section */
+    int fonts;                  /* scale font measurements too */
+};
+
+/* Called by the loader's thread. After rl_ui_start nothing in the config changes. */
+void rl_ui_start(const struct rl_ui_config *config);
+void rl_ui_stop(void);
+
+/* The three functions the call-site wrappers call, on the game's thread. They never touch a
+ * file, never allocate, never wait. When anything looks unexpected they do nothing. */
+void __cdecl rl_ui_panel_loaded(struct rl_frame *frame);
+void __cdecl rl_ui_font_loaded(struct rl_frame *frame);
+void __cdecl rl_ui_layout_started(struct rl_frame *frame);
+
+/* ---- The ring: notes from the hooks, written to the log later by the loader's thread. */
+#define RL_NOTE_SCALED 1        /* a panel was scaled */
+#define RL_NOTE_LEFT 2          /* a panel was left alone; reason says why */
+#define RL_NOTE_FONT 3          /* a font's measurements were scaled */
+#define RL_NOTE_LAYOUT 4        /* a panel started loading the named layout */
+
+#define RL_WHY_NOT_640 1        /* its rectangle is not 0,0,640,480 */
+#define RL_WHY_SCREEN 2         /* the game is not running at the size the scale was chosen for */
+#define RL_WHY_COUNT 3          /* an implausible number of controls */
+#define RL_WHY_CONTROL 4        /* a control did not look as documented */
+#define RL_WHY_MEMORY 5         /* something that should be readable was not */
+
+struct rl_note {
+    u8 kind;
+    u8 why;
+    u16 count;      /* controls */
+    u32 object;     /* the panel or texture */
+    int rect[4];
+    char name[17];
+};
+#define RL_RING 256
+/* Copies out notes not yet taken, oldest first, at most max. Returns how many; *dropped counts
+ * notes lost because the ring was full. */
+u32 rl_ui_take(struct rl_note *out, u32 max, u32 *dropped);
+
+/* ---- What ui.c needs from its surroundings. The loader provides these for the game; the unit
+ * tests provide their own over a pretend memory. */
+u8 *rl_ui_at(u32 address);                          /* a pointer to game memory at an address */
+int rl_ui_readable(u32 address, u32 len);           /* may that memory be read? */
+void rl_ui_set_extent(u32 function, u32 control, const int rect[4]);   /* calls the game's function */
+u32 rl_ui_thread(void);                             /* which thread is this? */
+
+#endif

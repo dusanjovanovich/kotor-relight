@@ -1,0 +1,346 @@
+/* The interface scaler: what happens inside the three call sites.
+ *
+ * These functions run on the game's own thread, in the middle of the game's own functions.
+ * The rules they keep:
+ *   - read first, check everything, and only then change anything;
+ *   - when something is not as documented, do nothing and leave a note;
+ *   - no files, no memory allocation, no waiting, no floating point;
+ *   - the same panel or font is never scaled twice.
+ *
+ * Structure offsets (32-bit Windows, game version 1.03), from KMRP's notes:
+ *   panel    +0x04 rectangle (left, top, width, height: four 32-bit integers)
+ *            +0x18 the interface manager   +0x20 control list   +0x24 number of controls
+ *            +0x44 flags (bit 2: a layout has just been loaded)
+ *   control  +0x00 table of its functions (slot 1 = set rectangle)
+ *            +0x04 rectangle               +0x34 the panel it belongs to
+ *   manager  +0x6C / +0x6E the screen size the interface is laid out for (two 16-bit numbers)
+ *   texture  +0x38 font measurements, or 0  +0x98 (or +0x78) its name, 16 characters
+ *   font     +0x04 fontheight  +0x08 baselineheight  +0x0C texturewidth  +0x10 spacingR  +0x14 spacingB
+ *            (32-bit floating-point numbers) */
+#include "ui.h"
+
+static struct rl_ui_config cfg;
+static volatile u32 ready;      /* set last by rl_ui_start; every hook checks it first */
+static volatile u32 busy;       /* a hook is at work: a call that arrives from inside it is ignored */
+static volatile u32 owner;      /* the first thread to call a hook; others are ignored */
+
+static struct rl_note ring[RL_RING];
+static volatile u32 ring_written, ring_taken, ring_dropped;
+
+#define MAX_CONTROLS 1024
+#define MAX_FONTS 32
+static u32 font_seen[MAX_FONTS][2];     /* a font's address and its scaled height: scaled already */
+static u32 font_count;
+
+static u32 get32(u32 address)
+{
+    const u8 *p = rl_ui_at(address);
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+static void set32(u32 address, u32 value)
+{
+    u8 *p = rl_ui_at(address);
+    p[0] = (u8)value; p[1] = (u8)(value >> 8); p[2] = (u8)(value >> 16); p[3] = (u8)(value >> 24);
+}
+
+static void note(u8 kind, u8 why, u32 object, const int *rect, u32 count, const char *name)
+{
+    struct rl_note *n;
+    u32 i;
+    if (ring_written - ring_taken >= RL_RING) {
+        ring_dropped++;
+        return;
+    }
+    n = &ring[ring_written % RL_RING];
+    n->kind = kind;
+    n->why = why;
+    n->count = (u16)(count > 0xFFFF ? 0xFFFF : count);
+    n->object = object;
+    for (i = 0; i < 4; i++) {
+        n->rect[i] = rect == 0 ? 0 : rect[i];
+    }
+    for (i = 0; i < 16 && name != 0 && name[i] != 0; i++) {
+        n->name[i] = name[i];
+    }
+    n->name[i] = 0;
+    ring_written++;     /* last: the reader only looks at notes below this count */
+}
+
+u32 rl_ui_take(struct rl_note *out, u32 max, u32 *dropped)
+{
+    u32 n = 0;
+    while (n < max && ring_taken != ring_written) {
+        out[n++] = ring[ring_taken % RL_RING];
+        ring_taken++;
+    }
+    if (dropped != 0) {
+        *dropped = ring_dropped;
+    }
+    return n;
+}
+
+void rl_ui_start(const struct rl_ui_config *config)
+{
+    cfg = *config;
+    font_count = 0;
+    owner = 0;
+    busy = 0;
+    ready = cfg.scale == 2 || cfg.scale == 4;
+}
+
+void rl_ui_stop(void)
+{
+    ready = 0;
+}
+
+/* One hook at a time, one thread only. Returns 0 when this call must be ignored. */
+static int enter(void)
+{
+    u32 me;
+    if (!ready || busy) {
+        return 0;
+    }
+    me = rl_ui_thread();
+    if (owner == 0) {
+        owner = me;
+    }
+    if (owner != me) {
+        return 0;
+    }
+    busy = 1;
+    return 1;
+}
+
+static int in_image(u32 address)
+{
+    return address >= cfg.image_start && address < cfg.image_end;
+}
+
+static int in_code(u32 address)
+{
+    return address >= cfg.code_start && address < cfg.code_end;
+}
+
+/* ------------------------------------------------------------------ a panel has loaded */
+
+void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
+{
+    static u32 controls[MAX_CONTROLS];
+    u32 panel = frame->ecx;
+    u32 manager, list, count, i, found = 0;
+    int rect[4];
+    int s = (int)cfg.scale;
+
+    if (!enter()) {
+        return;
+    }
+    if (!rl_ui_readable(panel, 0x48) || (rl_ui_at(panel + 0x44)[0] & 2) == 0) {
+        busy = 0;       /* not a panel that has just loaded (this function also runs on other occasions) */
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        rect[i] = (int)get32(panel + 0x04 + i * 4);
+    }
+    count = get32(panel + 0x24);
+    if (rect[0] != 0 || rect[1] != 0 || rect[2] != 640 || rect[3] != 480) {
+        note(RL_NOTE_LEFT, RL_WHY_NOT_640, panel, rect, count, 0);
+        busy = 0;
+        return;
+    }
+    manager = get32(panel + 0x18);
+    if (!rl_ui_readable(manager, 0x70)) {
+        note(RL_NOTE_LEFT, RL_WHY_MEMORY, panel, rect, count, 0);
+        busy = 0;
+        return;
+    }
+    if (((u32)rl_ui_at(manager + 0x6C)[0] | ((u32)rl_ui_at(manager + 0x6C)[1] << 8)) != cfg.width
+        || ((u32)rl_ui_at(manager + 0x6E)[0] | ((u32)rl_ui_at(manager + 0x6E)[1] << 8)) != cfg.height) {
+        note(RL_NOTE_LEFT, RL_WHY_SCREEN, panel, rect, count, 0);
+        busy = 0;
+        return;
+    }
+    list = get32(panel + 0x20);
+    if (count > MAX_CONTROLS || (count != 0 && !rl_ui_readable(list, count * 4))) {
+        note(RL_NOTE_LEFT, RL_WHY_COUNT, panel, rect, count, 0);
+        busy = 0;
+        return;
+    }
+
+    /* First pass: look at every control. Nothing is changed unless all of them pass. */
+    for (i = 0; i < count; i++) {
+        u32 control = get32(list + i * 4);
+        u32 table, function;
+        int l, t, w, h;
+        if (control == 0) {
+            continue;
+        }
+        if (!rl_ui_readable(control, 0x38)) {
+            note(RL_NOTE_LEFT, RL_WHY_MEMORY, panel, rect, count, 0);
+            busy = 0;
+            return;
+        }
+        table = get32(control);
+        if (!in_image(table) || in_code(table) || !rl_ui_readable(table, 8)) {
+            note(RL_NOTE_LEFT, RL_WHY_CONTROL, panel, rect, count, 0);
+            busy = 0;
+            return;
+        }
+        function = get32(table + 4);
+        l = (int)get32(control + 0x04);
+        t = (int)get32(control + 0x08);
+        w = (int)get32(control + 0x0C);
+        h = (int)get32(control + 0x10);
+        if (!in_code(function) || get32(control + 0x34) != panel
+            || l < 0 || t < 0 || w < 0 || h < 0 || l > 640 || t > 480 || w > 640 || h > 480 || l + w > 640 || t + h > 480) {
+            note(RL_NOTE_LEFT, RL_WHY_CONTROL, panel, rect, count, 0);
+            busy = 0;
+            return;
+        }
+        controls[found++] = control;
+    }
+
+    /* Second pass: each control lays itself out again in a rectangle s times larger. The list
+     * was copied first, so a control that changes the panel's list cannot mislead the loop. */
+    for (i = 0; i < found; i++) {
+        u32 control = controls[i];
+        int bigger[4];
+        bigger[0] = (int)get32(control + 0x04) * s;
+        bigger[1] = (int)get32(control + 0x08) * s;
+        bigger[2] = (int)get32(control + 0x0C) * s;
+        bigger[3] = (int)get32(control + 0x10) * s;
+        rl_ui_set_extent(get32(get32(control) + 4), control, bigger);
+    }
+    /* The panel itself: now 640s by 480s, so it is never seen as 640x480 again. */
+    set32(panel + 0x0C, (u32)(640 * s));
+    set32(panel + 0x10, (u32)(480 * s));
+    note(RL_NOTE_SCALED, 0, panel, rect, found, 0);
+    busy = 0;
+}
+
+/* ------------------------------------------------------------------ a font's settings were read */
+
+static int lower(int c)
+{
+    return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
+
+static int starts(const char *text, const char *with)
+{
+    u32 i;
+    for (i = 0; with[i] != 0; i++) {
+        if (lower(text[i]) != with[i]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Reads a 16-character name. Returns 1 only for a font that should be scaled. */
+static int wanted_font(u32 address, char name[17])
+{
+    u32 i;
+    if (!rl_ui_readable(address, 16)) {
+        return 0;
+    }
+    for (i = 0; i < 16; i++) {
+        int c = rl_ui_at(address + i)[0];
+        if (c == 0) {
+            break;
+        }
+        if (c < 0x21 || c > 0x7E) {
+            return 0;       /* not a name */
+        }
+        name[i] = (char)c;
+    }
+    name[i] = 0;
+    if (i < 5) {
+        return 0;
+    }
+    /* The credits fonts are left alone: the game enlarges them itself on bigger screens. */
+    return (starts(name, "dialogfont") || starts(name, "fnt_")) && !starts(name, "fnt_credits");
+}
+
+void __cdecl rl_ui_font_loaded(struct rl_frame *frame)
+{
+    u32 texture = frame->edi;
+    u32 font, i, shift;
+    u32 bits[6];
+    char name[17];
+
+    if (!cfg.fonts || !enter()) {
+        return;
+    }
+    if (!rl_ui_readable(texture, 0xA8) || (font = get32(texture + 0x38)) == 0 || !rl_ui_readable(font, 0x18)
+        || (!wanted_font(texture + 0x98, name) && !wanted_font(texture + 0x78, name))) {
+        busy = 0;
+        return;
+    }
+    for (i = 0; i < font_count; i++) {
+        if (font_seen[i][0] == font && font_seen[i][1] == get32(font + 0x04)) {
+            busy = 0;
+            return;         /* this very font, already scaled */
+        }
+    }
+    /* A floating-point number is doubled by adding one to its exponent, the eight bits from bit
+     * 23 up. So no floating-point instruction is needed here, where the game may be in the
+     * middle of a calculation of its own. Zero stays zero. Anything unusual (a number too small,
+     * too large or not a number) means: do not touch this font at all. */
+    shift = cfg.scale == 4 ? 2 : 1;
+    for (i = 1; i <= 5; i++) {
+        u32 exponent;
+        bits[i] = get32(font + i * 4);
+        exponent = (bits[i] >> 23) & 0xFF;
+        if ((bits[i] & 0x7FFFFFFF) == 0) {
+            continue;
+        }
+        if (exponent < 100 || exponent > 140) {     /* outside about 1e-8 .. 16000 */
+            busy = 0;
+            return;
+        }
+    }
+    /* The height must be a sensible positive size (between about 0.01 and 8). */
+    if ((bits[1] >> 31) != 0 || ((bits[1] >> 23) & 0xFF) < 120 || ((bits[1] >> 23) & 0xFF) > 129) {
+        busy = 0;
+        return;
+    }
+    for (i = 1; i <= 5; i++) {
+        if ((bits[i] & 0x7FFFFFFF) != 0) {
+            set32(font + i * 4, bits[i] + (shift << 23));
+        }
+    }
+    if (font_count < MAX_FONTS) {
+        font_seen[font_count][0] = font;
+        font_seen[font_count][1] = get32(font + 0x04);
+        font_count++;
+    }
+    note(RL_NOTE_FONT, 0, texture, 0, 0, name);
+    busy = 0;
+}
+
+/* ------------------------------------------------------------------ a panel starts loading (logging only) */
+
+void __cdecl rl_ui_layout_started(struct rl_frame *frame)
+{
+    const u32 *stack = (const u32 *)(frame + 1);    /* [0] return address, [1] the layout's name */
+    char name[17];
+    u32 i, text;
+    if (!enter()) {
+        return;
+    }
+    text = stack[1];
+    if (rl_ui_readable(text, 16)) {
+        for (i = 0; i < 16; i++) {
+            int c = rl_ui_at(text + i)[0];
+            if (c < 0x21 || c > 0x7E) {
+                break;
+            }
+            name[i] = (char)c;
+        }
+        name[i] = 0;
+        if (i > 0) {
+            note(RL_NOTE_LAYOUT, 0, frame->ecx, 0, 0, name);
+        }
+    }
+    busy = 0;
+}

@@ -37,6 +37,7 @@
  *   - a size is written into the game only if it is on the list in cfg.c. */
 #include "win.h"
 #include "rl.h"
+#include "ui.h"
 #ifdef RELIGHT_TEST_PIN
 #include "test_pin.h"   /* tests only: the fingerprint of the stand-in built by eng/native.ps1 */
 #else
@@ -45,7 +46,7 @@
 
 /* The loader's own version. It changes only when this file's behaviour or log format does, so
  * that the DLL's fingerprint stays the same from one release of the tool to the next. */
-#define RELIGHT_LOADER_VERSION "2"
+#define RELIGHT_LOADER_VERSION "3"
 
 #define PATH_MAX_CHARS 600
 #define POLL_MS 5
@@ -87,6 +88,7 @@ static volatile u32 gate_state;
 static volatile u32 gate_reached_at;
 static int guard_skip;      /* the crash guard says: apply nothing on this start */
 static u32 guard_strikes;
+static int guard_ui_off;    /* the crash guard says: leave the interface scaler off */
 
 /* ------------------------------------------------------------------ logging */
 
@@ -521,7 +523,7 @@ static int apply_group(const struct rl_group *group, const struct rl_values *val
     int needs_stubs = 0;
 
     for (i = 0; i < group->count; i++) {
-        needs_stubs |= group->sites[i].kind == RL_STUB;
+        needs_stubs |= group->sites[i].kind != RL_INPLACE;
     }
     if (needs_stubs) {
         page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -668,6 +670,144 @@ static void diag_dump(void)
 
 /* ------------------------------------------------------------------ the thread */
 
+/* ------------------------------------------------------------------ the interface scaler's surroundings
+ * (what native/loader/ui.c asks of its host; the unit tests have their own versions) */
+
+u8 *rl_ui_at(u32 address)
+{
+    return (u8 *)address;
+}
+
+int rl_ui_readable(u32 address, u32 len)
+{
+    return address >= 0x10000 && readable(address, len);
+}
+
+u32 rl_ui_thread(void)
+{
+    return GetCurrentThreadId();
+}
+
+/* The game's "set rectangle" is a member function: the object in ECX, one argument on the
+ * stack, removed by the function itself. In C that is the "fastcall" convention with an unused
+ * second register argument. */
+void rl_ui_set_extent(u32 function, u32 control, const int rect[4])
+{
+    ((void (__fastcall *)(void *, void *, const int *))function)((void *)control, 0, rect);
+}
+
+/* Writes the scaler's notes to the log. Only ever called by the loader's thread. */
+static void flush_notes(void)
+{
+    static struct rl_note notes[32];
+    static const char *const why[] = { "", "not 640x480", "the game is not at the configured size", "implausible number of controls",
+        "a control is not as documented", "memory not readable" };
+    u32 n, i, dropped = 0;
+    while ((n = rl_ui_take(notes, 32, &dropped)) != 0) {
+        for (i = 0; i < n; i++) {
+            const struct rl_note *note = &notes[i];
+            if (note->kind == RL_NOTE_FONT) {
+                log_text("font ");
+                log_text(note->name);
+                log_text(" scaled\r\n");
+            } else if (note->kind == RL_NOTE_LAYOUT) {
+                log_text("layout 0x");
+                log_hex(note->object, 8);
+                log_text(" ");
+                log_text(note->name);
+                log_text("\r\n");
+            } else {
+                log_text("panel 0x");
+                log_hex(note->object, 8);
+                log_text(" ");
+                log_number((u32)note->rect[0]); log_text(","); log_number((u32)note->rect[1]); log_text(",");
+                log_number((u32)note->rect[2]); log_text(","); log_number((u32)note->rect[3]);
+                log_text(" controls=");
+                log_number(note->count);
+                if (note->kind == RL_NOTE_SCALED) {
+                    log_text(" scaled\r\n");
+                } else {
+                    log_text(" left: ");
+                    log_text(note->why < 6 ? why[note->why] : "?");
+                    log_text("\r\n");
+                }
+            }
+        }
+    }
+    if (dropped != 0) {
+        static u32 told;
+        if (told != dropped) {
+            told = dropped;
+            log_text("notes dropped so far: ");
+            log_number(dropped);
+            log_text("\r\n");
+        }
+    }
+}
+
+/* The interface scaler: four small groups, each all-or-nothing. Only ever reached when the
+ * start gate was reached and widescreen went in, i.e. while the game's thread is held. */
+static void apply_interface(void)
+{
+    struct rl_values values;
+    struct rl_ui_config ui;
+    u32 i;
+
+    values.width = config.width;
+    values.height = config.height;
+    values.scale = config.ui;
+    values.handlers[RL_HANDLER_PANEL] = (u32)rl_ui_panel_loaded;
+    values.handlers[RL_HANDLER_FONT] = (u32)rl_ui_font_loaded;
+    values.handlers[RL_HANDLER_NAME] = (u32)rl_ui_layout_started;
+    ui.scale = config.ui;
+    ui.width = config.width;
+    ui.height = config.height;
+    ui.image_start = GAME_BASE;
+    ui.image_end = GAME_BASE + GAME_SIZE_OF_IMAGE;
+    ui.code_start = code_start;
+    ui.code_end = code_end;
+    ui.fonts = config.uifonts;
+
+    log_text("applying ui\r\n");
+    /* Our functions must be ready before the first site points at them; if the group does not
+     * go in, they are switched off again. No hook can run in between: the game is held. */
+    rl_ui_start(&ui);
+    if (!apply_group(&rl_ui, &values)) {
+        rl_ui_stop();
+        return;
+    }
+    log_text("ui applied s=");
+    log_number(config.ui);
+    log_text("\r\n");
+
+    if (!config.uifonts) {
+        log_text("uifonts off\r\n");
+    } else if (apply_group(&rl_uifonts, &values)) {
+        log_text("uifonts applied\r\n");
+    }
+    if (!config.uirows) {
+        log_text("uirows off\r\n");
+    } else {
+        /* What stands just before each number, for tightening these checks later. */
+        for (i = 0; i < rl_uirows.count; i++) {
+            u32 va = rl_uirows.sites[i].va;
+            if (readable(va - 8, 12)) {
+                log_text("uirows context 0x");
+                log_hex(va, 8);
+                log_text(": ");
+                log_bytes((const u8 *)(va - 8), 12);
+                log_text("\r\n");
+            }
+        }
+        if (apply_group(&rl_uirows, &values)) {
+            log_text("uirows applied 16/16\r\n");
+        }
+    }
+    if (apply_group(&rl_uinames, &values)) {
+        log_text("uinames applied\r\n");
+    }
+}
+
 /* Reads what the previous start left in the log, before this start replaces it. */
 static int crash_guard(const WCHAR *log_path, u32 *strikes)
 {
@@ -681,7 +821,7 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
         got = 0;
     }
     CloseHandle(file);
-    return rl_guard(old_log, got, strikes);
+    return rl_guard(old_log, got, strikes, &guard_ui_off);
 }
 
 /* Ends the gate from the thread's side, whatever state it is in. */
@@ -702,7 +842,7 @@ static DWORD WINAPI loader_thread(void *unused)
     const char *problem;
     const WCHAR *log_path;
     u32 strikes = 0, waited = 0, stock_at = 0;
-    int skip, early = 0, wide_wanted, applied = 0;
+    int skip, early = 0, wide_wanted, applied = 0, wide_in = 0;
     (void)unused;
 
     log_path = path_to(L"relight\\relight.log");
@@ -716,7 +856,7 @@ static DWORD WINAPI loader_thread(void *unused)
     log_file = CreateFileW(log_path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     log_text("relight-loader " RELIGHT_LOADER_VERSION " strikes=");
     log_number(strikes);
-    log_text("\r\n");
+    log_text(guard_ui_off ? " ui=off\r\n" : " ui=on\r\n");
 
     wide_wanted = config.width != 0;
     problem = check_game();
@@ -808,11 +948,24 @@ static DWORD WINAPI loader_thread(void *unused)
             struct rl_values values;
             values.width = config.width;
             values.height = config.height;
+            values.scale = 0;
             if (apply_group(&rl_wide, &values)) {
                 log_text("wide applied ");
                 log_size(config.width, config.height);
                 log_text("\r\n");
+                wide_in = 1;
             }
+        }
+
+        /* The interface scaler needs the size to be in, and only then makes sense. */
+        if (config.ui == 0) {
+            log_text("ui off\r\n");
+        } else if (guard_ui_off) {
+            log_text("ui skipped: the game did not survive a start with it; off until 'relight install' is run\r\n");
+        } else if (!wide_in) {
+            log_text("ui not applied: widescreen is not in\r\n");
+        } else {
+            apply_interface();
         }
     }
 
@@ -834,8 +987,17 @@ static DWORD WINAPI loader_thread(void *unused)
     log_text("done\r\n");
 
     if (applied) {
-        Sleep(HEALTHY_MS);
-        log_text("healthy\r\n");
+        /* Stay around: note that the game is still running after half a minute, and write
+         * the scaler's notes to the log every few seconds. */
+        u32 alive = 0;
+        for (;;) {
+            Sleep(5000);
+            alive += 5000;
+            flush_notes();
+            if (alive == HEALTHY_MS) {
+                log_text("healthy\r\n");
+            }
+        }
     }
     return 0;
 }

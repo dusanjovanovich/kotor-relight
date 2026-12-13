@@ -4,6 +4,7 @@
 #include <string.h>
 #include "../loader/rl.h"
 #include "../loader/k1dc_pin.h"
+#include "../loader/ui.h"
 
 static int failures;
 
@@ -251,9 +252,11 @@ static void test_imports(void)
     }
 }
 
+static int ui_off_seen;
+
 static int guard(const char *log, u32 *strikes)
 {
-    return rl_guard(log, (u32)strlen(log), strikes);
+    return rl_guard(log, (u32)strlen(log), strikes, &ui_off_seen);
 }
 
 static void test_guard(void)
@@ -287,9 +290,9 @@ static const u32 k1dc_sites[28][2] = {
 
 static void test_disjoint(void)
 {
-    const struct rl_group *groups[2] = { &rl_memfix, &rl_wide };
+    const struct rl_group *groups[6] = { &rl_memfix, &rl_wide, &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames };
     u32 g, h, i, j;
-    for (g = 0; g < 2; g++) {
+    for (g = 0; g < 6; g++) {
         for (i = 0; i < groups[g]->count; i++) {
             const struct rl_site *a = &groups[g]->sites[i];
             u32 first = a->va >> 12;
@@ -299,7 +302,7 @@ static void test_disjoint(void)
                 u32 other_last = (k1dc_sites[j][0] + k1dc_sites[j][1] - 1) >> 12;
                 CHECK("no page shared with the graphics fix", last < other_first || first > other_last);
             }
-            for (h = 0; h < 2; h++) {
+            for (h = 0; h < 6; h++) {
                 for (j = 0; j < groups[h]->count; j++) {
                     const struct rl_site *b = &groups[h]->sites[j];
                     if (a != b) {
@@ -311,6 +314,358 @@ static void test_disjoint(void)
     }
 }
 
+static void test_guard_ui(void)
+{
+    u32 strikes = 0;
+    CHECK("died after applying ui: only the scaler goes off", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\nmemfix applied 4/4\r\napplying ui\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 1);
+    CHECK("ui=off on the first line keeps it off", guard("relight-loader 3 strikes=0 ui=off\r\napplying\r\nhealthy\r\n", &strikes) == 0 && ui_off_seen == 1);
+    CHECK("a good start with the scaler leaves it on", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\napplying ui\r\nui applied s=2\r\nhealthy\r\n", &strikes) == 0 && ui_off_seen == 0);
+    CHECK("died before the scaler: an ordinary strike, scaler not blamed", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\n", &strikes) == 1 && strikes == 1 && ui_off_seen == 0);
+    CHECK("ui=off does not appear from text further down", guard("relight-loader 3 strikes=0 ui=on\r\nui=off\r\nhealthy\r\n", &strikes) == 0 && ui_off_seen == 0);
+    CHECK("two earlier strikes still stay off", guard("relight-loader 3 strikes=2 ui=on\r\napplying\r\napplying ui\r\n", &strikes) == 1);
+}
+
+static void test_cfg_ui(void)
+{
+    struct rl_cfg c = parse("enabled=1\nwidth=1920\nheight=1080\nui=2\nuifonts=1\nuirows=1\n");
+    CHECK("cfg ui read", c.ui == 2 && c.uifonts && c.uirows);
+    c = parse("width=3840\nheight=2160\nui=4\n");
+    CHECK("cfg ui 4 at 4K, parts off unless asked", c.ui == 4 && !c.uifonts && !c.uirows);
+    c = parse("width=1920\nheight=1200\nui=4\nuifonts=1\n");
+    CHECK("cfg a scale that does not go with the size is off, and so are its parts", c.ui == 0 && !c.uifonts);
+    c = parse("ui=2\nuifonts=1\n");
+    CHECK("cfg no scale without widescreen", c.ui == 0 && !c.uifonts);
+    c = parse("width=1920\nheight=1080\nui=3\n");
+    CHECK("cfg only 2 and 4", c.ui == 0);
+    c = parse("width=1920\nheight=1080\nui=2x\nuifonts=1\n");
+    CHECK("cfg digits only for ui", c.ui == 0 && !c.uifonts);
+    CHECK("scale for size", rl_scale_for(1920, 1080) == 2 && rl_scale_for(1920, 1200) == 2 && rl_scale_for(3840, 2160) == 4 && rl_scale_for(800, 600) == 0);
+}
+
+static void test_call_sites(void)
+{
+    u8 buf[512];
+    struct rl_patch patches[RL_GROUP_MAX];
+    struct rl_values v;
+    const u32 page = 0x03210000, panel_fn = 0x10001234;
+    u32 used;
+    const struct rl_site *site = &rl_ui.sites[6];
+    const u8 *w = buf;
+
+    memset(&v, 0, sizeof v);
+    v.scale = 2;
+    v.handlers[RL_HANDLER_PANEL] = panel_fn;
+    used = rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches);
+    CHECK("ui group builds: one wrapper of 16 + 7 + 5 bytes", used == 28);
+
+    /* The six centring numbers, times two. */
+    CHECK("640 -> 1280", memcmp(patches[0].bytes, "\x00\x05\x00\x00", 4) == 0 && patches[0].len == 4);
+    CHECK("480 -> 960", memcmp(patches[1].bytes, "\xC0\x03\x00\x00", 4) == 0);
+    CHECK("-640 -> -1280", memcmp(patches[2].bytes, "\x00\xFB\xFF\xFF", 4) == 0 && memcmp(patches[4].bytes, "\x00\xFB\xFF\xFF", 4) == 0);
+    CHECK("-480 -> -960", memcmp(patches[3].bytes, "\x40\xFC\xFF\xFF", 4) == 0 && memcmp(patches[5].bytes, "\x40\xFC\xFF\xFF", 4) == 0);
+
+    /* The wrapper, byte for byte. */
+    {
+        const u8 head[16] = { 0x9C, 0x60, 0xFC, 0x54, 0xB8, 0x34, 0x12, 0x00, 0x10, 0xFF, 0xD0, 0x83, 0xC4, 0x04, 0x61, 0x9D };
+        CHECK("wrapper: save flags and registers, call our function, restore both", memcmp(w, head, 16) == 0);
+        CHECK("wrapper: then the site's own bytes, unchanged", memcmp(w + 16, site->orig, site->orig_len) == 0);
+        CHECK("wrapper: then a jump", w[16 + site->orig_len] == 0xE9);
+        CHECK("wrapper jumps back to just after the site", rel32_target(w + 16 + site->orig_len, page + 16 + site->orig_len) == site->va + site->orig_len);
+        /* The order that matters: popad (61) and popfd (9D) come before the first original byte. */
+        CHECK("original bytes run only after registers and flags are back", w[14] == 0x61 && w[15] == 0x9D && w[16] == site->orig[0]);
+        CHECK("the saved state is popped in the reverse order it was pushed", w[0] == 0x9C && w[1] == 0x60 && w[14] == 0x61 && w[15] == 0x9D);
+        CHECK("the one argument is removed again", w[11] == 0x83 && w[12] == 0xC4 && w[13] == 0x04);
+    }
+    CHECK("site jumps to the wrapper and pads with no-ops", patches[6].len == 7 && patches[6].bytes[0] == 0xE9
+        && rel32_target(patches[6].bytes, site->va) == page && patches[6].bytes[5] == 0x90 && patches[6].bytes[6] == 0x90);
+
+    v.scale = 4;
+    CHECK("builds at 4", rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches) == 28);
+    CHECK("640 -> 2560, -480 -> -1920", memcmp(patches[0].bytes, "\x00\x0A\x00\x00", 4) == 0 && memcmp(patches[3].bytes, "\x80\xF8\xFF\xFF", 4) == 0);
+
+    v.scale = 3;
+    CHECK("a scale other than 2 or 4 builds nothing", rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
+    v.scale = 2;
+    v.handlers[RL_HANDLER_PANEL] = 0;
+    CHECK("no function to call builds nothing", rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
+    v.handlers[RL_HANDLER_PANEL] = panel_fn;
+    CHECK("too small a buffer builds nothing", rl_build_group(&rl_ui, &v, buf, 27, page, patches) == RL_BUILD_FAILED);
+
+    /* Rows: sixteen plain numbers. */
+    CHECK("uirows builds without a buffer", rl_build_group(&rl_uirows, &v, 0, 0, 0, patches) == 0 && rl_uirows.count == 16);
+    CHECK("56 -> 112, 440 -> 880, 25 -> 50", memcmp(patches[0].bytes, "\x70\x00\x00\x00", 4) == 0 && memcmp(patches[9].bytes, "\x70\x03\x00\x00", 4) == 0
+        && memcmp(patches[15].bytes, "\x32\x00\x00\x00", 4) == 0);
+
+    /* The other two call sites replay bytes that read the stack and a segment register. */
+    v.handlers[RL_HANDLER_FONT] = 0x10002000;
+    v.handlers[RL_HANDLER_NAME] = 0x10003000;
+    CHECK("uifonts wrapper", rl_build_group(&rl_uifonts, &v, buf, sizeof buf, page, patches) == 28 && memcmp(buf + 16, "\x8B\x8C\x24\x14\x20\x00\x00", 7) == 0);
+    CHECK("uinames wrapper", rl_build_group(&rl_uinames, &v, buf, sizeof buf, page, patches) == 27 && memcmp(buf + 16, "\x64\xA1\x00\x00\x00\x00", 6) == 0
+        && patches[0].len == 6 && patches[0].bytes[5] == 0x90);
+}
+
+/* ---- A pretend game memory for the scaler: 64 KB that stands for addresses from MEM_BASE up. */
+#define MEM_BASE 0x00700000u
+#define MEM_SIZE 0x10000u
+static u8 mem[MEM_SIZE];
+static u32 unreadable_from, unreadable_to;
+static u32 calls, last_fn, last_control;
+static int last_rect[4];
+static u32 thread_now = 7;
+static int reenter;
+
+u8 *rl_ui_at(u32 address) { return mem + (address - MEM_BASE); }
+int rl_ui_readable(u32 address, u32 len)
+{
+    if (address < MEM_BASE || address + len > MEM_BASE + MEM_SIZE || address + len < address) { return 0; }
+    return !(address < unreadable_to && address + len > unreadable_from);
+}
+u32 rl_ui_thread(void) { return thread_now; }
+static void w32(u32 a, u32 v) { memcpy(mem + (a - MEM_BASE), &v, 4); }
+static u32 r32(u32 a) { u32 v; memcpy(&v, mem + (a - MEM_BASE), 4); return v; }
+static void wf(u32 a, float f) { memcpy(mem + (a - MEM_BASE), &f, 4); }
+static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f; }
+
+#define PANEL 0x00701000u
+#define MANAGER 0x00702000u
+#define LIST 0x00703000u
+#define VTABLE 0x00704000u      /* "data" of the image */
+#define SETEXTENT 0x00700100u   /* "code" of the image */
+#define CONTROL(i) (0x00705000u + (u32)(i) * 0x100)
+#define TEXTURE 0x00708000u
+#define FONT 0x00709000u
+
+void rl_ui_set_extent(u32 function, u32 control, const int rect[4])
+{
+    calls++;
+    last_fn = function;
+    last_control = control;
+    memcpy(last_rect, rect, sizeof last_rect);
+    memcpy(mem + (control + 4 - MEM_BASE), rect, 16);   /* as the game's function would */
+    if (reenter) {
+        struct rl_frame f;
+        memset(&f, 0, sizeof f);
+        f.ecx = PANEL;
+        rl_ui_panel_loaded(&f);                          /* a call from inside must be ignored */
+    }
+}
+
+static void fake_panel(u32 controls)
+{
+    u32 i;
+    memset(mem, 0, sizeof mem);
+    calls = 0;
+    reenter = 0;
+    unreadable_from = unreadable_to = 0;
+    w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
+    w32(PANEL + 0x18, MANAGER); w32(PANEL + 0x20, LIST); w32(PANEL + 0x24, controls);
+    mem[PANEL + 0x44 - MEM_BASE] = 2;
+    mem[MANAGER + 0x6C - MEM_BASE] = 0x80; mem[MANAGER + 0x6D - MEM_BASE] = 0x07;   /* 1920 */
+    mem[MANAGER + 0x6E - MEM_BASE] = 0x38; mem[MANAGER + 0x6F - MEM_BASE] = 0x04;   /* 1080 */
+    w32(VTABLE + 4, SETEXTENT);
+    for (i = 0; i < controls; i++) {
+        w32(LIST + i * 4, CONTROL(i));
+        w32(CONTROL(i), VTABLE);
+        w32(CONTROL(i) + 0x04, 10 + i); w32(CONTROL(i) + 0x08, 20); w32(CONTROL(i) + 0x0C, 100); w32(CONTROL(i) + 0x10, 30);
+        w32(CONTROL(i) + 0x34, PANEL);
+    }
+}
+
+static void start_ui(u32 scale, int fonts)
+{
+    struct rl_ui_config c;
+    struct rl_note drain[RL_RING];
+    c.scale = scale; c.width = 1920; c.height = 1080;
+    c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
+    c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
+    c.fonts = fonts;
+    rl_ui_start(&c);
+    (void)rl_ui_take(drain, RL_RING, 0);
+}
+
+static struct rl_note panel_event(void)
+{
+    struct rl_frame f;
+    struct rl_note n[4];
+    memset(&f, 0, sizeof f);
+    memset(n, 0, sizeof n);
+    f.ecx = PANEL;
+    rl_ui_panel_loaded(&f);
+    (void)rl_ui_take(n, 4, 0);
+    return n[0];
+}
+
+static void test_panels(void)
+{
+    struct rl_note n;
+    u8 before[MEM_SIZE];
+
+    fake_panel(3);
+    start_ui(2, 0);
+    n = panel_event();
+    CHECK("a 640x480 panel is scaled and noted", n.kind == RL_NOTE_SCALED && n.count == 3 && calls == 3);
+    CHECK("each control got its own function and a doubled rectangle", last_fn == SETEXTENT && last_control == CONTROL(2)
+        && last_rect[0] == 24 && last_rect[1] == 40 && last_rect[2] == 200 && last_rect[3] == 60);
+    CHECK("the panel is 1280x960 now", r32(PANEL + 0x0C) == 1280 && r32(PANEL + 0x10) == 960 && r32(PANEL + 0x04) == 0);
+    n = panel_event();
+    CHECK("the same panel is never scaled twice", n.kind == RL_NOTE_LEFT && n.why == RL_WHY_NOT_640 && calls == 3);
+
+    fake_panel(2);
+    start_ui(4, 0);
+    mem[MANAGER + 0x6C - MEM_BASE] = 0x00; mem[MANAGER + 0x6D - MEM_BASE] = 0x0F;   /* the test config says 1920x1080 */
+    n = panel_event();
+    CHECK("not at the configured size: left alone", n.kind == RL_NOTE_LEFT && n.why == RL_WHY_SCREEN && calls == 0);
+
+    /* Every refusal: nothing at all may change. */
+    #define REFUSED(what, setup, reason) do { fake_panel(3); start_ui(2, 0); setup; memcpy(before, mem, sizeof mem); n = panel_event(); \
+        CHECK(what, calls == 0 && memcmp(before, mem, sizeof mem) == 0 && (reason == 0 ? n.kind == 0 : (n.kind == RL_NOTE_LEFT && n.why == reason))); } while (0)
+    REFUSED("not just loaded: ignored without a note", mem[PANEL + 0x44 - MEM_BASE] = 0, 0);
+    REFUSED("an 800x600 panel is left", (w32(PANEL + 0x0C, 800), w32(PANEL + 0x10, 600)), RL_WHY_NOT_640);
+    REFUSED("a panel not at 0,0 is left", w32(PANEL + 0x04, 5), RL_WHY_NOT_640);
+    REFUSED("too many controls", w32(PANEL + 0x24, 5000), RL_WHY_COUNT);
+    REFUSED("an unreadable list", (unreadable_from = LIST, unreadable_to = LIST + 4), RL_WHY_COUNT);
+    REFUSED("an unreadable manager", (unreadable_from = MANAGER, unreadable_to = MANAGER + 0x70), RL_WHY_MEMORY);
+    REFUSED("an unreadable control", (unreadable_from = CONTROL(1), unreadable_to = CONTROL(1) + 4), RL_WHY_MEMORY);
+    REFUSED("a control of another panel", w32(CONTROL(1) + 0x34, PANEL + 0x800), RL_WHY_CONTROL);
+    REFUSED("a function table outside the game", w32(CONTROL(2), 0x12345678), RL_WHY_CONTROL);
+    REFUSED("a function table inside code", w32(CONTROL(2), MEM_BASE + 0x200), RL_WHY_CONTROL);
+    REFUSED("a set-rectangle function outside code", w32(VTABLE + 4, MEM_BASE + 0x2000), RL_WHY_CONTROL);
+    REFUSED("a control wider than the panel", w32(CONTROL(0) + 0x0C, 700), RL_WHY_CONTROL);
+    REFUSED("a control hanging over the edge", (w32(CONTROL(0) + 0x04, 600), w32(CONTROL(0) + 0x0C, 100)), RL_WHY_CONTROL);
+    REFUSED("a negative size", w32(CONTROL(1) + 0x10, 0xFFFFFFF0u), RL_WHY_CONTROL);
+    REFUSED("an unreadable panel: ignored", (unreadable_from = PANEL, unreadable_to = PANEL + 4), 0);
+    #undef REFUSED
+
+    fake_panel(3);
+    start_ui(2, 0);
+    w32(LIST + 4, 0);
+    n = panel_event();
+    CHECK("an empty slot in the list is skipped", n.kind == RL_NOTE_SCALED && n.count == 2 && calls == 2);
+
+    fake_panel(2);
+    start_ui(2, 0);
+    reenter = 1;
+    n = panel_event();
+    CHECK("a call from inside the game's function is ignored", n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(0) + 0x0C) == 200);
+
+    fake_panel(1);
+    start_ui(2, 0);
+    (void)panel_event();
+    fake_panel(1);
+    thread_now = 8;
+    n = panel_event();
+    CHECK("another thread is ignored", calls == 0 && n.kind == 0);
+    thread_now = 7;
+
+    fake_panel(1);
+    rl_ui_stop();
+    n = panel_event();
+    CHECK("nothing happens before start or after stop", calls == 0 && n.kind == 0);
+    start_ui(3, 0);
+    n = panel_event();
+    CHECK("nothing happens with a scale other than 2 or 4", calls == 0 && n.kind == 0);
+}
+
+static struct rl_note font_event(void)
+{
+    struct rl_frame f;
+    struct rl_note n[4];
+    memset(&f, 0, sizeof f);
+    memset(n, 0, sizeof n);
+    f.edi = TEXTURE;
+    rl_ui_font_loaded(&f);
+    (void)rl_ui_take(n, 4, 0);
+    return n[0];
+}
+
+static void fake_font(const char *name, u32 name_offset)
+{
+    memset(mem, 0, sizeof mem);
+    unreadable_from = unreadable_to = 0;
+    w32(TEXTURE + 0x38, FONT);
+    memcpy(mem + (TEXTURE + name_offset - MEM_BASE), name, strlen(name) > 16 ? 16 : strlen(name));
+    w32(FONT, 256);
+    wf(FONT + 0x04, 0.16f); wf(FONT + 0x08, 0.13f); wf(FONT + 0x0C, 2.56f); wf(FONT + 0x10, 0.0f); wf(FONT + 0x14, -0.01f);
+}
+
+static void test_fonts(void)
+{
+    struct rl_note n;
+    u8 before[MEM_SIZE];
+
+    fake_font("fnt_d16x16b", 0x98);
+    start_ui(2, 1);
+    n = font_event();
+    CHECK("a font is doubled exactly", n.kind == RL_NOTE_FONT && rf(FONT + 0x04) == 0.32f && rf(FONT + 0x08) == 0.26f && rf(FONT + 0x0C) == 5.12f);
+    CHECK("zero stays zero, a negative spacing keeps its sign", rf(FONT + 0x10) == 0.0f && rf(FONT + 0x14) == -0.02f);
+    CHECK("the name is noted", strcmp(n.name, "fnt_d16x16b") == 0);
+    CHECK("the character count is not touched", r32(FONT) == 256);
+    n = font_event();
+    CHECK("the same font is never scaled twice", n.kind == 0 && rf(FONT + 0x04) == 0.32f);
+
+    fake_font("DialogFont16x16", 0x78);
+    start_ui(4, 1);
+    n = font_event();
+    CHECK("times four, name found at the other documented place, any letter case", n.kind == RL_NOTE_FONT && rf(FONT + 0x04) == 0.64f && rf(FONT + 0x0C) == 10.24f);
+
+    #define UNTOUCHED(what, setup) do { fake_font("fnt_d16x16b", 0x98); start_ui(2, 1); setup; memcpy(before, mem, sizeof mem); n = font_event(); \
+        CHECK(what, n.kind == 0 && memcmp(before, mem, sizeof mem) == 0); } while (0)
+    UNTOUCHED("the credits fonts are left alone", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "fnt_creditsa\0", 13));
+    UNTOUCHED("a texture that is not a font", w32(TEXTURE + 0x38, 0));
+    UNTOUCHED("a name that is not a font's", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "lbl_mapbg\0\0\0", 12));
+    UNTOUCHED("a name that is not text", (mem[TEXTURE + 0x98 - MEM_BASE] = 0x07, mem[TEXTURE + 0x99 - MEM_BASE] = 0xFF));
+    UNTOUCHED("unreadable measurements", (unreadable_from = FONT, unreadable_to = FONT + 4));
+    UNTOUCHED("a height of zero", wf(FONT + 0x04, 0.0f));
+    UNTOUCHED("a negative height", wf(FONT + 0x04, -0.16f));
+    UNTOUCHED("an absurdly large height", wf(FONT + 0x04, 500.0f));
+    UNTOUCHED("a measurement that is not a number", w32(FONT + 0x0C, 0x7FC00000u));
+    UNTOUCHED("a measurement that is infinite", w32(FONT + 0x10, 0x7F800000u));
+    UNTOUCHED("a measurement too small to double safely", w32(FONT + 0x14, 0x00000001u));
+    #undef UNTOUCHED
+
+    fake_font("fnt_d16x16b", 0x98);
+    start_ui(2, 0);
+    n = font_event();
+    CHECK("fonts are left alone when that part is switched off", n.kind == 0 && rf(FONT + 0x04) == 0.16f);
+}
+
+static void test_ring(void)
+{
+    struct rl_note n[RL_RING + 8];
+    u32 i, dropped = 0;
+    fake_panel(0);
+    start_ui(2, 0);
+    w32(PANEL + 0x0C, 800);
+    for (i = 0; i < RL_RING + 20; i++) {
+        struct rl_frame f;
+        memset(&f, 0, sizeof f);
+        f.ecx = PANEL;
+        rl_ui_panel_loaded(&f);
+    }
+    CHECK("a full ring drops new notes and counts them", rl_ui_take(n, RL_RING + 8, &dropped) == RL_RING && dropped >= 20);
+    CHECK("an empty ring gives nothing", rl_ui_take(n, 8, 0) == 0);
+}
+
+static void test_layout_names(void)
+{
+    struct { struct rl_frame f; u32 stack[2]; } s;
+    struct rl_note n[2];
+    fake_panel(0);
+    start_ui(2, 0);
+    memset(&s, 0, sizeof s);
+    memcpy(mem + 0x9000, "inventory", 10);
+    s.f.ecx = PANEL;
+    s.stack[1] = MEM_BASE + 0x9000;
+    rl_ui_layout_started(&s.f);
+    CHECK("a layout's name is noted", rl_ui_take(n, 2, 0) == 1 && n[0].kind == RL_NOTE_LAYOUT && strcmp(n[0].name, "inventory") == 0 && n[0].object == PANEL);
+    memset(mem + 0x9000, 'a', 32);
+    rl_ui_layout_started(&s.f);
+    CHECK("a name without an end is cut at sixteen characters", rl_ui_take(n, 2, 0) == 1 && strlen(n[0].name) == 16);
+    s.stack[1] = 0x12345678;
+    rl_ui_layout_started(&s.f);
+    CHECK("an unreadable name is ignored", rl_ui_take(n, 2, 0) == 0);
+}
+
 int main(int argc, char **argv)
 {
     test_sha256();
@@ -320,6 +675,13 @@ int main(int argc, char **argv)
     test_wide();
     test_imports();
     test_guard();
+    test_guard_ui();
+    test_cfg_ui();
+    test_call_sites();
+    test_panels();
+    test_fonts();
+    test_ring();
+    test_layout_names();
     test_disjoint();
     if (argc > 1) {
         test_sha256_of_file(argv[1]);

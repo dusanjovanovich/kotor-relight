@@ -11,7 +11,9 @@
  *   then a clean start   try again
  *   two in a row         stay off until `relight install` is run, which removes the log
  *
- * A crash after the first half minute is not caught by this. */
+ * A crash after the first half minute is not caught by this.
+ *
+ * The interface scaler has its own, stricter rule: see rl_guard. */
 #include "rl.h"
 
 static int has_line(const char *text, u32 len, const char *line)
@@ -30,7 +32,7 @@ static int has_line(const char *text, u32 len, const char *line)
     return 0;
 }
 
-int rl_guard(const char *previous_log, u32 len, u32 *strikes)
+int rl_guard(const char *previous_log, u32 len, u32 *strikes, int *ui_off)
 {
     static const char mark[] = "strikes=";
     u32 before = 0, i, j;
@@ -46,6 +48,23 @@ int rl_guard(const char *previous_log, u32 len, u32 *strikes)
         }
     }
     died = has_line(previous_log, len, "applying") && !has_line(previous_log, len, "healthy") && !has_line(previous_log, len, "exit");
+
+    /* The interface scaler is the newest and riskiest part, so it is judged on its own and
+     * more strictly: one start that dies after "applying ui" switches the scaler off, and it
+     * stays off ("ui=off" on the first line carries that forward) until `relight install`
+     * removes the log. Such a start is not held against the rest. */
+    *ui_off = 0;
+    for (i = 0; i + 5 < len && previous_log[i] != '\n'; i++) {
+        if (previous_log[i] == 'u' && previous_log[i + 1] == 'i' && previous_log[i + 2] == '=' && previous_log[i + 3] == 'o'
+            && previous_log[i + 4] == 'f' && previous_log[i + 5] == 'f') {
+            *ui_off = 1;
+        }
+    }
+    if (died && has_line(previous_log, len, "applying ui")) {
+        *ui_off = 1;
+        *strikes = before;
+        return before >= 2;
+    }
     if (died) {
         *strikes = before >= 8 ? 9 : before + 1;
         return 1;

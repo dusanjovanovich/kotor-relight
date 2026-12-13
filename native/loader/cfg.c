@@ -61,6 +61,14 @@ static u32 key_number(const char *line, u32 len, const char *key)
     return digits == 0 ? 0 : value;
 }
 
+u32 rl_scale_for(u32 width, u32 height)
+{
+    if (!rl_size_allowed(width, height)) {
+        return 0;
+    }
+    return width == 3840 ? 4 : 2;
+}
+
 int rl_size_allowed(u32 width, u32 height)
 {
     return (width == 1920 && height == 1080) || (width == 1920 && height == 1200) || (width == 3840 && height == 2160);
@@ -74,6 +82,9 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
     out->memfix = 0;
     out->width = 0;
     out->height = 0;
+    out->ui = 0;
+    out->uifonts = 0;
+    out->uirows = 0;
     while (start < len) {
         u32 end = start;
         u32 n;
@@ -87,6 +98,12 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
             out->k1dc = 1;
         } else if (key_is(text + start, n, "memfix")) {
             out->memfix = 1;
+        } else if (key_is(text + start, n, "uifonts")) {
+            out->uifonts = 1;
+        } else if (key_is(text + start, n, "uirows")) {
+            out->uirows = 1;
+        } else if (n > 3 && text[start] == 'u' && text[start + 1] == 'i' && text[start + 2] == '=') {
+            out->ui = key_number(text + start, n, "ui");
         } else if (n > 6 && text[start] == 'w') {
             out->width = key_number(text + start, n, "width");
         } else if (n > 7 && text[start] == 'h') {
@@ -98,5 +115,11 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
     if (!rl_size_allowed(out->width, out->height)) {
         out->width = 0;
         out->height = 0;
+    }
+    /* The interface scale only counts when it is the one that goes with the size. */
+    if (out->ui == 0 || out->ui != rl_scale_for(out->width, out->height)) {
+        out->ui = 0;
+        out->uifonts = 0;
+        out->uirows = 0;
     }
 }

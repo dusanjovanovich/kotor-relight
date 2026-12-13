@@ -44,10 +44,10 @@ static const u8 r4[] = {
 };
 
 static const struct rl_site memfix_sites[] = {
-    { 0x0041FEB5, RL_STUB, sizeof o1, sizeof r1, o1, r1, { { 0, 0 }, { 0, 0 } } },
-    { 0x0046BE64, RL_STUB, sizeof o2, sizeof r2, o2, r2, { { 0, 0 }, { 0, 0 } } },
-    { 0x004A847C, RL_STUB, sizeof o3, sizeof r3, o3, r3, { { 0, 0 }, { 0, 0 } } },
-    { 0x004A8380, RL_STUB, sizeof o4, sizeof r4, o4, r4, { { 0, 0 }, { 0, 0 } } },
+    { 0x0041FEB5, RL_STUB, sizeof o1, sizeof r1, o1, r1, { { 0, 0 }, { 0, 0 } }, 0 },
+    { 0x0046BE64, RL_STUB, sizeof o2, sizeof r2, o2, r2, { { 0, 0 }, { 0, 0 } }, 0 },
+    { 0x004A847C, RL_STUB, sizeof o3, sizeof r3, o3, r3, { { 0, 0 }, { 0, 0 } }, 0 },
+    { 0x004A8380, RL_STUB, sizeof o4, sizeof r4, o4, r4, { { 0, 0 }, { 0, 0 } }, 0 },
 };
 const struct rl_group rl_memfix = { "memfix", memfix_sites, 4 };
 
@@ -66,9 +66,80 @@ const struct rl_group rl_memfix = { "memfix", memfix_sites, 4 };
  * Forum's UniWS notes and by KMRP's reverse-engineering notes; the patch here is our own.) */
 static const u8 ov[] = { 0x3D, 0x20, 0x03, 0x00, 0x00, 0x75, 0x12, 0x81, 0x7C, 0x24, 0x08, 0x58, 0x02, 0x00, 0x00 };
 static const struct rl_site wide_sites[] = {
-    { 0x005F0C64, RL_INPLACE, sizeof ov, sizeof ov, ov, ov, { { RL_FIX_WIDTH, 1 }, { RL_FIX_HEIGHT, 11 } } },
+    { 0x005F0C64, RL_INPLACE, sizeof ov, sizeof ov, ov, ov, { { RL_FIX_WIDTH, 1 }, { RL_FIX_HEIGHT, 11 } }, 0 },
 };
 const struct rl_group rl_wide = { "wide", wide_sites, 1 };
+
+/* The interface ("ui", "uifonts", "uirows", "uinames"). First wave; see docs/adr/0014.
+ *
+ * The game's menus are laid out for a 640x480 screen and drawn in the middle of a larger one.
+ * Relight enlarges them by a whole number s (2 or 4):
+ *
+ *   - when a panel has finished loading (StopLoadFromLayout, 0x0040B8F0), our function gives
+ *     every control of a 640x480 panel a rectangle s times larger, through the control's own
+ *     "set rectangle" function, so each control lays out its own parts;
+ *   - the six numbers by which the game centres a 640x480 block (and maps the mouse back into
+ *     it) become 640s and 480s;
+ *   - when a font's settings have been read (0x00422CC1), our function multiplies its five
+ *     measurements by s;
+ *   - a handful of row heights and popup limits that live in the game's code, not in its layout
+ *     files, are multiplied by s.
+ *
+ * Addresses, original bytes and structure offsets are from KMRP's reverse-engineering notes
+ * (GPL-3, RaymanGT) and the macOS widescreen patch in KotOR Patch Manager (MIT; FTD, RaymanGT,
+ * J, Vriff). The code is our own. None of it has been run in the game. */
+#define NOFIX { { 0, 0 }, { 0, 0 } }
+#define SCALED { { RL_FIX_SCALE, 0 }, { 0, 0 } }
+
+static const u8 p640[] = { 0x80, 0x02, 0x00, 0x00 };    /*  640 */
+static const u8 p480[] = { 0xE0, 0x01, 0x00, 0x00 };    /*  480 */
+static const u8 n640[] = { 0x80, 0xFD, 0xFF, 0xFF };    /* -640 */
+static const u8 n480[] = { 0x20, 0xFE, 0xFF, 0xFF };    /* -480 */
+static const u8 stop_load[] = { 0x56, 0x8B, 0xF1, 0xF6, 0x46, 0x44, 0x02 };    /* push esi / mov esi,ecx / test byte [esi+44h],2 */
+static const struct rl_site ui_sites[] = {
+    { 0x0040AA65, RL_INPLACE, 4, 4, p640, p640, SCALED, 0 },   /* where a panel is drawn: across */
+    { 0x0040AA85, RL_INPLACE, 4, 4, p480, p480, SCALED, 0 },   /*                         down   */
+    { 0x0040B6C7, RL_INPLACE, 4, 4, n640, n640, SCALED, 0 },   /* which control the mouse is over */
+    { 0x0040B6DA, RL_INPLACE, 4, 4, n480, n480, SCALED, 0 },
+    { 0x0040BA6C, RL_INPLACE, 4, 4, n640, n640, SCALED, 0 },   /* mouse position inside a panel */
+    { 0x0040BA83, RL_INPLACE, 4, 4, n480, n480, SCALED, 0 },
+    { 0x0040B8F0, RL_CALL, sizeof stop_load, 0, stop_load, 0, NOFIX, RL_HANDLER_PANEL },
+};
+const struct rl_group rl_ui = { "ui", ui_sites, 7 };
+
+static const u8 txi_done[] = { 0x8B, 0x8C, 0x24, 0x14, 0x20, 0x00, 0x00 };     /* mov ecx,[esp+2014h] */
+static const struct rl_site uifonts_sites[] = {
+    { 0x00422CC1, RL_CALL, sizeof txi_done, 0, txi_done, 0, NOFIX, RL_HANDLER_FONT },
+};
+const struct rl_group rl_uifonts = { "uifonts", uifonts_sites, 1 };
+
+static const u8 start_load[] = { 0x64, 0xA1, 0x00, 0x00, 0x00, 0x00 };          /* mov eax,fs:[0] */
+static const struct rl_site uinames_sites[] = {
+    { 0x0040A680, RL_CALL, sizeof start_load, 0, start_load, 0, NOFIX, RL_HANDLER_NAME },
+};
+const struct rl_group rl_uinames = { "uinames", uinames_sites, 1 };
+
+static const u8 v56[] = { 56, 0, 0, 0 }, v42[] = { 42, 0, 0, 0 }, v40[] = { 40, 0, 0, 0 }, v440[] = { 0xB8, 0x01, 0, 0 };
+static const u8 v280[] = { 0x18, 0x01, 0, 0 }, v32[] = { 32, 0, 0, 0 }, v25[] = { 25, 0, 0, 0 };
+static const struct rl_site uirows_sites[] = {
+    { 0x006B4FA9, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },     /* item, store and workbench rows */
+    { 0x006B527F, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },
+    { 0x006B55E3, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },
+    { 0x006C265F, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },
+    { 0x006C2A23, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },
+    { 0x006AB8EF, RL_INPLACE, 4, 4, v42, v42, SCALED, 0 },     /* skill rows */
+    { 0x006ACB20, RL_INPLACE, 4, 4, v42, v42, SCALED, 0 },
+    { 0x006CD8D9, RL_INPLACE, 4, 4, v40, v40, SCALED, 0 },     /* power and feat chart rows */
+    { 0x006CDB79, RL_INPLACE, 4, 4, v40, v40, SCALED, 0 },
+    { 0x006256DC, RL_INPLACE, 4, 4, v440, v440, SCALED, 0 },   /* widest a message box grows */
+    { 0x006256F6, RL_INPLACE, 4, 4, v440, v440, SCALED, 0 },
+    { 0x006256E3, RL_INPLACE, 4, 4, v280, v280, SCALED, 0 },   /* tallest */
+    { 0x00625759, RL_INPLACE, 4, 4, v280, v280, SCALED, 0 },
+    { 0x0062540D, RL_INPLACE, 4, 4, v32, v32, SCALED, 0 },     /* message box icon and text inset */
+    { 0x00626F95, RL_INPLACE, 4, 4, v32, v32, SCALED, 0 },
+    { 0x006DE012, RL_INPLACE, 4, 4, v25, v25, SCALED, 0 },     /* check box circle */
+};
+const struct rl_group rl_uirows = { "uirows", uirows_sites, 16 };
 
 int rl_equal(const u8 *a, const u8 *b, u32 len)
 {
@@ -133,10 +204,20 @@ u32 rl_build_group(const struct rl_group *group, const struct rl_values *values,
                     continue;
                 }
                 /* A size is only ever written into the game if it is on the list. */
-                if (values == 0 || !rl_size_allowed(values->width, values->height) || (u32)site->fix[f].offset + 4 > site->repl_len) {
+                if (values == 0 || (u32)site->fix[f].offset + 4 > site->repl_len
+                    || (site->fix[f].kind != RL_FIX_SCALE && !rl_size_allowed(values->width, values->height))) {
                     return RL_BUILD_FAILED;
                 }
-                value = site->fix[f].kind == RL_FIX_WIDTH ? values->width : values->height;
+                if (site->fix[f].kind == RL_FIX_SCALE) {
+                    /* The number that is there, times the scale. Only 2 and 4 are ever used. */
+                    const u8 *was = site->repl + site->fix[f].offset;
+                    if (values->scale != 2 && values->scale != 4) {
+                        return RL_BUILD_FAILED;
+                    }
+                    value = ((u32)was[0] | ((u32)was[1] << 8) | ((u32)was[2] << 16) | ((u32)was[3] << 24)) * values->scale;
+                } else {
+                    value = site->fix[f].kind == RL_FIX_WIDTH ? values->width : values->height;
+                }
                 put32(out[i].bytes + site->fix[f].offset, value);
             }
             out[i].len = site->orig_len;
@@ -150,6 +231,50 @@ u32 rl_build_group(const struct rl_group *group, const struct rl_values *values,
             used += (u32)site->repl_len + 5;
 
             put_jump(out[i].bytes, site->va, stub_va);
+            for (n = 5; n < site->orig_len; n++) {
+                out[i].bytes[n] = 0x90;
+            }
+            out[i].len = site->orig_len;
+        } else if (site->kind == RL_CALL) {
+            /* The wrapper. It saves the flags and every register, calls our function with one
+             * argument (where the saved registers are), restores everything, and only then runs
+             * the site's own instructions, so they see exactly the registers, flags and stack
+             * they would have seen. The call goes through a register because the distance to
+             * our DLL is not known until run time.
+             *
+             *   9C            pushfd
+             *   60            pushad
+             *   FC            cld
+             *   54            push esp          ; the argument: struct rl_frame *
+             *   B8 xx xx xx xx  mov eax, handler
+             *   FF D0         call eax
+             *   83 C4 04      add esp, 4
+             *   61            popad
+             *   9D            popfd
+             *   ...           the site's original bytes
+             *   E9 xx xx xx xx  jmp back to just after the site */
+            u32 at = buf_va + used;
+            u8 *w;
+            u32 handler;
+            if (site->orig_len < 5 || buf == 0 || values == 0 || site->handler >= RL_HANDLER_COUNT
+                || used + RL_WRAPPER_BYTES + site->orig_len + 5 > cap) {
+                return RL_BUILD_FAILED;
+            }
+            handler = values->handlers[site->handler];
+            if (handler == 0) {
+                return RL_BUILD_FAILED;
+            }
+            w = buf + used;
+            w[0] = 0x9C; w[1] = 0x60; w[2] = 0xFC; w[3] = 0x54;
+            w[4] = 0xB8; put32(w + 5, handler);
+            w[9] = 0xFF; w[10] = 0xD0;
+            w[11] = 0x83; w[12] = 0xC4; w[13] = 0x04;
+            w[14] = 0x61; w[15] = 0x9D;
+            rl_copy(w + RL_WRAPPER_BYTES, site->orig, site->orig_len);
+            put_jump(w + RL_WRAPPER_BYTES + site->orig_len, at + RL_WRAPPER_BYTES + site->orig_len, site->va + site->orig_len);
+            used += RL_WRAPPER_BYTES + (u32)site->orig_len + 5;
+
+            put_jump(out[i].bytes, site->va, at);
             for (n = 5; n < site->orig_len; n++) {
                 out[i].bytes[n] = 0x90;
             }

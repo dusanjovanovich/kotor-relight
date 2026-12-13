@@ -29,7 +29,13 @@ struct rl_cfg {
     int memfix;     /* apply the four crash guards */
     u32 width;      /* widescreen: the size the game should accept; 0 = off */
     u32 height;
+    u32 ui;         /* interface scale: 2 or 4; 0 = off. Only with a size that matches it */
+    int uifonts;    /* scale font measurements with the interface */
+    int uirows;     /* scale the row heights kept in the game's code */
 };
+
+/* The interface scale that goes with a screen size: 2 for 1920-wide, 4 for 3840-wide. */
+u32 rl_scale_for(u32 width, u32 height);
 void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out);
 
 /* The sizes the loader will make the game accept. Until the interface is rescaled (M4) the list
@@ -39,10 +45,27 @@ int rl_size_allowed(u32 width, u32 height);
 /* ---- Patch sites: where, what must be there now, and what goes there instead. */
 #define RL_STUB 0       /* a jump to new code kept elsewhere, which ends by jumping back */
 #define RL_INPLACE 1    /* same-length bytes written over the site */
+#define RL_CALL 2       /* a jump to a wrapper that calls one of our C functions, then runs the
+                           site's original bytes and jumps back (see rl_frame) */
 
 #define RL_FIX_NONE 0
 #define RL_FIX_WIDTH 1  /* a 32-bit little-endian width written at an offset of the new bytes */
 #define RL_FIX_HEIGHT 2
+#define RL_FIX_SCALE 3  /* the 32-bit number already there, multiplied by the interface scale */
+
+/* Which of our functions a call site calls. */
+#define RL_HANDLER_PANEL 0  /* a panel has finished loading */
+#define RL_HANDLER_FONT 1   /* a texture's settings have been read */
+#define RL_HANDLER_NAME 2   /* a panel starts loading a layout (logging only) */
+#define RL_HANDLER_COUNT 3
+
+/* What a call-site wrapper hands to our function: the registers as they were at the site, in
+ * the order the processor's "push all" stores them, then the flags. The game's own stack
+ * starts right behind this structure. Our function may read all of it and must change none. */
+struct rl_frame {
+    u32 edi, esi, ebp, esp_unused, ebx, edx, ecx, eax, eflags;
+};
+#define RL_WRAPPER_BYTES 16     /* the wrapper's own instructions, before the replayed bytes */
 
 struct rl_fix {
     u8 kind;
@@ -55,8 +78,9 @@ struct rl_site {
     u8 orig_len;        /* bytes at the site (stub: >= 5) */
     u8 repl_len;        /* bytes of the new code (in place: == orig_len) */
     const u8 *orig;     /* what the site must hold before we touch it */
-    const u8 *repl;     /* the new bytes (stub: position-independent code) */
+    const u8 *repl;     /* the new bytes (stub: position-independent code; call: unused) */
     struct rl_fix fix[2];
+    u8 handler;         /* call: which of our functions (RL_HANDLER_*) */
 };
 
 /* A group is applied together or not at all. */
@@ -66,13 +90,19 @@ struct rl_group {
     u32 count;
 };
 #define RL_SITE_MAX 16          /* longest site, in bytes */
-#define RL_GROUP_MAX 12         /* most sites in one group */
+#define RL_GROUP_MAX 24         /* most sites in one group */
 extern const struct rl_group rl_memfix;
 extern const struct rl_group rl_wide;
+extern const struct rl_group rl_ui;         /* menus: centring numbers and the panel-loaded call */
+extern const struct rl_group rl_uifonts;    /* text: the font-settings call */
+extern const struct rl_group rl_uirows;     /* row heights and popup limits kept in the game's code */
+extern const struct rl_group rl_uinames;    /* logging only: which layout a panel loads */
 
 struct rl_values {
     u32 width;
     u32 height;
+    u32 scale;                          /* interface scale: 2 or 4; 0 = none */
+    u32 handlers[RL_HANDLER_COUNT];     /* where our functions are in memory */
 };
 
 /* What is written over one site. */
@@ -94,8 +124,9 @@ u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char 
 
 /* ---- Crash guard: what the previous start's log says about how that start ended.
  * strikes counts starts in a row that began applying and never reported "healthy" or "exit".
- * Returns 1 when this start should apply nothing. */
-int rl_guard(const char *previous_log, u32 len, u32 *strikes);
+ * Returns 1 when this start should apply nothing. ui_off is set when the interface scaler is
+ * to stay off: a start that died after "applying ui" counts against the scaler alone. */
+int rl_guard(const char *previous_log, u32 len, u32 *strikes, int *ui_off);
 
 int rl_equal(const u8 *a, const u8 *b, u32 len);
 void rl_copy(u8 *to, const u8 *from, u32 len);
