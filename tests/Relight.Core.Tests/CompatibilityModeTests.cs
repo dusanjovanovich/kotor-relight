@@ -175,6 +175,29 @@ public class CompatibilityModeTests
     }
 
     [Fact]
+    public void A_record_of_a_game_at_the_top_of_a_drive_is_believed()
+    {
+        // --game-dir E:\ is allowed. Trimming the separator off "E:\" gives "E:", and "E:" + "swkotor.exe" is
+        // "E:swkotor.exe" (relative to that drive's current folder), never E:\swkotor.exe: every record with a
+        // registry change was called damaged (final M5e differential F2). The same holds for "/" on this disk.
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ WINXPSP3" });
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        var top = OperatingSystem.IsWindows() ? @"E:\" : "/";
+        var exe = game.Files.Path.Combine(top, "swkotor.exe");
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        var moved = journal with
+        {
+            GamePath = top,
+            Ops = [.. journal.Ops.Select(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved ? o with { Target = exe } : o)],
+        };
+
+        rig.Journals.Write(moved);
+
+        Assert.Equal(exe, rig.Journals.Read(top)!.Ops.First(o => o.Kind == OpKind.RegistryTokenRemoved).Target);
+    }
+
+    [Fact]
     public void A_mode_for_all_users_is_only_warned_about_and_never_written()
     {
         var game = FakeGame.Create();

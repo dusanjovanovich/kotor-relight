@@ -93,6 +93,8 @@ steps; their tags are never pushed.
 - `uninstall` and `restore` leave an older Windows mode Relight took off (`WINXPSP3`) off when
   another Windows version was chosen for the game since (`WIN7RTM`), and say so in the plan and
   the report; before, both ended up in the value, contradicting each other.
+- A record of a game folder at the top of a drive (`--game-dir E:\`) with a compatibility step
+  is believed again; before, every command called it damaged.
 - `relight report` reads only the last 4 MB of a long log (a graphics fix log of hundreds of
   megabytes could end it with exit 70, out of memory), and a cut file starts at a line.
 - Two Relight commands in quick succession with a scanner holding the first one's lock file no

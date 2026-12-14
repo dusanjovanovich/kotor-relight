@@ -201,6 +201,8 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
 
         // A null change, or one without a target or the value Relight set, cannot be undone safely: the record
         // is damaged, and saying so leads to 'uninstall --forget-record' (finding H-C4).
+        // Combined with the folder as given, not the trimmed one: "E:" + "swkotor.exe" is "E:swkotor.exe" (final M5e F2).
+        var exe = files.Path.GetFullPath(files.Path.Combine(files.Path.GetFullPath(gamePath), profiles.Profile.ExeName));
         foreach (var op in journal.Ops)
         {
             if (op is null || op.Target is null || op.After is null)
@@ -213,7 +215,7 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             static bool Plain(string? name) => !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(['\r', '\n', ']', '=']) < 0;
             static bool OneLine(string? value) => value is null || value.IndexOfAny(['\r', '\n']) < 0;
             // A registry change names the value of the game's own exe, exactly: nothing else in the folder (M5e A3).
-            bool TheExe(string target) => target.IndexOf('\0', StringComparison.Ordinal) < 0 && string.Equals(files.Path.GetFullPath(target), files.Path.Combine(game, profiles.Profile.ExeName), StringComparison.OrdinalIgnoreCase);
+            bool TheExe(string target) => target.IndexOf('\0', StringComparison.Ordinal) < 0 && string.Equals(files.Path.GetFullPath(target), exe, StringComparison.OrdinalIgnoreCase);
             var ok = op.Kind switch
             {
                 OpKind.File => GameFiles.Installed.Contains(op.Target) && Fingerprint(op.After) && (op.Before is null || Fingerprint(op.Before)) && (op.Prior is null || Fingerprint(op.Prior)),
