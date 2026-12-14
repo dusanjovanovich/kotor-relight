@@ -334,9 +334,12 @@ static const u32 k1dc_sites[28][2] = {
 
 static void test_disjoint(void)
 {
-    const struct rl_group *groups[8] = { &rl_memfix, &rl_wide, &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames, &rl_uiwrap, &rl_savefix };
+    /* rl_hud (the HUD pinning, active since 1.0.0-rc.9) shares its one site with rl_ui's panel
+     * call; the two are never applied together, so it is checked against the graphics fix's
+     * pages here and not against rl_ui (the test below says they are the same place). */
+    const struct rl_group *groups[9] = { &rl_memfix, &rl_wide, &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames, &rl_uiwrap, &rl_savefix, &rl_hud };
     u32 g, h, i, j;
-    for (g = 0; g < 8; g++) {
+    for (g = 0; g < 9; g++) {
         for (i = 0; i < groups[g]->count; i++) {
             const struct rl_site *a = &groups[g]->sites[i];
             u32 first = a->va >> 12;
@@ -349,7 +352,7 @@ static void test_disjoint(void)
             for (h = 0; h < 8; h++) {
                 for (j = 0; j < groups[h]->count; j++) {
                     const struct rl_site *b = &groups[h]->sites[j];
-                    if (a != b) {
+                    if (a != b && !(g == 8 && h == 2 && j == 6)) {
                         CHECK("our sites do not overlap each other", a->va + a->orig_len <= b->va || b->va + b->orig_len <= a->va);
                     }
                 }
@@ -567,6 +570,23 @@ static void test_call_sites(void)
 
     v.scale = 3;
     CHECK("a scale other than 2 or 4 builds nothing", rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
+
+    /* The HUD pinning's group (active since 1.0.0-rc.9): the same panel-loaded call alone, built
+     * with scale 1 as interface.c's apply_hud does. It has no number to scale, so the scale does
+     * not stop it (test review T5: this group was built by no test). */
+    v.scale = 1;
+    CHECK("the hud group is the panel-loaded call of the ui group, alone",
+        rl_hud.count == 1 && rl_hud.sites[0].va == site->va && rl_hud.sites[0].kind == site->kind && rl_hud.sites[0].handler == RL_HANDLER_PANEL
+        && rl_hud.sites[0].orig_len == site->orig_len && memcmp(rl_hud.sites[0].orig, site->orig, site->orig_len) == 0);
+    memset(buf, 0xCC, sizeof buf);
+    CHECK("the hud group builds at scale 1: one wrapper", rl_build_group(&rl_hud, &v, buf, sizeof buf, page, patches) == 28);
+    CHECK("... that calls our panel function and replays the site's bytes", buf[0] == 0x9C && buf[4] == 0xB8 && buf[5] == 0x34 && buf[6] == 0x12 && buf[8] == 0x10
+        && memcmp(buf + 16, site->orig, site->orig_len) == 0 && rel32_target(buf + 16 + site->orig_len, page + 16 + site->orig_len) == site->va + site->orig_len);
+    CHECK("... and the site jumps to it", patches[0].len == 7 && patches[0].bytes[0] == 0xE9 && rel32_target(patches[0].bytes, site->va) == page);
+    v.handlers[RL_HANDLER_PANEL] = 0;
+    CHECK("the hud group without a function to call builds nothing", rl_build_group(&rl_hud, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
+    v.handlers[RL_HANDLER_PANEL] = panel_fn;
+    v.scale = 3;
     v.scale = 2;
     v.handlers[RL_HANDLER_PANEL] = 0;
     CHECK("no function to call builds nothing", rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
@@ -2194,7 +2214,13 @@ static void test_hud(void)
         moves += notes[i].kind == RL_NOTE_HUD_CONTROL;
     }
     CHECK("each moved control is noted", moves == 5);
-    CHECK("a note says where a control came from and went", notes[1].kind == RL_NOTE_HUD_CONTROL || notes[2].kind == RL_NOTE_HUD_CONTROL);
+    {
+        u32 found_note = 0;
+        for (i = 0; i < n; i++) {
+            found_note += notes[i].kind == RL_NOTE_HUD_CONTROL && notes[i].rect[0] == 700 && notes[i].rect[1] == 10 && notes[i].rect[2] == 1820 && notes[i].rect[3] == 10;
+        }
+        CHECK("a note says where a control came from and went: 700,10 -> 1820,10", found_note == 1);
+    }
 
     /* Loaded again (a second call for the same panel): nothing changes. */
     {
