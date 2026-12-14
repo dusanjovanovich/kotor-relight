@@ -1,6 +1,7 @@
 /* Unit tests for the loader's portable parts, compiled and run on the build machine by
  * eng/native.ps1. The Windows-only part (loader.c) is not included here. */
 #include <dirent.h>
+#include <pthread.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -715,13 +716,30 @@ static int last_rect[4];
 static u32 thread_now = 7;
 static int reenter;
 
+/* Two threads at once (test_ui_two_threads): each worker thread has its own number; the main
+ * thread is thread_now. With race_meet on, a worker waits inside rl_ui_thread until the other one
+ * is there too, so that both go on to claim the hooks in the same instant. A hook asks whether
+ * memory is readable only after it got in: that is where a worker is seen to be inside. */
+static _Thread_local u32 thread_self;
+static volatile u32 race_meet, race_met, race_inside[2];
+
 u8 *rl_ui_at(u32 address) { return mem + (address - MEM_BASE); }
 int rl_ui_readable(u32 address, u32 len)
 {
+    if (thread_self != 0) { race_inside[thread_self - 1] = 1; }
     if (address < MEM_BASE || address + len > MEM_BASE + MEM_SIZE || address + len < address) { return 0; }
     return !(address < unreadable_to && address + len > unreadable_from);
 }
-u32 rl_ui_thread(void) { return thread_now; }
+u32 rl_ui_thread(void)
+{
+    u32 spins = 0;
+    if (thread_self == 0) { return thread_now; }
+    if (race_meet) {
+        (void)__sync_fetch_and_add(&race_met, 1);
+        while (race_met < 2 && ++spins < 2000000u) { }    /* never for ever: the other thread may not come */
+    }
+    return thread_self;
+}
 static void w32(u32 a, u32 v) { memcpy(mem + (a - MEM_BASE), &v, 4); }
 static u32 r32(u32 a) { u32 v; memcpy(&v, mem + (a - MEM_BASE), 4); return v; }
 static void wf(u32 a, float f) { memcpy(mem + (a - MEM_BASE), &f, 4); }
@@ -1054,6 +1072,64 @@ static void test_layout_names(void)
     s.stack[1] = 0x12345678;
     rl_ui_layout_started(&s.f);
     CHECK("an unreadable name is ignored", rl_ui_take(n, 2, 0) == 0);
+}
+
+/* H-N17 (c): the first two calls of a hook arrive on two threads in the same instant. Exactly one
+ * thread may become the owner and get in; with a check followed by a set, both could. */
+static volatile u32 race_round, race_done[2], race_stop;
+
+static void *race_worker(void *arg)
+{
+    u32 me = (u32)(size_t)arg, seen = 0;
+    struct { struct rl_frame f; u32 stack[2]; } s;
+    thread_self = me;
+    memset(&s, 0, sizeof s);
+    s.f.ecx = PANEL;
+    s.stack[1] = MEM_BASE + 0x9000;
+    for (;;) {
+        while (race_round == seen && !race_stop) { }
+        if (race_stop) {
+            return 0;
+        }
+        seen = race_round;
+        rl_ui_layout_started(&s.f);
+        race_done[me - 1] = seen;
+    }
+}
+
+static void test_ui_two_threads(void)
+{
+    pthread_t workers[2];
+    u32 round, both = 0, none = 0, rounds = 20000;
+    fake_panel(0);
+    memcpy(mem + 0x9000, "inventory", 10);
+    race_stop = 0;
+    race_round = 0;
+    race_done[0] = race_done[1] = 0;
+    race_meet = 1;
+    if (pthread_create(&workers[0], 0, race_worker, (void *)(size_t)1) != 0 || pthread_create(&workers[1], 0, race_worker, (void *)(size_t)2) != 0) {
+        CHECK("two threads could be started", 0);
+        return;
+    }
+    for (round = 1; round <= rounds; round++) {
+        start_ui(2, 0);     /* nobody owns the hooks; the ring is emptied */
+        race_inside[0] = race_inside[1] = 0;
+        race_met = 0;
+        race_round = round;
+        while (race_done[0] != round || race_done[1] != round) { }
+        both += race_inside[0] && race_inside[1];
+        none += !race_inside[0] && !race_inside[1];
+    }
+    race_stop = 1;
+    pthread_join(workers[0], 0);
+    pthread_join(workers[1], 0);
+    race_meet = 0;
+    if (both != 0 || none != 0) {
+        printf("  two threads: both in %u times, neither %u times, of %u rounds\n", both, none, rounds);
+    }
+    CHECK("two first callers at once: never both in", both == 0);
+    CHECK("two first callers at once: always one in", none == 0);
+    rl_ui_stop();
 }
 
 /* ---- The text line-breaker fix: one stub. Its inner jumps are checked by working out where they land. */
@@ -1716,6 +1792,8 @@ static const void *driver_last_string;
 static int driver_last_len;
 static u32 driver_error_seen;
 static int getproc_has_no_wgl;          /* 1: the GL module answers 0 for wglGetProcAddress */
+static int getproc_other_answers;       /* 1: the GL module answers with other addresses for the two names (a reloaded GL) */
+static rl_uptr RL_GLAPI fake_wgl_other(const char *name) { (void)name; return 0; }
 static int driver_parses = 1;           /* 0: only note what came (for pass-through checks) */
 static int driver_nested;               /* 1: call the wrapper again from inside, once */
 static rl_progstr_fn nested_target;
@@ -1781,10 +1859,10 @@ static rl_uptr RL_GLAPI fake_getproc(rl_uptr module, const char *name)
         return (rl_uptr)fake_get_integerv;
     }
     if (module == FAKE_GL_MODULE && strcmp(name, "wglGetProcAddress") == 0 && !getproc_has_no_wgl) {
-        return (rl_uptr)fake_wgl;
+        return getproc_other_answers ? (rl_uptr)fake_wgl_other : (rl_uptr)fake_wgl;
     }
     if (module == FAKE_GL_MODULE && strcmp(name, "glProgramStringARB") == 0) {
-        return (rl_uptr)fake_progstr_export;
+        return getproc_other_answers ? (rl_uptr)fake_progstr_b : (rl_uptr)fake_progstr_export;
     }
     if (module == FAKE_KERNEL32 && strcmp(name, "SetThreadDescription") == 0) {
         return FAKE_THREAD_DESCRIPTION;
@@ -1908,6 +1986,19 @@ static void test_image_size(void)
         (void)rl_image_size(copy, cut);     /* never reads past what it is told (address checker) */
         free(copy);
     }
+}
+
+/* One of two threads that call the wrapper at the same time with something that is passed on
+ * unchanged (a vertex program): each call raises two counts. */
+#define COUNT_CALLS 200000u
+static void *count_worker(void *arg)
+{
+    rl_progstr_fn f = (rl_progstr_fn)(size_t)arg;
+    u32 i;
+    for (i = 0; i < COUNT_CALLS; i++) {
+        f(0x8620u, RL_GL_PROGRAM_ASCII, 3, "abc");
+    }
+    return 0;
 }
 
 static void test_glwrap_e2e(void)
@@ -2062,6 +2153,55 @@ static void test_glwrap_e2e(void)
             CHECK("a failing wglGetProcAddress is not wrapped: the fallback is", g != 0 && g != fake_progstr_export);
             CHECK("the fallback's programs are read exactly", asi_compile_all(g, 5) == 0 && driver_calls[2] == 5);
         }
+    }
+
+    /* M5g/R5: a later lookup that answers with another address than the first (GL loaded again) is
+     * not wrapped: the fix gets the driver's own function, and the count says so. */
+    fake_world_reset();
+    fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+    rl_glwrap_install(image, size);
+    slot = (rl_getproc_fn)fake_slots[ASI_GETPROC_SLOT / 4];
+    CHECK("the first lookups are wrapped", slot(FAKE_GL_MODULE, "wglGetProcAddress") != (rl_uptr)fake_wgl
+        && slot(FAKE_GL_MODULE, "glProgramStringARB") != (rl_uptr)fake_progstr_export);
+    rl_glwrap_counts_now(&n);
+    CHECK("... two handed, none declined", n.handed == 2 && n.declined == 0);
+    CHECK("the same answers again are wrapped again", slot(FAKE_GL_MODULE, "wglGetProcAddress") != (rl_uptr)fake_wgl);
+    rl_glwrap_counts_now(&n);
+    CHECK("... three handed, none declined", n.handed == 3 && n.declined == 0);
+    getproc_other_answers = 1;
+    CHECK("another wglGetProcAddress than the first comes back as it is", slot(FAKE_GL_MODULE, "wglGetProcAddress") == (rl_uptr)fake_wgl_other);
+    rl_glwrap_counts_now(&n);
+    CHECK("... and is counted as declined", n.handed == 3 && n.declined == 1);
+    CHECK("another glProgramStringARB than the first comes back as it is", slot(FAKE_GL_MODULE, "glProgramStringARB") == (rl_uptr)fake_progstr_b);
+    rl_glwrap_counts_now(&n);
+    CHECK("... and is counted too", n.handed == 3 && n.declined == 2);
+    CHECK("other names and failures are not 'declined'", slot(FAKE_GL_MODULE, "glGetIntegerv") == (rl_uptr)fake_get_integerv
+        && slot(FAKE_GL_MODULE, "glNoSuchThing") == 0);
+    rl_glwrap_counts_now(&n);
+    CHECK("... the count stays", n.declined == 2);
+    getproc_other_answers = 0;
+    rl_glwrap_install(image, size);     /* already in: nothing is reset by a second install */
+
+    /* M5g/R4: the counts are raised from the game's threads; two at once lose none. */
+    fake_world_reset();
+    fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+    rl_glwrap_install(image, size);
+    {
+        pthread_t workers[2];
+        struct rl_glwrap_counts before, after;
+        f = asi_lookup_progstr();
+        driver_parses = 0;
+        rl_glwrap_counts_now(&before);
+        if (pthread_create(&workers[0], 0, count_worker, (void *)(size_t)f) == 0 && pthread_create(&workers[1], 0, count_worker, (void *)(size_t)f) == 0) {
+            pthread_join(workers[0], 0);
+            pthread_join(workers[1], 0);
+        }
+        rl_glwrap_counts_now(&after);
+        if (after.calls - before.calls != 2 * COUNT_CALLS || after.passed - before.passed != 2 * COUNT_CALLS) {
+            printf("  two threads: calls=%u passed=%u of %u\n", after.calls - before.calls, after.passed - before.passed, 2 * COUNT_CALLS);
+        }
+        CHECK("two threads calling at once: every call counted", after.calls - before.calls == 2 * COUNT_CALLS && after.passed - before.passed == 2 * COUNT_CALLS);
+        driver_parses = 1;
     }
 
     /* A GL module without wglGetProcAddress (a fresh start, nothing kept yet): 0 back, never a
@@ -2463,6 +2603,7 @@ int main(int argc, char **argv)
     test_fonts();
     test_ring();
     test_layout_names();
+    test_ui_two_threads();
     test_hud();
     test_hud_shape();
     test_disjoint();

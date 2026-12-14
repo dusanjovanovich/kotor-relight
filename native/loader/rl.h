@@ -19,6 +19,23 @@ void _ReadWriteBarrier(void);
 #define RL_BARRIER() __asm__ __volatile__("" : : : "memory")
 #endif
 
+/* Two steps that are one processor instruction each, so that two threads can never both win the
+ * first or lose a count in the second (the start gate, the hooks' owner thread in ui.c, the
+ * workaround's copy buffer and counts in glwrap.c). For both compilers; plain C on the build machine.
+ *   RL_SWAP(place, from, to)  puts `to` in *place only if it still holds `from`; 1 when it did
+ *   RL_COUNT(place)           adds one to *place */
+#if defined(_MSC_VER) && !defined(__clang__)
+long _InterlockedCompareExchange(long volatile *, long, long);
+long _InterlockedIncrement(long volatile *);
+#pragma intrinsic(_InterlockedCompareExchange)
+#pragma intrinsic(_InterlockedIncrement)
+#define RL_SWAP(place, from, to) (_InterlockedCompareExchange((long volatile *)(place), (long)(to), (long)(from)) == (long)(from))
+#define RL_COUNT(place) ((void)_InterlockedIncrement((long volatile *)(place)))
+#else
+#define RL_SWAP(place, from, to) __sync_bool_compare_and_swap((place), (from), (to))
+#define RL_COUNT(place) ((void)__sync_fetch_and_add((place), 1u))
+#endif
+
 /* ---- SHA-256 (FIPS 180-4). Lengths are 32-bit: no file Relight reads is near 4 GB, and 64-bit
  * arithmetic on 32-bit x86 would need helper routines from the C runtime, which is not linked. */
 struct rl_sha256 {

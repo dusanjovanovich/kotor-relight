@@ -106,7 +106,7 @@ void flush_glwrap(int at_exit)
     /* Every count compared, so a flush that came in the middle of a call (calls counted, terminated
      * not yet) is followed by one with the final numbers (M5g native review). */
     if (n.handed == last.handed && n.calls == last.calls && n.terminated == last.terminated
-        && n.passed == last.passed && n.nomem == last.nomem && n.missing == last.missing) {
+        && n.passed == last.passed && n.nomem == last.nomem && n.missing == last.missing && n.declined == last.declined) {
         return;
     }
     if (!at_exit && !log_has_room()) {
@@ -125,5 +125,7 @@ void flush_glwrap(int at_exit)
     log_number(n.nomem);
     log_text(" missing=");
     log_number(n.missing);
+    log_text(" declined=");     /* a new last field in loader 10 */
+    log_number(n.declined);
     log_text("\r\n");
 }

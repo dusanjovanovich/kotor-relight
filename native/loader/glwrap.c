@@ -2,14 +2,8 @@
  * machine as a whole chain (native/tests/host_tests.c, test_glwrap_e2e). */
 #include "glwrap.h"
 
-/* Swaps a value only if it is still the expected one: one processor instruction. */
-#if defined(_MSC_VER) && !defined(__clang__)
-long _InterlockedCompareExchange(long volatile *, long, long);
-#pragma intrinsic(_InterlockedCompareExchange)
-#define RL_SWAP(place, from, to) (_InterlockedCompareExchange((long volatile *)(place), (long)(to), (long)(from)) == (long)(from))
-#else
-#define RL_SWAP(place, from, to) __sync_bool_compare_and_swap((place), (from), (to))
-#endif
+/* RL_SWAP and RL_COUNT (rl.h): the counts are raised on the game's threads, more than one at a
+ * time for all we know, so each is raised in one instruction and none is lost (M5g/R4). */
 
 /* The real functions, as the fix would have got them. Written by the loader's thread (install)
  * or once, on first sight, by whichever thread looks the name up first. */
@@ -72,13 +66,23 @@ rl_uptr RL_GLAPI rl_glwrap_get_proc(rl_uptr module, const char *name)
     if ((rl_uptr)name <= 0xFFFF || p == 0 || ours(p)) {
         return p;
     }
-    if (same_name(name, "wglGetProcAddress") && keep(&real_wgl, p)) {
-        counts.handed++;
-        return (rl_uptr)wrap_wgl;
+    /* One of the two names with another address than the first seen for it (keep): the fix gets
+     * the driver's own function, as before, and now the count says so (M5g/R5). */
+    if (same_name(name, "wglGetProcAddress")) {
+        if (keep(&real_wgl, p)) {
+            RL_COUNT(&counts.handed);
+            return (rl_uptr)wrap_wgl;
+        }
+        RL_COUNT(&counts.declined);
+        return p;
     }
-    if (same_name(name, "glProgramStringARB") && keep(&real_export, p)) {
-        counts.handed++;
-        return (rl_uptr)wrap_progstr_export;
+    if (same_name(name, "glProgramStringARB")) {
+        if (keep(&real_export, p)) {
+            RL_COUNT(&counts.handed);
+            return (rl_uptr)wrap_progstr_export;
+        }
+        RL_COUNT(&counts.declined);
+        return p;
     }
     return p;
 }
@@ -88,7 +92,7 @@ static rl_uptr RL_GLAPI wrap_wgl(const char *name)
     rl_uptr p = ((rl_wglproc_fn)real_wgl)(name);
     if ((rl_uptr)name > 0xFFFF && real_address(p) && !ours(p) && same_name(name, "glProgramStringARB")) {
         last_seen = p;
-        counts.handed++;
+        RL_COUNT(&counts.handed);
         return (rl_uptr)wrap_progstr_wgl;
     }
     return p;
@@ -101,15 +105,15 @@ static void hand_over(rl_progstr_fn f, u32 target, u32 format, int len, const vo
     u8 *copy;
     u32 bytes, after;
     int own;
-    counts.calls++;
+    RL_COUNT(&counts.calls);
     if (f == 0) {
-        counts.missing++;
+        RL_COUNT(&counts.missing);
         rl_glwrap_set_error(error);
         return;
     }
     if (target != RL_GL_FRAGMENT_PROGRAM || format != RL_GL_PROGRAM_ASCII || string == 0 || len < 0
         || (u32)len > RL_GLWRAP_MAX) {
-        counts.passed++;
+        RL_COUNT(&counts.passed);
         rl_glwrap_set_error(error);
         f(target, format, len, string);
         return;
@@ -119,14 +123,14 @@ static void hand_over(rl_progstr_fn f, u32 target, u32 format, int len, const vo
     own = bytes <= RL_GLWRAP_STATIC && RL_SWAP(&busy, 0u, 1u);
     copy = own ? copy_buffer : rl_glwrap_alloc(bytes);
     if (copy == 0) {
-        counts.nomem++;
+        RL_COUNT(&counts.nomem);
         rl_glwrap_set_error(error);
         f(target, format, len, string);
         return;
     }
     rl_copy(copy, (const u8 *)string, (u32)len);
     copy[len] = 0;
-    counts.terminated++;
+    RL_COUNT(&counts.terminated);
     rl_glwrap_set_error(error);
     f(target, format, len, copy);
     after = rl_glwrap_error();      /* what the driver left, for the caller */
@@ -178,7 +182,7 @@ int rl_glwrap_install(const u8 *image, u32 image_size)
     real_export = 0;
     last_seen = 0;
     busy = 0;
-    counts.handed = counts.calls = counts.terminated = counts.passed = counts.nomem = counts.missing = 0;
+    counts.handed = counts.calls = counts.terminated = counts.passed = counts.nomem = counts.missing = counts.declined = 0;
     return rl_glwrap_slot_write(at, (rl_uptr)rl_glwrap_get_proc) ? RL_GLWRAP_IN : RL_GLWRAP_NOT_WRITTEN;
 }
 

@@ -143,13 +143,12 @@ static int enter(void)
         return 0;
     }
     me = rl_ui_thread();
-    if (owner == 0) {
-        owner = me;
-    }
-    if (owner != me) {
+    /* The first thread to call a hook becomes the owner, in one step: of two first callers that
+     * arrive together exactly one gets in (H-N17 c; a check followed by a set let both in). */
+    if (owner != me && !RL_SWAP(&owner, 0u, me)) {
         return 0;
     }
-    busy = 1;
+    busy = 1;           /* only the owner thread comes this far */
     return 1;
 }
 

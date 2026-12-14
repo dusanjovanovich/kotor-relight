@@ -80,7 +80,7 @@ Test 4 adds:
   savefix freed=3 saves=1 hits=5 refused=2 disarmed=0
 
 Test 5 adds (the workaround for Intel's driver, docs/adr/0017):
-  k1dc nul guard handed=2 calls=30 terminated=30 passed=0 nomem=0 missing=0
+  k1dc nul guard handed=2 calls=30 terminated=30 passed=0 nomem=0 missing=0 declined=0
   and on screen: "every program was read exactly (the workaround)"
 
 "gate missed", "not applied" or a missing line is a finding.

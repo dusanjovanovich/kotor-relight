@@ -411,9 +411,13 @@ panel 0xPANEL l,t,w,h controls=N scaled | left: <why>   (scaler, up to version 7
 font <name> scaled                                      (scaler, up to version 7)
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
 savefix freed= saves= hits= refused= disarmed=0|1                    (on, when it changed)
-k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N
+k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N declined=N
                                          (when it changed, and at exit; written by the loader's thread,
-                                         never by the game's, under the save fix's log-size rule)
+                                         never by the game's, under the save fix's log-size rule.
+                                         "declined=" is new in version 10 and always last: lookups of
+                                         wglGetProcAddress or glProgramStringARB that gave another address
+                                         than the first one seen, which are not wrapped; versions 7 to 9
+                                         end the line at "missing=N")
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
                                          repeating lines stop. "hud pinned" stops only at the size limit;
                                          "applying hud", healthy, exit and the counts at exit never stop)

@@ -70,13 +70,7 @@ extern int guard_ui_off;    /* the crash guard says: leave the interface step of
 
 /* Changes the gate from one state to another only if it is still in the first: one processor
  * instruction, so the game's thread and ours can never both win. */
-#if defined(_MSC_VER) && !defined(__clang__)
-long _InterlockedCompareExchange(long volatile *, long, long);
-#pragma intrinsic(_InterlockedCompareExchange)
-#define GATE_MOVE(from, to) (_InterlockedCompareExchange((long volatile *)&gate_state, (long)(to), (long)(from)) == (long)(from))
-#else
-#define GATE_MOVE(from, to) __sync_bool_compare_and_swap(&gate_state, (u32)(from), (u32)(to))
-#endif
+#define GATE_MOVE(from, to) RL_SWAP(&gate_state, (u32)(from), (u32)(to))
 
 /* ---- k1dc.c */
 void wrap_graphics_fix(HANDLE module);   /* right after the fix is loaded; logs one line */
