@@ -82,9 +82,6 @@ public static class GraphicsAdapters
         }
     }
 
-    /// <summary>The first Intel Arc adapter (<see cref="GraphicsAdapter.IsIntelArc"/>), or null.</summary>
-    public static GraphicsAdapter? IntelArc(IRegistryStore registry) => Read(registry).FirstOrDefault(a => a.IsIntelArc);
-
     /// <summary>
     /// The Intel Arc adapter, and the AMD or NVIDIA card beside it if there is one (a PC whose Intel processor has Arc
     /// graphics built in, with a separate Radeon or GeForce the screen is on): what install's notes and doctor speak of.

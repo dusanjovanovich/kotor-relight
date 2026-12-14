@@ -513,7 +513,6 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         return new Journal(Journal.SchemaFor(ops), toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
     }
 
-    /// <summary>What undoing one change means, in words.</summary>
     /// <summary>
     /// Whether undo has anything of Relight's to take back for this change: every file, but not a setting or
     /// compatibility flag that already had Relight's value before install. The one rule the removal plan
@@ -528,6 +527,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         _ => false,
     };
 
+    /// <summary>What undoing one change means, in words.</summary>
     public static string DescribeUndo(JournalOp op) => op.Kind switch
     {
         OpKind.File when op.Target == GameFiles.Proxy => $"Put the game's own {GameFiles.Proxy} back (first, in one step)",
@@ -558,10 +558,6 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             return null;
         }
     }
-
-    /// <summary>Copies the video library, the ini file and the saves out of the game folder. Returns where the saves went.</summary>
-    /// <summary>The name a copy of the saves has while it is being made. Never offered as a backup.</summary>
-    public const string UnfinishedPrefix = SavesCopies.UnfinishedPrefix;
 
     /// <summary>Removes copies of the saves that an interrupted install left half-made.</summary>
     private void RemoveUnfinishedCopies(string gamePath)
@@ -595,6 +591,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
     }
 
+    /// <summary>Copies the video library, the ini file and the saves out of the game folder. Returns where the saves went.</summary>
     private (string? Saves, string? Ini) BackUp(Journal journal, List<string> done, CancellationToken cancellation)
     {
         var game = journal.GamePath;

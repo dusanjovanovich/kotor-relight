@@ -62,7 +62,7 @@ public class GraphicsCardTests
         Adapter(game, 3, Arc, "Intel Corporation");
 
         Assert.Equal(["Microsoft Basic Display Adapter", Arc], GraphicsAdapters.Read(game.Registry).Select(a => a.Name));
-        Assert.Equal(Arc, GraphicsAdapters.IntelArc(game.Registry)?.Name);
+        Assert.Equal(Arc, GraphicsAdapters.ArcAndOther(game.Registry).Arc?.Name);
     }
 
     private const string OnNote = "Intel Arc graphics found (" + Arc + "): with the graphics fix on, Relight works around Intel's OpenGL driver bug (it worked on a real Arc PC). If the game still closes a few seconds after start: 'relight install --graphics-fix off'.";

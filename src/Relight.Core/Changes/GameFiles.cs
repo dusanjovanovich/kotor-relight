@@ -145,6 +145,16 @@ public sealed record ScreenSize(int Width, int Height)
     /// </summary>
     public static readonly IReadOnlyList<ScreenSize> Allowed = [new(1600, 900), new(1680, 1050), new(1920, 1080), new(1920, 1200), new(2560, 1440), new(2560, 1600), new(3840, 2160)];
 
+    /// <summary>
+    /// The sizes Relight sets that this screen offers, the one it is running at now last: the last is the first choice
+    /// to name in advice (install's refusal of a size and doctor's screen check word it from here).
+    /// </summary>
+    public static IReadOnlyList<ScreenSize> OfferedBy(Games.DisplayInfo display)
+    {
+        ArgumentNullException.ThrowIfNull(display);
+        return [.. Allowed.Where(s => display.Offers(s.Width, s.Height)).OrderBy(s => display.Current is { } now && now.Width == s.Width && now.Height == s.Height ? 1 : 0)];
+    }
+
     /// <summary>True when this size is on the list.</summary>
     public bool IsAllowed => Allowed.Contains(this);
 

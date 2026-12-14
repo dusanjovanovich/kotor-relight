@@ -541,8 +541,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         if (size is not { IsAllowed: true })
         {
-            var offered = ScreenSize.Allowed.Where(s => state.Display.Offers(s.Width, s.Height))
-                .OrderBy(s => state.Display.Current is { } current && current.Width == s.Width && current.Height == s.Height ? 1 : 0).ToList();
+            var offered = ScreenSize.OfferedBy(state.Display);
             var hint = offered.Count == 0 ? " This screen offers none of them." : $" This screen offers {string.Join(" and ", offered)}: for example 'relight install --resolution {offered[^1]}'.";
             refusals.Add($"{size?.ToString() ?? "That"} is not a size Relight sets. Version 1 sets {allowed} and nothing else.{hint}");
             return null;

@@ -347,8 +347,7 @@ public sealed class ScreenCheck : IDoctorCheck
         }
 
         // Advice may only name a size Relight would really set: one of its own that this screen offers.
-        var settable = ScreenSize.Allowed.Where(s => state.Display.Offers(s.Width, s.Height))
-            .OrderBy(s => state.Display.Current is { } now && now.Width == s.Width && now.Height == s.Height ? 1 : 0).ToList(); // the size in use now comes last = first choice
+        var settable = ScreenSize.OfferedBy(state.Display); // the size in use now comes last = first choice
         var widen = settable.Count == 0
             ? "This screen offers none of the sizes Relight sets (" + string.Join(", ", ScreenSize.Allowed) + "); pick a size it offers in the game's options."
             : $"Run 'relight install --resolution {settable[^1]}'" + (settable.Count > 1 ? $" (this screen also offers {string.Join(", ", settable.Take(settable.Count - 1))})." : ".");

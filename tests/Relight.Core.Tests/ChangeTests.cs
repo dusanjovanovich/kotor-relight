@@ -588,7 +588,7 @@ public class ChangeTests
         var first = rig.Journals.Read(game.GameFolder)!.SavesBackup!;
         Assert.Equal(game.Files.Path.Combine(backups, "saves-20261213-120000"), first);
         Assert.Equal(game.Files.Path.Combine(backups, "binkw32.dll"), rig.Journals.BackupPath(game.GameFolder, "binkw32.dll"));
-        Assert.Equal("incomplete-saves-", ChangeEngine.UnfinishedPrefix);
+        Assert.Equal("incomplete-saves-", SavesCopies.UnfinishedPrefix);
 
         game.Add("relight/relight.log", "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n");
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(SaveFix: SaveFixChoice.On), "t")).Outcome);
