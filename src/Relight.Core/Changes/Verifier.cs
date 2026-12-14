@@ -352,7 +352,7 @@ public static class LastRun
             return new CheckResult(id, title, CheckStatus.Skip, "The game has not been started since install.");
         }
 
-        var stopped = run.Lines.FirstOrDefault(l => l.StartsWith("stopped:", StringComparison.Ordinal));
+        var stopped = run.Stopped();
         const string unreadable = "stopped: relight\\relight.cfg cannot be read (error ";
         if (stopped is not null && stopped.StartsWith(unreadable, StringComparison.Ordinal))
         {

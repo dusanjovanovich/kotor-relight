@@ -67,8 +67,53 @@ public class CrashRecordTests
         var log = new Relight.Core.Games.LoaderRun(true, false, false, null, false, lines);
         var lifetime = new GameLifetime(TimeSpan.FromSeconds(0.5), code, crashed ? new CrashRecord(When, false, "unknown", "c0000005") : null);
 
-        Assert.Equal(handedOn, lifetime.HandedOn(log));
-        Assert.False((lifetime with { Lived = TimeSpan.FromSeconds(20) }).HandedOn(log)); // not early: nothing to hand on
+        Assert.Equal(handedOn, lifetime.HandedOn(log, When));
+        Assert.False((lifetime with { Lived = TimeSpan.FromSeconds(20) }).HandedOn(log, When)); // not early: nothing to hand on
+    }
+
+    [Theory]
+    // L2: a start the crash guard skipped has no "applying" and so no gate line; it is the game itself, not Steam's stub.
+    [InlineData("stopped: the last start did not finish; nothing is applied this time", false)]
+    [InlineData("stopped: two starts in a row did not finish; switched off until 'relight install' is run", false)]
+    [InlineData("stopped: switched off in relight.cfg", false)]
+    [InlineData("applying t=40", true)]
+    public void A_start_on_which_the_loader_stopped_is_not_taken_for_steams_stub(string line, bool handedOn)
+    {
+        var log = new Relight.Core.Games.LoaderRun(true, false, false, null, false, ["relight-loader 9 strikes=1 ui=on", line, "done", "exit t=8000"]);
+        var lifetime = new GameLifetime(TimeSpan.FromSeconds(8), 0, null) { Started = When };
+
+        Assert.Equal(handedOn, lifetime.HandedOn(log, When.AddSeconds(8)));
+        Assert.Equal(handedOn ? null : line, log.Stopped());
+    }
+
+    [Fact]
+    public void A_log_older_than_the_process_says_nothing_about_it_and_the_start_counts_as_handed_on()
+    {
+        // The stub ended before the loader had created its log: what is on disk is an earlier start's, here a whole
+        // session past the gate. Read as this start's it made a hand-on a failed start (M6).
+        var earlier = new Relight.Core.Games.LoaderRun(true, true, true, null, false, ["relight-loader 9 strikes=0 ui=on", "applying t=40", "gate reached", "done", "healthy", "exit t=900000"]);
+        var lifetime = new GameLifetime(TimeSpan.FromSeconds(0.5), 0, null) { Started = When };
+
+        Assert.False(lifetime.OwnLog(When.AddHours(-2)));
+        Assert.True(lifetime.HandedOn(earlier, When.AddHours(-2)));
+        Assert.True(lifetime.OwnLog(When.AddSeconds(0.4)));
+        Assert.True(lifetime.OwnLog(When.AddSeconds(-1)));                 // file times may be coarse
+        Assert.False(lifetime.HandedOn(earlier, When.AddSeconds(0.4)));  // its own log, past the gate
+        Assert.False(lifetime.OwnLog(null));                             // no log at all
+        Assert.True(lifetime.HandedOn(new Relight.Core.Games.LoaderRun(false, false, false, null, false, []), null));
+        Assert.True((lifetime with { Started = null }).OwnLog(When.AddHours(-2))); // the start not known: the log is taken as its own
+    }
+
+    [Fact]
+    public void The_two_limits_are_the_tools_fifteen_seconds_and_the_crash_guards_ten()
+    {
+        // L1: 'run' calls a process that lived under 15 s an early end; the crash guard counts an "exit" under 10 s
+        // after "applying" (RL_QUICK_EXIT_MS in native/loader/rl.h). Two rules, two numbers, on purpose.
+        Assert.Equal(TimeSpan.FromSeconds(15), GameLifetime.EarlyEnd);
+        Assert.Equal(10_000u, Relight.Core.Games.LoaderRun.QuickExitMs);
+        Assert.Contains("#define RL_QUICK_EXIT_MS 10000u", File.ReadAllText(Path.Combine(RepoPaths.Root, "native", "loader", "rl.h")), StringComparison.Ordinal);
+        Assert.True(new GameLifetime(GameLifetime.EarlyEnd - TimeSpan.FromMilliseconds(1), 0, null).Early);
+        Assert.False(new GameLifetime(GameLifetime.EarlyEnd, 0, null).Early);
     }
 
     [Fact]

@@ -286,7 +286,7 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 | `started` | 0 | `--no-wait`: the game was started |
 | `not-seen` | 1 | The game did not appear within three minutes |
 | `stopped-waiting` | 130 | Ctrl+C while waiting; the game was left alone |
-| `ended-early` | 1 | The game ended within 15 seconds of its process's start: a failed start, whatever verify says. An early end with exit code 0, no crash record and no `gate reached` in the loader's log is Steam's stub handing the start on; `run` waits for the game instead. Added in M5f |
+| `ended-early` | 1 | The game's process ended within 15 seconds of its start. `summary` says which kind: "a failed start" when there is a sign of failure (Windows' crash record, an exit code other than 0, or a log the crash guard counts, which is an `exit` less than 10 seconds after `applying`), otherwise "an early end" (the crash guard's limit is 10 seconds, not 15, so it does not count such a start; a start on which the loader applied nothing is reported this way too). An early end with exit code 0, no crash record and no sign in that process's own log that the game itself ran (`gate reached` after `applying`, or a `stopped:` line) is Steam's stub handing the start on; `run` waits for the game instead. A log last written before the process started is not its own. Added in M5f; the two kinds since 1.0.0 |
 | `closed` | 0 or 1 | The game was closed; the exit code is verify's |
 
 ## `about`

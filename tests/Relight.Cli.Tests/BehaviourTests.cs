@@ -1469,6 +1469,134 @@ public class BehaviourTests
         Assert.True(real.Disposed);
     }
 
+    /// <summary>Output as one line, wherever the screen's width broke a sentence.</summary>
+    private static string Flat(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>Runs 'run' on a game whose one process ends by itself after a few seconds, leaving this log.</summary>
+    private static async Task<CliResult> RunEndingEarly(FakeGame game, double seconds, uint exitCode, string? log, bool json = false, DateTimeOffset? logWritten = null)
+    {
+        var started = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var process = new FakeWatchedProcess(7, started);
+        game.Processes.Game = process;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            if (++waits == 1)
+            {
+                process.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(seconds), exitCode);
+                game.Processes.Running.Clear();
+                if (log is not null)
+                {
+                    game.Add("relight/relight.log", log);
+                    game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), (logWritten ?? started.AddSeconds(seconds)).UtcDateTime);
+                }
+            }
+        };
+        return await CliRunner.Run(game, json ? ["run", "--json"] : ["run"]);
+    }
+
+    [Theory]
+    [InlineData("stopped: the last start did not finish; nothing is applied this time")]
+    [InlineData("stopped: two starts in a row did not finish; switched off until 'relight install' is run")]
+    public async Task Run_reports_a_start_the_crash_guard_skipped_as_such_and_does_not_wait_for_steam(string stopped)
+    {
+        // L2: no "applying", so no gate line: an early end with code 0 was taken for Steam's stub handing the start on,
+        // and run waited three minutes for a game that was not coming.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+
+        var result = await RunEndingEarly(game, 8, 0, $"relight-loader 9 strikes=1 ui=on\r\n{stopped}\r\ndone\r\n\r\nexit t=7990\r\n");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("Steam is starting the game", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("did not appear", result.Error, StringComparison.Ordinal);
+        Assert.Contains("The game ended after 8.0 s (exit code 0): an early end, within 15 s of its start.", result.Out, StringComparison.Ordinal);
+        Assert.Contains($"Relight had applied nothing on that start: the loader {stopped}. Run 'relight report' now", Flat(result.Out), StringComparison.Ordinal);
+        Assert.DoesNotContain("a failed start", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_does_not_call_a_close_after_twelve_seconds_a_crash_the_guard_counts()
+    {
+        // L1: the tool's "ended early" is 15 s of the process; the crash guard's rule is an exit under 10 s after
+        // "applying". In between, run said "a failed start" over a verify that passed.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        const string Log = "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ngate released held=6 ms\r\ndone\r\n\r\nexit t=12000\r\n";
+
+        var result = await RunEndingEarly(game, 12.1, 0, Log);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("The game ended after 12 s (exit code 0): an early end, within 15 s of its start.", result.Out, StringComparison.Ordinal);
+        Assert.Contains("Relight's crash guard does not count this start: its log ends in an ordinary close 10 s or more after Relight began changing the game. The next start applies everything again.", Flat(result.Out), StringComparison.Ordinal);
+        Assert.DoesNotContain("a failed start", result.Out, StringComparison.Ordinal);
+
+        using var json = JsonDocument.Parse((await RunEndingEarly(game, 12.1, 0, Log, json: true)).Out);
+        Assert.Equal("ended-early", json.RootElement.GetProperty("result").GetProperty("outcome").GetString());
+        Assert.Equal("The game ended after 12 s (exit code 0): an early end, within 15 s of its start.", json.RootElement.GetProperty("result").GetProperty("summary").GetString());
+    }
+
+    [Theory]
+    [InlineData(3.5, 0u, "exit t=3400", "The game ended after 3.5 s (exit code 0): a failed start.")]    // the guard's quick exit
+    [InlineData(12.1, 3u, "exit t=12000", "The game ended after 12 s (exit code 3): a failed start.")]   // an error code
+    public async Task Run_still_calls_an_early_end_with_a_sign_of_failure_a_failed_start(double seconds, uint code, string exit, string expected)
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+
+        var result = await RunEndingEarly(game, seconds, code, $"relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ngate released held=6 ms\r\ndone\r\n\r\n{exit}\r\n");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(expected, result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not count", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_does_not_read_an_earlier_starts_log_as_the_log_of_steams_stub()
+    {
+        // The stub ended before the loader had created its log: the log on disk is an earlier, whole session's, with
+        // "gate reached". Read as the stub's it made the hand-on a failed start (M6).
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        game.Rig().Install(gameDir: game.GameFolder);
+        var started = DateTimeOffset.UtcNow.AddHours(-1);
+        game.Add("relight/relight.log", "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=900000\r\n");
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), started.AddDays(-1).UtcDateTime);
+        var stub = new FakeWatchedProcess(1, started);
+        var real = new FakeWatchedProcess(2, started.AddSeconds(20));
+        game.Processes.Game = stub;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            waits++;
+            if (waits == 1)
+            {
+                stub.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(0.3), 0);
+                game.Processes.Running.Clear();
+            }
+            else if (waits == 20)
+            {
+                game.Processes.Game = real;
+                game.Processes.Running.Add("swkotor");
+            }
+            else if (waits == 25)
+            {
+                real.Ended = new Relight.Core.Ports.ProcessEnd(real.Started.AddMinutes(20), 0);
+                game.Add("relight/relight.log", GoodLog);
+                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Processes.Running.Clear();
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run", "--game-dir", game.GameFolder]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Steam is starting the game", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("The game ended after", result.Out, StringComparison.Ordinal);
+        Assert.Contains("The game has been closed (it ran 20 min).", result.Out, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Run_as_json_names_a_start_that_ended_early_with_its_lifetime_and_exit_code()
     {

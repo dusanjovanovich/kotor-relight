@@ -5,19 +5,52 @@ namespace Relight.Core.Changes;
 
 /// <summary>
 /// How long the game's process lived when `run` started it, how it ended, and Windows' crash record of it. A game that
-/// ends within <see cref="EarlyEnd"/> did not get past its opening: a failed start, whatever the loader's log ends with
-/// (the game's 2004 C runtime turns a crash into an orderly close; M5f, the owner's PC: 0.94 s and 3-4 s).
+/// ends within <see cref="EarlyEnd"/> did not get past its opening (M5f, the first real PC: 0.94 s and 3-4 s).
+///
+/// Two limits, two rules, on purpose (L1):
+/// <list type="bullet">
+/// <item><see cref="EarlyEnd"/>, 15 s from the process's creation to its end, is what `run` calls "ended early"
+/// (outcome ended-early, exit code 1). It only reports; nothing is switched off by it.</item>
+/// <item><see cref="Relight.Core.Games.LoaderRun.QuickExitMs"/>, 10 s from the loader's "applying" to its "exit" with
+/// the game's own code running, is the crash guard's rule (RL_QUICK_EXIT_MS in native/loader/rl.h): such a start is a
+/// strike, and the next start applies nothing.</item>
+/// </list>
+/// So an early end is called "a failed start" only with a sign of failure (<see cref="Failed"/>): Windows' crash
+/// record, an exit code other than 0, or a log the crash guard counts. A close with code 0 between the two limits is
+/// an early end the guard does not count, and `run` says so instead of calling it a crash.
 /// </summary>
 /// <param name="Lived">From the process's creation to its end, as Windows recorded them.</param>
 /// <param name="ExitCode">Its exit code; null when Windows did not give one.</param>
 /// <param name="Crash">For an early end: Windows' crash record of this very process; null when there is none.</param>
 public sealed record GameLifetime(TimeSpan Lived, uint? ExitCode, CrashRecord? Crash)
 {
-    /// <summary>A game that ends sooner than this after its process was created has failed to start.</summary>
+    /// <summary>A game whose process ends sooner than this after it was created ended early (not the crash guard's limit: see the type).</summary>
     public static readonly TimeSpan EarlyEnd = TimeSpan.FromSeconds(15);
 
-    /// <summary>True for a failed start.</summary>
+    /// <summary>When the process was created; null when that is not known.</summary>
+    public DateTimeOffset? Started { get; init; }
+
+    /// <summary>True when the process ended within <see cref="EarlyEnd"/>.</summary>
     public bool Early => Lived < EarlyEnd;
+
+    /// <summary>
+    /// True for an early end with a sign of failure: Windows recorded a crash of it, its exit code is not 0, or its own
+    /// log is one the crash guard counts as a start that died (<see cref="Relight.Core.Games.LoaderRun.DiedAfterApplying"/>).
+    /// </summary>
+    public bool Failed(Relight.Core.Games.LoaderRun log, DateTimeOffset? logWritten)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        return Early && (Crash is not null || ExitCode is not (null or 0) || (OwnLog(logWritten) && log.DiedAfterApplying()));
+    }
+
+    /// <summary>
+    /// True when the loader's log on disk, last written at <paramref name="logWritten"/>, is this process's own: not
+    /// written before the process was created (two seconds of slack for coarse file times). A process that ends before
+    /// the loader has created its log leaves an earlier start's log behind, which says nothing about it. Without a
+    /// known start the log is taken as its own; without a log there is none.
+    /// </summary>
+    public bool OwnLog(DateTimeOffset? logWritten) =>
+        logWritten is { } written && (Started is not { } started || written >= started - TimeSpan.FromSeconds(2));
 
     /// <summary>The lifetime in words: "0.9 s", "12 s", "25 min", "2 h 5 min".</summary>
     public string LivedText => Lived.TotalSeconds < 10 ? Lived.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s"
@@ -46,19 +79,26 @@ public sealed record GameLifetime(TimeSpan Lived, uint? ExitCode, CrashRecord? C
         var crash = lived < EarlyEnd && crashes.Available
             ? crashes.Recent(exe, GameFiles.Proxy, process.Started.AddMinutes(-1)).FirstOrDefault(r => r.IsOf(process.Id, process.Started, end.When))
             : null;
-        return new GameLifetime(lived, end.ExitCode, crash);
+        return new GameLifetime(lived, end.ExitCode, crash) { Started = process.Started };
     }
 
     /// <summary>
-    /// True when this early end is a hand-on, not a failed start: exit code 0, no crash record, and the loader's log
-    /// of it has no "gate reached" after "applying", so the game's own code never ran. Steam's stub does this when
-    /// the exe is started directly with Steam closed: it starts Steam and ends (C# review 1). The crash guard reads
-    /// such a start the same way (guard.c).
+    /// True when this early end is a hand-on, not the game: exit code 0, no crash record, and no sign in the loader's
+    /// log that the game itself ran. Steam's stub does this when the exe is started directly with Steam closed: it
+    /// starts Steam and ends (C# review 1). The signs that it was the game: "gate reached" after "applying" (its own
+    /// code ran; the crash guard reads such a start the same way, guard.c), or a "stopped:" line (L2: a start the crash
+    /// guard skipped, or one switched off, has no "applying" and so no gate line; it is reported as what it is).
+    /// A log older than the process is not its log (<see cref="OwnLog"/>): the stub ended before the loader wrote one.
     /// </summary>
-    public bool HandedOn(Relight.Core.Games.LoaderRun log)
+    public bool HandedOn(Relight.Core.Games.LoaderRun log, DateTimeOffset? logWritten)
     {
         ArgumentNullException.ThrowIfNull(log);
-        return Early && ExitCode == 0 && Crash is null && !log.GateReachedAfterApplying();
+        if (!Early || ExitCode != 0 || Crash is not null)
+        {
+            return false;
+        }
+
+        return !OwnLog(logWritten) || (log.Stopped() is null && !log.GateReachedAfterApplying());
     }
 
     /// <summary>A crash in words, as verify words it: where, then the code.</summary>

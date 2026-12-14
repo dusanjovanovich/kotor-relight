@@ -428,6 +428,13 @@ public static partial class RelightApp
                 return Ended(ExitCode.Ok, "started", "The game was started; not waiting for it.");
             }
 
+            // When the loader's log was last written: a log older than the process just watched is an earlier start's.
+            DateTimeOffset? LogWritten()
+            {
+                var path = services.GetRequiredService<StateReader>().InGame(state.Location.Path!, GameFiles.LoaderLog);
+                return host.Files.File.Exists(path) ? new DateTimeOffset(DateTime.SpecifyKind(host.Files.File.GetLastWriteTimeUtc(path), DateTimeKind.Utc)) : null;
+            }
+
             screen.Line("Waiting for the game to appear, then for you to close it. Ctrl+C stops the waiting, not the game.");
             IWatchedProcess? watched = null;
             GameLifetime? lifetime;
@@ -495,7 +502,7 @@ public static partial class RelightApp
                     // code 0, before the game's own code ran (no "gate reached" in the loader's log), and a cold Steam
                     // may take longer than the ten looks to start the game again. That is no failed start: wait for the
                     // game, within the same three minutes (C# review 1).
-                    if (lifetime is not null && lifetime.HandedOn(inspector.Inspect(parsed.GetValue(gameDir)).Relight.LastRun) && waited < 180)
+                    if (lifetime is not null && lifetime.HandedOn(inspector.Inspect(parsed.GetValue(gameDir)).Relight.LastRun, LogWritten()) && waited < 180)
                     {
                         screen.Line($"The first process ended after {lifetime.LivedText} before the game's own code ran: Steam is starting the game. Waiting for it.");
                         log.LogInformation("run: handed on after {Seconds} s", lifetime.Lived.TotalSeconds);
@@ -512,23 +519,37 @@ public static partial class RelightApp
                 return Ended(ExitCode.Cancelled, "stopped-waiting", "Stopped waiting; the game was left alone.");
             }
 
+            // An early end (15 s of the process) is called a failed start only with a sign of failure; the crash guard's
+            // own rule is another one (10 s from "applying" to "exit"): the two numbers are told apart in GameLifetime (L1).
+            var after = inspector.Inspect(parsed.GetValue(gameDir));
+            var logWritten = LogWritten();
             var early = lifetime is { Early: true };
+            var crashed = early && lifetime!.Failed(after.Relight.LastRun, logWritten);
             var closed = lifetime is null ? "The game has been closed." : early
-                ? $"The game ended after {lifetime.LivedText}{(lifetime.ExitCodeText is { } shown ? $" (exit code {shown})" : string.Empty)}: a failed start."
+                ? $"The game ended after {lifetime.LivedText}{(lifetime.ExitCodeText is { } shown ? $" (exit code {shown})" : string.Empty)}: {(crashed ? "a failed start." : $"an early end, within {GameLifetime.EarlyEnd.TotalSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} s of its start.")}"
                 : $"The game has been closed (it ran {lifetime.LivedText}).";
             screen.Line(closed);
             if (early)
             {
-                // It did not get past its opening: a crash, whatever the loader's log ends with (the game's C runtime
-                // turns a crash into an orderly close).
+                // The game's C runtime turns a crash into an orderly close, so the log's "exit" alone proves little.
                 screen.Line(lifetime!.Crash is { } crash
                     ? $"Windows recorded a crash of this start: in {GameLifetime.Describe(crash, exe)}."
                     : "Windows has no crash record of it (yet, or none it lets Relight read).");
+                var ownLog = lifetime.OwnLog(logWritten);
+                if (ownLog && after.Relight.LastRun.Stopped() is { } stopped)
+                {
+                    // L2: the crash guard skipped this start (or Relight is switched off): the game ran without Relight's changes.
+                    screen.Line(Spectre.Console.Markup.Escape($"Relight had applied nothing on that start: the loader {stopped}.{(viaSteam ? string.Empty : " If Steam is starting the game now, run 'relight verify' after you have closed it.")}"));
+                }
+                else if (!crashed && ownLog && after.Relight.LastRun.Has("exit"))
+                {
+                    screen.Line($"Relight's crash guard does not count this start: its log ends in an ordinary close {(Relight.Core.Games.LoaderRun.QuickExitMs / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture)} s or more after Relight began changing the game. The next start applies everything again.");
+                }
+
                 screen.Line("Run 'relight report' now and send the zip: it keeps the logs of this start, which the next start replaces.");
             }
 
             screen.Line();
-            var after = inspector.Inspect(parsed.GetValue(gameDir));
             var report = services.GetRequiredService<Verifier>().Verify(after);
             if (!asJson)
             {

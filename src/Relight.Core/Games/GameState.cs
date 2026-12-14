@@ -143,6 +143,13 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     public bool HudChanged() => Version >= 8 && (AppliedHud() || Lines.Any(l => l.StartsWith("hud pinned ", StringComparison.Ordinal)));
 
     /// <summary>
+    /// The loader's "stopped: ..." line, when it applied nothing on this start (the crash guard skipped it, relight.cfg
+    /// is missing, unreadable or switched off, or the exe is not the known one); null otherwise. Such a log has no
+    /// "applying". A method, so it is not part of status --json.
+    /// </summary>
+    public string? Stopped() => Lines.FirstOrDefault(l => l.StartsWith("stopped:", StringComparison.Ordinal));
+
+    /// <summary>
     /// True when the crash guard keeps the HUD pinning off although relight.cfg asks for it: this start skipped it
     /// ("ui=off" on the log's first line, or a "hud skipped:" line), or this start died after the HUD was changed, so
     /// the next one will skip it (guard.c, rl_guard_decide). It stays off until 'relight install' removes the log.
