@@ -14,7 +14,7 @@
 - [ ] No network code; no administrator rights; nothing written outside the game folder, HKCU and Relight's data folder
 - [ ] Every change the tool makes on a PC goes through the journal and is undone by uninstall
 - [ ] No game files or real game bytes added; nothing under `third_party/` edited
-- [ ] The loader's imports are unchanged, or `eng/native.ps1` and SECURITY.md changed with them
+- [ ] The loader's imports are unchanged, or `eng/native.ps1`, docs/security.md and docs/safety.md changed with them
 
 ## Not verified
 

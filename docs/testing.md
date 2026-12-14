@@ -236,7 +236,8 @@ with Relight is stage A, on the Steam install. It needs about as much free space
 network path): add `-Work D:\Somewhere` to each of the three calls (steps 7, 9 and 10). The work folder must be new,
 empty, or one an earlier run of the script made (it leaves `relight-first-test.marker` in it): the
 script empties it, so it refuses a drive, your home folder, a folder that holds the game or your
-home folder, and any other folder with files in it. The game not found: add `-SteamGame "<game folder>"` to step 7.
+home folder, and any other folder with files in it. Emptying it never follows a link: a junction or
+symbolic link inside is removed as a link, and a work folder that is itself a link is refused. The game not found: add `-SteamGame "<game folder>"` to step 7.
 Each stage writes its result (`result-Prepare.txt`, `result-Check.txt`) into the work folder;
 `Finish` counts them, so a stage that failed or was skipped cannot end in `RESULT: PASS`.
 `before.json` also records whether Windows' Fault Tolerant Heap is on for the game's exe or the

@@ -41,6 +41,16 @@ manifest (run as the invoking user, long paths, UTF-8) on every build machine, a
 build carries no paths of the machine it was built on. It is not code-signed (see
 [Signing](#signing)).
 
+`eng/pack.ps1` restores the exe's packages in locked mode (`dotnet restore src/Relight.Cli
+--locked-mode -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RelightSingleFile=true`) and
+then publishes with `--no-restore`; the lock files must not change, or packing fails. So every NuGet
+package in the exe is held to the content hash in its lock file. The CLI project sets
+`EnableSingleFileAnalyzer=true` in every build, so that the SDK's ILLink tasks are in its lock file,
+and `PublishSingleFile` is set only through `RelightSingleFile` (a global `PublishSingleFile` would
+reach the libraries and change their package graph). Not covered by a lock file: the .NET runtime
+pack and the apphost pack, which NuGet downloads without recording them; they come from nuget.org at
+the SDK's version (`global.json` pins the SDK exactly) and NuGet checks their repository signature.
+
 ## Versions and tags
 
 Versions come from git tags (MinVer): the tag `v1.2.3` gives version `1.2.3`, `v1.2.3-rc.1` gives
@@ -100,9 +110,14 @@ it:
   attested and no release, draft or tag is made. A run started by hand cannot publish: unticking
   "dry-run" makes it fail.
 - Every action is pinned to a commit SHA; every job starts with Harden-Runner in audit mode (it
-  records the network connections, blocks nothing); `actionlint` and `zizmor` check the workflows
+  records the network connections, blocks nothing). After the first green release run (a dry run
+  is enough), its Harden-Runner report gives the endpoints the build job uses; the `build` job then
+  switches to `egress-policy: block` with those `allowed-endpoints:` (a comment at the job's first
+  step says the same), and `ci.yml`'s jobs may follow; `actionlint` and `zizmor` check the workflows
   on every pull request (the `workflows` job of `ci.yml`, and the `workflows` step of
   `eng/verify.ps1` when the tools are installed: `pwsh eng/tools.ps1 -Name actionlint,zizmor`).
+- `ci.yml` packs on every run, so packing is proven before a tag is pushed, but keeps the zips (the
+  `zips-not-a-release` artifact) only for pushes to `main`; a pull request keeps nothing.
 - The published exe is built by GitHub's Windows machine, so it is not byte for byte the exe of a
   local build. The loader inside must be: same source, same LLVM version, same lock.
 
@@ -207,7 +222,11 @@ provenance attestation and the checksums are what prove a file is genuine.
 before zipping; it does nothing unless `RELIGHT_SIGN_COMMAND` is set. In the release workflow that
 value comes from a repository variable of the same name, so signing starts the day the owner sets
 that variable to a signing command (for example a SignPath or Azure Trusted Signing client) and
-pushes the next tag. No signing command has ever been run through it. What signing would cost, who
+pushes the next tag. The value is a JSON array of strings: the program (an executable on `PATH` or
+a path to one; not a PowerShell cmdlet, function, alias or script), then its arguments, for example
+`["signtool", "sign", "/fd", "SHA256", "/tr", "http://time.certum.pl", "/td", "SHA256", "/a"]`; the
+file's path is added as the last argument. It is never evaluated as PowerShell. Whoever can set the
+variable can name any program, so it stays a setting only repository administrators can change. No signing command has ever been run through it. What signing would cost, who
 may get a certificate, what happens to the loader, and the plan after the first release are in
 [ADR 0015](adr/0015-signing.md).
 

@@ -44,8 +44,9 @@ ways that do not depend on a certificate:
 Signing is prepared as one switch so that turning it on later changes no code:
 
 - `eng/sign.ps1 -Path <files>` does nothing and prints "signing: not configured (unsigned
-  build)" unless the environment variable `RELIGHT_SIGN_COMMAND` is set. When it is set, the
-  command is run once per file, and on Windows the result must be a signature Windows accepts.
+  build)" unless the environment variable `RELIGHT_SIGN_COMMAND` is set. When it is set (a JSON
+  array of strings: the program, then its arguments; the file's path is added last; never
+  evaluated as PowerShell; see [releasing.md](../releasing.md#signing)), the command is run once per file, and on Windows the result must be a signature Windows accepts.
 - `eng/pack.ps1` calls it for `relight.exe` before zipping. Today that is the only file it signs.
   The loader is not signed: it would have to be signed before it is embedded in `relight.exe`,
   and signing would change its fingerprint against `native/LOADER.lock`. Signing the loader is
@@ -75,7 +76,7 @@ or switch off Smart App Control.
 - On a PC with Smart App Control switched on, version 1 may not run at all, and the game may
   refuse to load the loader. The README has to say this plainly and offer no workaround.
   Reports of it are a reason to move to step 2.
-- An antivirus program may question the loader for its shape (SECURITY.md). A false positive is
+- An antivirus program may question the loader for its shape (see docs/security.md). A false positive is
   reported to the vendor by the owner (docs/releasing.md); with a signature this would be
   rarer, not gone.
 - With SignPath the publisher shown would be "SignPath Foundation", not the project; with
