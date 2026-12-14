@@ -221,7 +221,14 @@ reached the start gate, its four crash guards found their expected bytes and wen
 and the graphics fix loaded with all 28 of its hooks; every such start then crashed. The crash dumps showed
 why: without widescreen the crash guards had gone in while Steam was still unpacking the code (chapter 3), and
 with the graphics fix on, Intel's OpenGL driver crashed inside it (chapter 6). Fixes for both are in
-1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+1.0.0-rc.7 and 1.0.0-rc.8, and with 1.0.0-rc.8 no start crashed on that PC (seen on the real PC, 2026-12-14;
+[known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+
+The crash dumps of those starts hold the game's code as it is in memory, unpacked. For 1.0.0 that code was read
+on the development machine at every place Relight can patch: all 33 hold exactly the bytes Relight expects
+(the crash guards' 4, widescreen's 1, the 10 of the HUD pinning and the dormant scaler's hooks and numbers, the
+dormant scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1). So the documented addresses and
+original bytes are right for the Steam game. Nothing from the dumps is in this repository.
 
 ## How we know
 
@@ -235,7 +242,7 @@ with the graphics fix on, Intel's OpenGL driver crashed inside it (chapter 6). F
 | Steam's PE header at file offset `0x110`, Characteristics at `0x126`; entry point inside `.bind` | The owner's Steam exe, read on the PC | Seen in the real Steam file (2026-12-13) |
 | Steam's `.text` is encrypted on disk (high entropy), so patch-site bytes can be checked only in memory | The owner's Steam exe, read on the PC; KMRP: `docs/kpm-edition.md` (section 4) | Seen in the real Steam file (2026-12-13) |
 | 11 import DLLs, all functions by name, 8 DLL names in capitals; `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA` imported by name, `GetVersion` not imported; 20 Bink functions by name | The owner's Steam exe, read on the PC | Seen in the real Steam file (2026-12-13) |
-| Validator at `0x005F0C60`; compare instruction at `0x005F0C64` / file `0x1F0C64`; width at `0x1F0C65`, height at `0x1F0C6F` | KMRP: `reverse-engineering/resolution-switch.md` (section 9), `docs/windows-engine-source.md`; UniWS `patches.ini` via research archive (F2) | Synthetic file only (our Route C script wrote these offsets in a stand-in file; never a real exe) |
+| Validator at `0x005F0C60`; compare instruction at `0x005F0C64` / file `0x1F0C64`; width at `0x1F0C65`, height at `0x1F0C6F` | KMRP: `reverse-engineering/resolution-switch.md` (section 9), `docs/windows-engine-source.md`; UniWS `patches.ini` via research archive (F2) | Synthetic file only for the file offsets (our Route C script wrote them in a stand-in file; never a real exe). The two numbers at `0x005F0C65` and `0x005F0C6F` in memory: checked against the real game's code (the crash dumps), and changed in the running game (seen on the real PC, 2026-12-14) |
 | Global screen width at `0x0078D1D4` | KMRP: `reverse-engineering/resolution-switch.md` (section 2) | No - from upstream docs. Seen in the real Steam file (2026-12-13): the screen width and height variables start as 800 and 600 |
 | LAA is bit `0x0020` of Characteristics; file `0x926`, `0x010F` to `0x012F` | KMRP: `reverse-engineering/large-address-aware.md` | Synthetic file only (clean layout). In Steam's file the field is at `0x126`: Seen in the real Steam file (2026-12-13) |
 | LAA cannot be set on Steam; error 3:0000065432 when tried | KMRP: `docs/kpm-edition.md` (section 8), measured upstream 2026-09-28 | No - from upstream docs |

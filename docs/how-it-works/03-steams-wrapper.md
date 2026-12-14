@@ -1,7 +1,7 @@
 # 3. Steam's wrapper
 
-Status: written 2026-12-12, the start gate added the same day (version 0.2.0), status brought up to date
-2026-12-14, with what the crash dumps showed about Steam's unpacking. The timings quoted here were measured
+Status: written 2026-12-12, the start gate added the same day (version 0.2.0), status brought up to date for
+version 1.0.0, with what the crash dumps showed about Steam's unpacking. The timings quoted here were measured
 upstream (KMRP), on one PC; we have not timed anything on the Steam exe ourselves. In the second test on a real
 Windows PC (version 1.0.0-rc.5, 2026-12-13) Relight's loader ran in the Steam game and **the start gate was
 reached**; the file's headers and import table were read there too (chapter 2). But every start with
@@ -183,7 +183,8 @@ the game crashed. In the dump the whole code section was still writable, except 
 crash guards had patched. The game's own runtime turned the crash into an orderly close, so the loader's log
 ended with an ordinary `exit` (chapter 5 has what the crash guard makes of such a close since 1.0.0-rc.7).
 
-What the loader does since 1.0.0-rc.7 (built and unit-tested, not yet run in the game):
+What the loader does since 1.0.0-rc.7 (seen on the real PC, 2026-12-14, version 1.0.0-rc.8: the gate reached
+and the crash guards in on every start, no crash):
 
 - The start gate (below) is set on every start that changes anything, not only for widescreen. The crash
   guards go in at the gate, when the game's own code has started, so Steam has finished.
@@ -227,15 +228,16 @@ command line.
 So, on every start that changes anything in the game (since 1.0.0-rc.7; before, only when widescreen was
 switched on):
 
-1. Relight's loader is loaded by Windows before Steam's wrapper has started (chapter 4). In that first
-   moment it looks up four of those early functions in the game's import table, by name: `GetVersion`,
-   `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA`. For each one the exe really imports, it saves what
-   the slot holds and points the slot at a small wrapper of its own. It never touches the functions Steam's
-   wrapper itself needs.
+1. Relight's loader is loaded by Windows before Steam's wrapper has started (chapter 4). In that first moment it
+   looks up four of those early functions in the game's import table, by name: `GetVersion`, `GetVersionExA`,
+   `GetStartupInfoA`, `GetCommandLineA`. For each one the exe really imports, it saves what the slot holds and
+   points the slot at a small wrapper of its own. The real Steam game imports three of them; it does not import
+   `GetVersion`, so that name finds no slot there and is kept for other builds. It never touches the functions
+   Steam's wrapper itself needs.
 2. Steam's wrapper runs, checks, decrypts. If the wrapper calls one of those functions, the call comes from
    the `.bind` section (or from the private memory its unpacker runs in, above), not from the game's code
    section. The loader's wrapper sees that and passes it straight through.
-3. The game's own code starts. Its first call to one of the four comes from the game's code section. That
+3. The game's own code starts. Its first call to one of them comes from the game's code section. That
    call is **held**. First the slots are put back exactly as they were.
 4. While the game's only thread waits inside that call, the loader's own thread does all the work: checks
    the original bytes, applies the crash guards and, if asked, the widescreen change (chapter 5), writes the
@@ -247,7 +249,7 @@ switched on):
   0 ms                                  ~332 ms (upstream's figure)
    │                                       │
    │ Windows loads binkw32.dll (ours):     │ the game's own code starts
-   │ four import slots now point at        │   └─ first act: call GetVersion / GetCommandLineA ...
+   │ three import slots now point at       │   └─ first act: call GetVersionExA / GetCommandLineA ...
    │ our wrappers                          │             │
    │                                       │             ▼
    │ SteamStub runs from ".bind"           │      ┌──────────────┐   loader's thread:
@@ -300,9 +302,12 @@ protection wrapper. Relight's version is much smaller and does one thing.
 The gate is built, its parts are unit-tested on the build machine, and a stand-in game that starts the way
 Steam's does (an entry point in `.bind`, then the "game's" first call) is built to exercise it; since
 1.0.0-rc.7 it can also keep the patched pages writable and not executable while a last pass rewrites them, as
-Steam's wrapper does (written, not yet run: it runs on Windows only). In the second PC test the gate was
-reached on the real game in the widescreen starts, which then crashed in Intel's graphics driver (chapter 6).
-The starts without widescreen had no gate and crashed as described above.
+Steam's wrapper does. That stand-in ran on the real PC in the self-test kit (five PASS with 1.0.0-rc.9); the
+larger suite of scenarios around it, `eng/loader-run.ps1`, has not run yet (it needs Windows). In the second PC
+test the gate was reached on the real game in the widescreen starts, which then crashed in Intel's graphics
+driver (chapter 6); the starts without widescreen had no gate and crashed as described above. In the third
+test (1.0.0-rc.8) the gate was reached on every start, with widescreen and without, and no start crashed (seen
+on the real PC, 2026-12-14). A direct start of `swkotor.exe` without Steam running has not been tried.
 
 ## How we know
 
@@ -321,11 +326,11 @@ The starts without widescreen had no gate and crashed as described above.
 | Steam tested upstream only in menus and character creation at 1920x1080 | KMRP: `docs/kpm-edition.md` (section 7, "Not verified") | No - from upstream docs |
 | Late start-up steps can leave the game half-configured (A5) | Our bug hunt of KMRP `src/controller-native/K1KpmApplier.cpp` (read only, nothing run) | No - code reading only |
 | What the game reads first inside the race window | not established | - |
-| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s, 250 ms grace (widescreen only), "too late" instead of a late apply; since 1.0.0-rc.7 set on every start that changes anything | Relight source: `native/loader/loader.c` (`set_gate`, `gate`, `loader_thread`) | Built and inspected; `gate reached` in the real game in the widescreen starts of the second PC test (2026-12-13), which then crashed in Intel's graphics driver (chapter 6). The gate on every start: not yet run in the game |
+| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s, 250 ms grace (widescreen only), "too late" instead of a late apply; since 1.0.0-rc.7 set on every start that changes anything | Relight source: `native/loader/loader.c` (`set_gate`, `gate`, `loader_thread`) | Built and inspected; `gate reached` in the real game in the widescreen starts of the second PC test (2026-12-13), which then crashed in Intel's graphics driver (chapter 6). The gate on every start: seen on the real PC (2026-12-14, version 1.0.0-rc.8) |
 | Steam's unpacker runs from private memory; the code pages are writable and not executable while it unpacks; it makes a last pass over pages that already hold the original code; afterwards they are read-and-execute | The owner's crash dumps of the second PC test, read on the development Mac (kept outside this repository) | Seen in the real game's crash dumps (2026-12-14) |
 | The crash about 1 s in: Steam's unpacker writing to one of the three pages the crash guards had patched, which the loader had set to read-and-execute; every other page of the code section still writable | The same dumps; Relight source of 1.0.0-rc.5 (`native/loader/apply.c`, `loader.c`) | Seen in the real game's crash dumps (2026-12-14) |
-| Since 1.0.0-rc.7: patch only executable pages, each page's own protection put back, no early fallback without widescreen | Relight source: `native/loader/apply.c` (`write_code`, `group_is_ready`), `patches.c` (`rl_code_settled`, `rl_protect_after`), `loader.c`; `native/tests/host_tests.c`; the scenario "crash guards without widescreen wait for Steam to finish unwrapping" in `eng/loader-run.ps1` (the stand-in game's `steamrw` mode) | Unit-tested (the two rules, seen to fail with the old rule); built and inspected; the scenario written, not yet run (Windows only); not yet run in the game |
-| Finding an import slot by name, safely, in a mapped program | Relight source: `native/loader/imports.c`; `native/tests/host_tests.c` (`test_imports`) | Unit-tested |
+| Since 1.0.0-rc.7: patch only executable pages, each page's own protection put back, no early fallback without widescreen | Relight source: `native/loader/apply.c` (`write_code`, `group_is_ready`), `patches.c` (`rl_code_settled`, `rl_protect_after`), `loader.c`; `native/tests/host_tests.c`; the scenario "crash guards without widescreen wait for Steam to finish unwrapping" in `eng/loader-run.ps1` (the stand-in game's `steamrw` mode) | Unit-tested (the two rules, seen to fail with the old rule); built and inspected; the scenario written, not yet run (Windows only). In the game: seen on the real PC (2026-12-14, version 1.0.0-rc.8), the crash guards in at the gate without widescreen, no crash |
+| Finding an import slot by name, safely, in a mapped program | Relight source: `native/loader/imports.c`; `native/tests/host_tests.c` (`test_imports`) | Unit-tested. Checked against the real game's code (the crash dumps): the reader finds the gate's three imported functions in the real game image, and the graphics fix's `GetProcAddress` slot |
 | Which of the four functions the real exe imports: `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA` by name; not `GetVersion` | The owner's Steam exe, read on the PC | Seen in the real Steam file (2026-12-13) |
 | SteamStub leaves the game's import table to the Windows loader | Inferred from Steamless's description of the stub header; Ultimate ASI Loader's source (`startup.cpp`) relies on the same | Seen in the real game (2026-12-13): the loader's log said `gate reached` |
 | Ultimate ASI Loader starts plugins on the first early kernel32 call from the game's code, skipping calls from `.bind` | Its source, read 2026-12-12 | No - code reading only |

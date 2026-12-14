@@ -2,14 +2,14 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-Status, 2026-12-14: this guide describes version 1.0.0-rc.9 **as built**. The tool is checked by
-unit tests on a simulated PC. Version 1.0.0-rc.5 ran on one real PC, but every start with its changes
-applied crashed. Version 1.0.0-rc.8 ran on the same PC (an Intel Arc laptop) without a crash: the graphics
-fix with its lighting, widescreen at 1920x1080, 1920x1200 and 3840x2160, saving and loading (seen on the
-real PC, 2026-12-14; [known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
-What is new in 1.0.0-rc.9 (the HUD pinned to the screen's edges, the graphics fix on by default on Intel
-Arc, interface scaling retired) has not run on a real PC yet. The screens quoted and shown here are the
-tool's real output against a simulated PC.
+Status: this guide describes version 1.0.0. Relight has been tried on one real PC (an Intel Arc laptop,
+Windows 11; candidates rc.8 to rc.10, December 2026). <!-- RC10-CHECK -->
+It has not been tried on AMD or NVIDIA graphics yet. On that PC no start crashed, the graphics fix ran with its
+lighting, widescreen worked at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD was pinned to the
+screen's edges, and saving and loading worked ([known issues](known-issues.md#what-the-pc-tests-found)). What
+1.0.0 does not do, and what has not been tried, is in
+[the known limits](known-issues.md#known-limits-of-100). The screens quoted and shown here are the tool's real
+output against a simulated PC.
 
 ## How to use, in six steps
 
@@ -47,7 +47,8 @@ nothing of Relight is left on the PC.
 
 ## 1. Before you start
 
-You need Windows 11 (64-bit) and *Star Wars: Knights of the Old Republic* installed from Steam.
+You need Windows 10 or 11 (64-bit; Relight was made and tried on Windows 11) and *Star Wars: Knights of the
+Old Republic* installed from Steam.
 Start the game once from Steam before using Relight, so that its settings file exists, then
 close it. You do not need administrator rights, .NET or an internet connection. Run Relight
 from a normal terminal, not one opened as administrator: an elevated run keeps its record in
@@ -62,8 +63,10 @@ Relight are in [known-issues.md](known-issues.md); other mods in [compatibility.
 
 ## 2. Download and check
 
-Download `relight-<version>-win-x64.zip` and `SHA256SUMS.txt` from
-https://github.com/dusanjovanovich/kotor-relight/releases (nothing is published there yet).
+A release has two zips: `relight-<version>-win-x64.zip`, the tool, and
+`relight-selftest-<version>-win-x86.zip`, a self-test of the loader in a stand-in game (you do not need it
+to use Relight). Download the tool zip and `SHA256SUMS.txt` from
+https://github.com/dusanjovanovich/kotor-relight/releases .
 In PowerShell, in the folder with the download:
 
 ```
@@ -71,8 +74,8 @@ Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
 ```
 
 Compare the number with the line for that zip in `SHA256SUMS.txt`. If they differ, do not use
-the file. For a published release, `gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight`
-also shows that the zip was built by the project's release workflow.
+the file. Version 1.0.0 has checksums only; later releases also have a build attestation
+([README](../README.md#verify-a-download)).
 
 ## 3. Unzip and open a terminal
 
@@ -238,17 +241,22 @@ question.
 ```
 
 At widescreen sizes the game loads its 800x600 HUD layout, so without help the whole HUD sits in the
-top-left corner (seen on the real PC, 2026-12-14). Since 1.0.0-rc.9 Relight pins it to the screen's
+top-left corner (seen on the real PC, 2026-12-14). Relight pins it to the screen's
 edges, at its original size: the minimap top-left, the menu buttons top-right, the portraits
-bottom-left, the action bar bottom-right. It is on whenever widescreen is, unless you choose
+bottom-left, the action bar bottom-right, and the combat queue in the middle of the bottom row. The few
+parts that reach across the whole layout (the combat message, for example) are made as wide as the screen.
+It is on whenever widescreen is, unless you choose
 `--hud original` (Relight then writes `hud=0`, so a later plain `install` keeps that choice; switching
 widescreen off with `--resolution off` forgets it, and widescreen switched on again pins the HUD). Pinning
 needs widescreen: `--hud pinned` without it is refused. If a start dies right after the HUD was pinned,
-the crash guard switches only the pinning off until the next `relight install`. New in 1.0.0-rc.9, not yet
-tried on a real PC ([known issues](known-issues.md#the-hud-sits-in-the-top-left-corner-at-widescreen)).
+the crash guard switches only the pinning off until the next `relight install`. Seen on the real PC
+(2026-12-14, version 1.0.0-rc.9) at 1920x1080, 1920x1200 and 2560x1440; that version put the combat queue's
+icon at the right edge, which the rule of 1.0.0 answers
+([known issues](known-issues.md#the-hud-sits-in-the-top-left-corner-at-widescreen)).
 
-`--ui-scale`, which enlarged the menus and text up to 1.0.0-rc.8, is retired: it is refused with a
-message ([known issues](known-issues.md#interface-scaling-is-retired-for-10)). A plain install over an
+`--ui-scale`, which enlarged the menus and text up to 1.0.0-rc.8, is retired: `--ui-scale auto` is refused
+with a message, and since 1.0.0 the option is no longer listed in `relight install --help`
+([known issues](known-issues.md#interface-scaling-is-retired-for-10)). A plain install over an
 older install takes its `ui` lines out of `relight.cfg`, with a note.
 
 While widescreen is on, do not change the screen size in the game's own options.
@@ -312,8 +320,7 @@ reported: graphics fix loaded, crash guards applied, and what the fix itself log
 graphics fix on it also says "Intel driver workaround in: N program(s) handed over terminated"
 (since 1.0.0-rc.8), or why the workaround is not in; on Intel Arc that line matters
 ([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). With
-widescreen it says "HUD pinned to 1920x1080 (N element(s) moved)" (since 1.0.0-rc.9), or why the HUD was
-not pinned.
+widescreen it says "HUD pinned to 1920x1080 (N element(s) moved)", or why the HUD was not pinned.
 
 Or let Relight start the game and check afterwards:
 
@@ -398,8 +405,8 @@ log's start and its `exit` (the loader writes the times since version 6), "Last 
 | `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
 | `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, on every graphics card since 1.0.0-rc.9, Intel Arc included, with Relight's workaround for Intel's driver); not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
-| `--resolution`, `--hud pinned\|original`, `--save-fix` | install (`--resolution` also run) | See above. `--hud` is new in 1.0.0-rc.9 |
-| `--ui-scale` | install | Retired in 1.0.0-rc.9: refused with a message |
+| `--resolution`, `--hud pinned\|original`, `--save-fix` | install (`--resolution` also run) | See above |
+| `--ui-scale` | install | Retired, and not listed in `--help` since 1.0.0. `auto` is refused with a message; `off` takes the lines an older version wrote out of `relight.cfg`, as every install does |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
 | `--forget-record` | uninstall, restore | When Relight's record cannot be read; see troubleshooting |
 | `--no-wait` | run | Start the game and return at once |
@@ -493,7 +500,7 @@ game now and then in long sessions ([known-issues.md](known-issues.md)).
 
 ### A black screen
 
-Nobody has seen this build on a real screen yet, so this is a procedure, not a known cure.
+A black screen was not seen on the one PC tested, so this is a procedure, not a known cure.
 Close the game (Alt+F4, or Task Manager), then:
 
 1. `.\relight verify` and `.\relight doctor`. Look at the "Screen" check: the saved size and
@@ -512,14 +519,19 @@ it silently falls back to a small size. Two causes are known from the design:
   "Screen". Run `.\relight install --resolution <size>` on the screen in use.
 - `verify` says `wide not applied: too late, the game had already started`. The loader did not
   get in before the game's own code; it then leaves the size alone on purpose. Nothing is
-  broken. Please send a report: whether this happens on the real game is an open question.
+  broken. Please send a report: in the PC test of 1.0.0-rc.8 the loader was in time on every start.
 
 ### The HUD looks wrong at widescreen
 
-The HUD pinning is new in 1.0.0-rc.9 and has not been seen on a real PC. If a part of the HUD is out of
-place, overlaps another, or jumps back after loading a save or entering a new area: take a screenshot of
-the whole screen and run `.\relight report` (the loader's log has a `hud` line for each part it moved).
-`.\relight install --hud original` puts the HUD back as the game lays it out (in the top-left corner).
+The HUD pinning has been seen on one PC, at 1920x1080, 1920x1200 and 2560x1440. If a part of the HUD is out
+of place, cut in two, overlaps another, or jumps back after loading a save or entering a new area: take a
+screenshot of the whole screen and run `.\relight report` (the loader's log has a `hud` line for each part it
+moved or stretched). `.\relight install --hud original` puts the HUD back as the game lays it out (in the
+top-left corner). A mod that replaces the HUD's layout files has not been tried with the pinning.
+
+If `verify` says the HUD pinning is switched off because the game did not survive a start with it: the crash
+guard saw the game end right after the HUD was first changed. `.\relight report` first, then
+`.\relight install` tries the pinning again, and `.\relight install --hud original` keeps it off.
 
 ### The interface is tiny on a 4K screen
 
@@ -610,6 +622,8 @@ one kept at the reset before as `relight\relight.previous2.log`, so the evidence
 repair; `relight report` includes both. Limits: a crash after the first half
 minute (while saving, for example) is not noticed by the guard; verify's Windows crash record
 covers that case.
+One exception: a game that ends within five seconds of the HUD's first change, at any time. <!-- GUARD-V9 -->
+The guard then keeps only the HUD pinning off at the next start, until `relight install`. <!-- GUARD-V9 -->
 
 ### The game's own driver switches in `swkotor.ini`
 

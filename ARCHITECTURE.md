@@ -3,9 +3,10 @@
 The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); the reasons behind
 the big choices are in [docs/adr](docs/adr/README.md).
 
-State on 2026-12-13 (version 1.0.0-rc.4): everything on this page is built. The tool is checked
-by unit tests on a simulated PC; the native code has never been run; the Windows adapters
-(registry, screen modes, event logs, starting the game) have never run on Windows.
+State: version 1.0.0. Everything on this page is built. The tool is checked by unit tests on a
+simulated PC, the native code by unit tests on made-up memory. Both have run on one real PC (an
+Intel Arc laptop, Windows 11) and on no other; what was seen there is in
+[docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
 
 ## What it is
 
@@ -16,7 +17,7 @@ Two things that ship together:
 2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
    small loader, `native/loader`, built as `binkw32.dll` (about 39 KB). It forwards the game's
    video calls, loads the pinned graphics fix (with a workaround for Intel's OpenGL driver), and applies the crash guards, widescreen, the
-   HUD pinning (since 1.0.0-rc.9) and the experimental save fix. The interface scaler (with its
+   HUD pinning and the experimental save fix. The interface scaler (with its
    line-breaker guard) is retired for 1.0 and kept dormant ([ADR 0018](docs/adr/0018-pin-the-hud-retire-interface-scaling.md)).
 
 The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
@@ -115,14 +116,14 @@ any command, anything unexpected   RelightApp.RunAsync catches it once: one sent
 then, each time the game starts:
    Windows loads binkw32.dll (ours) ──► video calls are forwarded to relight_bink.dll
         ├─ DllEntry: read relight.cfg (as Core's LoaderConfig does: tests/contract/cfg);
-        │            with widescreen on, set the START GATE
+        │            on every start that changes anything, set the START GATE
         │            (a few of the game's Windows import slots point at our wrappers)
         └─ one thread: open the log (none: release the gate, apply nothing)
                        ──► crash guard ──► check the game ──► load the pinned fix
                            ──► point the fix's GetProcAddress slot at ours (its fragment
                                programs then reach the driver with a zero byte at the end)
                        ──► wait: the game's first own call is held at the gate
-                           (or, without a gate, until Steam has unwrapped the code)
+                           (or, when the gate is missed, until Steam has unwrapped the code)
                        ──► patch groups, each all or none: crash guards, widescreen,
                            with widescreen the HUD pinning, whose two hooks the game
                            then calls itself when it loads a panel (the interface scaler's
@@ -143,7 +144,7 @@ then, each time the game starts:
 | `interface.c` | Switching the HUD pinning on; writing the notes to the log. The interface scaler's switching (the line-breaker guard first, then the enlarged text) is kept, dormant since 1.0.0-rc.9 |
 | `save.c` | Switching the save fix on; the evidence it logs once; the call into the game's `free`; flushing its counts |
 | `k1dc.c` | The workaround for Intel's OpenGL driver, Windows side: writing the graphics fix's `GetProcAddress` slot after loading it; flushing the counts |
-| `diag.c` | Only in the separate diagnostic build |
+| `diag.c` | Only in the separate diagnostic build (compiled by the gates; not part of a release since 1.0.0) |
 | `patches.c`, `ui.c`, `savefix.c`, `glwrap.c`, `cfg.c`, `guard.c`, `imports.c`, `sha256.c`, `crt.c` | The portable parts: the patch groups as data (the crash guards, `uiwrap` and `savefix` among them), what the game calls, the save fix's decisions, the wrappers of the workaround for Intel's driver, the settings file and the ini size, the crash guard's rule, import lookup and image size, fingerprinting, two compiler helpers. Unit-tested on the build machine (`glwrap.c` also in a simulated end-to-end run against a fake driver) |
 
 The loader that ships is the one recorded in `native/LOADER.lock` (its SHA-256 and the LLVM
@@ -177,8 +178,9 @@ written to a temp folder, and whole install-to-purge lifecycles as real processe
 crashing the engine at every step and demanding a byte-identical PC after undo, and by a seeded
 test of install-then-restore over 300 random PCs. The tool and the loader read the same contract
 files for `relight.cfg`. The loader's logic is
-unit-tested on the build machine and the built DLL is inspected; running it needs Windows, and
-as of 2026-12-13 it has not been run. See [docs/testing.md](docs/testing.md).
+unit-tested on the build machine and the built DLL is inspected; running it needs Windows. It has
+run in the real game and in the self-test kit's stand-in game on one PC; the larger stand-in suite
+(`eng/loader-run.ps1`, 39 scenarios) has not run yet. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true
 

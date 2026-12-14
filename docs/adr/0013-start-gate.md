@@ -87,4 +87,8 @@ So the blast-radius rule is replaced:
   start waits for the game's first call or the ten-second wait limit.
 - The loader writes code page by page and gives each page its own old protection back.
 
-Built and unit-tested, not yet run in the game ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+Built and unit-tested when this was written. Seen on the real PC since (2026-12-14, version 1.0.0-rc.8): no
+start crashed, with widescreen and without
+([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The real game
+does not import `GetVersion`, so three of the four slots are borrowed there (`GetVersionExA`,
+`GetStartupInfoA`, `GetCommandLineA`); the fourth name is kept for other builds.

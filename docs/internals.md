@@ -3,16 +3,15 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State on 2026-12-14 (after version 1.0.0-rc.5): the .NET side is checked by unit tests on a simulated
-PC; the native side is built, inspected and unit-tested in its portable parts. Version 1.0.0-rc.5 was
-tried on a real PC (2026-12-13): the loader ran in the real game, and install, verify and restore worked on
-Windows; but every start with Relight's changes applied crashed, with widescreen and without. The crash
-dumps showed two causes (the crash guards written while Steam was still unpacking the code; Intel's OpenGL
-driver crashing inside the graphics fix); fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, and in the PC test of
-1.0.0-rc.8 (2026-12-14) no start crashed (seen on the real PC, 2026-12-14;
-[known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The HUD pinning and
-the retired interface scaler of 1.0.0-rc.9 (log version 8) have not run on a real PC. The other Windows adapters (event logs, the process
-token) are not yet known to have run.
+State: version 1.0.0. The .NET side is checked by unit tests on a simulated PC; the native side is built,
+inspected and unit-tested in its portable parts. Relight has run on one real PC (an Intel Arc laptop, Windows 11).
+Version 1.0.0-rc.5 (2026-12-13) crashed there on every start with its changes applied; the crash dumps showed
+two causes (the crash guards written while Steam was still unpacking the code; Intel's OpenGL driver crashing
+inside the graphics fix), fixed in 1.0.0-rc.7 and worked around in 1.0.0-rc.8. With 1.0.0-rc.8 no start crashed,
+and with 1.0.0-rc.9 the HUD pinning (log version 8) ran, and `verify` and `doctor` were fully green (seen on the
+real PC, 2026-12-14; [known issues](known-issues.md#what-the-pc-tests-found)). So the Windows adapters behind
+the checks of `verify` and `doctor` have run on that one PC; nothing more is claimed for them. What has not run
+anywhere: the save fix in the real game, the stand-in suite `eng/loader-run.ps1`, and the GitHub workflows.
 
 ## Solution layout
 
@@ -100,7 +99,7 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game path |
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
 | `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `hud` 0/1 (since 1.0.0-rc.9; acted on only with widescreen), a `ui` line ignored by the loader since 1.0.0-rc.9 (the interface scaler is retired) and reported as such, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
-| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7) the lines of the workaround for Intel's driver and (version 8) the `hud` lines |
+| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7) the lines of the workaround for Intel's driver and (version 8 and 9) the `hud` lines |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. Takes each old compatibility mode off the exe's per-user flags as its own `RegistryTokenRemoved` step (before the `HIGHDPIAWARE` step, which is worked out from the value without them); a record with such a step is written as format 2 (`Journal.SchemaFor`) |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
 | `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
@@ -227,7 +226,7 @@ version and whether stdout is a terminal. `Program.cs` builds the real one; test
 |---|---|
 | `relight` | none: the start screen. Started by a double-click (its own console window), it adds how to open a terminal and waits for Enter |
 | `status`, `doctor`, `verify` | `--json` |
-| `install` | `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` (`--without-graphics-fix`, `--without-crash-fixes` as aliases), `--resolution native\|WxH\|off`, `--hud pinned\|original` (since 1.0.0-rc.9; with widescreen), `--save-fix observe\|on\|off` (experimental), and the options of a changing command. `--ui-scale` is retired since 1.0.0-rc.9 and refused with a message |
+| `install` | `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` (`--without-graphics-fix`, `--without-crash-fixes` as aliases), `--resolution native\|WxH\|off`, `--hud pinned\|original` (since 1.0.0-rc.9; with widescreen), `--save-fix observe\|on\|off` (experimental), and the options of a changing command. `--ui-scale` is retired since 1.0.0-rc.9: `auto` is refused with a message, `off` takes an older install's `ui` lines out; since 1.0.0 the option is hidden from `--help` |
 | `uninstall`, `restore` | `--purge`, `--delete-saves-backup` (only with `--purge`), `--forget-record`, and the options of a changing command |
 | `run` | `--no-wait`, `--resolution` (install's option and parser, `ReadResolution`), `--json`, `--yes`, `--no-input`. With `--resolution` it plans the size alone and a plan with no options; the same journal signature means the size is set up already (one line). Otherwise the size change goes through `ChangeFlow` and `ChangeEngine.Install` as install's does (`InstallProposal` is shared), and only a `done` starts the game. The exe must be Steam's own build at the first look and again right before the start (`GameInspector.ReadExe`, exit 3 otherwise). Through `AppHost.Launcher` (`IGameLauncher`) and `AppHost.Delay`; waits up to 180 s for the game's exe path to appear, then until it has been gone for ten polls in a row; Ctrl+C (`AppHost.Cancel`) stops the waiting only. With `--json`, people's lines go to stderr and one `RunReport` to stdout |
 | `report` | `--output <file>`, `-o` |
@@ -325,7 +324,7 @@ each bundled file with its SHA-256, so a user can compare the loader with `nativ
 | `apply.c` | Checking a group's original bytes and writing it, all or none |
 | `interface.c` | Switching the HUD pinning (group `hud`) on, and writing the notes from the ring to the log. The interface scaler's switching (the line-breaker guard `uiwrap` before the enlarged text) is dormant since 1.0.0-rc.9: kept, not applied ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)) |
 | `save.c` | The save fix's Windows side: the cdecl thunk to the game's `free`, readable memory, the evidence logged once, switching the group on, flushing the counts (every few seconds and at exit) |
-| `diag.c` | The extra step of the diagnostic build; not in the shipped loader |
+| `diag.c` | The extra step of the diagnostic build; not in the shipped loader. The diagnostic build is not part of a release since 1.0.0; it is still compiled by the gates |
 | `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `ui`, `uifonts`, `uirows`, `uinames` (the interface; dormant since 1.0.0-rc.9 except the two hooks the group `hud` reuses), `hud` (the layout-start and panel-loaded call sites, for the HUD), `uiwrap` (one stub site, dormant), `savefix` (one call site), and the builder that turns a group into bytes, including the call-site wrapper and the cdecl thunk |
 | `savefix.c`, `savefix.h` | The save fix's handler: observe (a ring of 64 pointers with their first bytes; counts of saves, hits, distinct, repeats, changed) and on (the checks, the free, disarming) |
 | `ui.c`, `ui.h` | What the game calls: the panel, font and layout-name functions, the HUD pinning rule beside the dormant scaler, and the ring their notes go to |
@@ -346,17 +345,17 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 39 KB and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log` (version 8 since 1.0.0-rc.9, version 7 in 1.0.0-rc.8; `Payload.LoaderFormat` gives the same number
-as the loader's version in `relight about`), is what `StateReader` parses. If it cannot be created,
-the loader releases the gate and applies nothing. In order:
+The log, `relight\relight.log` (version 9 in 1.0.0, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
+`Payload.LoaderFormat` gives the same number as the loader's version in `relight about`), is what `StateReader`
+parses. If it cannot be created, the loader releases the gate and applies nothing. In order:
 
 ```
-relight-loader 8 strikes=N ui=on|off
+relight-loader 9 strikes=N ui=on|off    (ui=off: the crash guard keeps the HUD pinning off; the word is the scaler's)
 stopped: <why>                          (then nothing else but "done"; among the reasons:
                                          "relight\relight.cfg is missing", "... cannot be read (error N)")
 applying t=N                            (before the graphics fix: from here on a crash is a strike; N = ms since load)
 k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg
-  k1dc nul guard in | k1dc nul guard not in: <why>   (after "k1dc loaded" only; version 7. <why> is one of
+  k1dc nul guard in | k1dc nul guard not in: <why>   (after "k1dc loaded" only; since version 7. <why> is one of
                                          "the fix's image cannot be read", "the fix does not import
                                          GetProcAddress by name", "its GetProcAddress slot is empty",
                                          "its GetProcAddress slot could not be written";
@@ -369,24 +368,37 @@ savefix off | savefix not applied: ... | then, once:
   savefix other function 0x006FA390: <32 bytes> savefix other function 0x006FA390 callers=N
   savefix applied mode=observe|on
 wide applied WxH | wide not applied: ... | wide off
-ui retired: ignored                     (version 8: a ui= line in relight.cfg; the scaler's lines below are
-                                         no longer written, the tool still reads them from an older log:
-  ui off | ui skipped: ... | ui not applied: ... | applying ui, then ui applied s=2|4,
+ui off | ui retired: ignored            (since version 8 the scaler is dormant: "ui off" on a start without a ui= line
+                                         in relight.cfg, "ui retired: ignored" with one. The scaler's own lines are
+                                         no longer written; the tool still reads them from a log of version 7 or older:
+  ui skipped: ... | ui not applied: ... | applying ui, then ui applied s=2|4,
   uiwrap applied, uifonts applied | uifonts off | uifonts not applied: ..., uirows ..., uinames applied)
-hud off in relight.cfg | hud not pinned: <reason> | hud skipped: ...   (version 8, with widescreen;
-                                         "skipped": the last start died after "applying hud", so the
-                                         crash guard keeps the HUD pinning off until `relight install`;
-                                         otherwise "hud hooks in", "uinames applied", "hud applied",
-                                         and the hud lines below come as the game loads the HUD;
-                                         "applying hud" is written just before the first "hud pinned",
-                                         so the crash guard blames the HUD only for a death after the
-                                         HUD was really changed)
+hud off in relight.cfg                  (since version 8, with widescreen asked for and hud=0)
+hud skipped: ...                        (the crash guard keeps the HUD pinning off until `relight install`)
+hud not pinned: <reason>                (at start: "widescreen is not in", "swkotor.ini does not ask for WxH",
+                                         "no memory", "the layout-name call did not go in",
+                                         "the panel-loaded call did not go in" (new in version 9))
+hud hooks in                            (the HUD pinning's two call sites are about to be written)
+hud applied                             (both are in; nothing of the HUD is changed yet)
 gate released held=N ms                 (only after "gate reached")
 done
-layout 0xPANEL <name>                   (every few seconds, as the game loads panels)
-hud pinned <layout> <w>x<h> to <W>x<H>: moved=N kept=M     (version 8: the HUD's layout, e.g. mipc28x6 800x600)
-  hud control <l>,<t> -> <l>,<t>        (one per moved control, under the notes' limit)
-hud not pinned: <reason>                (not the configured size, a control not as documented, ...)
+
+                                        from here on, as the game runs:
+applying hud t=N                        (once per start, when a HUD is first changed; N = ms since load. Version 9. <!-- GUARD-V9 -->
+                                         Written within a quarter of a second of that change, and at exit if it is
+                                         still missing. Version 8: a bare "applying hud", written with the notes,
+                                         up to five seconds late)
+hud held                                (version 9: five seconds after that change, if the game is still running) <!-- GUARD-V9 -->
+layout 0xPANEL <name>                   (the notes: every five seconds, as the game loads panels)
+  hud control <l>,<t> -> <l>,<t>        (one per moved control, at most 64 in a run)
+  hud stretch <l>,<t> -> <l>,<t> <W>x<H>   (version 9: one per stretched control with its new size, at most 8)
+hud pinned <layout> <w>x<h> to <W>x<H>: moved=N kept=M stretched=K
+                                        (one per HUD load, after its control lines; e.g. mipc28x6 800x600.
+                                         Version 8 has no "stretched=")
+hud not pinned: <reason>                (when a HUD loads: "the game is not at the configured size", "a control is
+                                         not as documented", "implausible number of controls", "memory not readable
+                                         or writable", "the HUD panel is not at 0,0 or has an implausible size",
+                                         "the set-rectangle function is not as documented; HUD pinning stopped")
 panel 0xPANEL l,t,w,h controls=N scaled | left: <why>   (scaler, up to version 7)
 font <name> scaled                                      (scaler, up to version 7)
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
@@ -395,12 +407,26 @@ k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N
                                          (when it changed, and at exit; written by the loader's thread,
                                          never by the game's, under the save fix's log-size rule)
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
-                                         repeating lines stop; healthy, exit and the counts at exit do not)
+                                         repeating lines stop. "hud pinned" stops only at the size limit;
+                                         "applying hud", healthy, exit and the counts at exit never stop)
 healthy                                 (30 s after start, if the game is still running)
-hud: no HUD layout seen                 (version 8, at healthy: the pinning went in, no HUD has loaded yet)
+hud: no HUD layout seen                 (since version 8, at healthy: the pinning went in, no HUD has loaded yet)
 exit t=N                                (when the game closes, normally or ended by its runtime after a crash;
-                                         the save fix's counts first)
+                                         first "applying hud" if it is still missing, the notes, and the counts)
 ```
+
+The HUD lines in the order a start writes them: `hud hooks in` and `hud applied` before `done`; then, when the
+game first loads a HUD (in a game, after the main menu), `applying hud`, the `layout` line of that HUD, its
+`hud control` and `hud stretch` lines, and `hud pinned`. `uinames applied` is not among them: only the dormant
+scaler writes it, although the HUD pinning uses the same call site (group `uinames`).
+
+The crash guard reads the HUD lines in two ways (`guard.c`; [safety.md](safety.md#9-kill-switch-and-crash-guard)).
+The older rule: a start that died before `healthy` with `applying hud` in its log counts against the HUD pinning
+alone.
+The rule new in version 9: `applying hud t=` with no `hud held` after it means the game ended within five seconds of the HUD's first change. <!-- GUARD-V9 -->
+That holds whatever came before, also after `healthy`. <!-- GUARD-V9 -->
+The next start then writes `ui=off` in its first line and `hud skipped: ...`, until `relight install` is run. <!-- GUARD-V9 -->
+Nothing else is switched off and no strike is counted. <!-- GUARD-V9 -->
 
 `StateReader` reads a log of up to 2 MB whole; a longer one (an older loader, or something else
 at that path) as its first and last megabyte, leaving out the line cut at each seam, so the
@@ -409,12 +435,12 @@ first line's `strikes=`, `exit` and the newest save-fix counts are always seen. 
 file; 5: no access), says when the panel notes stopped at the size limit, and calls the save-fix
 counts missing when the size limit was reached and the game did not exit normally. With a log of version 7
 and the fix loaded, `verify`'s last-run row says "Intel driver workaround in: N program(s) handed over
-terminated" (N from `terminated=`), or names the reason it is not in. With a log of version 8 and
+terminated" (N from `terminated=`), or names the reason it is not in. With a log of version 8 or 9 and
 widescreen, it says "HUD pinned to WxH (N element(s) moved)" from the `hud pinned` line, or gives the reason
 from `hud not pinned:`. `status --json` and `verify --json` carry the same as `relight.lastRun.hud`, and the
 setting as `relight.hud` ([json.md](json.md)).
 
-`relight.cfg` keys acted on, as of version 8: `enabled`, `k1dc`, `memfix`, `width`, `height`, `hud`, `savefix`.
+`relight.cfg` keys acted on, as of version 9: `enabled`, `k1dc`, `memfix`, `width`, `height`, `hud`, `savefix`.
 `ui`, `uifonts` and `uirows` are parsed as before (the contract cases are unchanged) and not acted on: the
 scaler is retired ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)).
 
@@ -427,16 +453,17 @@ nothing there.
 `native/diag/` documents a separate build of the same source with one extra step
 (`-DRELIGHT_DIAG`), for the save-leak question; since loader version 4 observe mode logs the core
 of the same evidence in the normal loader. `eng/native.ps1` builds it apart and checks the
-shipped loader does not contain it.
+shipped loader does not contain it. Since 1.0.0 that build is not part of a release: it is kept
+and compiled, dormant.
 
-`eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result,
-compares its SHA-256 with `native/LOADER.lock` and copies it to `artifacts/payload/` (which it
-empties first, so an older loader is never picked up). The lock names the LLVM version, 23.1.7.
-The same fingerprint from another LLVM version is not expected: such a build is reported as a
-developer build, and fails where `RELIGHT_REQUIRE_NATIVE=1` is set. A different fingerprint
-from the locked version fails until `pwsh eng/native.ps1 -UpdateLock` records it on purpose.
-`eng/loader-run.ps1` runs the loader in the stand-in game, on Windows only.
-`native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
-opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails
-when a C file in `native/loader` is missing from its own list or from `CMakeLists.txt`. As of 2026-12-13 the loader has been built, unit-tested and inspected, and has not
-been run; neither the CI jobs nor `eng/loader-run.ps1` have run anywhere.
+`eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result, compares its
+SHA-256 with `native/LOADER.lock` and copies it to `artifacts/payload/` (which it empties first, so an older
+loader is never picked up). The lock names the LLVM version, 23.1.7. The same fingerprint from another LLVM
+version is not expected: such a build is reported as a developer build, and fails where
+`RELIGHT_REQUIRE_NATIVE=1` is set. A different fingerprint from the locked version fails until
+`pwsh eng/native.ps1 -UpdateLock` records it on purpose. `eng/loader-run.ps1` runs the loader in the stand-in
+game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
+opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
+`native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game and
+in the self-test kit's stand-in game on one PC; neither the CI jobs (the Microsoft build among them) nor
+`eng/loader-run.ps1` have run anywhere yet.

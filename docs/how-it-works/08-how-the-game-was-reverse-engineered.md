@@ -1,9 +1,11 @@
 # 8. How the game was reverse engineered
 
-Status: written 2026-12-12, status brought up to date 2026-12-14. We have done no reverse engineering of the game ourselves. The nearest we came:
-on 2026-12-14 we read the crash dumps of the second PC test (where each crash happened, the memory pages'
-protections, the threads' stacks; chapters 3 and 6). This chapter describes how others did it, how much of it
-is proven, and what Relight does about the difference.
+Status: written 2026-12-12, status brought up to date for version 1.0.0. We have done no reverse engineering of
+the game ourselves. The nearest we came: on 2026-12-14 we read the crash dumps of the second PC test (where each
+crash happened, the memory pages' protections, the threads' stacks; chapters 3 and 6), and for 1.0.0 we compared
+the game's code in those dumps with the bytes Relight expects at each of its patch sites, and the game's own HUD
+layout files with Relight's HUD rule (chapters 7 and 10). This chapter describes how others did it, how much of
+it is proven, and what Relight does about the difference.
 
 Every address in this series was found by someone looking at a finished program with no source code. That
 work is called reverse engineering. Knowing how it is done tells you how much to trust its results.
@@ -151,13 +153,24 @@ on the ladder it stands.
 | Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project), its level on the ladder, and the date and hardware of any test. | Since 0.1.0 |
 | Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right. | From the start |
 
-As of 2026-12-14 the four crash-guard sites are at level 2: in the second test on a real Windows PC
-(2026-12-13) their expected original bytes were found in the real, decrypted game (`memfix applied 4/4`).
-The graphics fix's own check found its 28 sites as it expects them. Every other site in this series is at
-level 0 or 1. No site is at level 3: every start with Relight's changes applied crashed in that test. The
-crash dumps showed why: the crash guards were written while Steam was still unpacking the code (a timing bug
-in Relight's loader, chapter 3, not a wrong address), and Intel's OpenGL driver crashed inside the graphics fix
-(chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test.
+As of version 1.0.0 every site Relight can patch is at level 2. The four crash-guard sites got there in the
+second test on a real Windows PC (2026-12-13): the loader found their expected original bytes in the real,
+decrypted game (`memfix applied 4/4`). The others were compared on the development machine with the game's
+code as that PC's crash dumps hold it: all 33 sites hold exactly the bytes Relight expects (the crash guards'
+4, widescreen's 1, the 10 of the HUD pinning and the dormant scaler's hooks and numbers, the dormant scaler's
+16 rows, the line-breaker guard's 1 and the save fix's 1). The graphics fix's own check found its 28 sites as
+it expects them.
+
+At level 3, seen working on named hardware (one laptop with Intel Arc graphics, Intel driver 32.0.101.8991,
+2026-12-14): the widescreen site at four sizes, the HUD pinning's two hooks (version 1.0.0-rc.9), and the
+graphics fix with its lighting. The crash guards went in on every start there without harm; the crashes they
+guard against are rare, and nobody has seen one prevented. Not at level 3: the save fix's site, which has
+never been applied in the real game, and everything on any other hardware.
+
+The second test itself reached no level 3: every start with Relight's changes applied crashed. The crash dumps
+showed why: the crash guards were written while Steam was still unpacking the code (a timing bug in Relight's
+loader, chapter 3, not a wrong address), and Intel's OpenGL driver crashed inside the graphics fix (chapter
+6). 1.0.0-rc.7 fixed the first and 1.0.0-rc.8 worked around the second; with 1.0.0-rc.8 no start crashed.
 
 ## The legal and ethical frame
 

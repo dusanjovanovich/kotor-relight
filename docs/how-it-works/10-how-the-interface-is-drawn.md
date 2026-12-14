@@ -1,13 +1,15 @@
 # 10. How the game draws its interface, and what Relight does with it
 
-*Status, 2026-12-14. Two pieces of Relight are described here. The **interface scaler** (version 0.3.0,
+*Status: version 1.0.0. Two pieces of Relight are described here. The **interface scaler** (version 0.3.0,
 `--ui-scale`) was tried on the real PC in the third test (version 1.0.0-rc.8, an Intel Arc laptop,
 2026-12-14): it enlarged the full-screen 640x480 menus, but its doubled text emptied the buttons of the
 screens it did not enlarge (seen on the real PC, 2026-12-14). It is **retired for 1.0**: refused since
 1.0.0-rc.9, its code kept in Relight switched off (dormant) for a later interface milestone
 ([ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md)). The **HUD pinning** (1.0.0-rc.9, `--hud`)
-moves the in-game display to the screen's edges at its original size; it is new in 1.0.0-rc.9, not yet tried
-on a real PC. How the game works inside comes from other people's notes; what the game's interface files hold
+moves the in-game display to the screen's edges at its original size. It was seen on the real PC with
+1.0.0-rc.9 (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440, under that version's rule, which left one flaw
+(an empty circle in the combat queue). The rule 1.0.0 ships has three columns and is described below. How the
+game works inside comes from other people's notes; what the game's interface files hold
 was read on the PC and is marked "seen in the real game's files (2026-12-13)".*
 
 ## Menus are small drawings on a big sheet
@@ -149,10 +151,10 @@ tests, which keep running). Since 1.0.0-rc.9:
 
 ## Pinning the HUD
 
-New in 1.0.0-rc.9, not yet tried on a real PC. At widescreen the game loads its 800x600 HUD layout
-(`mipc28x6`) for every width other than 1024, 1280 and 1600, with absolute positions, so the HUD sits in the
-top-left corner (chapter 7; seen on the real PC, 2026-12-14). Relight moves its controls to the screen's
-edges, at their original size, with the scaler's two hooks:
+At widescreen the game loads its 800x600 HUD layout (`mipc28x6`) for every width other than 1024, 1280 and
+1600, with absolute positions, so the HUD sits in the top-left corner (chapter 7; seen on the real PC,
+2026-12-14). Since 1.0.0-rc.9 Relight moves its controls to the screen's edges, at their original size, with
+the scaler's two hooks:
 
 ```
  1. The game starts loading a layout.            <- Relight notes its name (hook at 0x0040A680)
@@ -161,33 +163,98 @@ edges, at their original size, with the scaler's two hooks:
  4. Relight looks at the panel. Is its layout a HUD (name starting with "mipc")? Is the game at the
     size it was set up for? Does every control look the way the notes say a control looks?
     If anything is off: leave the whole panel alone, and say why in the log.
- 5. Otherwise, for each control, through the game's own "set your rectangle" function:
-      left of the layout's centre: stays;  right of it: moves right by (screen width - layout width)
-      above the centre: stays;             below it: moves down by (screen height - layout height)
-      the size: unchanged
+ 5. Otherwise it places each control, through the game's own "set your rectangle" function,
+    by the rule below.
  6. The panel itself then covers the whole screen.
 ```
 
-The rule is the one the open-source engine reone uses for its HUD. Each control keeps its distance from the
-nearest edge: the minimap stays top-left, the menu buttons go top-right, the portraits bottom-left, the action
-bar bottom-right. A control in the middle (the combat queue) moves with one side or stays; it is not centred.
-Everything else the game draws is left as it is: the menus stay centred and at their original size.
+### The first rule: two halves (1.0.0-rc.9)
 
-It is on whenever widescreen is (`hud=1` in `relight\relight.cfg`); `relight install --hud original` switches
-it off (`hud off in relight.cfg` in the log). The loader's log says what it did (version 8):
+The first rule was the one the open-source engine reone uses for its HUD. A control left of the layout's
+centre stayed, a control right of it moved right by (screen width - layout width); above the centre stayed,
+below it moved down by (screen height - layout height). No size changed.
+
+Seen on the real PC (2026-12-14, version 1.0.0-rc.9, at 1920x1080, 1920x1200 and 2560x1440): the minimap
+top-left, the menu buttons top-right, the portraits bottom-left, the action bar bottom-right; 67 controls
+moved; combat, dialogue, saving and loading worked. And one flaw: the largest circle of the combat queue was
+empty.
 
 ```
-hud pinned mipc28x6 800x600 to 1920x1080: moved=N kept=M
+   800x600 layout, bottom row                    the centre line
+                                                       │
+   ┌─────────────┐              ┌──────────────────────┼─────────┐               ┌────────────┐
+   │ portraits   │              │   the combat queue   │  icon   │               │ action bar │
+   └─────────────┘              └──────────────────────┼─────────┘               └────────────┘
+     stays                        begins left of the   │  begins right of it:
+                                  line: stays          │  moves to the right edge, alone
+```
+
+The combat queue is one group of controls in the middle of the bottom row, and it straddles the centre line.
+The rule looked at each control by itself, so it cut the group in two.
+
+### The rule of 1.0.0: three columns, and stretching
+
+The game itself shows how a HUD should grow: it has its own layouts for 1024x768, 1280x960 and 1600x1200.
+Compared with the 800x600 layout, they follow a simple pattern, and that pattern is the rule (rule v2, loader
+9). With the layout `w` wide and `h` high, and the screen wider by `dx` and taller by `dy`:
+
+```
+        left third          middle third          right third
+   ┌──────────────────┬──────────────────────┬──────────────────┐
+   │      stays       │  moves right by      │  moves right by  │   upper half:
+   │                  │  half of dx          │  dx              │   stays
+   ├ ─ ─ ─ ─ ─ ─ ─ ─ ─┼─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┼ ─ ─ ─ ─ ─ ─ ─ ─ ─┤
+   │      stays,      │  half of dx,         │  dx,             │   lower half:
+   │      down by dy  │  down by dy          │  down by dy      │   moves down by dy
+   └──────────────────┴──────────────────────┴──────────────────┘
+   the column is chosen by the control's middle, the half by its top
+
+   a control that reaches from the left third into the right third:
+   not moved across, but made wider by dx (and taller by dy, if it lies across the middle line)
+```
+
+- **Three columns.** The combat queue's controls all have their middle in the middle third, so they all move
+  by the same half of `dx`: the group stays together, and stays in the middle.
+- **Two halves down**, as in the first rule.
+- **Stretching.** A few controls of the HUD reach across the whole layout, such as the combat message and the
+  box the target arrows move in. Moving them would be wrong; they are made as much wider as the screen is. This is the
+  only case in which Relight changes a control's size.
+
+Applied to the game's 800x600 layout, the rule puts all 108 controls within a few pixels of where the game's
+own layouts for 1024x768, 1280x960 and 1600x1200 have them. That was checked against the game's files on the
+development machine. Everything else the game draws is left as it is: the menus stay centred and at their
+original size.
+
+It is on whenever widescreen is (`hud=1` in `relight\relight.cfg`); `relight install --hud original` switches
+it off (`hud off in relight.cfg` in the log). The loader's log says what it did (version 9):
+
+```
+hud hooks in                                (at start: the two hooks are about to go in)
+hud applied                                 (both are in; nothing is changed yet)
+   ... later, when the game first loads a HUD (in a game, after the main menu):
+applying hud                                (the HUD is being changed; the crash guard reads this line)
+layout 0x... mipc28x6
 hud control 640,8 -> 1760,8                 (one line per moved control, up to a limit)
+hud stretch 3,129 -> 3,129 <W>x<H>          (one line per stretched control, with its new size)
+hud pinned mipc28x6 800x600 to 1920x1080: moved=N kept=M stretched=K
 hud not pinned: <reason>                    (not the configured size, a control not as documented, ...)
 ```
 
 `relight verify` turns this into "HUD pinned to 1920x1080 (N element(s) moved)", or the reason.
 
-What can still go wrong, to be seen on the PC: the HUD's own code keeps some positions of its own once the
-layout is loaded (where the portraits sit, the minimap, the action description). Relight pins right after
-loading, before that code goes on, so they should agree. If a control jumps back after a load or in a new
-area, the log and a screenshot say which.
+The crash guard (chapter 5) reads `applying hud`. A start that dies before its first half minute is over, after
+that line, switches only the HUD pinning off until `relight install`. Since loader 9 the line is written within
+a quarter of a second of the first change to the HUD, and when the game ends; in loader 8 it came up to five
+seconds late, which was too late for a crash.
+Loader 9 also writes the line with a time (`applying hud t=<ms>`), and `hud held` five seconds later. <!-- GUARD-V9 -->
+A log without `hud held` after it means the game ended within five seconds of the HUD's first change. <!-- GUARD-V9 -->
+The next start then leaves the pinning off, also when this happened after the first half minute. <!-- GUARD-V9 -->
+
+What can still go wrong: the HUD's own code keeps some positions of its own once the layout is loaded (where the
+portraits sit, the minimap, the action description). Relight pins right after loading, before that code goes on.
+The PC test of 1.0.0-rc.9, which loaded saves, reported one flaw only (the empty circle). If a control jumps
+back after a load or in a new area, the log and a screenshot say which. A mod that replaces the HUD's layout
+files has not been tried.
 
 ## How we know
 
@@ -203,4 +270,6 @@ area, the log and a screenshot say which.
 | With `--ui-scale auto` the text was enlarged everywhere and only the 640x480 menus with it; the 800x600 main menu and small popups (the load game's Yes/No question) lost their button labels; text that no longer fits is not drawn | The owner's report zips and notes of the third PC test (version 1.0.0-rc.8), kept outside this repository | Seen on the real PC (2026-12-14) |
 | KMRP tried the same global font doubling and abandoned it | KMRP's notes and history | No - from upstream docs |
 | The HUD layout is picked by width; any width but 1024, 1280 and 1600 gets `mipc28x6` (800x600) | KMRP's notes on `CSWGuiMainInterface` (`0x0068C100`) | Seen on the real PC (2026-12-14): the HUD in the top-left corner at 1920x1080 and 3840x2160 |
-| The pinning rule: left/top of the centre stays, right/bottom moves by the difference, sizes unchanged | reone's `PositionRelativeToCenter`; Relight source: `native/loader/ui.c`; host tests on made-up HUD panels in `native/tests/host_tests.c`; the self-test kit's HUD test | Designed and host-tested; not yet tried on a real PC |
+| The first pinning rule (1.0.0-rc.9): left/top of the centre stays, right/bottom moves by the difference, sizes unchanged | reone's `PositionRelativeToCenter`; the owner's report zips and photos of the PC test of 1.0.0-rc.9, kept outside this repository | Seen on the real PC (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440: 67 controls moved; the combat queue's icon alone at the right edge |
+| The rule of 1.0.0: three columns, two halves, a control that reaches across is stretched | Relight source: `native/loader/ui.c` (`hud_place`); host tests on made-up HUD panels in `native/tests/host_tests.c` (16 representative controls against the game's own 1600x1200 numbers); the self-test kit's HUD test | Host-tested. For its check in the real game see the changelog's 1.0.0 section |
+| Applied to the 800x600 layout, the rule of 1.0.0 puts all 108 controls within a few pixels of the game's own 1024x768, 1280x960 and 1600x1200 layouts | The game's own HUD layout files, read on the development machine; nothing of them is in this repository | Checked against the real game's files |

@@ -43,21 +43,29 @@ Never attach game files, and never the game's exe.
 | Other games, including Knights of the Old Republic II | Relight knows one game, by the fingerprint of its exe, and refuses anything else |
 | The GOG, retail disc or any other non-Steam copy | Not supported in version 1. The tool refuses an exe it cannot identify; this cannot be switched off |
 | Pirated or cracked copies | Never. Reports about them are closed |
-| macOS, Linux, Proton, Steam Deck | Version 1 is for Windows 11 |
+| macOS, Linux, Proton, Steam Deck | Version 1 is for Windows 10 and 11 |
 | Faults inside K1 Modern Driver Compatibility itself | That is Synchro's project ([CREDITS.md](CREDITS.md)). If you are not sure where a fault lies, report it here first |
+
+## What has been tried
+
+Version 1.0.0 has been tried on one real PC: an Intel Arc laptop with Windows 11 and the Steam game. It has
+not been tried on AMD or NVIDIA graphics yet. A report from another PC is welcome, also when everything
+works: say so in Discussions, with your graphics chip and driver version. What 1.0.0 does not do is listed in
+[the known limits](docs/known-issues.md#known-limits-of-100).
 
 ## The HUD at widescreen, and the retired interface scaler
 
-Since 1.0.0-rc.9 Relight pins the in-game HUD to the screen's edges at widescreen, at its original size
-(`relight install --hud original` leaves it as the game lays it out, in the top-left corner). It is new
-and has not been tried on a real PC. Known limits, not faults to report:
+Relight pins the in-game HUD to the screen's edges at widescreen, at its original size
+(`relight install --hud original` leaves it as the game lays it out, in the top-left corner). Issues about
+it carry the label `hud`. Known limits, not faults to report:
 
 - Menus, the HUD and text keep their original pixel size: small, and tiny at 3840x2160. On a 4K screen,
   play at 1920x1080 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)).
-- A HUD part in the middle of the screen (the combat queue) stays to one side of the centre.
-- `relight install --ui-scale` is retired and refused: its larger text emptied the buttons of screens it
+- Interface scaling (`--ui-scale`) is retired: its larger text emptied the buttons of screens it
   did not enlarge ([known issues](docs/known-issues.md#interface-scaling-is-retired-for-10)).
 - Change the screen size with `relight install --resolution`, not in the game's own options.
+- A HUD that a mod's own layout files replace has not been tried.
 
-What is useful to report: a HUD part that is out of place or jumps back after a load, with a screenshot of
-the whole screen and the zip from `relight report` (`relight.log` has a `hud` line for each part it moved).
+What is useful to report: a HUD part that is out of place, cut in two or jumps back after a load, with a
+screenshot of the whole screen and the zip from `relight report` (`relight.log` has a `hud` line for each part
+it moved or stretched).

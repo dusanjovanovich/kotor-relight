@@ -3,8 +3,9 @@
 The short version, the licence of contributions and the code of conduct are in
 [CONTRIBUTING.md](../CONTRIBUTING.md). This page is the detail for building and changing the code.
 
-As of 2026-12-13 the project builds and tests on macOS only in practice: the Windows side of
-the scripts and the GitHub workflows are written and have never run.
+As of version 1.0.0 the project builds and tests on macOS only in practice: the Windows side of
+the scripts and the GitHub workflows are written and have never run. The built tool and loader have
+run on one real Windows PC ([testing.md](testing.md#first-run-on-a-real-pc)).
 
 ## Setup
 
@@ -38,14 +39,14 @@ the commit message. Never update the lock to make a gate pass.
 | Command | When | What it runs |
 |---|---|---|
 | `pwsh eng/install-hooks.ps1` | once per clone, before the first push | turns on the pre-push guard (`eng/hooks/pre-push`): no path on the internal list, no address but a GitHub noreply one, no tag but `vX.Y.Z` or `vX.Y.Z-rc.N` ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) |
-| `pwsh eng/check.ps1` | before each commit | format check, build with analyzers, unit and command-line tests, the tests of the first-test, signing and pre-push guard scripts |
+| `pwsh eng/check.ps1` | before each commit | format check, the eng scripts' own check (`eng/scripts-check.ps1`: every script parses, every scenario of `loader-run.ps1` has its shape), build with analyzers, unit and command-line tests, the tests of the first-test, signing and pre-push guard scripts |
 | `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (80%), end-to-end tests, dependency audit, docs check, leak check |
 | `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
-| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, thirty-eight scenarios; on macOS it says SKIPPED |
-| `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file that is in the repository (not a gitignored one); every how-it-works chapter has a diagram and a "How we know" section |
+| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 39 scenarios; on macOS it says SKIPPED. It has not run anywhere yet |
+| `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file that is in the repository (not a gitignored one); every script in `eng/` the docs name exists; every how-it-works chapter has a diagram and a "How we know" section |
 | `pwsh eng/leak-check.ps1` | before a push (part of verify) | no tracked file is on the internal list (`eng/internal-paths.txt`) or holds this computer's user name, home folder or host name (read at run time), an address other than a GitHub noreply one, or image metadata (PNG/ICO text chunks); `-SelfTest` proves it catches each |
 | `pwsh eng/verify-full.ps1` | before a release | verify + the Windows zip + fresh screenshots |
-| `pwsh eng/pack.ps1` | to try the tool on Windows | builds the loader, then `artifacts/release/`: the tool zip, the self-test zip, the diagnostic zip and `SHA256SUMS.txt` ([releasing.md](releasing.md)) |
+| `pwsh eng/pack.ps1` | to try the tool on Windows | builds the loader, then `artifacts/release/`: the tool zip, the self-test zip and `SHA256SUMS.txt` ([releasing.md](releasing.md)) |
 | `pwsh eng/screens.ps1` | after changing what the tool prints | re-renders `docs/screens/*.png` |
 | `dotnet run --project src/Relight.Cli -- status` | while developing | runs the tool from source |
 | `dotnet format Relight.slnx` | when `check` complains about format | fixes it |
@@ -83,6 +84,8 @@ library we tried first required a sponsorship declaration to build).
 
 Docs change in the same commit as the behaviour they describe. Small decisions are explained in
 the commit message; decisions that are expensive to reverse get an ADR. Write what is true: say
-"built", "checked by unit tests on a simulated PC" or "not yet run on a real PC". Nothing in
-the docs may claim that something works on real hardware before it has been seen to. GitHub
+"built", "checked by unit tests on a simulated PC", "seen on the real PC (date, version)" or "not
+yet tried on a real PC". Nothing in the docs may claim that something works on real hardware before
+it has been seen to, and a claim names the hardware by its kind (Intel Arc graphics and the driver
+version), never by a brand or model of PC. GitHub
 links point at `github.com/dusanjovanovich/kotor-relight`; no personal names or local paths.

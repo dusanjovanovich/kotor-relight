@@ -18,7 +18,7 @@ by its author, and removes large parts of it (the installer, the controller supp
 the art packs, audio changes, Linux and macOS support).
 
 What was changed relative to KMRP is recorded in the project's history and its commits. As of version
-1.0.0-rc.2 no KMRP source code and no KMRP file is in this repository or in a release: the
+1.0.0 no KMRP source code and no KMRP file is in this repository or in a release: the
 command-line tool and the loader are Relight's own, written from the research and the documented
 addresses that KMRP and others published, and the loader deliberately does not follow KMRP's
 design (docs/adr/0009). If a KMRP source file is ever reused, it will carry a header naming its

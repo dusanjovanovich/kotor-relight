@@ -4,14 +4,138 @@ All notable changes to Relight are written here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0, anything may change between versions.
 
-As of 2026-12-14 no version has been published. The versions below 1.0.0 were local development
-steps; their tags are never pushed.
+1.0.0 is the first published version. Everything before it was a local development step: the candidates
+1.0.0-rc.1 to 1.0.0-rc.10 and the 0.x versions were never published, and their tags were never pushed. They are
+kept below as [development history](#development-history-local-candidates-never-published).
 
 ## [Unreleased]
 
-## [1.0.0-rc.9] - 2026-12-14
+## [1.0.0] - 2026-12-15
 
-Seen on the real PC (2026-12-14), version 1.0.0-rc.8 on the Intel Arc 140V laptop (Intel driver 32.0.101.8991),
+The first release of Relight.
+
+Relight is a small, portable command-line tool for the Steam version of *Star Wars: Knights of the Old Republic*
+(KOTOR 1, 2003) on Windows 10 and 11. It shows a plan and asks before it changes anything, records every change,
+never edits the game's exe on disk, needs no administrator rights and no network, and one command
+(`relight uninstall`) puts everything back.
+
+### What it does
+
+- **The graphics fix.** It installs Synchro's K1 Modern Driver Compatibility 2.0.1 for current Intel and AMD
+  drivers (lighting, fog, reflections, grass). The file is shipped unmodified and loaded only when its SHA-256 is
+  the pinned one. Relight adds a workaround for Intel's OpenGL driver, which crashed with the fix otherwise.
+- **Four crash guards** by VexFlint, for known crashes in the game's memory handling. They are applied in memory,
+  only where the game's original bytes are exactly as expected.
+- **Widescreen**, with `--resolution`: 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 or
+  3840x2160, at a refresh rate the screen offers.
+- **The HUD pinned to the screen's edges** at widescreen, at its original size. `--hud original` leaves the HUD
+  as the game lays it out.
+- **A guard against its own mistakes.** A start that dies in its first half minute makes the next start run
+  without Relight's changes. Two in a row switch them off until `relight install` is run.
+- **Checks and reports.** `relight doctor` (nineteen checks, changes nothing), `relight verify` (what happened at
+  the last game start, and what Windows recorded if the game crashed), `relight run`, and `relight report` (one
+  zip for a bug report, with the user's and the PC's names replaced; nothing is sent).
+- **Experimental, off by default:** the save fix (`--save-fix observe`, later `on`), for the memory the game
+  loses each time it saves. It has never been applied in the real game, and it can damage saves if it is wrong
+  for this game.
+
+### What was tested on a real PC
+
+Everything below was seen on one PC: a laptop with Intel Arc graphics (Intel driver 32.0.101.8991), Windows 11,
+the Steam game. Each test used a local candidate of this version.
+
+- **1.0.0-rc.8 (2026-12-14):** no start crashed. The start gate was reached and the four crash guards went in on
+  every start. The graphics fix ran with its lighting and with Relight's workaround for Intel's driver: 67
+  programs for each drawing context were handed over with a zero byte at the end, none without. Widescreen worked
+  at 1920x1080, 1920x1200 and 3840x2160. Saving and loading worked, also with an old save from Steam Cloud. High
+  graphics settings worked.
+- **1.0.0-rc.9 (2026-12-14):** the HUD was pinned (67 elements moved) at 1920x1080, 1920x1200 and 2560x1440.
+  Combat, dialogue, saving and loading worked. `relight verify` and `relight doctor` were fully green. The
+  self-test kit passed (five PASS). One flaw: the largest circle of the combat queue was empty, because its icon
+  had been moved to the right edge of the screen. The new HUD rule below answers it.
+- **1.0.0-rc.10:** the same code as 1.0.0, checked on the PC with 1.0.0-rc.10. <!-- RC10-CHECK -->
+  The combat queue sat together in the middle of the bottom row, its icon in its circle. <!-- RC10-CHECK -->
+
+Also checked, on the development machine, against the real game's code as the PC's crash dumps hold it
+(unpacked): all 33 places Relight can patch hold exactly the bytes Relight expects; the start gate's functions
+and the graphics fix's `GetProcAddress` slot are found by Relight's import reader; and the game's video library
+exports exactly the 85 functions Relight's loader forwards.
+
+Not tried: AMD and NVIDIA graphics; Intel graphics other than that one Arc chip and driver; Windows 10; the
+sizes 1600x900, 1680x1050 and 2560x1600; the save fix in the real game; a direct start of `swkotor.exe` without
+Steam; other mods next to Relight. The Windows stand-in suite (`eng/loader-run.ps1`, 39 scenarios) has not run
+yet; the self-test kit, which uses the same stand-in programs, has.
+
+### Known limits
+
+The full list, with what to do about each, is in
+[Known limits of 1.0.0](https://github.com/dusanjovanovich/kotor-relight/blob/v1.0.0/docs/known-issues.md#known-limits-of-100).
+The main ones:
+
+- The Steam version only, with the English 1.03 executable. Relight refuses any other exe.
+- Menus and text keep their original size: small at 1920x1080 and tiny at 3840x2160. Interface scaling
+  (`--ui-scale`) is retired for 1.0. On a 4K screen, play at 1920x1080 (the screen enlarges it exactly twice) or
+  at 2560x1440.
+- The crash guard counts only a start that dies in its first half minute. For the HUD pinning alone it also
+  sees a game that ends within five seconds of the HUD's first change. <!-- GUARD-V9 -->
+- Relight is not code-signed. SmartScreen asks on the first run, and Smart App Control may block it.
+- The release files are two zips (`relight-1.0.0-win-x64.zip`, the tool; `relight-selftest-1.0.0-win-x86.zip`,
+  the self-test kit), `SHA256SUMS.txt` and a bill of materials. This release has checksums and no build
+  attestation.
+
+### Changes since 1.0.0-rc.9
+
+For those who followed the candidates. The loader's log is now version 9.
+
+#### Changed
+
+- **The HUD rule (version 2).** Across, the HUD's layout has three columns: a control in the left third stays, a
+  control in the middle third moves right by half of the extra width, a control in the right third by all of it.
+  Down, there are two halves, as before: a control in the lower half moves down by the extra height. A control
+  that reaches across the layout (the combat message, the box the target arrows move in) is stretched instead of
+  moved. The rule of 1.0.0-rc.9 had two halves across, and the combat queue lies across the middle: its icon
+  went to the right edge alone (the empty circle of the rc.9 test). Applied to the game's 800x600 HUD layout,
+  the new rule puts all 108 controls within a few pixels of where the game's own layouts for 1024x768, 1280x960
+  and 1600x1200 have them.
+- The loader's log: `hud pinned <layout> <w>x<h> to <W>x<H>: moved=N kept=M stretched=K`, and one line
+  `hud stretch <l>,<t> -> <l>,<t> <W>x<H>` for each stretched control, next to the `hud control` lines.
+- `--ui-scale` is no longer listed in `relight install --help`. It stays retired, and its code stays in Relight,
+  switched off.
+- A release has two zips. The diagnostic build of the loader (`relight-diag-saveleak`) is no longer shipped; its
+  source stays in `native/diag` and is still compiled by the gates.
+- The self-test kit's third test is named for the HUD: `run-selftest-hud.cmd` and `result-3-hud.txt` (before:
+  `run-selftest-ui.cmd`, `result-3-interface.txt`).
+
+#### Fixed
+
+- The crash guard's HUD rule now applies when it should. The loader writes its `applying hud` line within a
+  quarter of a second of its first change to the HUD, and at exit if it is still missing. Before, the line came
+  up to five seconds late, and not at all when the game died first, so a start that died right after the HUD was
+  pinned was not blamed on the HUD.
+- A second HUD rule for the crash guard, for a crash after the first half minute. <!-- GUARD-V9 -->
+  The line is now `applying hud t=<ms>`, with the time of the HUD's first change. <!-- GUARD-V9 -->
+  Five seconds later, if the game is still running, the loader writes `hud held`. <!-- GUARD-V9 -->
+  A log with `applying hud t=` and no `hud held` after it: the game ended within those five seconds. <!-- GUARD-V9 -->
+  The next start then leaves the HUD pinning off until `relight install` is run. <!-- GUARD-V9 -->
+  Nothing else is switched off, and no strike is counted. <!-- GUARD-V9 -->
+- A new log line, `hud not pinned: the panel-loaded call did not go in`, so that `relight status` and
+  `relight verify` can name that failure.
+- `relight verify` advises `relight install --hud original` after a crash with the HUD pinned that the crash
+  guard does not count.
+- `eng/loader-run.ps1`: an apostrophe in a scenario's name had joined two scenarios into one, and the HUD
+  scenario contradicted the loader. The suite has 39 scenarios. A new step of `eng/check.ps1`, `eng scripts`
+  (`eng/scripts-check.ps1`), checks the shape of every scenario on any machine.
+- Small hardening changes in the loader, and fixes from the final audit of the tool and the documentation.
+
+## Development history (local candidates, never published)
+
+The sections below are the notes of each local candidate and development version, as they were written at the
+time. A sentence such as "not yet tried on a real PC" describes that day, not version 1.0.0. The last candidate,
+1.0.0-rc.10, has no section: it is the code of 1.0.0.
+
+### 1.0.0-rc.9 - 2026-12-14
+
+Seen on the real PC (2026-12-14), version 1.0.0-rc.8 on the Intel Arc laptop (Intel driver 32.0.101.8991),
 with the graphics fix on: every start ran past half a minute (`healthy`), no crash and no error from Windows;
 the start gate and the four crash guards went in on every start; the workaround for Intel's driver terminated
 every fragment program (67 per drawing context, up to 335 in one session, none passed on) and the fix's
@@ -20,7 +144,7 @@ with an old save from Steam Cloud; 8x anti-aliasing, 16x anisotropic filtering, 
 shadows worked. It also showed the HUD in the top-left corner at widescreen, a tiny interface at 3840x2160, and
 `--ui-scale auto` emptying the buttons of the main menu and small popups. This round answers those three.
 
-### Added
+#### Added
 
 - The HUD is pinned to the screen's edges at widescreen, at its original size. At any width but 1024, 1280 and
   1600 the game loads its 800x600 HUD layout (`mipc28x6`) with absolute positions, so the HUD sat in the
@@ -34,7 +158,7 @@ shadows worked. It also showed the HUD in the top-left corner at widescreen, a t
   moved)"; JSON `relight.lastRun.hud` and `relight.hud`. Self-test 3 is the HUD test. ADR 0018. Not yet tried
   on a real PC.
 
-### Changed
+#### Changed
 
 - The graphics fix is on by default on Intel Arc too: `--graphics-fix auto` is on on every graphics card, with
   Relight's workaround for Intel's driver, which worked on one real Arc PC. A plain install keeps an existing
@@ -49,7 +173,7 @@ shadows worked. It also showed the HUD in the top-left corner at widescreen, a t
 - `verify` no longer warns about Windows crash records from before the last start that ended well (`healthy`
   in a newer loader log): an `[ok]` with a short note instead.
 
-## [1.0.0-rc.8] - 2026-12-14
+### 1.0.0-rc.8 - 2026-12-14
 
 The graphics fix on Intel Arc: the cause of Intel's driver crash was found in the driver code held in the
 crash dumps (it ignores the length given with each shader program and reads past the end), and Relight's
@@ -57,7 +181,7 @@ loader now hands it each program with a zero byte at the end. The fix stays off 
 `--graphics-fix on` brings it with the workaround. Everything of 1.0.0-rc.7 is included. None of it has run
 in the game yet: the PC test of this build decides.
 
-### Added
+#### Added
 
 - Loader log version 7: after `k1dc loaded`, `k1dc nul guard in` or `k1dc nul guard not in: <why>`, and the
   counts `k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N` (when they change and at
@@ -71,7 +195,7 @@ in the game yet: the PC test of this build decides.
   against a stand-in driver that ignores the length. On the development Mac, a simulated end-to-end host test
   of the workaround against a fake driver that ignores the length. ADR 0017.
 
-### Fixed
+#### Fixed
 
 - A workaround for the crash of Intel's 32-bit OpenGL driver with the graphics fix (crash 2 of the second PC
   test). The cause, found in the crash dumps: the fix passes each fragment program with a length and no zero
@@ -85,7 +209,7 @@ in the game yet: the PC test of this build decides.
   (still nineteen). The graphics fix stays off by default on Intel Arc; `--graphics-fix on` brings it with the
   workaround. `native/LOADER.lock` is updated. Not yet tried on a real PC.
 
-## [1.0.0-rc.7] - 2026-12-14
+### 1.0.0-rc.7 - 2026-12-14
 
 The crash round: the PC test of rc.5 crashed on every start with Relight's changes applied, and full
 crash dumps showed why. Relight patched the game's code while Steam was still unpacking it (fixed),
@@ -93,7 +217,7 @@ and Intel Arc's OpenGL driver crashes inside the graphics fix (the fix is now of
 The crash guard, `run`, `verify` and `report` notice a start that dies within seconds. Four more
 widescreen sizes. None of it has run in the game yet: the PC test of this build decides.
 
-### Added
+#### Added
 
 - Widescreen at 1600x900, 1680x1050, 2560x1440 and 2560x1600, next to 1920x1080, 1920x1200 and
   3840x2160. No whole-number interface scale fits the added sizes, so the interface keeps its
@@ -105,7 +229,7 @@ widescreen sizes. None of it has run in the game yet: the PC test of this build 
   `doctor` has a new check, "Graphics card" (nineteen checks), which warns when the fix is on with
   Intel Arc graphics; `verify` shows the same row when it warns.
 
-### Fixed
+#### Fixed
 
 - The loader no longer writes the crash guards while Steam's wrapper is still unpacking the game's
   code. Crash dumps from the second PC test showed the cause of the crash about 1 s in without
@@ -143,22 +267,22 @@ widescreen sizes. None of it has run in the game yet: the PC test of this build 
 - `verify` words a crash in a module Windows could not name ("unknown" in its record) as such,
   with the address, instead of "a file that is neither Relight's nor the game's".
 
-### Changed
+#### Changed
 
 - The graphics fix is off by default where Intel Arc is the only graphics (an AMD or NVIDIA card
   beside it keeps it on). Crash dumps from the second PC test
-  (Intel Arc 140V, driver 32.0.101.8991) showed Intel's 32-bit OpenGL driver crashing while the fix
+  (Intel Arc graphics, driver 32.0.101.8991) showed Intel's 32-bit OpenGL driver crashing while the fix
   compiles its shader programs, 3-4 s after start, at a different program each start; without the
   fix the game ran, widescreen included. An install that keeps an existing setting warns on Intel
   Arc instead of changing it.
 
-## [1.0.0-rc.6] - 2026-12-14
+### 1.0.0-rc.6 - 2026-12-14
 
 The last test build before publishing: refusals and checks for situations other mods ran into, a
 security audit and its fixes, public documentation, a hardened release pipeline. Widescreen, which
 failed in the PC test of rc.5, is not fixed in this build.
 
-### Added
+#### Added
 
 - `install`, `uninstall`, `restore` and `run --resolution` refuse to work when Relight runs
   elevated (as administrator), with exit code 3 and the advice to use a normal terminal: an
@@ -180,7 +304,7 @@ failed in the PC test of rc.5, is not fixed in this build.
   `swkotorc.undom1`); `flawless-widescreen`
   warns while Flawless Widescreen is running, and `run` says the same before it starts the game.
 
-### Security
+#### Security
 
 - A junction or symbolic link where Relight's own folders should be (`<game>\relight`, or
   `games\<id>` in its data folder) makes `install`, `uninstall` and `restore` refuse, naming it.
@@ -241,7 +365,7 @@ failed in the PC test of rc.5, is not fixed in this build.
   .NET runtime pack is an SDK download that lock files cannot record; it stays tied to the SDK
   version in `global.json`.
 
-### Fixed
+#### Fixed
 
 - A compatibility mode written twice in the exe's flags, or in other letters
   (`~ WINXPSP3 WINXPSP3`, `~ WINXPSP3 winxpsp3`), is taken off in one step and put back exactly.
@@ -265,7 +389,7 @@ failed in the PC test of rc.5, is not fixed in this build.
   moment (the install failed there), and `install` removes the temporary `*.relight-new` files
   that an earlier run cut short left in the game folder or Relight's data for the game.
 
-### Changed
+#### Changed
 
 - `--graphics-fix`, `--crash-fixes`, `--save-fix` and `--verbosity` take their words in any case,
   as `--ui-scale` did (`--graphics-fix ON`); a word they do not know is refused the same way for
@@ -282,11 +406,11 @@ failed in the PC test of rc.5, is not fixed in this build.
 - `doctor`'s `compat-mode` check also sees the 640x480 and reduced-colour modes (`640X480`,
   `256COLOR`, `16BITCOLOR`), and says that `install` takes a per-user mode off.
 
-## [1.0.0-rc.5] - 2026-12-13
+### 1.0.0-rc.5 - 2026-12-13
 
 A test build for the second PC test: the two blockers the first PC test found.
 
-### Fixed
+#### Fixed
 
 - Install refused the Steam game's own `binkw32.dll` ("has functions Relight's loader does not
   pass on"), found by the first PC test on 2026-12-13. The loader forwarded 59 names copied from
@@ -302,7 +426,7 @@ A test build for the second PC test: the two blockers the first PC test found.
   library's whole export list was already in `status --json` (`bink.exports`) and the report's
   `status.json`; a test now holds that, and `docs/json.md` says what the list is for.
 
-### Changed
+#### Changed
 
 - `first-test.ps1` no longer starts the copy of the game: Steam's copy protection refuses a copied
   exe ("Application load error 5:0000065434", seen on the first PC test). Its stages are now
@@ -313,12 +437,12 @@ A test build for the second PC test: the two blockers the first PC test found.
   check are gone. The first game start with Relight is stage A of the walk, on the Steam install,
   after the self-test; `docs/testing.md` (the walk for rc.5) and `docs/known-issues.md` say so.
 
-## [1.0.0-rc.4] - 2026-12-13
+### 1.0.0-rc.4 - 2026-12-13
 
 The start screen in blue, a new emblem. Only what the screen looks like changed: no command,
 option, check, exit code or `--json` output is different.
 
-### Changed
+#### Changed
 
 - `relight` alone shows a new emblem, the Star Forge (a white-hot core in an open cage: an inner
   ring and eight separate arms fading outwards), in one blue at four brightness steps, in place of
@@ -333,9 +457,9 @@ option, check, exit code or `--json` output is different.
 - The screenshots in the README and the user guide are re-rendered in a framed window with a larger
   font.
 
-## [1.0.0-rc.3] - 2026-12-13
+### 1.0.0-rc.3 - 2026-12-13
 
-### Added
+#### Added
 
 - `relight run --resolution <size|native|off>`, for switching screens: the same option and parser as `install`. Nothing to change: one line, then the game starts.
   Otherwise: install's plan for that size (usually the size alone; a repair install would make is
@@ -351,7 +475,7 @@ option, check, exit code or `--json` output is different.
   `swkotor.exe` (for the user, or for all users), which it does by itself after a few crashes and
   which can hide the fault the save fix's observe run looks for.
 
-### Changed
+#### Changed
 
 - `relight install --save-fix on` is refused, naming what is missing, unless the last start's log
   shows an observe run over two saves or more, ended with a normal exit, in which buffers were
@@ -361,7 +485,7 @@ option, check, exit code or `--json` output is different.
 - A clean save-fix observe is worded as "no free was seen", with a plain note that this is not
   proof (Windows may leave freed memory as it was).
 
-### Fixed
+#### Fixed
 
 - A damaged or edited record (`journal.json`) is no longer believed when an ini change in it names
   any file but `swkotor.ini`, a section or key that holds a line break, `]` or `=`, or a value
@@ -496,7 +620,7 @@ option, check, exit code or `--json` output is different.
   lld-link from different LLVM releases; `eng/pack.ps1 -Output` must be a folder inside
   `artifacts/`.
 
-### Documentation
+#### Documentation
 
 - `docs/compatibility.md`: Flawless Widescreen is "do not combine" (the KOTOR FAQ links it to
   save corruption); dgVoodoo2 and DXVK do nothing for this OpenGL game, and a replaced
@@ -512,7 +636,7 @@ option, check, exit code or `--json` output is different.
   game's 10 MB (Steam community, 25 October 2024); the GOG thread on the driver switch named in
   full; `Disable Movies=1` marked unconfirmed for KOTOR 1.
 
-## [1.0.0-rc.2] - 2026-12-13
+### 1.0.0-rc.2 - 2026-12-13
 
 A second release candidate, made before the first test on a real PC: bugs found by hunting
 through the whole code, tests of whole lifecycles, two small fixes recreated from KMRP's
@@ -521,7 +645,7 @@ yet run on a real PC: the part that runs inside the game has never been executed
 `relight run` has never started a real game, and the reading of Windows' crash record has never
 run on Windows. Not published.
 
-### Added
+#### Added
 
 - `relight install --save-fix observe|on|off` (experimental; off by default). `observe` changes
   nothing about saving: the loader logs the code around the place and counts what the game does
@@ -554,7 +678,7 @@ run on Windows. Not published.
   the README and the user guide.
 - `docs/known-issues.md` and `docs/compatibility.md`.
 
-### Changed
+#### Changed
 
 - `relight\relight.cfg` is judged by what the loader will do with it: a hand edit the loader
   honours is "installed" with a note; a line it would ignore or does not know is "damaged",
@@ -575,7 +699,7 @@ run on Windows. Not published.
 - Relight's own logs and crash files older than 30 days are deleted.
 - The start screen no longer lists every command; `relight --help` does.
 
-### Fixed
+#### Fixed
 
 - `restore` could never finish when the game had no `swkotor.ini` at install (found by the new
   seeded test of undo over 300 random PCs).
@@ -605,19 +729,19 @@ run on Windows. Not published.
 - The loader's check of `swkotor.ini` accepted the size in any section but not as `Width =`.
 - Writes retry on access denied too, not only on other I/O errors.
 
-### Removed
+#### Removed
 
 - From the plan: the "mouse stays in the game" and "input after the startup movies" fixes. They
   would need Windows functions the loader does not import ([ADR 0016](docs/adr/0016-fixes-from-kmrp-research.md));
   both are in `docs/known-issues.md` with a workaround.
 
-## [1.0.0-rc.1] - 2026-12-13
+### 1.0.0-rc.1 - 2026-12-13
 
 A release candidate for the first test on a real PC. Built and checked by unit tests on a
 simulated PC. Not yet run on a real PC: the part that runs inside the game has never been
 executed anywhere. Not published.
 
-### Added
+#### Added
 
 - `relight report [--output <file>]`: one zip with the loader's log, the graphics fix's log,
   Relight's record and logs, and what `status`, `doctor` and `verify` show. The names of the
@@ -642,7 +766,7 @@ executed anywhere. Not published.
 - `relight.exe` has an icon.
 - A user guide (`docs/user-guide.md`) and a description of the `--json` output (`docs/json.md`).
 
-### Changed
+#### Changed
 
 - The interface scaler (`--ui-scale auto`) is labelled EXPERIMENTAL in help, plan and status.
 - Options are accepted only where they apply: `--game-dir` and `--no-color` everywhere; `--json`
@@ -659,7 +783,7 @@ executed anywhere. Not published.
 - The stand-in scenario script is `eng/loader-run.ps1` (was `eng/wine-test.ps1`); it runs on
   Windows only.
 
-### Fixed
+#### Fixed
 
 - The pack script could put an older loader into a release. It now builds the loader itself,
   stops at the first failure and leaves no zip behind.
@@ -670,17 +794,17 @@ executed anywhere. Not published.
   the zip.
 - The self-test scripts delete an old log before a run and return the stand-in game's exit code.
 
-### Removed
+#### Removed
 
 - High FPS Fixes from the credits: it was planned as an option and is not part of Relight.
 - From the plan for version 1: full-size movies, sharp HD fonts, sizes other than 1920x1080,
   1920x1200 and 3840x2160.
 
-## [0.3.0] - 2026-12-13
+### 0.3.0 - 2026-12-13
 
 A first, experimental version of interface scaling. Built and tested on a pretend PC; not yet run on a real game.
 
-### Added
+#### Added
 
 - `relight install --ui-scale auto|off` (needs `--resolution`): the game's full-screen menus and
   text enlarged by two (1920x1080, 1920x1200) or four (3840x2160). Not covered yet, and
@@ -691,16 +815,16 @@ A first, experimental version of interface scaling. Built and tested on a preten
   switched off.
 - A third self-test script for the scaler.
 
-### Fixed
+#### Fixed
 
 - The stand-in game used by the self-tests had its own code compiled into its wrapper section,
   so the widescreen self-test of 0.2.0 could not reach the start gate. Use 0.3.0's self-tests.
 
-## [0.2.0] - 2026-12-12
+### 0.2.0 - 2026-12-12
 
 Widescreen for the engine. Built and tested on a pretend PC; not yet run on a real game.
 
-### Added
+#### Added
 
 - `relight install --resolution native|WxH|off`: the game at 1920x1080, 1920x1200 or 3840x2160.
   Menus and HUD keep their original size (small and centred) until a later version.
@@ -713,16 +837,16 @@ Widescreen for the engine. Built and tested on a pretend PC; not yet run on a re
   and which start calls the exe imports.
 - A separate diagnostic build for one open question (the save-game leak fix); not installed.
 
-### Changed
+#### Changed
 
 - Install writes a refresh rate the screen offers at the game's size, not always 60.
 - The loader's log is version 2 and stays open while the game runs.
 
-## [0.1.0] - 2026-12-12
+### 0.1.0 - 2026-12-12
 
 First version that changes anything. Built and tested on a pretend PC; not yet run on a real game.
 
-### Added
+#### Added
 
 - `relight install`: shows its plan, asks, then installs Relight's loader, Synchro's K1 Modern
   Driver Compatibility 2.0.1 (unmodified) and four crash guards by VexFlint; sets V-Sync, a 60 Hz
@@ -735,27 +859,17 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - `status` and `doctor` report Relight's own state, the video library and the last game start.
 - A journal and backups under `%LOCALAPPDATA%\Relight`; saves are copied there before the first install.
 
-### Changed
+#### Changed
 
 - A second copy of the graphics fix in the game folder is now a conflict (Relight brings its own).
 - `status --json` gained `bink` and `relight`; `location` gained `ambiguous`.
 
-### Earlier (the first read-only tool)
+#### Earlier (the first read-only tool)
 
 - The `relight` command-line tool, read-only: `status`, `doctor`, `about`, with `--game-dir`,
   `--json` and `--no-color`.
 - Finds the Steam game, identifies its exe by fingerprint, recognises other mods, reads settings.
 - Eight health checks with advice.
 
-<!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
-     1.0.0-rc.2 to 1.0.0-rc.9 are local candidates whose tags are not pushed. -->
-[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.9...HEAD
-[1.0.0-rc.9]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.9
-[1.0.0-rc.8]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.8
-[1.0.0-rc.7]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.7
-[1.0.0-rc.6]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.6
-[1.0.0-rc.5]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.5
-[1.0.0-rc.4]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.4
-[1.0.0-rc.3]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.3
-[1.0.0-rc.2]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.2
-[1.0.0-rc.1]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.1
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0

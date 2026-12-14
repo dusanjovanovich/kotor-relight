@@ -1,11 +1,12 @@
 # Diagnostic build: the save-leak question
 
-This is **not** part of Relight as it is installed. It is a one-off tool for someone who wants to
-help answer one question, and since version 1.0.0-rc.2 it is optional: the normal loader's save
-fix in `observe` mode (`relight install --save-fix observe`) writes the core of the same evidence
-to `relight\relight.log` itself (docs/adr/0016). Use this build only if the developer asks for
-more after reading that log. Like the rest of Relight's native code it has, as of 2026-12-13,
-never been run.
+This is **not** part of Relight as it is installed, and since version 1.0.0 it is not part of a
+release either (up to 1.0.0-rc.9 it was a third zip, `relight-diag-saveleak`). The source stays
+here, dormant: `eng/native.ps1` compiles it in every gate and checks that the shipped loader does
+not contain it. It is a one-off tool for one question. The normal loader's save fix in `observe`
+mode (`relight install --save-fix observe`) writes the core of the same evidence to
+`relight\relight.log` itself (docs/adr/0016), so this build is needed only if the developer wants
+more after reading that log. This diagnostic build has never been run, on any machine.
 
 ## The question
 
@@ -27,7 +28,8 @@ Nothing else is different. It does not change the game any more than the normal 
 ## How to use it
 
 1. Relight must be installed (`relight install`).
-2. Copy `binkw32.dll` from this folder over the one in the game folder.
+2. Build it from source: `pwsh eng/native.ps1` writes `native/build/x86-clang/diag/binkw32.dll`. Copy that
+   file over the `binkw32.dll` in the game folder.
 3. Start the game from Steam, wait for the main menu, quit.
 4. Send `relight\diag-saveleak.txt` from the game folder: attach it to an issue at
    https://github.com/dusanjovanovich/kotor-relight/issues/new/choose , or send it together with the zip

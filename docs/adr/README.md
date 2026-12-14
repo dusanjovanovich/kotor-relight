@@ -23,10 +23,12 @@ commit that makes them. Template: [template.md](template.md).
 | [0015](0015-signing.md) | Version 1 is unsigned; integrity comes from checksums, provenance and immutable releases; signing is one switch |
 | [0016](0016-fixes-from-kmrp-research.md) | Which of KMRP's small fixes are recreated; the save fix is off by default and observes before it frees |
 | [0017](0017-wrapping-one-call-of-the-graphics-fix.md) | The loader wraps one call of the unmodified graphics fix, so Intel's OpenGL driver gets its programs with a zero byte at the end |
-| [0018](0018-pin-the-hud-retire-interface-scaling.md) | The HUD is pinned to the screen's edges at its original size; interface scaling is retired for 1.0 and its code kept dormant (amends 0014) |
+| [0018](0018-pin-the-hud-retire-interface-scaling.md) | The HUD is pinned to the screen's edges at its original size; interface scaling is retired for 1.0 and its code kept dormant (amends 0014; amended for 1.0.0: three columns, and what reaches across is stretched) |
 
 ## Decided without an ADR
 
 | Decision | When | Why it needs no ADR |
 |---|---|---|
 | The C# types stay `public`; analyzer rule CA1515 ("make types internal") stays switched off, with its reason in `.editorconfig` | 2026-12-13 | The tool is an exe; no one builds against its types, so making them internal changes no behaviour and costs churn across four assemblies. Cheap to reverse at any time. |
+| A release has two zips (the tool, the self-test kit). The diagnostic build of the loader is no longer shipped; its source stays in `native/diag`, compiled by the gates | 2026-12-14 | Observe mode of the normal loader logs the core of the same evidence. Shipping it again is one step of `eng/pack.ps1`. |
+| The repository is published private first and made public later. 1.0.0 has checksums and no build attestation | 2026-12-14 | An order of steps, not a design. Attestations come with the first release after it is public ([ADR 0015](0015-signing.md) lists the checks). |

@@ -2,10 +2,11 @@
 
 Relight changes how another program runs on someone's daily PC. This page says what could go
 wrong, what the design does about it, and what enforces each rule. Every rule on this page is
-built. One thing no rule can replace: as of 2026-12-13 (version 1.0.0-rc.4) the part that runs
-inside the game has never been run, inside the game or anywhere else, and the tool has only
-been tested against a simulated PC. `relight run` has never started a real game, and the
-reading of Windows' crash record has never run on Windows. See [testing.md](testing.md).
+built. One thing no rule can replace is seeing it work. As of version 1.0.0 the tool and the part
+that runs inside the game have run on one real PC (an Intel Arc laptop, Windows 11), and nowhere
+else; the save fix has never been applied in the real game. What was seen there, and what is
+still open, is in [testing.md](testing.md) and in
+[the known limits](known-issues.md#known-limits-of-100).
 
 ## What could go wrong
 
@@ -14,7 +15,7 @@ reading of Windows' crash record has never run on Windows. See [testing.md](test
 | The game is damaged | A patch written over the wrong bytes; a half-finished install | Refuse on unknown state; journal; all-or-nothing |
 | The damage cannot be undone | Original files overwritten without a copy | Backups outside the game folder; `restore` replays the journal backwards |
 | The user's Windows is affected | A machine-wide setting changed; admin rights used | Per-user only; no administrator rights, ever |
-| The tool is mistaken for malware | Packed exe, DLL injection, network calls | Plain unpacked exe, source in the open, no network, provenance for every release |
+| The tool is mistaken for malware | Packed exe, DLL injection, network calls | Plain unpacked exe, source in the open, no network, checksums for every release (build provenance once the repository is public) |
 | A bug report gives a person away | A log with the user's name in a folder path, posted in public | `relight report` replaces user, home folder and PC names; nothing is ever sent by the tool |
 | The tool *is* a supply-chain risk | A dependency or bundled binary is swapped | Locked dependencies, pinned fingerprints, builds from tagged source in public |
 | Saves are lost | A crash loop after a bad patch corrupts a save | Saves are backed up before the first install; crash-loop guard |
@@ -37,7 +38,8 @@ code (not another mod's proxy), and every function it offers must be one Relight
 *Enforced by:* `GameTests.One_changed_byte_makes_the_exe_unknown`; `ChangeTests.Install_refuses_and_touches_nothing`
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E
 test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `group_is_stock`
-(exercised by `eng/loader-run.ps1`, scenario "one site is one byte off"; written, not yet run).
+(exercised by `eng/loader-run.ps1`, scenario "one site is one byte off"; that suite is written and has not
+run yet).
 
 ### 2. Read-only means read-only
 
@@ -204,7 +206,8 @@ it starts directly runs as administrator too, and advises starting it from Steam
 terminal.
 
 *Enforced by:* `ElevationTests` and `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice`
-(against a stand-in; the reading of the real token has not run on Windows).
+(against a stand-in. On the one PC tested, `doctor` read the real token of a normal run; a refusal of a
+really elevated run is not known to have been tried).
 
 One exception, asked for by name: `relight report` writes its zip to the Desktop folder, or
 to the place given with `--output`. It never overwrites a file that is already there.
@@ -254,8 +257,9 @@ real PC (2026-12-14, an Intel Arc laptop).
   fingerprint before it is loaded, as before.
 - Only that slot changes, in the fix's own import table, in the game's own process. An import slot is
   data that Windows filled in when it loaded the fix; no instruction of the fix or of the game is
-  changed. Relight writes it once, in one aligned 4-byte write, reads it back, and refuses a slot that is
-  empty or already its own.
+  changed. Relight writes it once, in one aligned 4-byte write, and reads it back. An empty slot is refused.
+  A slot that already points at Relight's function is left as it is and reported as in: a second install
+  changes nothing.
 - Every name the fix looks up goes to Windows or the driver unchanged, except `wglGetProcAddress` and
   `glProgramStringARB`, and those lead to one change only: a fragment program is handed over as a copy
   with a zero byte after it, at the same length. A driver that follows the OpenGL specification reads
@@ -283,8 +287,8 @@ on by default there too.
 *Enforced by:* the simulated end-to-end test of `native/loader/glwrap.c` in `native/tests/host_tests.c`
 (a made-up fix image, the real slot search and write, a fake driver that ignores the length; it fails
 without the workaround); `eng/native.ps1` (nineteen imports; the test build's words are not in the
-shipped loader); scenarios in `eng/loader-run.ps1` and the self-test kit's test 5 (Windows only; not yet
-run).
+shipped loader); the self-test kit's test 5 (Windows only; it passed on the one PC tested, with 1.0.0-rc.9)
+and scenarios in `eng/loader-run.ps1` (not yet run).
 
 ### 8. Fail whole, fail loud
 
@@ -325,9 +329,11 @@ The rules for them, each enforced by a unit test against made-up memory:
 - the wrapper restores every register and the flags before the game's own instructions run.
 
 What this cannot guarantee: that the documented offsets are right for this game. If they are
-wrong in a way the checks do not see, the game can crash when the HUD loads. The HUD pinning only moves
-controls, never resizes them, and `relight install --hud original` removes it with one command. Not yet
-tried on a real PC.
+wrong in a way the checks do not see, the game can crash when the HUD loads. The HUD pinning moves controls
+and makes the few that reach across the layout wider or taller; it changes nothing else of a control, and
+`relight install --hud original` removes it with one command. Seen on the real PC (2026-12-14, version
+1.0.0-rc.9, with that version's rule): the offsets held, 67 controls were moved, and the game ran through
+combat, dialogue, saving and loading.
 
 For the dormant scaler: before the enlarged text, the guard against the game's line-breaker looping for
 ever (group `uiwrap`, one site at `0x0045A5E0`) went in, all or none, because enlarged text in a label that
@@ -386,8 +392,9 @@ This handler is the one exception to the rule "no memory work in code the game c
 `A_save_fix_written_into_the_settings_by_hand_is_said_so`); `test_savefix` and `test_cdecl_thunk`
 in `native/tests/host_tests.c` (each seen to fail with the fix never switching itself off, with
 one wrong original byte at the site, and with the stack check dropped);
-`BehaviourTests.A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice`; scenarios in
-`eng/loader-run.ps1` (not yet run).
+`BehaviourTests.A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice`; the self-test kit's test 4 (a
+stand-in game; it passed on the one PC tested) and scenarios in `eng/loader-run.ps1` (not yet run). The save
+fix has never been applied in the real game.
 
 ### 9. Kill switch and crash guard
 
@@ -424,12 +431,26 @@ so a crash in between was no strike; fixed in loader 5.) Then:
  two in a row          -> stays off until `relight install` is run (it removes the log)
 ```
 
-The interface step is judged on its own: a start that died after `applying hud` (the HUD pinning, since
-1.0.0-rc.9; the line is written when the HUD is first pinned, so a death before any HUD has loaded counts
-as an ordinary start that died) switches only the HUD pinning off, at once, until `relight install`; the loader then writes
-`hud skipped: ...` and everything else goes in as usual. Up to 1.0.0-rc.8 the same rule applied to the
-interface scaler (`applying ui`), which is retired since 1.0.0-rc.9; an older log with `applying ui` is
-still read that way.
+The HUD pinning is judged on its own, by two rules.
+
+The first (since 1.0.0-rc.9): a start that died before `healthy` with `applying hud` in its log switches only
+the HUD pinning off, at once, until `relight install`; the loader then writes `hud skipped: ...` and everything
+else goes in as usual. The line is written when the HUD is first changed, not when its hooks go in, so a death
+before any HUD has loaded counts as an ordinary start that died. Since loader 9 the line comes in time: the
+loader's thread writes it within a quarter of a second of the first change, and the loader writes it when the
+game ends if it is still missing. In loader 8 it came with the panel notes, up to five seconds late, and not
+at all when the game died first, so the rule almost never applied.
+
+The second is new in loader 9, for a crash that the first rule cannot see. <!-- GUARD-V9 -->
+Loader 9 writes the line as `applying hud t=<ms>`, at the moment the HUD is first changed. <!-- GUARD-V9 -->
+Five seconds later, if the game is still running, it writes `hud held`. <!-- GUARD-V9 -->
+A log with `applying hud t=` and no `hud held` after it: the game ended within those five seconds. <!-- GUARD-V9 -->
+That counts whatever came before it in the log, also after `healthy`. <!-- GUARD-V9 -->
+The next start then leaves the HUD pinning off (`ui=off`, `hud skipped: ...`) until `relight install`. <!-- GUARD-V9 -->
+Nothing else is switched off, and no strike is counted. <!-- GUARD-V9 -->
+
+Up to 1.0.0-rc.8 the first rule applied to the interface scaler (`applying ui`), which is retired since
+1.0.0-rc.9; an older log with `applying ui` is still read that way.
 
 `relight status`, `doctor` and `verify` say which of these happened and what to do, at once: a
 start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds past
@@ -438,7 +459,11 @@ Relight off is a failure with "run relight install". When `install` resets the g
 old log as `relight\relight.previous.log`, and moves the one kept before to
 `relight\relight.previous2.log` (two generations; the loader reads neither), so the evidence
 survives the repair and the next one; `report` includes both and uninstall removes them. Limits, said
-plainly: a crash after the first half minute is not noticed by the guard, and ending the game
+plainly: a crash after the first half minute is not noticed by the guard, with one exception for the HUD.
+A crash within five seconds of the HUD's first change is noticed at any time, for the HUD pinning alone. <!-- GUARD-V9 -->
+So a crash more than five seconds after the HUD first appeared, and after the first 30 seconds, is not counted. <!-- GUARD-V9 -->
+`verify` then reads Windows' crash record, and with the HUD pinned it advises `relight install --hud original`.
+Ending the game
 from Task Manager or with Steam's Stop button in its first half minute counts as a strike. A
 start that the game's own C runtime ends after its first ten seconds (a message box such as
 "R6025 pure virtual function call" or "abnormal program termination", then the game closes) is an
@@ -490,7 +515,7 @@ ordinary user, gives an empty answer, never a failure of the command. Elsewhere 
 "Not on Windows". What is read goes into the report as `windows-record.txt`, with names replaced.
 
 *Enforced by:* `BehaviourTests.Verify_says_what_windows_recorded_about_a_crash_and_whose_file_it_was`
-against a stand-in record. The real reading has never run.
+against a stand-in record. The real reading has run on one PC only (`verify` there, 2026-12-14).
 
 ### 9c. A fault in Relight itself
 
@@ -567,9 +592,9 @@ read-through of KotOR Patch Manager's runtime, 2026-12-12):
 
 ## For releases
 
-Unpacked, uncompressed, untrimmed single exe; version resource, icon and manifest; a loader
-whose fingerprint is locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of
-everything inside; and, for a public release, a software bill of materials and build
-provenance. Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft Defender scan
-by the owner before publishing; an upload to VirusTotal is the owner's decision.
-See [releasing.md](releasing.md).
+Unpacked, uncompressed, untrimmed single exe; version resource, icon and manifest; a loader whose fingerprint is
+locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of everything inside; a software bill of
+materials; and, from the first release after the repository is public, build provenance (1.0.0 was built while
+it was private and has checksums only). Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft
+Defender scan by the owner before publishing; an upload to VirusTotal is the owner's decision. See
+[releasing.md](releasing.md).

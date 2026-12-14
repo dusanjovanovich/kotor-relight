@@ -5,9 +5,10 @@ by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and 
 [run](#run)). `report` has no `--json`: it writes a zip that contains the JSON of `status`,
 `doctor` and `verify`.
 
-Status, 2026-12-14 (after version 1.0.0-rc.5): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
-and the types it serialises). The output is checked by tests on a simulated PC; it has not yet
-been produced on a real Windows PC.
+Status: version 1.0.0. This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
+and the types it serialises). The output is checked by tests on a simulated PC. On the one real PC
+tested it was produced inside the report zips (`status.json`, `doctor.json`, `verify.json`); the other
+commands' `--json` output has not been looked at on Windows.
 
 ## Rules
 
@@ -29,7 +30,7 @@ Every result is wrapped the same way:
 ```json
 {
   "schemaVersion": 1,
-  "relightVersion": "1.0.0-rc.2",
+  "relightVersion": "1.0.0",
   "command": "status",
   "result": { }
 }
@@ -91,7 +92,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `buildId` | string or null | The profile's name for this build |
 | `label` | string | The build, in words |
 | `supported` | boolean | True for the one build Relight changes |
-| `startCalls` | array of strings, or null | Which of `GetVersion`, `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA` the exe imports by name. Empty means the loader's start gate cannot be set |
+| `startCalls` | array of strings, or null | Which of `GetVersion`, `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA` the exe imports by name. The real Steam game imports the last three; `GetVersion` is looked for too, for other builds. Empty means the loader's start gate cannot be set |
 
 `bink`:
 
@@ -132,10 +133,10 @@ New values may also be added to the string lists below; treat a value you do not
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it. From loader 8 on the scaler is retired, and only `switchedOff` can still be `true` (the log's first line says `ui=off` after a start that died with the HUD pinning in: the crash guard's interface step) |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 8`); 0 when unknown |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 9` in 1.0.0); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
-| `hud` | object or null | The HUD pinning at that start (loader 8); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
+| `hud` | object or null | The HUD pinning at that start (loader 8 and 9); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
 
 `relight.lastRun.saveFix`:
 
@@ -172,7 +173,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `layout` | string or null | The HUD's layout the game loaded, such as `mipc28x6` |
 | `base` | string or null | That layout's size, as `"800x600"` |
 | `screen` | string or null | The screen size it was pinned to, as `"1920x1080"` |
-| `moved` | number | Controls moved to the right or down |
+| `moved` | number | Controls moved (`moved=` in the log's `hud pinned` line); a control that loader 9 stretched is not among them |
 | `kept` | number | Controls left where they were |
 | `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, or `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong) |
 
@@ -321,7 +322,7 @@ command that fails used to print nothing on stdout), so `schemaVersion` stays `1
 ```json
 {
   "schemaVersion": 1,
-  "relightVersion": "1.0.0-rc.2",
+  "relightVersion": "1.0.0",
   "error": {
     "kind": "blocked",
     "exitCode": 1,
