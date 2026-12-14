@@ -9,6 +9,8 @@ $script:Failures = [System.Collections.Generic.List[string]]::new()
 $script:RelightStepResults = [System.Collections.Generic.List[object]]::new()
 $script:RelightGateName = if ($MyInvocation.PSCommandPath) { [IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) } else { 'gate' }
 $script:RelightOnlySteps = @()
+# A gate's own facts for summary.json (verify's coverage floor and what was measured): Set-GateFact.
+$script:RelightGateFacts = [ordered]@{}
 
 # PowerShell from Homebrew sets DOTNET_ROOT to its own .NET. Tools that load projects (the formatter's
 # full check) then use that runtime instead of the one holding the SDK global.json pins, load no
@@ -43,12 +45,18 @@ function Get-GateFolder {
     return $folder
 }
 
+# Records one fact of this gate for summary.json's "facts" (M5c/E7: the coverage floor used was only in a step's name).
+function Set-GateFact {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)]$Value)
+    $script:RelightGateFacts[$Name] = $Value
+}
+
 # Runs one named step. Quiet on success; on failure prints the step's output and remembers it.
 # Every step's full output goes to artifacts/gates/<gate>/<step>.log.
 function Step {
     param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Action)
     if ($script:RelightOnlySteps.Count -gt 0 -and $Name -notin $script:RelightOnlySteps) {
-        $script:RelightStepResults.Add([ordered]@{ name = $Name; status = 'not-run'; seconds = 0; log = $null; firstLines = $null })
+        $script:RelightStepResults.Add([ordered]@{ name = $Name; status = 'not-run'; seconds = 0; log = $null; firstLines = $null; skippedTests = 0 })
         return
     }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -63,10 +71,16 @@ function Step {
     $log = Join-Path (Get-GateFolder) (($Name -replace '[^A-Za-z0-9]+', '-').Trim('-') + '.log')
     Set-Content -LiteralPath $log -Value $output
     $status = 'ok'
+    # The test runner's own count ("  skipped: 4" in its summary, once per test project): the step is still ok, but
+    # its line and the summary say so, so tests that did not run are never read as tests that passed (M6/T12).
+    $skippedTests = 0
+    foreach ($m in [regex]::Matches($output, '(?m)^\s*skipped:\s*(\d+)\s*$')) { $skippedTests += [int]$m.Groups[1].Value }
     if ($ok -and $output -cmatch '(?m)^.*SKIPPED.*$') {
         # A step that could not run says so here, so it is never mistaken for a pass.
         $status = 'skip'
         Write-Host ("  skip  {0}: {1}" -f $Name, $Matches[0].Trim())
+    } elseif ($ok -and $skippedTests -gt 0) {
+        Write-Host ("  ok    {0} ({1}s; {2} test(s) skipped: see {3})" -f $Name, $seconds, $skippedTests, [IO.Path]::GetRelativePath($script:RepoRoot, $log))
     } elseif ($ok) {
         Write-Host ("  ok    {0} ({1}s)" -f $Name, $seconds)
     } else {
@@ -76,7 +90,7 @@ function Step {
         $script:Failures.Add($Name)
     }
     $first = @(($output -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 12) -join "`n"
-    $script:RelightStepResults.Add([ordered]@{ name = $Name; status = $status; seconds = $seconds; log = [IO.Path]::GetRelativePath($script:RepoRoot, $log); firstLines = $(if ($status -eq 'ok') { $null } else { $first }) })
+    $script:RelightStepResults.Add([ordered]@{ name = $Name; status = $status; seconds = $seconds; log = [IO.Path]::GetRelativePath($script:RepoRoot, $log); firstLines = $(if ($status -eq 'ok') { $null } else { $first }); skippedTests = $skippedTests })
 }
 
 # Writes artifacts/gates/<gate>/summary.json: the gate, whether it passed, and each step.
@@ -86,6 +100,7 @@ function Write-Summary {
         passed = $script:Failures.Count -eq 0 -and $script:RelightOnlySteps.Count -eq 0
         only = $(if ($script:RelightOnlySteps.Count -gt 0) { $script:RelightOnlySteps } else { $null })
         failed = @($script:Failures)
+        facts = $script:RelightGateFacts
         steps = @($script:RelightStepResults)
     }
     $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path (Get-GateFolder) 'summary.json')

@@ -22,6 +22,9 @@ Step 'eng scripts' {
         if ($LASTEXITCODE -eq 0) { throw "scripts-check passed a scenario list with an unescaped apostrophe: $out" }
         $global:LASTEXITCODE = 0    # the failure was the expected one
     } finally { Remove-Item $bad -ErrorAction SilentlyContinue }
+    # The gates' own helpers (eng/lib.ps1): skipped tests are shown, a gate's facts reach summary.json.
+    pwsh -NoProfile -File "$PSScriptRoot/lib-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'lib-test failed' }
 }
 if ($Failures.Count -gt 0) { Complete 'check' } # stop before a test could overwrite an accepted snapshot
 
