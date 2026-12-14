@@ -9,7 +9,6 @@ namespace Relight.Core.Tests;
 /// <summary>How the tool reads the words of loader 5 (M5c): new reasons, size limits, the new order, and long logs.</summary>
 public class LoaderLogTests
 {
-    private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
 
     /// <summary>The log of a start after an install that had the interface scaler set up (rc.8, retired since rc.9: dormant).</summary>
     private static CheckResult AfterScaled(string log) => After(log, scaled: true);
@@ -24,8 +23,7 @@ public class LoaderLogTests
             game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), cfg);
         }
 
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         return LastRun.Check(rig.Inspector.Inspect(null));
     }
 
@@ -45,8 +43,7 @@ public class LoaderLogTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install();
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         var state = rig.Inspector.Inspect(null);
 
         Assert.Equal(died, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
@@ -80,7 +77,7 @@ public class LoaderLogTests
         var check = After("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\nhealthy\r\nexit\r\n");
 
         Assert.Equal(CheckStatus.Pass, check.Status);
-        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", check.Detail);
+        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", check.Detail);
     }
 
     [Theory]
@@ -173,15 +170,14 @@ public class LoaderLogTests
     }
 
     private static string V7(string guard, string end = "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=2 passed=1 nomem=0 missing=0\r\n\r\nexit t=95000\r\n") =>
-        "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\n" + guard + "gate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\n" + end;
+        LoaderLogBuilder.For(7).NulGuardLine(guard.Length == 0 ? null : guard.TrimEnd('\r', '\n')).Text() + end;
 
     private static LoaderRun Read(string log)
     {
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install();
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         return rig.Inspector.Inspect(null).Relight.LastRun;
     }
 
@@ -258,7 +254,7 @@ public class LoaderLogTests
         var check = After(V7("k1dc nul guard in\r\n"));
 
         Assert.Equal(CheckStatus.Pass, check.Status);
-        Assert.Equal("Graphics fix loaded; Intel driver workaround in: 2 program(s) handed over terminated; crash guards applied; the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", check.Detail);
+        Assert.Equal("Graphics fix loaded; Intel driver workaround in: 2 program(s) handed over terminated; crash guards applied; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", check.Detail);
     }
 
     [Fact]
@@ -357,7 +353,7 @@ public class LoaderLogTests
     {
         var older = After(V7(string.Empty, "healthy\r\n\r\nexit t=95000\r\n").Replace("relight-loader 7", "relight-loader 6", StringComparison.Ordinal));
         Assert.Equal(CheckStatus.Pass, older.Status);
-        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", older.Detail);
+        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", older.Detail);
 
         var off = After("relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", cfg: "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n");
         Assert.Equal(CheckStatus.Pass, off.Status);

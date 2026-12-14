@@ -221,8 +221,6 @@ public class GraphicsCardTests
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
     }
 
-    private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
-
     /// <summary>A start of loader 9 with the graphics fix and its workaround in, as the loader writes it.</summary>
     private static LoaderLogBuilder Guarded => LoaderLogBuilder.V9();
 
@@ -250,14 +248,13 @@ public class GraphicsCardTests
             "no memory" => Guarded.NulGuardCounts(1, 5, 3, noMem: 2).Healthy().Exit(95000),
             "no function" => Guarded.NulGuardCounts(1, 4, 3, missing: 1).Healthy().Exit(95000),
             "declined" => LoaderLogBuilder.V10().NulGuardCounts(2, 3, 3, declined: 1).Healthy().Exit(95000),
-            _ => "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n",
+            _ => LoaderLogBuilder.For(6).Healthy().Exit(95000),
         };
 
         var game = ArcPc();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t")).Outcome);
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
 
         var check = new GraphicsCardCheck(game.Registry).Run(rig.Inspector.Inspect(null));
 
@@ -275,8 +272,7 @@ public class GraphicsCardTests
         var game = ArcPc();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFix: true), "t")).Outcome);
-        game.Add("relight/relight.log", "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard not in: its GetProcAddress slot is empty\r\ngate reached\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n");
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(LoaderLogBuilder.For(7).NulGuardNotIn("its GetProcAddress slot is empty").Healthy().Exit(95000));
 
         var check = new GraphicsCardCheck(game.Registry).Run(rig.Inspector.Inspect(null));
 

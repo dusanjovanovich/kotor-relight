@@ -16,14 +16,12 @@ var game = FakeGame.Create(scene switch
     _ => new FakeGameOptions(),
 });
 const string Log = "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=345 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit\r\n";
-const string FixLog = "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n";
 const string Observed = "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=345 ms\r\nsavefix applied mode=observe\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n";
 if (scene is "installed" or "reverted" or "observed")
 {
     game.Add("saves/000001 - Game1/savenfo.res", "a save");
     game.Rig().Install(scene == "observed" ? new Relight.Core.Changes.InstallOptions(SaveFix: Relight.Core.Changes.SaveFixChoice.Observe) : null);
-    game.Add("relight/relight.log", scene == "observed" ? Observed : Log);
-    game.Add("logs/K1DriverCompat.log", FixLog);
+    game.Played(scene == "observed" ? Observed : Log);
     if (scene == "reverted")
     {
         game.SteamVerify();

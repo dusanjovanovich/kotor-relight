@@ -80,7 +80,7 @@ public sealed class RunTests : IDisposable
         Assert.Equal(JsonValueKind.Null, json.Result.GetProperty("resolution").ValueKind);
         Assert.True(json.Result.GetProperty("verify").GetProperty("healthy").GetBoolean());
         var lastRun = json.Result.GetProperty("verify").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "last-run");
-        Assert.Contains("HUD pinned to 1920x1080 (67 element(s) moved)", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("HUD pinned to 1920x1080 (67 element(s) moved, 3 stretched)", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.Contains("Waiting for the game", json.Error, StringComparison.Ordinal);
         Assert.Equal(2, pc.Started().Length);
     }

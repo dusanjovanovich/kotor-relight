@@ -130,10 +130,7 @@ public sealed class CrashGuardTests : IDisposable
         Assert.Equal("It stays off until you run 'relight install', which tries it again. To keep the game's own HUD layout: 'relight install --hud original'. 'relight report' collects the log.", verify.Check("last-run")!.Value.GetProperty("advice").GetString());
 
         // The start after it: everything but the pinning is in, and the log's first line says the interface step is off.
-        var skipped = LoaderLog.Header(LoaderLog.Current, interfaceStepOff: true)
-            + "applying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=310 ms\r\nsavefix off\r\nwide applied 1920x1200\r\nui off\r\n"
-            + "hud skipped: the game did not survive a start with it; off until 'relight install' is run\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n"
-            + "k1dc nul guard handed=1 calls=67 terminated=67 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n";
+        string skipped = LoaderLog.Start(LoaderLog.Current, new(1920, 1200), interfaceStepOff: true).Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
         pc.Played(skipped);
         var run = await LastRun();
         Assert.Equal(0, run.GetProperty("strikes").GetInt32());

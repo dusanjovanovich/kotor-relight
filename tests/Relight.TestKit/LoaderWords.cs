@@ -77,8 +77,8 @@ public static partial class LoaderWords
         All.Any(text => text.StartsWith(rest, StringComparison.Ordinal))
         || All.Any(text => text.Length > 0 && text.Length < rest.Length && rest.StartsWith(text, StringComparison.Ordinal) && Starts(rest[text.Length..]));
 
-    // A size (1920x1200), an address (0x0A3F1C20), bytes in hex (8B 4E 04), a number (also negative), a layout's name.
-    [GeneratedRegex(@"\b\d+x\d+\b|0x[0-9A-Fa-f]+|\b[0-9A-F]{2}(?: [0-9A-F]{2})+\b|-?\b\d+\b|\bmipc\w+")]
+    // A size (1920x1200), an address (0x0A3F1C20), bytes in hex (8B 4E 04), a number (also negative), a layout's or a font's name.
+    [GeneratedRegex(@"\b\d+x\d+\b|0x[0-9A-Fa-f]+|\b[0-9A-F]{2}(?: [0-9A-F]{2})+\b|-?\b\d+\b|\b(?:mipc|mainmenu|fnt_)\w+")]
     private static partial Regex Variable();
 
     [GeneratedRegex("\"((?:[^\"\\\\\\n]|\\\\.)*)\"")]

@@ -136,8 +136,7 @@ public class InterfaceTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.InstallWithRetiredScaling();
-        game.Add("relight/relight.log", GoodLog);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played(GoodLog);
 
         var state = rig.Inspector.Inspect(null);
         var ui = state.Relight.LastRun.Interface;
@@ -158,8 +157,7 @@ public class InterfaceTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.InstallWithRetiredScaling();
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played(log);
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));
 
@@ -173,8 +171,7 @@ public class InterfaceTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.InstallWithRetiredScaling();
-        game.Add("relight/relight.log", "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\ndone\r\nexit\r\n");
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played("relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\ndone\r\nexit\r\n");
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));
 

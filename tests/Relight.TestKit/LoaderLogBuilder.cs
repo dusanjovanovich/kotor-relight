@@ -6,7 +6,9 @@ namespace Relight.TestKit;
 /// <summary>
 /// Writes a loader log (relight\relight.log) the way the loader writes it: the lines of native/loader (loader.c,
 /// interface.c, k1dc.c, save.c, apply.c) in the loader's own order and wording, for loader 8 (1.0.0-rc.9),
-/// loader 9 and loader 10. A test says what happened on that start; the order, the line ends and the lines that are always there
+/// loader 9 and loader 10, and for the older loaders whose logs the tool still reads (<see cref="For"/>: 4 to 7).
+/// The one place in the tests that writes a loader's lines: <see cref="LoaderLog"/> (the end-to-end tests'
+/// everyday starts) is built on it. A test says what happened on that start; the order, the line ends and the lines that are always there
 /// come from here, so a fixture cannot be a log the loader would never write (test review T1).
 ///
 /// The start itself (everything up to "done") is set with the methods of the first group, in any order: it is
@@ -39,8 +41,24 @@ public sealed class LoaderLogBuilder
     private bool hudHeld;
     private int hudResults;
     private bool ended;
+    private int scaler;
 
     private LoaderLogBuilder(int version) => this.version = version;
+
+    /// <summary>What the graphics fix writes to logs\K1DriverCompat.log on a start that went well: the one copy in the tests.</summary>
+    public const string FixLog = "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n";
+
+    /// <summary>The line an older loader (up to 7) wrote when its crash guard kept the interface scaler off; no longer in the loader's source.</summary>
+    private const string ScalerSkipped = "ui skipped: the game did not survive a start with it; off until 'relight install' is run";
+
+    /// <summary>
+    /// A start of the loader with this log format. 8 and later as <see cref="V8"/>, <see cref="V9"/> and <see cref="V10"/>.
+    /// Older ones, as far as the tool still reads them: 7 (1.0.0-rc.8: the Intel workaround, no HUD lines, the
+    /// interface scaler with <see cref="Scaler"/>), 6 (times on "applying" and "exit", the start gate), 5 (neither),
+    /// 4 ("applying" only after the graphics fix was loaded).
+    /// </summary>
+    public static LoaderLogBuilder For(int version) =>
+        version >= 4 ? new(version) : throw new ArgumentOutOfRangeException(nameof(version), "Loader logs before format 4 are typed out where a test needs one.");
 
     /// <summary>A start of loader 8 (1.0.0-rc.9): "hud pinned" without "stretched=", "applying hud" just before it.</summary>
     public static LoaderLogBuilder V8() => new(8);
@@ -113,6 +131,16 @@ public sealed class LoaderLogBuilder
         return this;
     }
 
+    /// <summary>
+    /// The line after "k1dc loaded" about the workaround for Intel's driver, in the loader's words, or none at all
+    /// (null: a loader 7 log that says nothing about it). "k1dc nul guard in" when not said.
+    /// </summary>
+    public LoaderLogBuilder NulGuardLine(string? line)
+    {
+        nulGuard = line;
+        return this;
+    }
+
     /// <summary>The game's first call did not reach the start gate in time.</summary>
     public LoaderLogBuilder GateMissed()
     {
@@ -168,6 +196,22 @@ public sealed class LoaderLogBuilder
         wideIn = false;
         gate = "gate missed";
         wide = [$"wide not applied: too late, the game had already started ({screen})"];
+        return this;
+    }
+
+    /// <summary>
+    /// Loader 7 and older, with widescreen: the interface scaler went in at this whole-number scale (2 or 4), with
+    /// its line-breaker guard, fonts, rows and layout names. With <see cref="GuardKeepsHudOff"/> ("ui=off") the
+    /// loader skipped it instead. Dormant since loader 8, which never writes these lines.
+    /// </summary>
+    public LoaderLogBuilder Scaler(int scale)
+    {
+        if (version >= 8 || scale is not (2 or 4))
+        {
+            throw new InvalidOperationException("Only loader 7 and older scaled the interface, by 2 or by 4.");
+        }
+
+        scaler = scale;
         return this;
     }
 
@@ -260,11 +304,29 @@ public sealed class LoaderLogBuilder
         return this;
     }
 
+    /// <summary>Loader 7 and older with the scaler in: the game loaded a menu the scaler left alone, a font and a menu it enlarged.</summary>
+    public LoaderLogBuilder ScalerPanels()
+    {
+        Before();
+        if (scaler == 0 || uiOff)
+        {
+            throw new InvalidOperationException("Panels are scaled only on a start with the interface scaler in.");
+        }
+
+        session.AddRange(["layout 0x0A001000 mainmenu16x12", "panel 0x0A001000 0,0,800,600 controls=14 left: not 640x480", "font fnt_d16x16b scaled", "panel 0x0A002000 0,0,640,480 controls=37 scaled"]);
+        return this;
+    }
+
     /// <summary>The counts of the workaround for Intel's driver, written when they have changed.</summary>
     /// <param name="declined">Loader 10: lookups that got the driver's own function, unwrapped; the line's new last count. Loaders 7 to 9 have none.</param>
     public LoaderLogBuilder NulGuardCounts(uint handed, uint calls, uint terminated, uint passed = 0, uint noMem = 0, uint missing = 0, uint declined = 0)
     {
         Before();
+        if (version < 7)
+        {
+            throw new InvalidOperationException("The workaround for Intel's driver came with loader 7.");
+        }
+
         if (version < 10 && declined != 0)
         {
             throw new InvalidOperationException("Only loader 10 and later count declined lookups.");
@@ -316,7 +378,7 @@ public sealed class LoaderLogBuilder
     {
         Before();
         session.Add(string.Empty);
-        session.Add("exit t=" + milliseconds.ToString(CultureInfo.InvariantCulture));
+        session.Add(version >= 6 ? "exit t=" + milliseconds.ToString(CultureInfo.InvariantCulture) : "exit"); // loader 6 brought the times
         ended = true;
         return this;
     }
@@ -327,14 +389,14 @@ public sealed class LoaderLogBuilder
     /// <summary>The whole log, lines ended CR LF as the loader ends them. Throws for a line in words the loader does not have.</summary>
     public string Text()
     {
-        var lines = new List<string> { $"relight-loader {version} strikes={strikes} ui={(uiOff ? "off" : "on")}" };
+        var lines = new List<string> { FirstLine() };
         lines.AddRange(Start());
         lines.AddRange(session);
         var text = new StringBuilder();
         foreach (var line in lines)
         {
             // Held against the loader's source: a line in words the loader does not have is a mistake in the test.
-            if (LoaderWords.Unknown(line) is { } unknown)
+            if (line != ScalerSkipped && LoaderWords.Unknown(line) is { } unknown)
             {
                 throw new InvalidOperationException($"The loader has no text \"{unknown}\" (in the line \"{line}\"): see the log_text calls in native/loader.");
             }
@@ -344,6 +406,9 @@ public sealed class LoaderLogBuilder
 
         return text.ToString();
     }
+
+    /// <summary>The log's first line, without its line end: the format, the crash guard's count, and whether its interface step is switched off.</summary>
+    public string FirstLine() => string.Create(CultureInfo.InvariantCulture, $"relight-loader {version} strikes={strikes} ui={(uiOff ? "off" : "on")}");
 
     /// <summary>The log as text: a builder can stand wherever a log's text is wanted.</summary>
     public static implicit operator string(LoaderLogBuilder log)
@@ -364,7 +429,7 @@ public sealed class LoaderLogBuilder
             throw new InvalidOperationException("Nothing is written after \"exit\".");
         }
 
-        hudIn = stopped is null && wideIn && hudAsked && !uiOff && hud is null;
+        hudIn = version >= 8 && stopped is null && wideIn && hudAsked && !uiOff && hud is null;
     }
 
     private void SayApplyingHud(bool now)
@@ -385,13 +450,16 @@ public sealed class LoaderLogBuilder
             return [stopped, "done"];
         }
 
-        var lines = new List<string> { "applying t=" + applyingAt.ToString(CultureInfo.InvariantCulture), fix };
-        if (nulGuard is not null)
+        // Loader 6 brought the times and the start gate, loader 7 the workaround for Intel's driver. Loader 4 wrote
+        // "applying" only after the graphics fix was loaded (H-N1).
+        var applying = version >= 6 ? "applying t=" + applyingAt.ToString(CultureInfo.InvariantCulture) : "applying";
+        List<string> lines = version == 4 ? [fix, applying] : [applying, fix];
+        if (nulGuard is not null && version >= 7)
         {
             lines.Add(nulGuard);
         }
 
-        if (gate is not null)
+        if (gate is not null && version >= 6)
         {
             lines.Add(gate);
         }
@@ -399,8 +467,22 @@ public sealed class LoaderLogBuilder
         lines.AddRange(memfix);
         lines.AddRange(saveFix);
         lines.AddRange(wide);
-        lines.Add(uiRetired ? "ui retired: ignored" : "ui off");
-        if (!hudAsked)
+        if (version < 8)
+        {
+            // The interface scaler's own lines (dormant since loader 8), and no HUD lines at all.
+            lines.AddRange(scaler == 0 || !wideIn ? ["ui off"]
+                : uiOff ? [ScalerSkipped]
+                : ["applying ui", "ui applied s=" + scaler.ToString(CultureInfo.InvariantCulture), "uiwrap applied", "uifonts applied", "uirows applied 16/16", "uinames applied"]);
+        }
+        else
+        {
+            lines.Add(uiRetired ? "ui retired: ignored" : "ui off");
+        }
+
+        if (version < 8)
+        {
+        }
+        else if (!hudAsked)
         {
             if (size is not null)
             {
@@ -424,7 +506,7 @@ public sealed class LoaderLogBuilder
             lines.AddRange(hud ?? ["hud hooks in", "hud applied"]);
         }
 
-        if (gate == "gate reached")
+        if (gate == "gate reached" && version >= 6)
         {
             lines.Add("gate released held=6 ms");
         }

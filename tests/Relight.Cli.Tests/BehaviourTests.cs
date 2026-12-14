@@ -127,21 +127,37 @@ public class BehaviourTests
         }
     }
 
-    [Fact]
-    public async Task Commands_change_nothing_in_the_game_folder_and_write_only_their_log()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Commands_change_nothing_in_the_game_folder_and_write_only_their_log(bool installed)
     {
-        var game = FakeGame.Create(new FakeGameOptions { Kmrp = true });
-        var before = game.Snapshot(); // files, folders and the registry outside Relight's data folder
-        var files = game.Files.AllFiles.ToList();
-
-        foreach (var args in new string[][] { [], ["status"], ["status", "--json"], ["doctor"], ["about"], ["--help"], ["--version"] })
+        // Rule 2. M5c/T4: this ran on a game with nothing installed only, and without verify. Now also on a game with
+        // Relight installed, widescreen on and a start behind it (where the reading commands have the most to read),
+        // every reading command in both its forms, and each must finish (a crash would also "change nothing").
+        var game = FakeGame.Create(installed ? null : new FakeGameOptions { Kmrp = true });
+        if (installed)
         {
-            await CliRunner.Run(game, args);
+            Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--yes"])).ExitCode);
+            game.Played(LoaderLogBuilder.V9().Wide("1920x1200").HudPinned().Healthy().NulGuardCounts(1, 67, 67).Exit(95000));
+        }
+
+        var before = game.Snapshot(); // files, folders and the registry outside Relight's data folder
+        var files = game.Files.AllFiles.ToDictionary(f => f, f => Convert.ToHexString(game.Files.File.ReadAllBytes(f)));
+
+        foreach (var args in new string[][] { [], ["status"], ["status", "--json"], ["doctor"], ["doctor", "--json"], ["verify"], ["verify", "--json"], ["about"], ["about", "--json"], ["about", "--licenses"], ["--help"], ["--version"] })
+        {
+            var exit = (await CliRunner.Run(game, args)).ExitCode;
+            Assert.True(exit is 0 or 1, $"relight {string.Join(' ', args)}: exit {exit}"); // 1: a check that failed, never a fault (70)
         }
 
         Assert.Equal(before, game.Snapshot());
-        var added = Assert.Single(game.Files.AllFiles.Except(files)); // the log, and nothing else
-        Assert.StartsWith(game.Files.Path.Combine(game.Environment.DataFolder, "logs"), added, StringComparison.Ordinal);
+        // The tool's own daily log, and nothing else: one file, new or (after an install earlier that day) longer.
+        var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        var touched = game.Files.AllFiles.Where(f => !files.TryGetValue(f, out var was) || was != Convert.ToHexString(game.Files.File.ReadAllBytes(f))).ToList();
+        var log = Assert.Single(touched);
+        Assert.StartsWith(logs, log, StringComparison.Ordinal);
+        Assert.Empty(files.Keys.Except(game.Files.AllFiles)); // and nothing gone, in Relight's data folder either
     }
 
     [Fact]
@@ -413,18 +429,6 @@ public class BehaviourTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("PLAN", result.Out, StringComparison.Ordinal);
         Assert.Contains("Replace binkw32.dll", result.Out, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_log_the_game_still_holds_open_does_not_break_a_command()
-    {
-        var game = FakeGame.Create();
-        game.Rig().Install();
-        game.Add("relight/relight.log", "relight-loader 1\r\n");
-        await using var held = game.Files.FileStream.New(game.InGame("relight/relight.log"), FileMode.Open, FileAccess.Write, FileShare.Read);
-
-        Assert.Equal(0, (await CliRunner.Run(game, ["status"])).ExitCode);
-        Assert.Equal(0, (await CliRunner.Run(game, ["doctor"])).ExitCode);
     }
 
     [Fact]
@@ -727,7 +731,7 @@ public class BehaviourTests
         // L5: relight.cfg still says hud=1, so the row said "pinned to the screen edges" while the loader pinned nothing.
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Add("logs/K1DriverCompat.log", LoaderLogBuilder.FixLog);
         game.Add("relight/relight.log", log);
 
         // The row as one line, wherever the table broke it.
@@ -745,7 +749,7 @@ public class BehaviourTests
     {
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Add("logs/K1DriverCompat.log", LoaderLogBuilder.FixLog);
         static LoaderLogBuilder Head() => LoaderLogBuilder.V8().Wide("1920x1080");
         game.Add("relight/relight.log", Head().HudPinned(9, 14).Healthy().Exit(95000));
 
@@ -1238,8 +1242,7 @@ public class BehaviourTests
     {
         var game = FakeGame.Create();
         game.Rig().Install();
-        game.Add("relight/relight.log", "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n\r\nexit\r\n");
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(GoodLog);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddDays(-1)); // the session before the records below
 
         var none = await CliRunner.Run(game, ["verify", "--json"]); // JSON throughout: the text view wraps long lines
@@ -1312,8 +1315,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         game.Rig().Install();
         InstalledAt(game, DateTime.UtcNow.AddDays(-3));
-        game.Add("relight/relight.log", GoodLog);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(GoodLog);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddHours(-1));
         game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "binkw32.dll", string.Empty));
 
@@ -1340,7 +1342,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         game.Rig().Install();
         InstalledAt(game, DateTime.UtcNow.AddDays(-3));
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Add("logs/K1DriverCompat.log", LoaderLogBuilder.FixLog);
         game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "k1-modern-driver-compatibility.asi", string.Empty));
         async Task<JsonElement> Record()
         {
@@ -1392,8 +1394,7 @@ public class BehaviourTests
 
     private static async Task<(string Status, string Detail)> LastRunAfter(FakeGame game, string log, DateTime logWritten, params Relight.Core.Ports.CrashRecord[] records)
     {
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(log);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten);
         game.Crashes.Records.AddRange(records);
         var result = await CliRunner.Run(game, ["verify", "--json"]);
@@ -1428,12 +1429,11 @@ public class BehaviourTests
         Assert.Equal("Pass", notYet.GetProperty("status").GetString()); // not started yet: a mild note
         Assert.Contains("does not show it at work yet", notYet.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
-        const string Head = "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\n";
-        const string Rest = "gate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n";
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        static LoaderLogBuilder Seven() => LoaderLogBuilder.For(7); // 1.0.0-rc.8's loader, the first with the workaround
+        game.Add("logs/K1DriverCompat.log", LoaderLogBuilder.FixLog);
 
         // In, with its counts written twice: the newest wins.
-        game.Add("relight/relight.log", Head + "k1dc nul guard in\r\n" + Rest + "k1dc nul guard handed=1 calls=2 terminated=2 passed=0 nomem=0 missing=0\r\nk1dc nul guard handed=1 calls=4 terminated=3 passed=1 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Seven().Healthy().NulGuardCounts(1, 2, 2).NulGuardCounts(1, 4, 3, passed: 1).Exit(95000));
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
             var guard = status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard");
@@ -1449,7 +1449,7 @@ public class BehaviourTests
             Assert.Equal(2u, status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard").GetProperty("declined").GetUInt32());
         }
 
-        game.Add("relight/relight.log", Head + "k1dc nul guard in\r\n" + Rest + "k1dc nul guard handed=1 calls=4 terminated=3 passed=1 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Seven().Healthy().NulGuardCounts(1, 4, 3, passed: 1).Exit(95000));
 
         var verify = await CliRunner.Run(game, ["verify", "--json"]);
         Assert.Equal(0, verify.ExitCode);
@@ -1462,7 +1462,7 @@ public class BehaviourTests
         Assert.Contains("was in at the last start (3 program(s) handed over terminated)", card.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
         // Not in: verify and doctor name the reason.
-        game.Add("relight/relight.log", Head + "k1dc nul guard not in: the fix does not import GetProcAddress by name\r\n" + Rest + "k1dc nul guard handed=0 calls=0 terminated=0 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Seven().NulGuardNotIn("the fix does not import GetProcAddress by name").Healthy().NulGuardCounts(0, 0, 0).Exit(95000));
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
             var guard = status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard");
@@ -1479,7 +1479,7 @@ public class BehaviourTests
         Assert.Equal("Warn", (await Check(game, "doctor", "graphics-card")).GetProperty("status").GetString());
 
         // Missing from a loader 7 log: a worry, and nulGuard is null.
-        game.Add("relight/relight.log", Head + Rest + "\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Seven().NulGuardLine(null).Healthy().Exit(95000));
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
             Assert.Equal(JsonValueKind.Null, status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard").ValueKind);
@@ -1491,7 +1491,8 @@ public class BehaviourTests
         Assert.Equal("Pass", (await Check(game, "doctor", "graphics-card")).GetProperty("status").GetString()); // verify's row has the worry
     }
 
-    private const string TimedLog = "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n";
+    /// <summary>A good start of loader 6, the first that wrote the times: past half a minute, closed after a minute and a half.</summary>
+    private static string TimedLog => LoaderLogBuilder.For(6).Healthy().Exit(95000);
 
     [Fact]
     public async Task A_windows_crash_record_during_the_last_start_makes_it_a_crash_though_the_log_ends_in_exit()
@@ -1563,7 +1564,8 @@ public class BehaviourTests
         Assert.Contains("--save-fix off", result.Out, StringComparison.Ordinal);
     }
 
-    private const string GoodLog = "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit\r\n";
+    /// <summary>A good start of loader 4, which wrote no times: an older Relight's log, still read.</summary>
+    private static string GoodLog => LoaderLogBuilder.For(4).Healthy().Exit(0);
 
     [Fact]
     public async Task Run_starts_the_game_through_steam_waits_until_it_is_closed_and_shows_what_happened()
@@ -1582,7 +1584,7 @@ public class BehaviourTests
             else if (waits == 8)
             {
                 game.Add("relight/relight.log", GoodLog);                    // it ran, and was closed
-                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Add("logs/K1DriverCompat.log", LoaderLogBuilder.FixLog);
                 game.Processes.Running.Clear();
             }
         };
@@ -1699,8 +1701,7 @@ public class BehaviourTests
             else if (waits == 25)
             {
                 real.Ended = new Relight.Core.Ports.ProcessEnd(real.Started.AddMinutes(20), 0);
-                game.Add("relight/relight.log", GoodLog);
-                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Played(GoodLog);
                 game.Processes.Running.Clear();
             }
         };
@@ -1829,8 +1830,7 @@ public class BehaviourTests
             else if (waits == 25)
             {
                 real.Ended = new Relight.Core.Ports.ProcessEnd(real.Started.AddMinutes(20), 0);
-                game.Add("relight/relight.log", GoodLog);
-                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Played(GoodLog);
                 game.Processes.Running.Clear();
             }
         };
@@ -1891,8 +1891,7 @@ public class BehaviourTests
             else if (waits == 4)
             {
                 real.Ended = new Relight.Core.Ports.ProcessEnd(real.Started.AddMinutes(25), 0);
-                game.Add("relight/relight.log", GoodLog);
-                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Played(GoodLog);
                 game.Processes.Running.Clear();
             }
         };
@@ -1928,7 +1927,7 @@ public class BehaviourTests
             else if (waits == 9)
             {
                 game.Add("relight/relight.log", GoodLog);                    // it ran, and was closed
-                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Add("logs/K1DriverCompat.log", LoaderLogBuilder.FixLog);
                 game.Processes.Running.Clear();
             }
         };

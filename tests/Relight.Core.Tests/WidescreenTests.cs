@@ -230,8 +230,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install(Native);
-        game.Add("relight/relight.log", "relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\ngate released held=4 ms\r\ndone\r\nhealthy\r\n");
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played("relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\ngate released held=4 ms\r\ndone\r\nhealthy\r\n");
 
         var state = rig.Inspector.Inspect(null);
         var run = state.Relight.LastRun;
@@ -251,8 +250,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install(Native);
-        game.Add("relight/relight.log", LoaderLogBuilder.V9().NulGuardCounts(1, 3, 3).Healthy().Exit(60000));
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played(LoaderLogBuilder.V9().NulGuardCounts(1, 3, 3).Healthy().Exit(60000));
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));
 
@@ -272,8 +270,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install(Native);
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played(log);
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));
 
@@ -497,8 +494,7 @@ public class WidescreenTests
         var rig = game.Rig();
         rig.Install();
         var died = $"relight-loader 3 strikes={strikes} ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n";
-        game.Add("relight/relight.log", died);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(died);
         if (running)
         {
             game.Processes.Running.Add("swkotor");

@@ -111,8 +111,7 @@ public partial class LoaderLogWordingTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);
-        game.Add("relight/relight.log", change(log));
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(change(log));
         return LastRun.Check(rig.Inspector.Inspect(null));
     }
 
@@ -175,8 +174,7 @@ public partial class LoaderLogWordingTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(log);
 
         var state = rig.Inspector.Inspect(null);
         var check = LastRun.Check(state);
@@ -189,6 +187,6 @@ public partial class LoaderLogWordingTests
         Assert.Equal(new NulGuardRun(true, null, 1, 3, 3, 0, 0, 0), run.NulGuard);
         Assert.Equal(new HudRun(true, "mipc28x6", "800x600", "1920x1200", 9, 14, null) { Stretched = version == 8 ? 0 : 2 }, run.Hud);
         Assert.Equal(CheckStatus.Pass, check.Status);
-        Assert.Equal($"Graphics fix loaded; Intel driver workaround in: 3 program(s) handed over terminated; crash guards applied; widescreen 1920x1200 in place; HUD pinned to 1920x1200 (9 element(s) moved{(version == 8 ? string.Empty : ", 2 stretched")}); the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", check.Detail);
+        Assert.Equal($"Graphics fix loaded; Intel driver workaround in: 3 program(s) handed over terminated; crash guards applied; widescreen 1920x1200 in place; HUD pinned to 1920x1200 (9 element(s) moved{(version == 8 ? string.Empty : ", 2 stretched")}); the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", check.Detail);
     }
 }

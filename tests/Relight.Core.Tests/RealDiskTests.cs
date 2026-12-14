@@ -53,6 +53,28 @@ public sealed class RealDiskTests : IDisposable
         Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(gameFolder).Relight.Status);
     }
 
+    [Theory]
+    [InlineData(FileShare.ReadWrite, true)]    // the loader's own handle while the game runs: the log is read through it
+    [InlineData(FileShare.None, false)]        // another program holding it for itself: no log this time, and no fault
+    public void A_log_that_is_held_open_is_read_if_it_can_be_and_never_breaks_the_reading(FileShare share, bool read)
+    {
+        // M5c/T7: this was a command-line test on the in-memory disk, which enforces no sharing, so it could not
+        // fail. Here the file is really held: on Windows by the share mode itself, elsewhere by the lock .NET takes
+        // for FileShare.None.
+        Assert.Equal(ChangeOutcome.Done, rig.Install(gameDir: gameFolder).Outcome);
+        var log = Path.Combine(gameFolder, "relight", "relight.log");
+        File.WriteAllText(log, LoaderLogBuilder.V9().Strikes(1).Healthy().Exit(95000));
+        using var held = new FileStream(log, FileMode.Open, FileAccess.ReadWrite, share);
+
+        var state = rig.Inspector.Inspect(gameFolder);
+
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.True(state.Relight.LastRun.Found);
+        Assert.Equal(read, state.Relight.LastRun.Lines.Count > 0);
+        Assert.Equal(read ? 1 : 0, state.Relight.LastRun.Strikes);
+        Assert.NotNull(Relight.Core.Changes.LastRun.Check(state).Detail); // verify's row is still made of it
+    }
+
     [Fact]
     public void A_crash_at_any_moment_on_a_real_disk_is_undone_exactly()
     {

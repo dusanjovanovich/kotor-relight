@@ -447,8 +447,7 @@ public class ChangeTests
         var before = game.Snapshot();
         var rig = game.Rig();
         rig.Install();
-        game.Add("relight/relight.log", "relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n");
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played("relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n");
 
         var run = rig.Inspector.Inspect(null).Relight.LastRun;
         Assert.True(run.Found && run.FixLoaded && run.GuardsApplied && run.FixAccepted);
@@ -630,7 +629,7 @@ public class ChangeTests
         Assert.Equal(game.Files.Path.Combine(backups, "binkw32.dll"), rig.Journals.BackupPath(game.GameFolder, "binkw32.dll"));
         Assert.Equal("incomplete-saves-", SavesCopies.UnfinishedPrefix);
 
-        game.Add("relight/relight.log", "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n");
+        game.Add("relight/relight.log", LoaderLogBuilder.For(5).SaveFix("observe").Healthy().SaveFixObserved(2, 42, 42).Exit(0));
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(SaveFix: SaveFixChoice.On), "t")).Outcome);
         var fix = game.Files.Path.Combine(backups, "saves-20261213-120000-before-save-fix");
         Assert.Equal([first, fix], rig.Removal.SavesBackups(game.GameFolder));
