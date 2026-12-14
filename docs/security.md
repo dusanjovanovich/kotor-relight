@@ -245,7 +245,7 @@ For reviewers who want to read the real code rather than this page:
 | Video library is the game's own | `PeImage` (bounded parsing), `InstallPlanner` | `ChangeTests.Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read` |
 | Atomic writes, deletes that never follow links | `AtomicFile` (`src/Relight.Core/Changes`) | `AtomicFileTests`, `FaultInjectionTests` |
 | Journal validation | `JournalStore` in `src/Relight.Core/Changes/Journal.cs` | `ChangeTests.A_journal_that_names_anything_but_relights_own_files_is_not_believed` |
-| Link refusal | `AtomicFile.IsLink`, used by `InstallPlanner` and `RemovalPlanner` | `ReparsePointTests` |
+| Link refusal (`relight` in the game folder; `games\<id>`, its `backups` folder and the `logs` folder in the data folder) | `AtomicFile.IsLink`, used by `InstallPlanner` and `RemovalPlanner` | `ReparsePointTests` |
 | Elevated refusal | `WindowsProcessToken` (`src/Relight.Infrastructure.Windows/WindowsAdapters.cs`), the planners, doctor's `not-elevated` check | `ElevationTests`, `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice` |
 | `RELIGHT_HOME` marker | `SystemEnvironment.DataFolderFor` (`src/Relight.Infrastructure`) | `RealDiskTests.Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own` |
 | Plan, yes, lock, plan again | `ChangeFlow` (`src/Relight.Cli`), `FileInstanceLock` | `BehaviourTests.Nothing_is_changed_without_a_yes` |
@@ -266,6 +266,12 @@ For reviewers who want to read the real code rather than this page:
   actionlint, zizmor) is a pinned version refused unless its SHA-256 matches (`eng/tools.ps1`).
   NuGet packages are pinned by lock files, the .NET SDK by `global.json`, and a new package must
   be a few days old before it is taken (`eng/supply-chain.ps1`).
+- **Locked release restore.** `eng/pack.ps1` restores the exe's packages in locked mode, so every
+  NuGet package compiled into the exe is held to its lock-file content hash; pack fails if a lock
+  file would change. Not covered: the .NET runtime pack (`Microsoft.NETCore.App.Runtime.win-x64`)
+  and the apphost pack are `PackageDownload`s, which NuGet does not record in `packages.lock.json`.
+  They come from nuget.org at the version of the SDK that `global.json` pins exactly
+  (`rollForward: disable`), and NuGet checks their repository signature.
 - **Checks on every change.** gitleaks reads the whole history for secrets; actionlint and
   zizmor check the workflows; CodeQL scans the C# and the C; dependency review runs on pull
   requests; the OpenSSF Scorecard rates the repository's habits; a dependency audit fails on any
@@ -285,6 +291,11 @@ For reviewers who want to read the real code rather than this page:
   until the owner has reviewed the draft and pressed Publish. Version tags cannot be moved or
   deleted, and published releases cannot be changed: a mistake is fixed by the next version.
   The steps are in [releasing.md](releasing.md).
+- **The pre-push guard.** `eng/hooks/pre-push`, turned on per clone with
+  `pwsh eng/install-hooks.ps1`, refuses a push that would send a path on the internal list, an
+  address that is not a GitHub noreply one, or a tag other than `vX.Y.Z`
+  (tests: `eng/pre-push-test.ps1`, in `check`). It is local, so a contributor can skip it; GitHub's
+  rulesets remain the server-side guard for `main` and the version tags.
 - **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file
   would publish internal notes, a personal email address, the build machine's user or host name,
   or text metadata inside an image.

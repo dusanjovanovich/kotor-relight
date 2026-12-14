@@ -281,7 +281,7 @@ of the Old Republic are trademarks of their owners.
 The whole story, for someone who has never modded a game, is in ten chapters with diagrams:
 [docs/how-it-works](docs/how-it-works/README.md). The map of the code: [ARCHITECTURE.md](ARCHITECTURE.md)
 and [docs/internals.md](docs/internals.md). Security model and threat model:
-[docs/security.md](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md).
+[docs/security.md](docs/security.md).
 
 ### Build from source
 

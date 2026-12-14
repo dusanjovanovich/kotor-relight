@@ -12,11 +12,23 @@ this is the short version.
 - A question: use Discussions (see [SUPPORT.md](SUPPORT.md)).
 - A security problem: never a public issue. See [SECURITY.md](SECURITY.md).
 
+## After cloning
+
+Run `pwsh eng/install-hooks.ps1` once in each clone, before your first push. It sets git's
+`core.hooksPath` to `eng/hooks`, whose `pre-push` guard refuses a push that would send:
+
+- a path on the internal list (`eng/internal-paths.txt`, plus a minimum list kept in the hook),
+- an author, committer or tagger address that is not a GitHub noreply one (set
+  `git config user.email <id>+<login>@users.noreply.github.com` first),
+- a tag other than a release tag `vX.Y.Z` (X from 1, no suffix).
+
+`git push --no-verify` skips the guard: do not. Its tests: `pwsh eng/pre-push-test.ps1` (part of `check`).
+
 ## The gates
 
 | Command | When |
 |---|---|
-| `pwsh eng/check.ps1` | before each commit: format, build (warnings are errors), unit and command-line tests |
+| `pwsh eng/check.ps1` | before each commit: format, build (warnings are errors), unit and command-line tests, the eng scripts' tests |
 | `pwsh eng/verify.ps1` | before a pull request: all of the above, the native build, coverage, end-to-end tests, audit, docs |
 
 The scripts are quiet when things pass. Read the last line and the exit code. A pull request is
