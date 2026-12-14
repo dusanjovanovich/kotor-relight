@@ -1,9 +1,10 @@
 # 3. Steam's wrapper
 
-Status: written 2026-12-12 (M1), updated the same day for M3 (the start gate). The measurements quoted here
-were made upstream (KMRP), on one PC. We have not measured anything on the Steam exe ourselves, and none of
-Relight's native code has been run yet, on Windows or under Wine: it is built, inspected and unit-tested
-only. The owner tests on the PC.
+Status: written 2026-12-12, the start gate added the same day (version 0.2.0), status brought up to date
+2026-12-14. The measurements quoted here were made upstream (KMRP), on one PC. We have not measured anything
+on the Steam exe ourselves. In the second test on a real Windows PC (version 1.0.0-rc.5) Relight's loader ran
+in the Steam game and the game worked at its normal size, where no gate is set. Widescreen, which uses the
+gate, did not work in that test; the cause is being investigated.
 
 The Steam copy of `swkotor.exe` is not the plain program. It is the program inside a protective shell. This
 one fact decides Relight's whole design: it is why the exe cannot be edited on disk, why the mod must work
@@ -165,7 +166,7 @@ A slower disk, a slower processor, or an antivirus scan at start can all move th
 Relight treats the race as a design problem, not as a rare accident. Nobody has measured whether "poll until
 the code is readable" lands before or after the game reads its settings. Relight does not bet on it.
 
-## Relight's answer: the start gate (M3)
+## Relight's answer: the start gate
 
 The idea: do not race the game. Make the game wait, at a known point, by an ordinary function call.
 
@@ -214,18 +215,18 @@ call goes through whatever the loader's thread is doing. Nothing is suspended fr
 paused by force; the game simply sits inside a function call a little longer than usual. That is also why
 Relight needs no thread pausing (chapter 5).
 
-What if the gate is never reached? Then the loader's thread falls back to what M2 does: it watches for the
+What if the gate is never reached? Then the loader's thread falls back to what it does without a gate: it watches for the
 code to become readable. If 250 ms pass after that with no gate, it applies the crash guards (the graphics
 fix is loaded either way), and writes `wide not applied: too late, the game had already started`. It does
 **not** apply widescreen late: that would do nothing for this session and would only open the game's
 untested in-game resolution switching. `relight status` and `relight verify` show the line.
 
-With widescreen off, no gate is set at all. The loader then behaves exactly as it did in M2.
+With widescreen off, no gate is set at all. The loader then behaves exactly as it did before the gate existed (version 0.1.0).
 
 Two things this rests on are **not verified**, because we have no real exe here:
 
 - Which of the four functions the real `swkotor.exe` imports by name. `relight status --json` lists them
-  (`exe.startCalls`) from the file's import table, so the owner's PC can tell us. If it imports none, the
+  (`exe.startCalls`) from the file's import table, so a real PC can tell us. If it imports none, the
   gate cannot be set, widescreen will always be "too late", and `relight install` warns about it.
 - That Steam's wrapper leaves the import table alone. If it rewrites the slots, the gate is never reached,
   and the result is again "too late", not a broken game.
@@ -234,9 +235,9 @@ The technique is not new. Ultimate ASI Loader, a widely used mod loader, starts 
 on the first call from the game's own code to an early Windows function, ignoring calls that come from a
 protection wrapper. Relight's version is much smaller and does one thing.
 
-As of 2026-12-12 the gate is built, its parts are unit-tested on the build machine, and a stand-in game that
-starts the way Steam's does (an entry point in `.bind`, then the "game's" first call) is built to exercise
-it. None of it has been run.
+The gate is built, its parts are unit-tested on the build machine, and a stand-in game that starts the way
+Steam's does (an entry point in `.bind`, then the "game's" first call) is built to exercise it. In the first
+PC test widescreen did not work; whether the gate is the reason is not known yet (2026-12-14).
 
 ## How we know
 
@@ -255,7 +256,7 @@ it. None of it has been run.
 | Steam tested upstream only in menus and character creation at 1920x1080 | KMRP: `docs/kpm-edition.md` (section 7, "Not verified") | No - from upstream docs |
 | Late start-up steps can leave the game half-configured (A5) | Our bug hunt of KMRP `src/controller-native/K1KpmApplier.cpp` (read only, nothing run) | No - code reading only |
 | What the game reads first inside the race window | not established | - |
-| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s, 250 ms grace, "too late" instead of a late apply, no gate when widescreen is off | Relight source: `native/loader/loader.c` (`set_gate`, `gate`, `loader_thread`) | Built and inspected; not yet run inside a game |
+| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s, 250 ms grace, "too late" instead of a late apply, no gate when widescreen is off | Relight source: `native/loader/loader.c` (`set_gate`, `gate`, `loader_thread`) | Built and inspected; not yet seen to work in the game (widescreen did not work in the second PC test) |
 | Finding an import slot by name, safely, in a mapped program | Relight source: `native/loader/imports.c`; `native/tests/host_tests.c` (`test_imports`) | Unit-tested |
 | Which of the four functions the real exe imports | `relight status --json` (`exe.startCalls`), read from the file on disk | Not known yet; synthetic file only |
 | SteamStub leaves the game's import table to the Windows loader | Inferred from Steamless's description of the stub header; Ultimate ASI Loader's source (`startup.cpp`) relies on the same | No - code reading only |

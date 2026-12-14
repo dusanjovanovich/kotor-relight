@@ -8,7 +8,7 @@ The code that runs inside the game must be 32-bit Windows C/C++. The owner devel
 
 ## Decision
 
-Use Homebrew's LLVM (clang, lld-link, llvm-dlltool) on macOS, targeting `i686-pc-windows-msvc`. CI builds the same sources with Microsoft's compiler through CMake. M1 proves the route with two tiny files built without any Windows SDK or C runtime (`eng/native.ps1`), and inspects the results.
+Use Homebrew's LLVM (clang, lld-link, llvm-dlltool) on macOS, targeting `i686-pc-windows-msvc`. CI builds the same sources with Microsoft's compiler through CMake. A first step proves the route with two tiny files built without any Windows SDK or C runtime (`eng/native.ps1`), and inspects the results.
 
 ## Consequences
 

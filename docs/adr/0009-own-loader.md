@@ -45,6 +45,7 @@ the worst bug Relight could ship).
 
 Much less code to trust, and none we have not read. `eng/native.ps1` checks the exact exports, an
 import whitelist, the pin and a reproducible link. The cost: the loader is ours to maintain, and
-it has not yet run inside the game (see [../testing.md](../testing.md)). If `relight_bink.dll`
+it ran inside the game for the first time only in the second test on a real PC, with version
+1.0.0-rc.5 (see [../testing.md](../testing.md)). If `relight_bink.dll`
 goes missing, Windows will not start the game; `doctor` says so, and `uninstall` or Steam's
-"Verify integrity of game files" fixes it. M3's native code builds on this loader, not on KPM.
+"Verify integrity of game files" fixes it. The widescreen code (version 0.2.0) builds on this loader, not on KPM.

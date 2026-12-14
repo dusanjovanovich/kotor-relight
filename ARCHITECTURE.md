@@ -178,5 +178,5 @@ as of 2026-12-13 it has not been run. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true
 
-When a change alters what a box above says, update this file in the same commit. The
-`close-milestone` skill re-reads it against the code at the end of every milestone.
+When a change alters what a box above says, update this file in the same commit. It is
+re-read against the code before every release.

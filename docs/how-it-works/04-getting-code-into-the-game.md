@@ -1,9 +1,11 @@
 # 4. Getting code into the game
 
-Status: written 2026-12-12 (M1), rewritten the same day for M2. Relight now has its own loader
-(`native/loader/`). It is built and inspected, and its portable parts are unit-tested. It has **not yet been
-run inside a game**, on Windows or under Wine (Wine could not be installed on the development Mac: Homebrew's
-Wine packages are disabled because they fail Apple's Gatekeeper check).
+Status: written 2026-12-12, rewritten the same day for Relight's own loader (version 0.1.0), status brought
+up to date 2026-12-14. The loader (`native/loader/`) is built and inspected, and its portable parts are
+unit-tested. It ran inside the real game for the first time in the second test on a real Windows PC (version
+1.0.0-rc.5): the Steam game worked with Relight installed at its normal size. It has never been run under Wine
+(Wine could not be installed on the development Mac: Homebrew's Wine packages are disabled because they fail
+Apple's Gatekeeper check).
 
 An in-memory mod needs its own code to run inside the game's process. The game was not built to load
 plugins. This chapter explains the standard trick for getting in anyway, the alternatives, and why this
@@ -111,7 +113,7 @@ one byte to make it happen.
 | **ASI loader** as `dinput8.dll` | The same proxy idea with a different DLL. `dinput8.dll` is a Windows input library; a file of that name in the game folder is loaded in its place and forwards to the real one. The well-known Ultimate ASI Loader (by ThirteenAG, MIT) then loads every file ending in `.asi` in the folder (an `.asi` is just a renamed DLL). Synchro's standalone build of the graphics fix is normally loaded this way. Relight ships that same `.asi` file but loads it itself. | A `dinput8.dll` of ours would clash with any other ASI loader the player already has. And upstream found that its earlier runtime loaded this way had no wait for SteamStub. The loader also loads every `.asi` it finds, which is more than we want to vouch for. |
 | **External injection** | A separate launcher program starts the game and then forces a DLL into the new process from outside. KPM's default mode on Windows works like this. | It fails on Steam. When Steam's exe is started by anything other than Steam, it hands the start over to Steam and exits after about half a second. The launcher has injected into a process that then ends; the game Steam starts is a different process with no mod in it (measured upstream on 2026-09-28). Reaching into another process is also exactly what antivirus tools watch for most closely. |
 | **Editing the exe's import table on disk** | Add a line for our DLL to the exe's own list. | It changes the exe file. Not possible on Steam (chapter 3), and against Relight's rule. |
-| **KOTOR Patch Manager's runtime** | A `binkw32.dll` proxy that loads `KotorPatcher.dll`, which reads a `patch_config.toml` and applies each patch's hook table. KMRP uses it, and M1 planned to build it from source. | Dropped on 2026-12-12 after reading its source; see "Why Relight wrote its own loader" below. |
+| **KOTOR Patch Manager's runtime** | A `binkw32.dll` proxy that loads `KotorPatcher.dll`, which reads a `patch_config.toml` and applies each patch's hook table. KMRP uses it, and Relight first planned to build it from source. | Dropped on 2026-12-12 after reading its source; see "Why Relight wrote its own loader" below. |
 | **Proxy `binkw32.dll`, our own** | As above. | Chosen. |
 
 ## The loader chain
@@ -164,7 +166,7 @@ Rules the loader keeps, and why:
 
 ## Why Relight wrote its own loader
 
-M1 planned to build KOTOR Patch Manager's runtime from source. On 2026-12-12 we read that source
+Relight first planned to build KOTOR Patch Manager's runtime from source. On 2026-12-12 we read that source
 (`src/KProxy`, `src/KotorPatcher`, release 0.8.2) and decided against it:
 
 | Found in upstream's runtime | Consequence | Relight's loader |
@@ -199,14 +201,14 @@ does not pause or reach into other threads, and can load exactly one pinned file
 
 | Measure | What it means | Planned for |
 |---------|---------------|-------------|
-| Source in the open | Every line of the tool and of our DLLs is in the repository under GPL-3.0. | M1 onward |
-| Reproducible builds | The build is deterministic: building the same source again gives the same bytes, so anyone can confirm that a released file comes from the published source. | Partly. The loader is linked twice in every build and must come out the same, and its SHA-256 is recorded in `native/LOADER.lock` together with the compiler version (M5). For the tool, deterministic settings are on, but nobody has compared two builds byte for byte |
-| No packing | No compression, no self-extracting exe, no obfuscation, no trimming tricks. The files are plain and inspectable. | M1 onward |
-| Published hashes | Every release lists the SHA-256 of each file. The one third-party binary we bundle unmodified (Synchro's fix) is pinned by its SHA-256 in `third_party/k1dc/MANIFEST.json`; the tool checks it before installing and the loader checks it again before loading. | In place (M2) |
-| No network code | The tool never downloads, updates, or reports anything. There is no network code in it at all. | M1 onward |
-| No administrator rights | It never asks for elevation and never writes to system folders (chapter 9). | M1 onward |
-| Builds made by public automation, with a provenance record | Releases are to be built by GitHub's build servers from a tagged commit, with a signed statement of which commit produced which file. | The workflow is written (M5) and has never run; first use in M6 |
-| Code signing | Version 1 is unsigned. Planned after the first release: an application to a free signing programme for open-source projects, with a paid certificate as fallback. Not certain to succeed (ADR 0015). | after M6 |
+| Source in the open | Every line of the tool and of our DLLs is in the repository under GPL-3.0. | From the start |
+| Reproducible builds | The build is deterministic: building the same source again gives the same bytes, so anyone can confirm that a released file comes from the published source. | Partly. The loader is linked twice in every build and must come out the same, and its SHA-256 is recorded in `native/LOADER.lock` together with the compiler version. For the tool, deterministic settings are on, but nobody has compared two builds byte for byte |
+| No packing | No compression, no self-extracting exe, no obfuscation, no trimming tricks. The files are plain and inspectable. | From the start |
+| Published hashes | Every release lists the SHA-256 of each file. The one third-party binary we bundle unmodified (Synchro's fix) is pinned by its SHA-256 in `third_party/k1dc/MANIFEST.json`; the tool checks it before installing and the loader checks it again before loading. | In place since 0.1.0 |
+| No network code | The tool never downloads, updates, or reports anything. There is no network code in it at all. | From the start |
+| No administrator rights | It never asks for elevation and never writes to system folders (chapter 9). | From the start |
+| Builds made by public automation, with a provenance record | Releases are to be built by GitHub's build servers from a tagged commit, with a signed statement of which commit produced which file. | The workflow is written and has never run; first use when version 1 is published |
+| Code signing | Version 1 is unsigned. Planned after the first release: an application to a free signing programme for open-source projects, with a paid certificate as fallback. Not certain to succeed (ADR 0015). | After the first release |
 | Honest instructions | Relight will never tell anyone to add an antivirus exclusion. If a scanner flags a release, the right response is to report the false positive to the vendor. | always |
 
 A false alarm remains possible, especially for the first releases. That is stated here so that nobody is
@@ -222,15 +224,15 @@ surprised by it.
 | Steam's `.rdata` import table is readable from the start | KMRP: `docs/kpm-edition.md` (section 4: only `.text` is described as encrypted; the import table differs only in letter case) | No - from upstream docs |
 | Upstream's proxy forwards every Bink export to `binkw32Hooked.dll` and loads `KotorPatcher.dll` | KPM source read on 2026-12-12: `src/KProxy/kproxy.cpp`, `bink_forwards.def` | No - code reading only |
 | The 85 names and ordinals Relight's proxy forwards | The export table of the Steam build's own `binkw32.dll`, read with `llvm-readobj` from the owner's copy on 2026-12-13 (names and ordinals only, `tests/contract/binkw32-exports.txt`; the copy was deleted). The earlier list, from KPM's `bink_forwards.def`, missed 28 names and install refused the real file | Yes - read from the real file |
-| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; not yet run inside a game |
-| The loader's four steps, its log lines and its rules | Our own source, `native/loader/loader.c` | Built and inspected, portable parts unit-tested; not yet run inside a game |
+| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; ran in the real game in the second PC test (installed and started; the game worked) |
+| The loader's four steps, its log lines and its rules | Our own source, `native/loader/loader.c` | Built and inspected, portable parts unit-tested; the loader ran in the real game in the second PC test |
 | Windows starts a thread created in a DLL's entry function only after the loader lock is released | Microsoft documentation (DllMain best practices) | No - public platform documentation |
 | A missing forward target stops the game from starting | Microsoft documentation (forwarded exports are resolved by the Windows loader) | No - public platform documentation |
 | ASI loader as `dinput8.dll`; loads every `.asi`; Ultimate ASI Loader by ThirteenAG | KMRP: `docs/third-party-driver-compat.md` (section 3) | No - from upstream docs |
 | Injection fails on Steam: the exe hands off to Steam and exits after about half a second | KMRP: `docs/kpm-edition.md` (sections 1a "Rejected, for the loader" and 8) | No - from upstream docs |
 | Upstream's runtime: 15 ms / 30 s wait then nothing applied, stop at first failure keeping earlier hooks, debugger-only log, work in `DllMain`, sqlite dependency of one patch | KPM source read on 2026-12-12: `src/KotorPatcher/src/core/patcher.cpp`, `dllmain.cpp`, `platform_win32.cpp` | No - code reading only |
 | Loader-lock concern in KMRP's patch module | Our bug hunt (item A5), code reading of KMRP `src/controller-native/K1KpmApplier.cpp` | No - code reading only |
-| Synchro's standalone build needs no ASI loader (no `InitializeASI` export; its entry function only starts a thread) | Its source, read on 2026-12-12; exports of the pinned file listed with `llvm-readobj` | No - code reading only; never loaded by us |
+| Synchro's standalone build needs no ASI loader (no `InitializeASI` export; its entry function only starts a thread) | Its source, read on 2026-12-12; exports of the pinned file listed with `llvm-readobj` | No - code reading only; installed with Relight in the second PC test, its effect not checked |
 | KMRP installer flagged by 2 of 68 engines; unsigned | Our history and licences report (from KMRP docs) | No - from upstream docs |
 | Import slot `BinkBufferSetScale` `0x0073D484` | KMRP: `docs/third-party-driver-compat.md` (section 4) | No - from upstream docs |
 | Relight's antivirus measures | Relight plan; hashes and the plain loader are in place, signing and provenance are not | Partly built; no release has been scanned yet |

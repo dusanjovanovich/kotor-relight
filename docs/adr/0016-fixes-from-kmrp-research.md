@@ -61,7 +61,7 @@ Two modes, set by `relight install --save-fix observe|on|off` (`savefix=2`, `1`,
 Rules for the installer:
 
 - `--save-fix on` is refused on a first install: the leak is to be measured first.
-- (M5c, 2026-12-13, the owner's decision.) `--save-fix on` is refused unless the last start's log
+- (Since 1.0.0-rc.3.) `--save-fix on` is refused unless the last start's log
   shows an observe run over two saves or more that ended with `exit` (past the log's size limit
   the counts are written only at exit, so without it the newest may be missing) with buffers
   looked at, none handed out again (`repeats=0`) and none changed (`changed=0`), and Windows' Fault Tolerant Heap is not on for
@@ -74,14 +74,14 @@ Rules for the installer:
   No source says that reset removes the game's own entry in AppCompatFlags\Layers, which is what
   `doctor` and this rule read; Raymond Chen (The Old New Thing, 2012-01-25) places it there and says
   to delete it, for the user (HKCU, no administrator needed) and for all users (HKLM). So the advice
-  goes on: if `doctor` still warns, remove the word `FaultTolerantHeap` from that value. The M6 walk
-  records the value before and after the reset.
+  goes on: if `doctor` still warns, remove the word `FaultTolerantHeap` from that value. The walk in
+  [../testing.md](../testing.md) records the value before and after the reset.
   `first-test.ps1` records it in `before.json`. The refusal names what is missing; `doctor` warns.
 - The one exception to that refusal: when `relight.cfg` already says `savefix=1` (a hand edit),
   `on` switches nothing on, so it is not refused; it shows the warning the hand edit skipped and
   makes a copy of the saves unless one made before the save fix is there.
 - Switching it on makes a fresh copy of the saves every time it goes from not on to on, named
-  `saves-<time>-before-save-fix`; an older copy does not count (M5c, H-C19). While it stays on,
+  `saves-<time>-before-save-fix`; an older copy does not count (since 1.0.0-rc.3). While it stays on,
   the plan names the copy that protects the saves and when it was made.
 - The plan shown before the question says, in these words: *the save fix changes how the game
   writes saves. If it is wrong for this build of the game it can damage the save being written,
@@ -93,8 +93,8 @@ Rules for the installer:
 A clean observe run is evidence, not proof. Windows' low-fragmentation heap may leave the bytes
 of a freed buffer as they were, and hands addresses out again in no fixed order, so a buffer the
 game does free can look the same as one it forgets. `verify` therefore words a clean observe as
-"no free was seen", with a note that this is not proof (M5c, H-N10); a loader signal that would
-show a buffer still in use was left for after the first test (owner).
+"no free was seen", with a note that this is not proof (since 1.0.0-rc.3); a loader signal that would
+show a buffer still in use was left for after the first test on a real PC.
 
 What decides whether **on** is ever recommended: the observe log from the owner's PC. Any
 pointer seen again, any snapshot that changed, or any use of ESI in the 160 bytes after the

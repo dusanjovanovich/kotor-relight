@@ -1,7 +1,8 @@
 # 1. How an old PC game is modded
 
-Status: written 2026-12-12 (M1), status brought up to date 2026-12-13 (M5). Describes how this kind of
-modding works in general. Relight's own parts are built and have not yet been run on a real PC.
+Status: written 2026-12-12, brought up to date 2026-12-14. Describes how this kind of modding works in
+general. Relight's own parts are built. In the second test on a real Windows PC (version 1.0.0-rc.5) the game
+worked with Relight installed at its normal size; widescreen did not work there yet.
 
 Star Wars: Knights of the Old Republic (KOTOR) came out for Windows in 2003. Nobody outside the original
 studio has its source code. Every mod for it works by changing what the finished program reads or does. This
@@ -119,10 +120,11 @@ Chapter 5 explains.)
 Relight is mainly kind 4, with a little of kind 1:
 
 - **Kind 4** for everything that needs new behaviour: the graphics fix for modern Intel and AMD chips
-  and the memory-safety fixes (built in M2), widescreen for the engine (built in M3) and an experimental
-  scaler for full-screen menus and their text (built in M4). None of these has been run in the game yet
-  (2026-12-13).
-- **Kind 1** for the few settings that go with them, such as the screen size in `swkotor.ini` (M2 onward).
+  and the memory-safety fixes (since 0.1.0), widescreen for the engine (since 0.2.0) and an experimental
+  scaler for full-screen menus and their text (since 0.3.0). In the second test on a real PC (2026-12-13)
+  the game worked with Relight installed at its normal size. Widescreen did not work in that test, and the
+  scaler has not been tried in the game yet.
+- **Kind 1** for the few settings that go with them, such as the screen size in `swkotor.ini`.
 - **No kind 3.** Relight will never write to `swkotor.exe` on disk.
 - **Kind 2 is avoided where possible.** The upstream project KMRP showed that menus can be laid out at run
   time from the game's own GUI files, so no replacement menu files need to be placed in `Override`
@@ -156,6 +158,6 @@ change running code without breaking it (chapter 5), and on Steam it must do so 
 | UniWS and High Resolution Menus patch the exe on disk | Research archive (finding F2; WSGF, DeadlyStream file 1159) | No - from upstream docs |
 | The Steam exe refuses to start when changed on disk | KMRP: `docs/kpm-edition.md` (section 8) | No - from upstream docs |
 | KMRP moved from on-disk patching to in-memory patching on 2026-09-28/29 | KMRP: `reverse-engineering/exe-patching.md` (note of 2026-10-08), `CHANGELOG.md` | No - from upstream docs |
-| Relight never writes the exe and uses in-memory patches | Relight plan | Not built yet |
+| Relight never writes the exe and uses in-memory patches | Relight source: `native/loader/` (chapters 4 and 5) | Built; the loader ran in the real game in the second PC test |
 
 Next: [2. Inside swkotor.exe](02-inside-swkotor-exe.md)

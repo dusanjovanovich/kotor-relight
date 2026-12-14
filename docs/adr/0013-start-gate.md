@@ -4,7 +4,7 @@ Status: accepted (2026-12-12). Amends 0009 (its "nothing else runs under the loa
 
 ## Context
 
-M3 makes the engine run at the screen's size. Two questions came with it.
+Version 0.2.0 makes the engine run at the screen's size. Two questions came with it.
 
 **How much to patch.** KMRP changes 75 places in the engine. Reading them showed almost all exist
 for its rebuilt, full-size interface. With the game's own menus the engine needs one thing: its
@@ -13,22 +13,22 @@ places the game's own menus in the middle by itself. KMRP's centring patches wou
 
 **When to patch, and whether to pause the game's threads while doing it.** The owner asked that
 pausing be looked at again. The size check must be changed before the game reads its settings,
-which happens just after Steam unwraps the code. M2's loader polls and patches at about that
-moment; nobody has measured which comes first. And pausing was left out of M2 as the one step
+which happens just after Steam unwraps the code. The 0.1.0 loader polls and patches at about that
+moment; nobody has measured which comes first. And pausing was left out of 0.1.0 as the one step
 that could hang the game. What the research found:
 
 - Pausing threads from inside the process can deadlock: a paused thread may hold the heap lock or
   the loader lock that the patcher then needs. Microsoft's own engineers describe it and advise
   doing it from another process. MinHook and Detours pause; safetyhook has moved away from it;
   KotOR Patch Manager does not; KMRP does, and its notes never record a thread caught in a site.
-- The risk for M3 is not a half-written instruction. It is arriving late.
+- The risk for widescreen is not a half-written instruction. It is arriving late.
 - Ultimate ASI Loader solves "be early" another way: it borrows a few of the program's Windows
   import slots and acts on the first call that comes from the program's own code.
 
 ## Decision
 
 - **Widescreen is the two numbers of the 800x600 test** (`0x005F0C65`, `0x005F0C6F`), written in
-  place. Nothing else of the engine is changed in M3. Sizes are limited to 1920x1080, 1920x1200
+  place. Nothing else of the engine is changed. Sizes are limited to 1920x1080, 1920x1200
   and 3840x2160 until the interface is rescaled; the installer and the loader share the list.
 - **The start gate.** With widescreen on, `DllEntry` points the game's import slots for
   `GetVersion`, `GetVersionExA`, `GetStartupInfoA` and `GetCommandLineA` (those it imports by name)
@@ -39,7 +39,7 @@ that could hang the game. What the research found:
   ordinary function call of ours.
 - **Late is late.** If the gate is not reached within 250 ms of the code being unwrapped,
   widescreen is not applied and the log says so. The crash guards and the graphics fix still are.
-- **Blast radius.** With widescreen off no gate is set and the loader does what M2's did.
+- **Blast radius.** With widescreen off no gate is set and the loader does what the 0.1.0 loader did.
 - **One winner per step.** The gate's state only changes by compare-and-swap. The game's thread
   gives up after three seconds by closing the gate itself, so the loader's thread can never
   treat a start as early after the game has moved on; and only the side that takes the gate out
@@ -61,5 +61,7 @@ Far less engine patching than planned, and nothing copied from KMRP's recipe. Th
 facts that cannot be checked without the game: which of those functions the exe imports
 (`relight status --json` reports them from the file) and that Steam's wrapper leaves the import
 table alone. If either is false the gate is never reached, widescreen does not apply, and
-`relight verify` says so. None of this has run yet; the owner's PC is the first test. Full-size
-movies, in-game resolution switching and the hardware-mipmap workaround wait for that run.
+`relight verify` says so. In the second test on a real PC (version 1.0.0-rc.5, 2026-12-13) the game
+worked with widescreen off, where no gate is set; widescreen did not work, and the cause is being
+investigated. Full-size movies, in-game resolution switching and the hardware-mipmap workaround wait
+until widescreen works in the game.

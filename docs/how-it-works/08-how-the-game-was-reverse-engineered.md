@@ -1,6 +1,6 @@
 # 8. How the game was reverse engineered
 
-Status: written 2026-12-12 (M1). We have done no reverse engineering of the game ourselves. This chapter
+Status: written 2026-12-12, status brought up to date 2026-12-14. We have done no reverse engineering of the game ourselves. This chapter
 describes how others did it, how much of it is proven, and what Relight does about the difference.
 
 Every address in this series was found by someone looking at a finished program with no source code. That
@@ -144,12 +144,13 @@ on the ladder it stands.
 
 | Rule | Meaning | Planned for |
 |------|---------|-------------|
-| Byte-guarded | No site is written unless every expected original byte is there (chapter 5). A wrong address therefore cannot corrupt the game; at worst the mod declines to apply. | M2, M3 |
-| Verified against the binary before use | Before a site ships in a release, its bytes are confirmed against the real game on a real PC, not only against documents. | M2 onward |
-| Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project), its level on the ladder, and the date and hardware of any test. | M2 onward |
-| Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right. | M1 onward |
+| Byte-guarded | No site is written unless every expected original byte is there (chapter 5). A wrong address therefore cannot corrupt the game; at worst the mod declines to apply. | Since 0.1.0 |
+| Verified against the binary before use | Before a site ships in a release, its bytes are confirmed against the real game on a real PC, not only against documents. | Every release |
+| Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project), its level on the ladder, and the date and hardware of any test. | Since 0.1.0 |
+| Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right. | From the start |
 
-As of 2026-12-12 every site in this series is at level 0 or 1.
+As of 2026-12-14 every site in this series is at level 0 or 1. The second test on a real Windows PC ran the
+game with Relight installed, and it worked, but no single site was checked there.
 
 ## The legal and ethical frame
 

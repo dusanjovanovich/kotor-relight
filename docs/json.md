@@ -5,7 +5,7 @@ by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and 
 [run](#run)). `report` has no `--json`: it writes a zip that contains the JSON of `status`,
 `doctor` and `verify`.
 
-Status, 2026-12-14 (M5e, after version 1.0.0-rc.5): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
+Status, 2026-12-14 (after version 1.0.0-rc.5): this page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
 and the types it serialises). The output is checked by tests on a simulated PC; it has not yet
 been produced on a real Windows PC.
 
@@ -66,7 +66,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `compatibilityFlags` | string or null | The per-user compatibility value for the exe, as stored in the registry |
 | `gameRunning` | boolean | The game is running now |
 | `simulated` | boolean | True when not on Windows: registry and process list are stand-ins (development only) |
-| `elevated` | boolean | True when Relight runs elevated (as administrator); the changing commands then refuse. Added in 1.0.0-rc.6 |
+| `elevated` | boolean | True when Relight runs elevated with a full administrator token (User Account Control on and "Run as administrator"); the changing commands then refuse. False with User Account Control off, as the built-in Administrator account, or when the token cannot be read. Added in 1.0.0-rc.6 |
 | `bink` | object | The file `binkw32.dll`, below |
 | `relight` | object | Relight's own state, below |
 | `display` | object | The main screen, below |

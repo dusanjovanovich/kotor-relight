@@ -4,7 +4,7 @@ Status: accepted (2026-12-13)
 
 ## Context
 
-After M3 the game runs at the screen's size with its own interface at original pixel size: small.
+Since version 0.2.0 the game runs at the screen's size with its own interface at original pixel size: small.
 The owner decided (2026-12-13) to build the interface work without a diagnostic step on the PC
 first, to scale each control when a menu loads, to use whole numbers (2 at 1920x1080 and
 1920x1200, 4 at 3840x2160), and to use KMRP's HD Original fonts.
@@ -17,7 +17,7 @@ a 640x480 block, and for "a font's settings were read". Much else is **not** doc
 full-screen background and fade, how the main menu's layout is chosen, where popups are centred,
 most of the HUD.
 
-Nothing native has run yet. This adds the first code of ours that the game calls from inside its
+At the time of this decision nothing native had run yet. This adds the first code of ours that the game calls from inside its
 own functions.
 
 ## Decision

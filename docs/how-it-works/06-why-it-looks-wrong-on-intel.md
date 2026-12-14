@@ -1,10 +1,11 @@
 # 6. Why it looks wrong on Intel
 
-Status: written 2026-12-12 (M1), expanded the same day for M2, corrected 2026-12-13 for M5a (KMRP issue 15
-is closed; the mipmap workaround is not in version 1). `relight install` installs the fix and
-Relight's loader loads it. Neither has been run in the game by us yet: the first test is the owner's, on a
-laptop with Intel Arc graphics. Everything about what the fix does comes from its author (Synchro), its
-source and KMRP's notes. Nobody in either project reports a test on such a chip.
+Status: written 2026-12-12, expanded the same day for version 0.1.0, corrected 2026-12-13 (KMRP issue 15
+is closed; the mipmap workaround is not in version 1), status brought up to date 2026-12-14. `relight
+install` installs the fix and Relight's loader loads it. In the second test on a real Windows PC (version
+1.0.0-rc.5, a laptop with Intel Arc graphics) the game worked with Relight installed at its normal size.
+Whether the fix's effect showed was not checked. Everything about what the fix does comes from its author
+(Synchro), its source and KMRP's notes. Nobody in either project reports a test on such a chip.
 
 On a modern Intel or AMD graphics chip, the unmodified game runs but looks flat: no proper lighting on walls
 and floors, no fog, no reflections, and grass that tears across the sky in streaks. This is not a broken
@@ -159,7 +160,7 @@ workaround when K1DC fixes it.
 
 For Relight: the workaround is **not in version 1**. Relight ships the fix without it. How much the stall
 matters without KMRP's large art files is not established: slow texture loads (hitches when a menu or an
-area opens) are the thing to watch for in the first test. If the owner sees them, the workaround is looked
+area opens) are the thing to watch for in the tests on a real PC. If they are seen, the workaround is looked
 at again, measured first. The fix's own documentation does not
 mention this side effect. The workaround itself is untested on Intel and AMD.
 
@@ -181,15 +182,16 @@ in place these settings can be turned on again.
 |----------|-------|
 | K1DC on a recent Intel Arc laptop chip | No report found anywhere. Synchro's Intel results come from testers' logs on other Intel chips. |
 | K1DC on Intel or AMD, tested by KMRP | "We have not tested AMD or Intel at all" (KMRP). KMRP ran it only on an NVIDIA RTX 3080 and did not compare the picture before and after. |
-| The fix under Relight's loader | Never run. The loader and the pinned file have each been inspected, not started together. |
+| The fix under Relight's loader | Installed and started in the second PC test, where the game worked. Whether the fix took effect (its log lines, the picture) was not checked. |
 | K1DC arriving late on Steam (chapter 3) | It must be in place before the game sets up its renderer. Its guide says it works however the game is started; KMRP saw it take effect on Steam with an older version. Whether it always wins the race is not established. The `capability ... accepted` log line answers it for each run. |
 | The mipmap workaround on Intel | Untested upstream. |
 | K1DC with content mods | KMRP's maintainer once reported crashes when loading some areas with certain mods, only with K1DC on (KMRP issue 15). The issue was closed on 2026-10-19. Relight has no measurement of it either way. |
 | Anti-aliasing with a non-default brightness setting | KMRP had a black screen in this combination and traced it to its own off-screen frame code, which Relight does not have. Not expected here; not tested. |
 | A scene hang on AMD | One upstream report (KMRP issue 78) suspects the fix's 2.0 changes. Unverified. |
 
-The first real test is the owner's, with the 1.0.0-rc.4 zip (`docs/testing.md`). Until then, treat this chapter as a description of
-what should happen. The fix's own issue tracker had no entries, open or closed, on 2026-12-12.
+The game has run with the fix installed on one real PC (version 1.0.0-rc.5, [testing.md](../testing.md)), but
+whether the picture changed as it should was not checked there; until it is, treat this chapter as a
+description of what should happen. The fix's own issue tracker had no entries, open or closed, on 2026-12-12.
 
 ## How we know
 
@@ -204,7 +206,7 @@ what should happen. The fix's own issue tracker had no entries, open or closed, 
 | Drops a `glFinish` that blocks more than 4 s on Intel Windows | Research archive (F3), from K1DC's release notes | No - from upstream docs |
 | Log lines `hooks installed=28/28`, `capability ati_fragment_shader=accepted` | Research archive (Part 3, step 1 facts); KMRP: `docs/third-party-driver-compat.md` (section 4) | No - from upstream docs |
 | Version 2.0.1 (2026-10-25), MPL-2.0 | Its release page and `LICENSE`; KMRP: `docs/third-party-driver-compat.md` | No - from upstream docs |
-| The pinned file: 596,992 bytes, SHA-256 `E6DB3BE4...DF1CB7`, from the release zip (SHA-256 `A1B4F998...`) | Downloaded 2026-12-12; matches what we recorded on 2026-12-08; `third_party/k1dc/MANIFEST.json`; a test and the native build compare the file, the manifest and the loader's pin | Yes for the fingerprint. The file has never been loaded by us |
+| The pinned file: 596,992 bytes, SHA-256 `E6DB3BE4...DF1CB7`, from the release zip (SHA-256 `A1B4F998...`) | Downloaded 2026-12-12; matches what we recorded on 2026-12-08; `third_party/k1dc/MANIFEST.json`; a test and the native build compare the file, the manifest and the loader's pin | Yes for the fingerprint. Installed with Relight in the second PC test; whether it loaded there was not checked |
 | Start-up: thread from the entry function, 5 ms / 10 s wait, each site on its own, fixed addresses for three builds | Its source (`standalone.rs`, `hooks.rs`), read 2026-12-12 | No - code reading only |
 | No start-up function for an ASI loader; its exports and imports | `llvm-readobj` on the pinned file | Yes (file inspected, not run) |
 | Log and settings files are relative to the working directory | Its source (`logging.rs`) | No - code reading only |
@@ -215,8 +217,8 @@ what should happen. The fix's own issue tracker had no entries, open or closed, 
 | `Grass=0` as the config-only cure; one report that it did not help | Research archive (Part 1, "Dantooine grass"; Steam discussions) | No - from upstream docs |
 | KMRP never tested AMD or Intel; only launched on an RTX 3080 | KMRP: `docs/third-party-driver-compat.md` (section 5, "Untested by us") | No - upstream says untested |
 | No report on a recent Intel Arc laptop chip exists | Research archive (F3; "Not found" list in Part 1) | No - absence of evidence from our searches |
-| Issue 15: crashes with some mods only with K1DC on; closed 2026-10-19 | KMRP: `docs/third-party-driver-compat.md` ("Reported mod interaction"); KMRP's issue list, read for M5a | No - from upstream docs |
-| Relight installs the fix unmodified and its loader loads only the pinned file | Our own source (`third_party/k1dc/`, `native/loader/loader.c`, `src/Relight.Core/Changes/`) | Installer tested on a fake game; loader built and inspected, not yet run inside a game |
+| Issue 15: crashes with some mods only with K1DC on; closed 2026-10-19 | KMRP: `docs/third-party-driver-compat.md` ("Reported mod interaction"); KMRP's issue list, read 2026-12-13 | No - from upstream docs |
+| Relight installs the fix unmodified and its loader loads only the pinned file | Our own source (`third_party/k1dc/`, `native/loader/loader.c`, `src/Relight.Core/Changes/`) | Installer tested on a fake game; loader built and inspected, and ran in the real game in the second PC test |
 | The mipmap workaround is not in version 1 | Relight plan; open question 11 | Not built |
 | AA + brightness black screen was KMRP's own off-screen frame; issue 78 | KMRP: `CHANGELOG.md`, `docs/windows-verification-1.6.md` | No - from upstream docs |
 

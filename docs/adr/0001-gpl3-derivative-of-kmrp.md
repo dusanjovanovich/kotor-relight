@@ -8,7 +8,7 @@ The owner wants a slim, transparent, Windows-only mod. KMRP already solves the h
 
 ## Decision
 
-Relight is a separate project, licensed GPL-3.0-only, that reuses parts of KMRP's source from milestone M3. It has its own name and states plainly that it is not KMRP. Every reused file carries a header naming its origin and our changes. Everyone whose work is used is credited in CREDITS.md and in `relight about`. Art, icons and portraits that KMRP uses by permission are not reused.
+Relight is a separate project, licensed GPL-3.0-only, that reuses parts of KMRP's source. It has its own name and states plainly that it is not KMRP. Every reused file carries a header naming its origin and our changes. Everyone whose work is used is credited in CREDITS.md and in `relight about`. Art, icons and portraits that KMRP uses by permission are not reused.
 
 ## Consequences
 

@@ -1,13 +1,15 @@
 # How it works: a learning series
 
-Status: written 2026-12-12 during milestone M1, updated for M2 to M4, and brought up to date on 2026-12-13
-for M5 (version 1.0.0-rc.1) and M5a (version 1.0.0-rc.2). Ten chapters. The command-line tool is built: it installs, verifies and removes
-the loader, the Intel graphics fix and four crash guards, can make the engine run at one of three screen
-sizes (`--resolution`), and has an experimental scaler for the game's full-screen menus (`--ui-scale`).
+Status: written 2026-12-12, updated with each version, brought up to date on 2026-12-14 (version
+1.0.0-rc.5). Ten chapters. The command-line tool is built: it installs, verifies and removes the loader, the
+Intel graphics fix and four crash guards, can make the engine run at one of three screen sizes
+(`--resolution`), and has an experimental scaler for the game's full-screen menus (`--ui-scale`).
 Everything else in this series is "how this kind of modding works". The installer is tested against a fake
-game only. The code that runs inside the game is built, inspected and unit-tested, and has never been run:
-not on Windows, not anywhere. Nothing here has been run by us in the real game; the owner tests on the PC
-(milestone M6).
+game. In the second test on a real Windows PC with the Steam game, install, verify and a byte-exact restore
+were proven on a copy of the game, and Relight's loader ran inside the real game for the first time: the
+game worked with Relight installed at its normal size. Widescreen (a custom resolution) did not work in that
+test; the cause is being investigated. The interface scaler and the save fix have not been tried in the
+game yet.
 
 This series is for a software developer who has never modded a game. After reading it you should understand
 how an old Windows game is changed without its source code, how this particular game (Star Wars: Knights of
@@ -37,27 +39,29 @@ If you only want to know whether the tool is safe to run, read chapter 9 first a
                                                                                           │
                               ┌───────────────────────────────────────────────────────────┤
                               ▼                                                           ▼
-                    6 the Intel graphics fix (M2)                       7 widescreen (M3) ──► 10 the interface (M4)
+                    6 the Intel graphics fix                            7 widescreen ──► 10 the interface
                               │                                                           │
                               └────────────────────────┬──────────────────────────────────┘
                                                        ▼
                              8 how all of this was found out ──► 9 what ends up on your PC
 ```
 
-## Milestones named in the chapters
+## Versions named in the chapters
 
-| Milestone | Result | State on 2026-12-13 |
-|-----------|--------|---------------------|
-| M1 | Foundation: repository, docs, read-only `relight status` / `relight doctor` / `relight about` | done |
-| M2 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | built; not yet run on Windows |
-| M3 | Widescreen engine: the size check, the start gate, the crash guard, `--resolution` | built; not yet run on Windows |
-| M4 | The interface scaler for full-screen menus, `--ui-scale` (experimental). HUD, main menu, popups, dialogue and sharp fonts are not built | built; not yet run on Windows |
-| M5 | Release candidate 1.0.0-rc.1: `relight report`, `--purge`, the release files, everything for publishing | built; not yet run on Windows; nothing published |
-| M5a | Release candidate 1.0.0-rc.2: a way out of every state, the experimental save fix (observe, then on), the line-breaker guard, `relight run`, Windows' crash record | built; not yet run on Windows; nothing published |
-| M6 | The owner's first test on a real PC, fixes from it, publishing | planned |
+The chapters say "since 0.2.0" and the like. These are the versions that added each part (the full list is
+in [CHANGELOG.md](../../CHANGELOG.md)). Nothing has been published yet.
 
-Where a chapter says "planned for M4" or "M5" about something in this table's "not built" lists (the HUD,
-sharp fonts, full-size movies, other sizes), read it as "not in version 1".
+| Version | What it added | State on 2026-12-14 |
+|---------|---------------|---------------------|
+| before 0.1.0 | Read-only `relight status` / `relight doctor` / `relight about` | done |
+| 0.1.0 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | installed and started in the second PC test; the game worked |
+| 0.2.0 | Widescreen for the engine: the size check, the start gate, the crash guard, `--resolution` | widescreen did not work in the second PC test; cause being investigated |
+| 0.3.0 | The interface scaler for full-screen menus, `--ui-scale` (experimental). HUD, main menu, popups, dialogue and sharp fonts are not built | not yet tried in the game |
+| 1.0.0-rc.1 | `relight report`, `--purge`, the release files | built |
+| 1.0.0-rc.2 | A way out of every state, the experimental save fix (observe, then on), the line-breaker guard, `relight run`, Windows' crash record | the save fix not yet tried in the game |
+| 1.0.0-rc.3 to rc.5 | Fixes from a hardening review, a new start screen, and fixes for what the first PC test found | rc.5 is the version of the second PC test |
+
+The HUD, sharp fonts, full-size movies and other sizes are not in version 1.
 
 ## Glossary pointer
 
@@ -93,17 +97,19 @@ Sources are named in one of three ways:
 | No - public platform documentation | A general fact about Windows or the exe file format. We did not test it on this game. |
 | No - upstream says untested | Upstream itself states it was never tested (in the game, on Intel, or at 4K). Doubly uncertain. |
 | Synthetic file only | We tested our own code against a made-up stand-in file with the documented bytes at the documented places. Never against a real game file. |
-| Not built yet | Our own design. It is planned for the milestone named and does not exist. |
-| Our own code, read; not yet run on a Windows PC | A statement about what the tool does, taken from its source. |
-| Tested on a fake game | Our installer run by automated tests against a made-up game folder (in memory, or a real folder on macOS). Never on Windows, never against the real game. |
+| Not built yet | Our own design. It is planned and does not exist yet. |
+| Our own code, read; not yet checked on a Windows PC | A statement about what the tool does, taken from its source. |
+| Tested on a fake game | Our installer run by automated tests against a made-up game folder (in memory, or a real folder on macOS). Where it also ran on Windows or on the real game, the row says so. |
 | Unit-tested | A small piece of our code checked on the build machine. |
 | Built and inspected; not yet run inside a game | Our native code: compiled for 32-bit Windows and its file examined (imports, exports), but never started. |
+| Ran in the real game in the second PC test | Our native code was installed and the Steam game started and worked with it, on a Windows PC, at the game's normal size. This does not confirm any single patch site. |
 | No - code reading only | We read upstream's source code ourselves and did not run it. |
 
-As of 2026-12-13 the only rows that say "Yes" are about files we inspected without running them (the pinned
-graphics fix's fingerprint and export list). We have not run the real game with any change, and we have not
-opened a real `swkotor.exe` in any tool. When a later milestone verifies a fact, its row is updated in
-the same commit.
+As of 2026-12-14 the only rows that say "Yes" are about files we inspected without running them (the pinned
+graphics fix's fingerprint and export list, the game's own video library's exports). The second PC test ran
+the real game with Relight installed at its normal size, and it worked, but it checked no single address,
+and we have not opened a real `swkotor.exe` in any tool. When a later test verifies a fact, its row is
+updated in the same commit.
 
 ### How much weight to give upstream
 

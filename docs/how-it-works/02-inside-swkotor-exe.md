@@ -1,6 +1,6 @@
 # 2. Inside swkotor.exe
 
-Status: written 2026-12-12 (M1). All numbers come from upstream documentation. We have not opened a real
+Status: written 2026-12-12, status brought up to date 2026-12-14. All numbers come from upstream documentation. We have not opened a real
 `swkotor.exe` in any tool; our own tests used a synthetic stand-in file.
 
 To change a program without its source you need to know how the program is stored, how it is laid out in
@@ -119,7 +119,7 @@ lets the process use up to 4 GB. "4 GB patcher" tools do nothing more than set t
 | Proven benefit for this game | none demonstrated upstream; it is described as a safety margin |
 
 Consequence for Relight: no LAA on Steam, ever, because Relight never changes the exe. The game keeps its
-2 GB limit. Relight plans to help in a different way in M2, with the memory-safety patches (chapter 5).
+2 GB limit. Relight helps in a different way, with the memory-safety patches (chapter 5).
 
 ## Which exe is this? Builds and fingerprints
 
@@ -162,8 +162,10 @@ What the fingerprint is for, in Relight:
   wants to change must hold exactly the expected original bytes (chapter 5).
 
 How far we have tested this: the fingerprints and sizes above are copied from upstream sources. Our own
-detection code has been run only against a synthetic stand-in file of the right size whose fingerprint was
-injected into a test list. We have never hashed a real game exe.
+detection code is tested against a synthetic stand-in file of the right size whose fingerprint was
+injected into a test list. In the second test on a real Windows PC (2026-12-13) `relight install` accepted
+the Steam game's exe, so the Steam fingerprint matched a real file. The other four fingerprints have not
+been seen on a real file by us.
 
 ## How we know
 
@@ -179,7 +181,7 @@ injected into a test list. We have never hashed a real game exe.
 | LAA cannot be set on Steam; error 3:0000065432 when tried | KMRP: `docs/kpm-edition.md` (section 8), measured upstream 2026-09-28 | No - from upstream docs |
 | LAA benefit for this game not demonstrated | KMRP: `reverse-engineering/large-address-aware.md` | No - from upstream docs |
 | A 32-bit process gets 2 GB by default, 4 GB with LAA on 64-bit Windows | Microsoft documentation, as cited in KMRP: `reverse-engineering/large-address-aware.md` | No - public platform documentation |
-| The five fingerprints and sizes | KPM `src/KPatchCore/Detectors/GameDetector.cs`; KMRP `src/patcher/InstallCore.cs`; research archive (F3) | Synthetic file only (detection logic tested against a stand-in; no real exe hashed) |
+| The five fingerprints and sizes | KPM `src/KPatchCore/Detectors/GameDetector.cs`; KMRP `src/patcher/InstallCore.cs`; research archive (F3) | Synthetic file only (detection logic tested against a stand-in), except the Steam one: install accepted the real Steam exe in the second PC test |
 | GOG and editable exe differ by 16 bytes at file `0xAC0` | KMRP: `reverse-engineering/binary-inventory.md` (section 3), `docs/kpm-edition.md` (section 8) | No - from upstream docs |
 | Steam build unchanged since 2019-08-27 (build 4143502) | Research archive (F1) | No - from upstream docs |
 

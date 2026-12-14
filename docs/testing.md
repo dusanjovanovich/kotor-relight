@@ -16,10 +16,10 @@
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
 
-As of 2026-12-13 the last row has never run anywhere: its first run will be on Windows, in CI
-or on the owner's PC. Running it on the Mac under Wine was tried in M2 and dropped (Homebrew's
-Wine packages fail Apple's Gatekeeper check, and the owner chose to test native code on
-Windows only). With `RELIGHT_REQUIRE_NATIVE=1` set, as CI does on Windows, a skipped native
+The last row runs only on Windows: in CI once the repository is published, and by hand on a test
+PC (the self-test zip runs the same stand-in game; it passed on a real PC with version
+1.0.0-rc.5). Running it on the Mac under Wine was tried early on and dropped (Homebrew's Wine
+packages fail Apple's Gatekeeper check, and native code is tested on Windows only). With `RELIGHT_REQUIRE_NATIVE=1` set, as CI does on Windows, a skipped native
 build or loader run is a failure instead of a skip.
 
 ## The fake PC
@@ -112,7 +112,7 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
    save site one byte off / free() with 49 callers -> the save fix stays out
    line-breaker site one byte off -> no guard, so no enlarged text
    applying before the graphics fix, a cfg with a BOM, a cfg held open by an editor,
-   a read-only log                -> as the loader's rules say (M5c)
+   a read-only log                -> as the loader's rules say
    a cfg held shut (no sharing)  -> stopped: cannot be read (error 32), nothing applied
 ```
 
@@ -162,25 +162,25 @@ it becomes true; lower it only with a reason in the commit message.
 
 ## Proving a gate
 
-A new gate is not trusted until it has been seen to fail. Each milestone plan lists the deliberate
-failures to try (for M1: a `Console.WriteLine` in Core, Core referencing Infrastructure, a changed
-snapshot, an unformatted file, an edit to a lock file; for M2: a jump distance off by one, a
-renamed forward, an extra import, a changed manifest digit, the loader swapped in before the
-original is kept, the ini written as UTF-8, the confirmation rule dropped; for M3: the stub
-builder no longer checking the size list, the crash guard never staying off, the loader's size
-list differing from the installer's, the refresh rate always 60; for M4: the wrapper replaying
-the original bytes before the flags are restored, a control of another panel accepted, the
-credits fonts scaled; for M5a: the top-level error handler removed, the C parser matching keys
-by their beginning, the save fix never switching itself off, one wrong original byte at the save
-site, the save fix's stack check dropped).
+A new gate is not trusted until it has been seen to fail. Each piece of work lists the deliberate
+failures to try, and each was seen to fail. Examples: a `Console.WriteLine` in Core, Core
+referencing Infrastructure, a changed snapshot, an unformatted file, an edit to a lock file; a
+jump distance off by one, a renamed forward, an extra import, a changed manifest digit, the
+loader swapped in before the original is kept, the ini written as UTF-8, the confirmation rule
+dropped; the stub builder no longer checking the size list, the crash guard never staying off,
+the loader's size list differing from the installer's, the refresh rate always 60; the wrapper
+replaying the original bytes before the flags are restored, a control of another panel accepted,
+the credits fonts scaled; the top-level error handler removed, the C parser matching keys by
+their beginning, the save fix never switching itself off, one wrong original byte at the save
+site, the save fix's stack check dropped; a planted user name for the leak gate.
 
 ## What cannot be tested here
 
 Anything that needs the real game, a real Windows registry, a real graphics driver, Steam,
-Windows' event logs, or Microsoft Defender. As of 2026-12-13 that includes every line of the
-loader running inside a process, the tool itself on Windows, `relight run` starting the game,
-the reading of Windows' crash record, and `first-test.ps1`. Those are tested by hand on Windows
-([the walk below](#first-run-on-a-real-pc)).
+Windows' event logs, or Microsoft Defender. That includes the loader running inside a process,
+the tool itself on Windows, the refusal of an elevated run, the compatibility-mode step,
+`relight run` starting the game, the reading of Windows' crash record, and `first-test.ps1`.
+Those are tested by hand on Windows ([the walk below](#first-run-on-a-real-pc)).
 
 ## First run on a real PC
 
@@ -218,8 +218,8 @@ never add an exclusion for this test.
 | 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 5` and have `applying`, `k1dc loaded` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0` |
 
 Any `FAIL`, or an error window from Windows: stop here. Keep the four result files and send
-them; the game has not been touched. This is the first time the loader runs anywhere, so a
-failure here is the most likely one of the whole walk, and the cheapest.
+them; the game has not been touched. This is where a new loader runs first, in a stand-in game,
+so a failure here is the most likely one of the whole walk, and the cheapest.
 
 ### Stage 1: install and restore on a copy of the game, without starting it
 
@@ -264,9 +264,10 @@ typed as `.\relight ...`.
 | # | Do | What you should see |
 |---|---|---|
 | 11 | `.\relight --version`, then `.\relight about` | The version in the zips' names. `about` names the source commit. Under "INSIDE THIS COPY", the loader's sha256 equals the `sha256=` line of `native/LOADER.lock` in the source. No developer-build warning |
-| 12 | `.\relight doctor` | No `[FAIL]` lines; "This copy of Relight" says "Whole" |
+| 12 | `.\relight doctor` | No `[FAIL]` lines; "This copy of Relight" says "Whole"; "Not run as administrator" is `[ok]` |
+| 12a | Open a second terminal with "Run as administrator" in the same folder: `.\relight doctor`, then `.\relight install --dry-run`; close that terminal | `doctor`: "Not run as administrator" is `[FAIL]` with advice; `install` is refused with exit code 3 and the advice to use a normal terminal; nothing changed. Note whether Windows' Administrator protection is on (Windows Security > Account protection) |
 | 13 | `.\relight status --json > status-before.json` and keep the file | It contains `"kind": "Original"` under `bink`, and `bink.sha256` (needed again in step 51) |
-| 14 | `.\relight install --dry-run` | A nine-step plan; nothing changed (`.\relight verify` says not installed) |
+| 14 | `.\relight install --dry-run` | A nine-step plan (one more step for each old compatibility mode set on `swkotor.exe` for your account, such as `WINXPSP3` or `640X480`, which install takes off; note them); nothing changed (`.\relight verify` says not installed) |
 | 15 | `.\relight install`, answer `y` | Ends with "Relight is installed."; `echo $LASTEXITCODE` prints 0 |
 | 16 | Wait ten seconds, `.\relight verify` | "The install is whole." Windows Security > Protection history shows nothing new |
 | 17 | `.\relight run`. When the game is up, load a save, look around, quit the game | "Asked Steam to start the game.", then "Waiting for the game to appear...". The game starts. Walls and characters are lit; grass on Dantooine has no streaks; a movie plays. After you quit: "The game has been closed." and the verify screen. If `run` says the game did not appear, start the game from Steam yourself, note it, and use `.\relight verify` afterwards |
@@ -295,7 +296,7 @@ Only after stage A has passed.
 | 25 | `.\relight verify` | "Last game start": `widescreen <size> in place`. In `relight\relight.log`: `gate reached`, `wide applied <size>`, `gate released held=N ms` (note N) |
 | 26 | [The saving routine](#the-saving-routine) at that size, with the memory check | Every check of the routine; note the two memory numbers |
 | 27 | In the game, in full screen: Alt-Tab to the desktop and back, twice | Note how long the game takes to come back, and any freeze or black picture. A slow return is the game's own (it reloads everything; [known-issues.md](known-issues.md)) |
-| 28 | If there is a second screen, connect it. On it: `.\relight install --resolution <size>` for each of 1920x1080, 1920x1200 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
+| 28 | If there is a second screen, connect it. On it: `.\relight install --resolution <size>` for each of 1920x1080, 1920x1200 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size. At 3840x2160, look at the menus' background textures: note any small squares or blocks in them, with a screenshot. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
 | 29 | With both screens on, play a few minutes on one of them | Note whether the mouse can leave the game onto the other screen (expected: it can; [known-issues.md](known-issues.md)) and whether the picture goes black |
 | 30 | In the game: anti-aliasing on; watch a movie (it switches the screen to 640x480 and back, as the original game does) | Note anything odd: a black rectangle, a wrong size after the movie, a movie that does not show. Do not change the size in the game's options: that is a documented limit, not part of this test |
 | 31 | Quit within 30 seconds of starting, then start again | Normal start: quitting cleanly is not a strike |
@@ -389,7 +390,7 @@ backing out. **After any crash, make the report before the game is started again
 start replaces the loader's log, and with it the lines that show how far the crashed start got.
 Note whether a movie was playing when it died (see step 17's note). If the game closed itself with a message box (for example "R6025" or "abnormal program
 termination"), take a screenshot of it and note it: the loader counts such a close as a normal
-exit, not as a crash (docs/safety.md rule 9, finding H-N11).
+exit, not as a crash ([safety.md](safety.md), rule 9).
 
 ### Taking it out again
 

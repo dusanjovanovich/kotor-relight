@@ -131,8 +131,7 @@ option, check, exit code or `--json` output is different.
 
 ### Added
 
-- `relight run --resolution <size|native|off>` (the owner's addition for switching screens): the
-  same option and parser as `install`. Nothing to change: one line, then the game starts.
+- `relight run --resolution <size|native|off>`, for switching screens: the same option and parser as `install`. Nothing to change: one line, then the game starts.
   Otherwise: install's plan for that size (usually the size alone; a repair install would make is
   in it too), the question or `--yes`, the change under the lock, then the start. A refusal starts
   nothing and gives install's reason and exit code. Without `--resolution`, `run` is unchanged.
@@ -140,21 +139,21 @@ option, check, exit code or `--json` output is different.
   `--yes` and `--no-input`.
 - `doctor` has a check "VirtualStore" (`virtualstore`): it warns, naming the folder, when Windows
   keeps its own copy of `swkotor.ini`, the saves or the `relight` folder in
-  `%LOCALAPPDATA%\VirtualStore`, which the game then reads instead of the game folder (H-K2).
+  `%LOCALAPPDATA%\VirtualStore`, which the game then reads instead of the game folder.
 - `doctor` has a check "Fault Tolerant Heap" (`fault-tolerant-heap`): a warning, with a plain
   explanation and how to clear it, when Windows has switched its Fault Tolerant Heap on for
   `swkotor.exe` (for the user, or for all users), which it does by itself after a few crashes and
-  which can hide the fault the save fix's observe run looks for (H-K1).
+  which can hide the fault the save fix's observe run looks for.
 
 ### Changed
 
 - `relight install --save-fix on` is refused, naming what is missing, unless the last start's log
   shows an observe run over two saves or more, ended with a normal exit, in which buffers were
   looked at and none was handed out again or changed, and Windows' Fault Tolerant Heap is off for
-  `swkotor.exe` (the owner's decision after the hardening audit; H-C25, H-K1, H-C41). Before, only a
+  `swkotor.exe` (decided after a hardening review). Before, only a
   first install was refused. A `savefix=1` already written by hand is the one exception.
 - A clean save-fix observe is worded as "no free was seen", with a plain note that this is not
-  proof (Windows may leave freed memory as it was) (H-N10).
+  proof (Windows may leave freed memory as it was).
 
 ### Fixed
 
@@ -163,31 +162,28 @@ option, check, exit code or `--json` output is different.
   with a line break, or when an entry is empty or has no target or value. Such a record could make
   undo write through the ini editor into another file (even `swkotor.exe`), and an empty entry
   ended every command with exit 70; now the record "cannot be read" and
-  `relight uninstall --forget-record` removes Relight's files (H-C4). The same now holds for a
+  `relight uninstall --forget-record` removes Relight's files. The same now holds for a
   record with an empty game folder (it ended in exit 70), a phase that is no phase, or a
-  compatibility-flag change for any word but Relight's `HIGHDPIAWARE` or with a line break in it
-  (H-C36).
+  compatibility-flag change for any word but Relight's `HIGHDPIAWARE` or with a line break in it.
 - `restore` finishes after a first install made before the game had written `swkotor.ini`
   (the tool's own advice, "start the game once, then run install again", led there): the install
-  that first changes the file now backs it up first, as a step of its plan (H-C3).
+  that first changes the file now backs it up first, as a step of its plan.
 - A save marked read-only no longer blocks Relight: a half-made copy of the saves holding it is
   cleared away by the next install (before, every later install failed), and `--purge
   --delete-saves-backup` deletes a copy holding it. A read-only record, backup or log in Relight's
-  data folder is deleted all the same (H-C1, H-C9).
+  data folder is deleted all the same.
 - Uninstall deletes its record before the two file backups, so a cut-off uninstall never leaves a
   record without the backups it relies on; a backup of `swkotor.ini` left that way is cleared by
-  the next first install when the game has no `swkotor.ini` (H-C6).
+  the next first install when the game has no `swkotor.ini`.
 - Uninstall never deletes `relight_bink.dll` (the game's own video library) because of a record
   whose fingerprint of the game's file is Relight's loader's; a record whose fingerprints are not
-  SHA-256 values "cannot be read" (H-C20).
+  SHA-256 values "cannot be read".
 - A `binkw32.dll` without forwarders is no longer taken for a newer version of the game's own file
   while Relight's loader sits in the game folder under another name (another mod's proxy that
-  renamed it): uninstall leaves it, `relight_bink.dll` and the backup alone and names the way on
-  (H-C23).
+  renamed it): uninstall leaves it, `relight_bink.dll` and the backup alone and names the way on.
 - An update or repair that fails while Relight's loader is left without the game's own
   `relight_bink.dll` (or with `binkw32.dll` missing) puts the game's own `binkw32.dll` back, so the
-  game starts, and names `relight uninstall`; before, it said the earlier install was in place
-  (H-C2).
+  game starts, and names `relight uninstall`; before, it said the earlier install was in place.
 - `restore` checks the backup of `swkotor.ini` against a fingerprint the record now keeps
   (`iniBackupSha256`, schema still 1) and refuses, before changing anything, a backup that differs
   or a record without the fingerprint (made before this version), naming `relight uninstall`.
@@ -195,127 +191,120 @@ option, check, exit code or `--json` output is different.
   uninstall` still removes it (only rc.2 builds that were never installed exist, so no one is
   known to be affected). It
   no longer clears a read-only flag the user set on `swkotor.ini`, and it no longer undoes the
-  ini settings one by one first (the whole file comes back) (H-C17).
+  ini settings one by one first (the whole file comes back).
 - `install` over an empty or unreadable `relight\relight.cfg` switches the graphics fix and the
   crash fixes back on, as a first install would; it used to repair the file with both off. A
-  switch the file names (a deliberate `k1dc=0`) is still kept (H-C5).
+  switch the file names (a deliberate `k1dc=0`) is still kept.
 - Switching the save fix on again after it was off makes a fresh copy of the saves every time;
   an old `-before-save-fix` copy no longer counts. When it is on already, the plan names the copy
-  that protects the saves and when it was made (H-C19).
+  that protects the saves and when it was made.
 - Uninstall without a record (the data folder was lost) also removes a graphics fix in
-  `relight\` that another Relight build put there; it used to end "incomplete" on every run
-  (H-C30).
+  `relight\` that another Relight build put there; it used to end "incomplete" on every run.
 - A plain `uninstall` gives `swkotor.ini` back byte for byte when nothing else in it changed since
   install: spaces around a value, a `[Graphics Options]` section Relight added, and a missing final
   line end are all as before. A value Relight sets keeps the spaces around it, and a key added
-  after a last line without a line end leaves the file without one (H-C38).
+  after a last line without a line end leaves the file without one.
 - `--purge` tidies Relight's own logs and folders while it still holds its lock (before, after
   letting it go), and a tidy step that fails ends the command "incomplete" (exit 4) with the
-  reason, no longer "done" while Relight's folder stays (H-C14, H-C37). The same holds for the
+  reason, no longer "done" while Relight's folder stays. The same holds for the
   empty data folder itself, which can only go once the lock is let go: when it stays, the screen
-  and the `--json` result say "incomplete", as the exit code 4 does (H-C40).
+  and the `--json` result say "incomplete", as the exit code 4 does.
 - The look after the "y" compares the whole plan: a backup, a crash-guard reset, a copy of the
   saves or a setting taken back that joined the plan while the question was on screen now stops
-  the command, as a changed file already did (H-C32).
+  the command, as a changed file already did.
 - `RELIGHT_HOME` set to a drive's root or the user's home folder is refused (exit 1, with the
-  reason); it moves the data folder that purge and tidy delete in (H-C22).
+  reason); it moves the data folder that purge and tidy delete in.
 - `--purge` (also with `--forget-record`) keeps a record set aside as
   `journal.set-aside-<time>.json`, as rule 4a promises; the plan says it is kept and where, and no
-  longer says "nothing of Relight is left" (H-C21).
+  longer says "nothing of Relight is left".
 - A finished copy of the saves is never replaced by a later one that gets the same name (the
-  clock set back, or two copies in one second): the later one is named `saves-<time>-2` (H-C13).
+  clock set back, or two copies in one second): the later one is named `saves-<time>-2`.
 - A high-DPI setting the user chose in the exe's properties after install (`DPIUNAWARE`,
   `GDIDPISCALING` in place of Relight's `HIGHDPIAWARE`) is left alone by a later install too; it
-  used to add `HIGHDPIAWARE` back next to it (H-C35).
+  used to add `HIGHDPIAWARE` back next to it.
 - `status` and `doctor` read `swkotor.ini` with the same reader that install and uninstall use:
   a comment after a section name no longer hides the section's values, and of two sections with
-  the same name only the first counts, as when Relight writes the file (H-C15).
+  the same name only the first counts, as when Relight writes the file.
 - A setting in `swkotor.ini` that could not be written (the file had become read-only) is no
-  longer listed as done (H-C8).
+  longer listed as done.
 - `restore` says it puts `swkotor.ini` back "as it was before Relight changed it", no longer
   "as it was before install", which was not true when the file was backed up at a later install.
 - `verify` (and so `run`) no longer fails "Installed files" after a sound hand edit of
   `relight\relight.cfg` such as the guide's `k1dc=0`: the file is judged by what the loader makes of
-  it, as `status` does; a line the loader ignores or does not know still fails (H-C27).
+  it, as `status` does; a line the loader ignores or does not know still fails.
 - After a start that died once the interface scaler was in, `verify` says the crash guard
-  switched only the scaler off; it no longer says every change is kept out (H-C29).
+  switched only the scaler off; it no longer says every change is kept out.
 - `verify` reads loader 5's words: `stopped: relight\relight.cfg cannot be read (error N)` is its
   own reason with advice; the log's size-limit lines are not read as trouble, a panel count cut
   by the limit says so, and save-fix counts cut off by the limit of a start that did not exit
   are called missing.
 - "Windows crash record": a refusal of the loader older than the loader's latest log no longer
   fails `verify` for seven days (the loader has run since); a heap crash from before the current
-  install no longer gets the "switch the save fix off" advice from today's setting (H-C26).
+  install no longer gets the "switch the save fix off" advice from today's setting.
 - A report no longer publishes a name that JSON escapes (`O'Brien`, `Tom & Jerry`, `Ann+Bo`):
   each name is also looked for in the spelling the JSON files give it, and another account's
-  folder with such a name is taken out whole (H-C28). The organisation in a work OneDrive folder
+  folder with such a name is taken out whole. The organisation in a work OneDrive folder
   ("OneDrive - Contoso") becomes `<org>`; a user name of one or two letters is taken out of
-  paths, as before, and left alone elsewhere (H-C12).
+  paths, as before, and left alone elsewhere.
 - `report` includes Relight's newest three crash files (`crash-*.txt`, names taken out), so the
-  stack trace of an exit code 70 reaches the bug report (H-C34).
+  stack trace of an exit code 70 reaches the bug report.
 - `report` writes the zip to a new temporary file beside the target and then moves it into
   place: a write cut off half way leaves no partial zip, and a file that appears at that name
   meanwhile is never replaced. `--output ""` is refused with a message (exit code 2) instead of
-  a crash (exit code 70) (H-C10).
+  a crash (exit code 70).
 - `--game-dir` ignores a stray quote around the folder, which Windows PowerShell 5.1 leaves after
-  a path ending in `\"`; a value that is no path at all is "not found", not a crash (H-C16).
+  a path ending in `\"`; a value that is no path at all is "not found", not a crash.
 - `run` counts the game as closed only after ten looks in a row (a second apart) without it, so
-  Steam ending the first process and starting the game again no longer ends the wait early
-  (H-C33).
+  Steam ending the first process and starting the game again no longer ends the wait early.
 - `first-test.ps1` refuses a drive, the home folder, a folder that holds the game or the home
   folder, and any folder it did not make itself (marker `relight-first-test.marker`) as `-Work`,
-  which it empties; prefixes are compared with a trailing separator (H-C18). A difference in
-  `swkotor.ini` after `restore` counts as Relight's (H-C24). `verify` must exit 0, the loader's
+  which it empties; prefixes are compared with a trailing separator. A difference in
+  `swkotor.ini` after `restore` counts as Relight's. `verify` must exit 0, the loader's
   log must hold the lines of a good start, and `Finish` counts the results of every stage, so a
-  stage that failed or was skipped no longer ends in `RESULT: PASS` (H-C31). `before.json`
-  records whether Fault Tolerant Heap is on for the game's exe (H-K1). Its pure parts are tested
+  stage that failed or was skipped no longer ends in `RESULT: PASS`. `before.json`
+  records whether Fault Tolerant Heap is on for the game's exe. Its pure parts are tested
   by `eng/first-test-test.ps1`, a step of `check`.
 - A long loader log is read as its first and last megabyte, so `exit` and the newest save-fix
-  counts at its end are no longer lost (H-C11).
+  counts at its end are no longer lost.
 - The Fault Tolerant Heap advice (`doctor`, the user guide) gives Microsoft's command as written
   in its documentation, `Rundll32.exe fthsvc.dll,FthSysprepSpecialize` from an elevated command
   prompt, with Microsoft's caution that it clears the list for every program.
 - `install --save-fix on` no longer trusts save-fix counts that may be old: an observe session
-  that did not end with `exit` (a crash, or counts frozen at the log's size limit) is refused
-  (H-C41).
+  that did not end with `exit` (a crash, or counts frozen at the log's size limit) is refused.
 - An install cut off between backing up `swkotor.ini` and writing its record no longer leaves a
-  backup that `restore` refuses for good: the next install takes it again (H-C42).
+  backup that `restore` refuses for good: the next install takes it again.
 - `run --resolution` with the size already recorded no longer starts the game at another size when
-  `swkotor.ini` was changed back since: it goes through install's plan and puts the size back
-  (H-C43).
+  `swkotor.ini` was changed back since: it goes through install's plan and puts the size back.
 - With the save fix already on, the plan names the newest copy made before it, by time and number,
-  also after a name clash (H-C44).
+  also after a name clash.
 - "Windows crash record": a refusal of the graphics fix is over only once a newer loader log says
-  `k1dc loaded`; before, any newer log ended it, though the loader writes one on that very start
-  (H-C45).
+  `k1dc loaded`; before, any newer log ended it, though the loader writes one on that very start.
 - `first-test.ps1` compares the work folder as Windows resolves it (`..`, `.`, repeated and
-  trailing separators, trailing dots), so `C:\RelightTest\..` is refused as the drive (H-C46).
+  trailing separators, trailing dots), so `C:\RelightTest\..` is refused as the drive.
 - The Fault Tolerant Heap advice goes on: if `doctor` still warns after Microsoft's reset, remove
   the word `FaultTolerantHeap` from the game's value under AppCompatFlags\Layers (HKCU without
-  administrator, or HKLM) (H-K8).
+  administrator, or HKLM).
 - For building from source: a Release build stops without the loader in `artifacts/payload/`; a
   clone under a folder called `src` no longer turns the tests into shipped code;
   `RELIGHT_LLVM_BIN` wins over Homebrew's LLVM, and `native.ps1 -UpdateLock` refuses a clang and
   lld-link from different LLVM releases; `eng/pack.ps1 -Output` must be a folder inside
-  `artifacts/` (H-B1, H-B2, H-B6, H-C36).
+  `artifacts/`.
 
 ### Documentation
 
 - `docs/compatibility.md`: Flawless Widescreen is "do not combine" (the KOTOR FAQ links it to
   save corruption); dgVoodoo2 and DXVK do nothing for this OpenGL game, and a replaced
   `opengl32.dll` is the one that matters; Ultimate ASI Loader's other names and its `scripts\`,
-  `plugins\` and `update\` folders (H-K3, H-K5).
+  `plugins\` and `update\` folders.
 - `docs/known-issues.md`: the game's own movie "fullscreen bug" and how to tell (movies off
   once); the Fault Tolerant Heap stays after an uninstall; Steam Cloud is not a full backup; a
-  stale VirtualStore copy wins over the game folder (H-K1, H-K2, H-K4, H-K7).
+  stale VirtualStore copy wins over the game folder.
 - `docs/user-guide.md` §9: the game's own driver switches in `swkotor.ini`
   (`Disable Vertex Buffer Objects`, `Frame Buffer`), unrelated to Relight; a movie when a start
-  died; `relight report` before the next start (H-K6, H-K4).
+  died; `relight report` before the next start.
 - Citations as their sources say them: Steam Cloud stops syncing once the saves exceed the
   game's 10 MB (Steam community, 25 October 2024); the GOG thread on the driver switch named in
-  full; `Disable Movies=1` marked unconfirmed for KOTOR 1 (H-K8).
-- A record of every hardening finding not fully fixed, with the scenario, a fix sketch and the
-  test that would prove it (kept with the project's working notes).
+  full; `Disable Movies=1` marked unconfirmed for KOTOR 1.
 
 ## [1.0.0-rc.2] - 2026-12-13
 
