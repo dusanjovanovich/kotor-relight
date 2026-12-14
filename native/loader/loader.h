@@ -95,11 +95,14 @@ int find_game_dir(void);
 /* ---- gate.c */
 int set_gate(void);
 void restore_slots(void);
+u32 gate_pages_left_writable(void);    /* import slots whose page protection could not be put back */
 void release_gate(void);
 
 /* ---- apply.c */
 int accessible(u32 va, u32 len, int to_write);
 int readable(u32 va, u32 len);
+int write_slot(volatile u32 *slot, u32 value);      /* one import slot; RL_SLOT_* (rl.h) */
+u32 make_thunk(void (*build)(u8 *buf), u32 bytes);  /* a page of generated code; 0 = none */
 int group_is_stock(const struct rl_group *group);
 int group_is_ready(const struct rl_group *group);
 void log_bad_sites(const struct rl_group *group);

@@ -25,6 +25,52 @@ int readable(u32 va, u32 len)
     return accessible(va, len, 0);
 }
 
+/* For rl_write_slot (patches.c): the protection of the four bytes of a slot. */
+static int protect_slot(void *at, u32 protect, u32 *old)
+{
+    DWORD was = 0;
+    if (!VirtualProtect(at, 4, protect, &was)) {
+        return 0;
+    }
+    *old = was;
+    return 1;
+}
+
+/* Writes one import slot: in the game for the start gate (gate.c), in the graphics fix for the
+ * workaround (k1dc.c). The page keeps whatever it could do before while it is written (H-N3), and
+ * a protection that could not be put back is reported, not ignored: RL_SLOT_* (rl.h). Leaves the
+ * thread's "last error" as it found it: the gate's slots are put back on the game's own thread. */
+int write_slot(volatile u32 *slot, u32 value)
+{
+    struct rl_memory_info info;
+    DWORD error = GetLastError();
+    int result = RL_SLOT_NOT_WRITTEN;
+    if (VirtualQuery((const void *)slot, &info, sizeof info) != 0 && info.state == MEM_COMMIT) {
+        result = rl_write_slot(slot, value, info.protect, protect_slot);
+    }
+    SetLastError(error);
+    return result;
+}
+
+/* A page of generated code, made executable: the few bytes through which a function of the game
+ * is called (interface.c, save.c). build lays `bytes` bytes of code in it. Returns the page's
+ * address, or 0 when there is no memory or it cannot be made executable. */
+u32 make_thunk(void (*build)(u8 *buf), u32 bytes)
+{
+    u8 *page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    DWORD old;
+    if (page == 0) {
+        return 0;
+    }
+    build(page);
+    if (!VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &old)) {
+        VirtualFree(page, 0, MEM_RELEASE);
+        return 0;
+    }
+    FlushInstructionCache(GetCurrentProcess(), page, bytes);
+    return (u32)page;
+}
+
 static int site_is_stock(const struct rl_site *site)
 {
     return readable(site->va, site->orig_len) && rl_equal((const u8 *)site->va, site->orig, site->orig_len);

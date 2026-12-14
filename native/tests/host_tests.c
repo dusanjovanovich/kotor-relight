@@ -1997,6 +1997,65 @@ static void test_cfg_digest(const char *folder)
 
 /* M5f crash 1: Steam unwraps the code with pages PAGE_READWRITE (not executable); a patch waits
  * until they are executable, and a page goes back to what it was (a writable one stays writable). */
+/* A pretend VirtualProtect for rl_write_slot: it keeps the page's protection, notes every value
+ * the page was given, and fails at the call it is told to. */
+static u32 slot_page, slot_calls, slot_fail_at, slot_given[4];
+static int slot_lost_execute;
+
+static int slot_protect(void *at, u32 protect, u32 *old)
+{
+    (void)at;
+    if (slot_calls < 4) {
+        slot_given[slot_calls] = protect;
+    }
+    if (++slot_calls == slot_fail_at) {
+        return 0;
+    }
+    *old = slot_page;
+    slot_page = protect;
+    if (!rl_code_settled(protect)) {
+        slot_lost_execute = 1;
+    }
+    return 1;
+}
+
+static int slot_write(u32 page, u32 fail_at, volatile u32 *slot)
+{
+    slot_page = page;
+    slot_calls = 0;
+    slot_fail_at = fail_at;
+    slot_lost_execute = 0;
+    memset(slot_given, 0, sizeof slot_given);
+    return rl_write_slot(slot, 0x11223344u, page, slot_protect);
+}
+
+/* H-N3 and M6/FR LOGIC-003: an import slot is written with the page as usable as it was (a page
+ * that runs code keeps running it), and a protection that cannot be put back is reported. */
+static void test_slot_write(void)
+{
+    volatile u32 slot = 5;
+    CHECK("to write: an executable page stays executable", rl_protect_to_write(RL_PAGE_EXECUTE_READ) == RL_PAGE_EXECUTE_READWRITE
+        && rl_protect_to_write(RL_PAGE_EXECUTE) == RL_PAGE_EXECUTE_READWRITE && rl_protect_to_write(RL_PAGE_EXECUTE_READWRITE) == RL_PAGE_EXECUTE_READWRITE
+        && rl_protect_to_write(RL_PAGE_EXECUTE_WRITECOPY) == RL_PAGE_EXECUTE_READWRITE && rl_protect_to_write(RL_PAGE_EXECUTE_READ | RL_PAGE_GUARD) == RL_PAGE_EXECUTE_READWRITE);
+    CHECK("to write: a data page becomes read-write, as before", rl_protect_to_write(RL_PAGE_READONLY) == RL_PAGE_READWRITE
+        && rl_protect_to_write(RL_PAGE_READWRITE) == RL_PAGE_READWRITE && rl_protect_to_write(RL_PAGE_WRITECOPY) == RL_PAGE_READWRITE
+        && rl_protect_to_write(RL_PAGE_NOACCESS) == RL_PAGE_READWRITE && rl_protect_to_write(0) == RL_PAGE_READWRITE);
+
+    CHECK("a slot on a read-only data page: written, the protection put back", slot_write(RL_PAGE_READONLY, 0, &slot) == RL_SLOT_WRITTEN
+        && slot == 0x11223344u && slot_calls == 2 && slot_given[0] == RL_PAGE_READWRITE && slot_given[1] == RL_PAGE_READONLY && slot_page == RL_PAGE_READONLY);
+    slot = 5;
+    CHECK("a slot on a page that runs code: written, and at no moment without execute", slot_write(RL_PAGE_EXECUTE_READ, 0, &slot) == RL_SLOT_WRITTEN
+        && slot == 0x11223344u && !slot_lost_execute && slot_given[0] == RL_PAGE_EXECUTE_READWRITE && slot_page == RL_PAGE_EXECUTE_READ);
+    slot = 5;
+    CHECK("the page cannot be made writable: nothing written, nothing more asked", slot_write(RL_PAGE_READONLY, 1, &slot) == RL_SLOT_NOT_WRITTEN
+        && slot == 5 && slot_calls == 1 && slot_page == RL_PAGE_READONLY);
+    CHECK("the protection cannot be put back: the value is in and the caller is told", slot_write(RL_PAGE_READONLY, 2, &slot) == RL_SLOT_LEFT_WRITABLE
+        && slot == 0x11223344u && slot_calls == 2 && slot_given[1] == RL_PAGE_READONLY && slot_page == RL_PAGE_READWRITE);
+    slot = 5;
+    CHECK("no way to change the protection: not written", rl_write_slot(&slot, 1, RL_PAGE_READWRITE, 0) == RL_SLOT_NOT_WRITTEN && slot == 5
+        && rl_write_slot(0, 1, RL_PAGE_READWRITE, slot_protect) == RL_SLOT_NOT_WRITTEN);
+}
+
 static void test_page_protection(void)
 {
     CHECK("page protection", rl_code_settled(RL_PAGE_EXECUTE_READ));
@@ -2955,6 +3014,7 @@ int main(int argc, char **argv)
     test_ini_size();
     test_stubs();
     test_page_protection();
+    test_slot_write();
     test_wide();
     test_imports();
     test_imports_unreadable();

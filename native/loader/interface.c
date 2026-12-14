@@ -40,18 +40,11 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
 
 static int make_call_thunk(void)
 {
-    u8 *page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    DWORD old;
+    u32 page = make_thunk(rl_build_call_thunk, RL_THUNK_BYTES);     /* apply.c: one maker for this and the save fix's (M6/IMP-08) */
     if (page == 0) {
         return 0;
     }
-    rl_build_call_thunk(page);
-    if (!VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &old)) {
-        VirtualFree(page, 0, MEM_RELEASE);
-        return 0;
-    }
-    FlushInstructionCache(GetCurrentProcess(), page, RL_THUNK_BYTES);
-    call_thunk = (u32)page;
+    call_thunk = page;
     return 1;
 }
 

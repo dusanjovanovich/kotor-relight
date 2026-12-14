@@ -367,8 +367,14 @@ k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg   (refused: path too l
                                          "the fix's image cannot be read", "the fix does not import
                                          GetProcAddress by name", "its GetProcAddress slot is empty",
                                          "its GetProcAddress slot could not be written";
-                                         a test build logs "k1dc nul guard off (test build)")
+                                         a test build logs "k1dc nul guard off (test build)".
+                                         Version 10, after "k1dc nul guard in" and only if it happened:
+                                         "k1dc nul guard: the protection of the fix's import page could not be
+                                         put back": the workaround is in, that page stays writable)
 gate reached | gate missed              (on every start that changes anything)
+gate: the protection of N import slot(s) could not be put back
+                                        (version 10, only if it happened: the gate worked, but Windows refused
+                                         to give the game's import page its protection back; it stays writable)
 memfix applied 4/4 waited=N ms | memfix not applied: ... (the bytes, or "Steam was still unwrapping") | memfix off in relight.cfg
 savefix off | savefix not applied: ... | then, once:
   savefix code after the site 0x005DDE32: <160 bytes as hex>

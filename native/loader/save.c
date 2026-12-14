@@ -45,18 +45,11 @@ u32 rl_save_now(void)
 
 static int make_free_thunk(void)
 {
-    u8 *page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    DWORD old;
+    u32 page = make_thunk(rl_build_cdecl_thunk, RL_CDECL_THUNK_BYTES);     /* apply.c (M6/IMP-08) */
     if (page == 0) {
         return 0;
     }
-    rl_build_cdecl_thunk(page);
-    if (!VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &old)) {
-        VirtualFree(page, 0, MEM_RELEASE);
-        return 0;
-    }
-    FlushInstructionCache(GetCurrentProcess(), page, RL_CDECL_THUNK_BYTES);
-    free_thunk = (u32)page;
+    free_thunk = page;
     return 1;
 }
 

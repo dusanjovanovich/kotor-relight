@@ -376,6 +376,12 @@ static DWORD WINAPI loader_thread(void *unused)
         if (gate_state != GATE_OFF) {
             log_text(early ? "gate reached\r\n" : "gate missed\r\n");
         }
+        if (gate_pages_left_writable() != 0) {
+            /* The gate works all the same; the game's import page is left writable (H-N3). */
+            log_text("gate: the protection of ");
+            log_number(gate_pages_left_writable());
+            log_text(" import slot(s) could not be put back\r\n");
+        }
 
         if (!config.memfix) {
             log_text("memfix off in relight.cfg\r\n");

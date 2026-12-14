@@ -256,6 +256,20 @@ int rl_equal(const u8 *a, const u8 *b, u32 len);
 #define RL_PAGE_GUARD 0x100
 int rl_code_settled(u32 protect);   /* 1: an executable, accessible page (Steam has finished) */
 u32 rl_protect_after(u32 old);      /* the protection to put back after a patch was written */
+/* One import slot (four aligned bytes) written through a page that may not be writable: the
+ * gate's slots in the game (gate.c) and the graphics fix's GetProcAddress slot (k1dc.c).
+ * rl_protect_to_write: the protection to write under, given the page's protection now. A page
+ * that runs code keeps running it ("execute, read and write": H-N3; plain "read and write" took
+ * execute off it for an instant); any other page becomes "read and write", as before.
+ * rl_write_slot: makes the page writable through protect (which gives the protection it
+ * replaced), writes, puts back exactly what was there, and says what happened: a protection that
+ * could not be put back leaves the value in and is reported (M6/FR ERR-001, LOGIC-003). */
+#define RL_SLOT_NOT_WRITTEN 0       /* the page could not be made writable; nothing was changed */
+#define RL_SLOT_WRITTEN 1
+#define RL_SLOT_LEFT_WRITABLE 2     /* written, but the page's protection could not be put back */
+typedef int (*rl_protect_fn)(void *at, u32 protect, u32 *old);     /* 0: the protection was not changed */
+u32 rl_protect_to_write(u32 now);
+int rl_write_slot(volatile u32 *slot, u32 value, u32 now, rl_protect_fn protect);
 void rl_copy(u8 *to, const u8 *from, u32 len);
 
 #endif
