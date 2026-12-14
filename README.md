@@ -80,6 +80,11 @@ the engine (KMRP, KotOR Patch Manager, UniWS). `relight doctor` tells you which 
 
 ## Quick start
 
+**A step-by-step guide for your graphics card**, from the download to a checked install, with what to do when
+something goes wrong and how to report it: [Intel](docs/guides/intel.md), [AMD](docs/guides/amd.md),
+[NVIDIA](docs/guides/nvidia.md) ([which one, and what was tested where](docs/guides/README.md)). The same guides
+are in the download as pages with tick boxes, in the folder `guides`. The short version:
+
 You need Windows 10 or 11 (64-bit; made and tried on Windows 11) and the game installed from
 Steam and started once. Nothing else: no .NET install, no administrator rights, no internet
 connection.

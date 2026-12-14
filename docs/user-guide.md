@@ -11,6 +11,10 @@ screen's edges, and saving and loading worked ([known issues](known-issues.md#wh
 [the known limits](known-issues.md#known-limits-of-100). The screens quoted and shown here are the tool's real
 output against a simulated PC.
 
+For one path from the download to a checked install on your graphics card, with troubleshooting and how to
+report a bug, see the guides: [Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md).
+This page is the reference for every command.
+
 ## How to use, in six steps
 
 The rest of this guide explains each step and every option.

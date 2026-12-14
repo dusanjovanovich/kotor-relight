@@ -205,6 +205,11 @@ Those are tested by hand on Windows ([the walk below](#first-run-on-a-real-pc)).
 
 ## First run on a real PC
 
+Players who want to try Relight on their own PC, and tell the project how it went, follow the guide for their
+graphics card ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)): AMD and NVIDIA
+have not been tried by the project yet, so such a report is how they get tested. The walk below is the
+project's own, longer check list.
+
 This is the walk for a first test of a new version on a real PC: Windows 10 or 11, the Steam
 version of the game, best on a PC with Intel or AMD graphics (the fix the graphics part brings is
 for them), and for some steps a second screen. `<version>` below is the version in the zips'

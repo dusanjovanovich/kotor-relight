@@ -38,6 +38,7 @@ body:
       description: |
         Run `relight report` and drag the zip it names into this box. It holds `relight.log`, `K1DriverCompat.log`, and what `relight status` and `relight doctor` print, with the user-name part of folder paths replaced.
         Please open the zip and look inside before you attach it: you decide what leaves your PC.
+        Never attach game files or a Windows crash dump here (a dump holds the game's memory): say that you have one. The guides (docs/guides) say how to make both.
     validations: { required: true }
   - type: input
     id: version
