@@ -37,9 +37,14 @@ public static class WindowsEventMapping
         {
             Offset = values.Count > 7 && values[7] is { } offset ? Convert.ToString(offset, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty : string.Empty,
             ProcessId = values.Count > 8 && Number(values[8]) is { } id and > 0 and <= int.MaxValue ? (int)id : null,
-            ProcessStarted = created is > 0 and < 0x7FFF_FFFF_FFFF_FFFF ? DateTimeOffset.FromFileTime((long)created.Value).ToUniversalTime() : null,
+            // Below the end of year 9999 only: FromFileTime throws past it, and a throw here would end the reader's
+            // whole scan, losing the older records (C# review 5).
+            ProcessStarted = created is > 0 and < LastFileTime ? new DateTimeOffset(DateTime.FromFileTimeUtc((long)created.Value), TimeSpan.Zero) : null,
         };
     }
+
+    /// <summary>The FILETIME of DateTime.MaxValue (the end of year 9999): no date lies at or past it.</summary>
+    private const ulong LastFileTime = 2_650_467_743_999_999_999;
 
     /// <summary>A number as the event gives it: an integer, or text in hex ("0x1a2c") or decimal; null for anything else.</summary>
     private static ulong? Number(object? value) => value switch

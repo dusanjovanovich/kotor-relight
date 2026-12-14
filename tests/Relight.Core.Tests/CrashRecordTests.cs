@@ -41,6 +41,21 @@ public class CrashRecordTests
         Assert.Equal("0x000e10ed", record.Offset);
     }
 
+    [Theory]
+    [InlineData("0x24C85A5ED1C03FFF")] // 2650467743999999999: the end of year 9999, where FromFileTime began to throw
+    [InlineData("0x7FFFFFFFFFFFFFFE")]
+    public void A_creation_time_past_any_date_is_no_start_and_the_record_still_counts(string created)
+    {
+        // C# review 5: FromFileTime threw for these, and the reader's catch-all ended the whole scan.
+        object?[] values = ["swkotor.exe", "1", "2", "ntdll.dll", "4", "5", "c0000005", "0x1", "0x10", created];
+
+        var record = WindowsEventMapping.ApplicationError(values, When, "swkotor.exe");
+
+        Assert.NotNull(record);
+        Assert.Null(record.ProcessStarted);
+        Assert.Equal(16, record.ProcessId);
+    }
+
     [Fact]
     public void A_crash_is_matched_to_a_start_by_process_number_by_start_or_by_time()
     {
