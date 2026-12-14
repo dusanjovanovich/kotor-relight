@@ -858,28 +858,25 @@ public class BehaviourTests
     [Fact]
     public async Task A_crash_file_never_overwrites_an_earlier_one_from_the_same_second()
     {
-        // M5e A3: the crash file is created new, under a name not taken yet.
+        // M5e A3: the crash file is created new, under a name not taken yet. On a clock that stands still (T7: on the
+        // real one the planted name could be free by the time the command ran, and the test passed without a word).
         var game = FakeGame.Create();
+        game.Clock = new FixedClock(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));     // 17:30 where this PC is
         game.Lock.Fault = new InvalidOperationException("thought impossible");
         var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
-        var now = DateTimeOffset.Now;
-        var planted = Enumerable.Range(0, 3).Select(s => game.Files.Path.Combine(logs, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"crash-{now.AddSeconds(s):yyyyMMdd-HHmmss}.txt"))).ToList();
-        foreach (var file in planted)
-        {
-            game.Files.AddFile(file, new System.IO.Abstractions.TestingHelpers.MockFileData("an earlier crash"));
-        }
+        var earlier = game.Files.Path.Combine(logs, "crash-20261213-173000.txt");
+        game.Files.AddFile(earlier, new System.IO.Abstractions.TestingHelpers.MockFileData("an earlier crash"));
 
         var result = await CliRunner.Run(game, ["install", "--yes"]);
 
         Assert.Equal(70, result.ExitCode);
-        foreach (var file in planted)
-        {
-            Assert.Equal("an earlier crash", await game.Files.File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
-        }
-
-        var written = Assert.Single(game.Files.Directory.GetFiles(logs, "crash-*.txt"), f => !planted.Contains(f));
-        Assert.Contains("InvalidOperationException", await game.Files.File.ReadAllTextAsync(written, TestContext.Current.CancellationToken), StringComparison.Ordinal);
-        Assert.Contains(game.Files.Path.GetFileName(written), result.Error, StringComparison.Ordinal);
+        Assert.Equal("an earlier crash", await game.Files.File.ReadAllTextAsync(earlier, TestContext.Current.CancellationToken));
+        var second = game.Files.Path.Combine(logs, "crash-20261213-173000-2.txt");
+        Assert.Equal(new[] { earlier, second }.Order(StringComparer.Ordinal), game.Files.Directory.GetFiles(logs, "crash-*.txt").Order(StringComparer.Ordinal));
+        var text = await game.Files.File.ReadAllTextAsync(second, TestContext.Current.CancellationToken);
+        Assert.Contains("failed unexpectedly on 2026-12-13 17:30:00.", text, StringComparison.Ordinal);
+        Assert.Contains("InvalidOperationException", text, StringComparison.Ordinal);
+        Assert.Contains("crash-20261213-173000-2.txt", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -282,6 +282,11 @@ public class HudTests
         Assert.DoesNotContain("interface scaler", after.Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>"Now" for the tests of verify's reading of Windows' crash record: a clock that stands still, in a zone that is not UTC (T7).</summary>
+    private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+
+    private static FixedClock Clock => new(Now);
+
     private static (FakeGame Game, Verifier Verifier, Rig Rig) Installed(string log, DateTimeOffset logWritten)
     {
         var game = FakeGame.Create();
@@ -290,7 +295,7 @@ public class HudTests
         game.Add("relight/relight.log", log);
         game.Add("logs/K1DriverCompat.log", FixLog);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten.UtcDateTime);
-        return (game, new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, TimeProvider.System), rig);
+        return (game, new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock), rig);
     }
 
     /// <summary>A good start of loader 8 without widescreen: past half a minute, closed after ten minutes.</summary>
@@ -299,7 +304,7 @@ public class HudTests
     [Fact]
     public void Crash_records_from_before_the_last_good_start_are_past()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var (game, verifier, rig) = Installed(GoodStart, now.AddHours(-1));       // that start ran from 70 to 60 minutes ago
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" });
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-3), false, "swkotor.exe", "c0000005"));
@@ -307,14 +312,70 @@ public class HudTests
         var check = verifier.WindowsRecord(rig.Inspector.Inspect(null));
 
         Assert.Equal(CheckStatus.Pass, check.Status);
-        var newest = now.AddDays(-2).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        Assert.Equal($"Windows has recorded no crash of the game since the last good start. 2 older crash record(s) from before the last good start (the newest on {newest}, in igxe2lpgicd32.dll (the graphics driver) at 0x000e10ed).", check.Detail);
+        // The date as this PC's clock shows it: 12:00 UTC two days before is 17:30 there.
+        Assert.Equal("Windows has recorded no crash of the game since the last good start. 2 older crash record(s) from before the last good start (the newest on 2026-12-11 17:30, in igxe2lpgicd32.dll (the graphics driver) at 0x000e10ed).", check.Detail);
+    }
+
+    [Fact]
+    public void A_start_that_got_healthy_and_never_wrote_exit_makes_only_records_before_its_last_write_past()
+    {
+        // T4: "healthy" and no "exit" is a game still running, or one that crashed hard in mid-game. When that start
+        // began is not known; it was before the log's last write. So a record older than that write is past, and one
+        // newer than it (the crash that ended the session) is not.
+        string running = LoaderLog.V8().Healthy();
+
+        var (old, verifier, rig) = Installed(running, Now.AddHours(-1));
+        old.Crashes.Records.Add(new CrashRecord(Now.AddDays(-2), false, "swkotor.exe", "c0000005"));
+        var past = verifier.WindowsRecord(rig.Inspector.Inspect(null));
+        Assert.Equal(CheckStatus.Pass, past.Status);
+        Assert.Equal("Windows has recorded no crash of the game since the last good start. 1 older crash record(s) from before the last good start (the newest on 2026-12-11 17:30, in swkotor.exe (the game's own code)).", past.Detail);
+
+        var (ended, verifier2, rig2) = Installed(running, Now.AddHours(-1));
+        ended.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-30), false, "swkotor.exe", "c0000005"));
+        var crashed = verifier2.WindowsRecord(rig2.Inspector.Inspect(null));
+        Assert.Equal(CheckStatus.Warn, crashed.Status);
+        Assert.StartsWith("On 2026-12-13 17:00 the game crashed in swkotor.exe (the game's own code), code c0000005", crashed.Detail, StringComparison.Ordinal);
+
+        // At the very moment of the last write: not older than it, so not past.
+        var (edge, verifier3, rig3) = Installed(running, Now.AddHours(-1));
+        edge.Crashes.Records.Add(new CrashRecord(Now.AddHours(-1), false, "swkotor.exe", "c0000005"));
+        Assert.Equal(CheckStatus.Warn, verifier3.WindowsRecord(rig3.Inspector.Inspect(null)).Status);
+    }
+
+    [Theory]
+    [InlineData("running")]         // the game runs again: its log is being written, nothing is judged from it
+    [InlineData("no record")]       // not on Windows: no crash record to read
+    [InlineData("quick exit")]      // the log itself says the start died: its own sentence stands, the record's is not added
+    public void The_crash_despite_exit_sentence_is_not_added_where_it_does_not_belong(string kind)
+    {
+        var game = FakeGame.Create(new FakeGameOptions { Running = kind == "running" });
+        var rig = game.Rig();
+        game.Processes.Running.Clear();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        if (kind == "running")
+        {
+            game.Processes.Running.Add("swkotor");
+        }
+
+        game.Crashes.Available = kind != "no record";
+        game.Add("relight/relight.log", kind == "quick exit" ? LoaderLog.V9().Exit(3000) : LoaderLog.V9().Healthy().Exit(600000));
+        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), Now.AddHours(-1).UtcDateTime);
+        game.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-65), false, "swkotor.exe", "c0000005"));
+
+        var lastRun = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock).Verify(rig.Inspector.Inspect(null)).Checks.Single(c => c.Id == "last-run");
+
+        Assert.DoesNotContain("The last start crashed: Windows recorded", lastRun.Detail, StringComparison.Ordinal);
+        if (kind == "quick exit")
+        {
+            Assert.StartsWith("The last start did not finish: the game closed 3.0 s after Relight began changing it", lastRun.Detail, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
     public void A_crash_record_during_or_after_the_last_good_start_still_warns()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var (game, verifier, rig) = Installed(GoodStart, now.AddHours(-1));
         game.Crashes.Records.Add(new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005"));  // during it
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "ntdll.dll", "c0000374"));
@@ -340,7 +401,7 @@ public class HudTests
         game.Add("logs/K1DriverCompat.log", FixLog);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten.UtcDateTime);
         game.Crashes.Records.AddRange(records);
-        var report = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, TimeProvider.System).Verify(rig.Inspector.Inspect(null));
+        var report = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock).Verify(rig.Inspector.Inspect(null));
         return (report.Checks.Single(c => c.Id == "last-run"), report.Checks.Single(c => c.Id == "windows-record"));
     }
 
@@ -352,7 +413,7 @@ public class HudTests
     {
         // The start ran from 70 to 60 minutes ago and its log ends in "exit" (the game's runtime closes it that way
         // after a crash); Windows recorded a crash of the game in between.
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005") { Offset = "0x0012ab34" };
 
         var log = Start9.HudPinned().Healthy().Exit(600000).Text();
@@ -373,7 +434,7 @@ public class HudTests
     {
         // No "exit": the game was gone at once, long after "healthy". The log was last written an hour ago; the crash
         // record is newer than that, so it is this start's.
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var crash = new CrashRecord(now.AddMinutes(-59), false, "swkotor.exe", "c0000005");
 
         var (_, windows) = VerifyWide(Start9.HudChangedAt(41250).HudPinned().Healthy(), now.AddHours(-1), null, crash);
@@ -385,7 +446,7 @@ public class HudTests
     [Fact]
     public void A_crash_in_a_start_without_the_hud_pinned_keeps_the_advice_it_had()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005");
         var noHud = Start9.HudOff().Healthy().Exit(600000);
 
@@ -404,7 +465,7 @@ public class HudTests
     {
         // The last start (HUD pinned) never got "healthy", so the older record still warns; but it is from before that
         // start, and says nothing about the HUD.
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var crash = new CrashRecord(now.AddDays(-2), false, "swkotor.exe", "c0000005");
 
         var (_, windows) = VerifyWide(Start9.HudChangedAt(20250).HudPinned().Exit(25000), now.AddHours(-1), null, crash);
@@ -419,7 +480,7 @@ public class HudTests
     [InlineData("old exit")]         // loader 5: an exit without its time
     public void Without_a_good_last_start_an_older_crash_record_still_warns(string kind)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var log = kind switch
         {
             "died" => LoaderLog.V8().Exit(3000).Text(),
@@ -435,7 +496,7 @@ public class HudTests
     [Fact]
     public void A_refusal_of_the_graphics_fix_is_not_made_past_by_a_good_start_without_it()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var (game, verifier, rig) = Installed(LoaderLog.V8().GraphicsFixRefused("Windows could not load it (error 1455)").Healthy().Exit(600000), now.AddHours(-1));
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), true, "k1-modern-driver-compatibility.asi", string.Empty));
 

@@ -152,7 +152,8 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         var goodStart = GoodStartAt(state, logTime);
         var past = all.Except(over).Where(r => !r.Blocked && goodStart is { } at && r.When < at).ToList();
         var recent = all.Except(over).Except(past).ToList();
-        static string When(CrashRecord record) => record.When.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        // In the time of the PC's clock, as Event Viewer shows it (the injected clock's zone, so a test can say which).
+        string When(CrashRecord record) => TimeZoneInfo.ConvertTime(record.When, clock.LocalTimeZone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         var earlier = past.Count == 0 ? string.Empty : $" {past.Count} older crash record(s) from before the last good start (the newest on {When(past[0])}, in {Place(past[0], exe)}).";
         if (recent.Count == 0)
         {
