@@ -49,9 +49,30 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
             checks.Add(card); // only when the graphics fix is on where it crashes the game
         }
 
-        checks.Add(CrashedDespiteExit(state) ?? LastRun.Check(state));
+        checks.Add(LastRunWithWindowsRecord(state));
         checks.Add(WindowsRecord(state));
         return new DoctorReport(checks);
+    }
+
+    /// <summary>
+    /// What the loader's log says about the last start, with Windows' crash record of that start put in front when
+    /// there is one (<see cref="CrashedDespiteExit"/>). Added to, never replaced: the log's own worries (a refused
+    /// graphics fix, widescreen not reported, the save fix's advice) stay (C# review 4).
+    /// </summary>
+    private CheckResult LastRunWithWindowsRecord(GameState state)
+    {
+        var check = LastRun.Check(state);
+        if (CrashedDespiteExit(state) is not { } crash)
+        {
+            return check;
+        }
+
+        return check with
+        {
+            Status = check.Status == CheckStatus.Fail ? CheckStatus.Fail : CheckStatus.Warn,
+            Detail = crash.Detail + " The loader's log: " + check.Detail,
+            Advice = string.IsNullOrEmpty(check.Advice) ? crash.Advice : crash.Advice + " " + check.Advice,
+        };
     }
 
     /// <summary>

@@ -1086,6 +1086,23 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_crash_record_during_the_last_start_adds_to_what_the_log_says_and_drops_none_of_it()
+    {
+        // C# review 4: the crash text replaced the last-run check, so its own worries (here: the graphics fix refused) were lost.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var closed = DateTime.UtcNow.AddMinutes(-5);
+        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "swkotor.exe", "c0000005");
+        var log = TimedLog.Replace("k1dc loaded", "k1dc refused: fingerprint mismatch, file is 00", StringComparison.Ordinal);
+
+        var (status, detail) = await LastRunAfter(game, log, closed, crash);
+
+        Assert.Equal("Warn", status);
+        Assert.StartsWith("The last start crashed:", detail, StringComparison.Ordinal);
+        Assert.Contains("k1dc refused: fingerprint mismatch", detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was()
     {
         var closed = DateTime.UtcNow.AddMinutes(-5);
