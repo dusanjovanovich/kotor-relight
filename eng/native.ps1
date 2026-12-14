@@ -116,10 +116,13 @@ $contract = @(Get-Content (Join-Path $RepoRoot 'tests/contract/binkw32-exports.t
 $wanted = @($contract | ForEach-Object { $ordinal, $name = $_ -split ' '; "$ordinal $name -> relight_bink.$name" })
 $got = @([regex]::Matches($exports, 'Ordinal: (\d+)\s+Name: (\S+)\s+ForwardedTo: (\S+)') | ForEach-Object { "$($_.Groups[1].Value) $($_.Groups[2].Value) -> $($_.Groups[3].Value)" })
 $exportNames = @([regex]::Matches($exports, '(?m)^\s+Name: (\S+)') | ForEach-Object { $_.Groups[1].Value })
+# Every export has an Ordinal: line, named or not: an ordinal-only (NONAME) export has no Name: line, so names alone miss it.
+$exportOrdinals = @([regex]::Matches($exports, '(?m)^\s+Ordinal: (\d+)') | ForEach-Object { $_.Groups[1].Value })
 $marker = [regex]::Match($exports, 'Ordinal: (\d+)\s+Name: RelightLoader\s+RVA:')
 $fakeExports = (llvm-readobj --coff-exports "$out/relight_bink.dll") -join "`n"
 $fakeGot = @([regex]::Matches($fakeExports, 'Ordinal: (\d+)\s+Name: (\S+)\s+RVA:') | ForEach-Object { "$($_.Groups[1].Value) $($_.Groups[2].Value)" })
 $fakeNames = @([regex]::Matches($fakeExports, '(?m)^\s+Name: (\S+)') | ForEach-Object { $_.Groups[1].Value })
+$fakeOrdinals = @([regex]::Matches($fakeExports, '(?m)^\s+Ordinal: (\d+)') | ForEach-Object { $_.Groups[1].Value })
 $pinText = [BitConverter]::ToString([Convert]::FromHexString((Sha $pinned))) # bytes as they sit in the file
 $dllText = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32.dll"))
 # Where the fake game starts: the entry point must lie in its ".bind" section, as on Steam.
@@ -140,8 +143,8 @@ $checks = [ordered]@{
     'loader imports kernel32.dll and nothing else'       = $importedDlls.Count -eq 1 -and $importedDlls[0] -eq 'kernel32.dll'
     'loader imports only the listed functions'           = $importedSymbols.Count -gt 0 -and -not ($importedSymbols | Where-Object { $_ -notin $allowed })
     'loader forwards the 85 exports of the game library, same ordinals' = $wanted.Count -eq 85 -and $got.Count -eq 85 -and -not (Compare-Object $wanted $got -SyncWindow 0)
-    'loader exports nothing else but RelightLoader (ordinal 86)' = $exportNames.Count -eq 86 -and $marker.Success -and $marker.Groups[1].Value -eq '86'
-    'stand-in video library exports the same 85 names and ordinals' = $fakeNames.Count -eq 85 -and -not (Compare-Object @($contract) $fakeGot -SyncWindow 0)
+    'loader exports nothing else but RelightLoader (ordinal 86)' = $exportNames.Count -eq 86 -and $exportOrdinals.Count -eq 86 -and $marker.Success -and $marker.Groups[1].Value -eq '86'
+    'stand-in video library exports the same 85 names and ordinals' = $fakeNames.Count -eq 85 -and $fakeOrdinals.Count -eq 85 -and -not (Compare-Object @($contract) $fakeGot -SyncWindow 0)
     'loader carries the pinned fingerprint'              = $dllText.Contains($pinText)
     'pin matches third_party/k1dc/MANIFEST.json'         = (Sha $pinned) -eq $manifest.sha256 -and (Get-Item $pinned).Length -eq $manifest.size
     'no floating-point or SSE instruction in the loader'  = $disassembled -and -not ($disassembly -match '^\s*[0-9a-f]+:.*(\b(xmm\d|mm\d|st\(\d\))|\tf[a-z0-9]+\b|\temms\b)')
