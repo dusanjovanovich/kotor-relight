@@ -10,7 +10,7 @@
 | Signing script | `eng/sign-test.ps1` | `eng/sign.ps1` reads `RELIGHT_SIGN_COMMAND` as a JSON array and starts it as a program with an argument array: the file path arrives as the last argument, and quotes or `$(...)` in an argument are never run as PowerShell; a value that is not such an array is refused. About 3 s, no network | `check` |
 | Pre-push guard | `eng/pre-push-test.ps1` | `eng/hooks/pre-push`, in temporary repositories: a push of a path on the internal list, an author, committer or tagger address that is not a GitHub noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N` is refused and leaves the remote as it was; a clean push, a release tag and a release-candidate tag pass. About 4 s; needs git (`SKIPPED` without it) | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a process killed at a write and finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once) | `verify` |
-| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
+| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, and the dormant scaler) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, and the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does. Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
 | Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: thirty-eight scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
@@ -118,8 +118,8 @@ arrives with a zero byte after its end.
    last start ended well         -> count cleared
    exit 3 s after applying       -> past the gate a start that died; before it (Steam relaunch)
                                     or 20 s after -> a close
-   interface scaler on           -> line-breaker guarded first, then panels and fonts enlarged, notes in the log
-   died with the scaler in       -> only the scaler stays off
+   HUD pinning on                -> a pretend HUD panel (mipc28x6): its right and bottom controls moved,
+                                    the others kept, a "hud pinned" line in the log
    save fix observing            -> evidence logged, counts kept, nothing freed
    save fix on                   -> each buffer freed once, what is not a buffer left alone
    save fix not asked / savefix=7 -> the site untouched
@@ -139,13 +139,15 @@ The stand-in also starts the way the Steam build does: its entry point is in `.b
 Steam's wrapper (it calls Windows functions the gate watches, which must pass through), then
 "unwraps" the game, and only then runs the game's own code, whose first act is the call the gate
 holds. It has a real-shaped size check at `0x005F0C60` to test widescreen against, a pretend
-panel and fonts for the interface scaler, the line-breaker's bytes, a pretend "write one
+panel and fonts for the interface scaler (dormant since 1.0.0-rc.9), a pretend HUD panel for the HUD
+pinning, the line-breaker's bytes, a pretend "write one
 resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
 As of 2026-12-13 this has **not been run**, on any machine. The same folder is packed as
 `relight-selftest-<version>-win-x86.zip` so it can be run on a Windows PC by double-clicking
-`run-all.cmd` (five tests, one PASS or FAIL line each; test 5, `run-selftest-gl.cmd`, is the workaround
-for Intel's driver, new in 1.0.0-rc.8). It touches nothing outside its own folder.
+`run-all.cmd` (five tests, one PASS or FAIL line each; test 3 is the HUD pinning since 1.0.0-rc.9, in
+place of the interface scaler; test 5, `run-selftest-gl.cmd`, is the workaround for Intel's driver, new in
+1.0.0-rc.8). It touches nothing outside its own folder.
 
 ## Snapshots
 
@@ -229,8 +231,8 @@ never add an exclusion for this test.
 
 | # | Do | What you should see |
 |---|---|---|
-| 5 | In the self-test folder, double-click `run-all.cmd` | Five lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; interface scaler; save fix; the workaround for Intel's driver |
-| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` and test 5's result file | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 7` and have `applying t=`, `k1dc loaded`, `k1dc nul guard in` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0`; the fifth also a line `k1dc nul guard handed=N calls=N terminated=N ...` with `terminated` above 0 and `nomem=0` |
+| 5 | In the self-test folder, double-click `run-all.cmd` | Five lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; the HUD pinning; save fix; the workaround for Intel's driver |
+| 6 | Open the five result files (`result-1-basic.txt`, `result-2-widescreen.txt`, test 3's, `result-4-savefix.txt` and test 5's) | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 8` and have `applying t=`, `k1dc loaded`, `k1dc nul guard in` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also a line `hud pinned mipc28x6 800x600 to <size>: moved=N kept=M` with N above 0; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0`; the fifth also a line `k1dc nul guard handed=N calls=N terminated=N ...` with `terminated` above 0 and `nomem=0` |
 
 Any `FAIL`, or an error window from Windows: stop here. Keep the five result files and send
 them; the game has not been touched. This is where a new loader runs first, in a stand-in game,
@@ -287,7 +289,7 @@ typed as `.\relight ...`.
 | 15 | `.\relight install`, answer `y` | Ends with "Relight is installed."; `echo $LASTEXITCODE` prints 0 |
 | 16 | Wait ten seconds, `.\relight verify` | "The install is whole." Windows Security > Protection history shows nothing new |
 | 17 | `.\relight run`. When the game is up, load a save, look around, quit the game | "Asked Steam to start the game.", then "Waiting for the game to appear...". The game starts. Walls and characters are lit; grass on Dantooine has no streaks; a movie plays. After you quit: "The game has been closed." and the verify screen. If `run` says the game did not appear, start the game from Steam yourself, note it, and use `.\relight verify` afterwards |
-| 18 | `.\relight verify` | "Last game start": graphics fix loaded, crash guards applied, `hooks installed=28/28`, accepted by the game, "Intel driver workaround in: N program(s) handed over terminated" with N above 0. "Windows crash record": no crash recorded. (On Intel Arc a first install leaves the graphics fix off; it is tried there with `--graphics-fix on`, below) |
+| 18 | `.\relight verify` | "Last game start": graphics fix loaded, crash guards applied, `hooks installed=28/28`, accepted by the game, "Intel driver workaround in: N program(s) handed over terminated" with N above 0. "Windows crash record": no crash recorded (or older records only, named as from before the last good start) |
 | 19 | [The saving routine](#the-saving-routine) at the game's own size | Every check of the routine as written there |
 | 20 | In the game folder, `relight\relight.cfg`: change `enabled=1` to `enabled=0`, start the game, quit | Looks as it did before Relight. `.\relight status` shows a note: switched off in its settings file. `.\relight verify`: "The loader stopped: switched off in relight.cfg" (`[warn]`, nothing broken). Then `.\relight install`: its notes say it switches Relight on again |
 | 21 | Steam > the game > Properties > Installed Files > "Verify integrity of game files", then `.\relight status` | It says the game's own video library is back (reverted by Steam). `.\relight install` puts the loader back; `.\relight verify` is whole again |
@@ -308,11 +310,11 @@ Only after stage A has passed.
 |---|---|---|
 | 22 | `.\relight status --json` | `exe.startCalls` lists at least one function (keep the list); `display.modes` lists your screen's modes |
 | 23 | On the built-in screen (or the only one): `.\relight install --resolution <size> --dry-run` with the screen's width and height (for example 1920x1080), then without `--dry-run`. Name the size; do not use `native`: a laptop panel may run at a size that is not one of the seven (2880x1800, for example), and `native` would then be refused | The plan sets that Width and Height and a RefreshRate your screen offers; exit code 0 |
-| 24 | Start the game from Steam | It runs at that size. Menus and HUD are small and centred; the mouse lands where it points; the 3D view fills the screen |
-| 25 | `.\relight verify` | "Last game start": `widescreen <size> in place`. In `relight\relight.log`: `gate reached`, `wide applied <size>`, `gate released held=N ms` (note N) |
+| 24 | Start the game from Steam, load a save | It runs at that size. Menus are small and centred; the mouse lands where it points; the 3D view fills the screen. The HUD runs along the screen's edges: minimap top-left, menu buttons top-right, party portraits bottom-left, action bar bottom-right. Take a photo or screenshot of the whole screen |
+| 25 | `.\relight verify` | "Last game start": `widescreen <size> in place` and "HUD pinned to <size> (N element(s) moved)". In `relight\relight.log`: `gate reached`, `wide applied <size>`, `gate released held=N ms` (note N), then `hud pinned mipc28x6 800x600 to <size>: moved=N kept=M` and the `hud control` lines |
 | 26 | [The saving routine](#the-saving-routine) at that size, with the memory check | Every check of the routine; note the two memory numbers |
 | 27 | In the game, in full screen: Alt-Tab to the desktop and back, twice | Note how long the game takes to come back, and any freeze or black picture. A slow return is the game's own (it reloads everything; [known-issues.md](known-issues.md)) |
-| 28 | If there is a second screen, connect it. On it: `.\relight install --resolution <size>` for each of 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size. At 3840x2160, look at the menus' background textures: note any small squares or blocks in them, with a screenshot. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
+| 28 | If there is a second screen, connect it. On it: `.\relight install --resolution <size>` for each of 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size, with a photo of the whole screen each time. At 1600x900 the log names the 1600x1200 layout (`mipc216x12`). At 3840x2160 the interface is tiny (expected); look at the menus' background textures: note any small squares or blocks in them, with a screenshot. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
 | 29 | With both screens on, play a few minutes on one of them | Note whether the mouse can leave the game onto the other screen (expected: it can; [known-issues.md](known-issues.md)) and whether the picture goes black |
 | 30 | In the game: anti-aliasing on; watch a movie (it switches the screen to 640x480 and back, as the original game does) | Note anything odd: a black rectangle, a wrong size after the movie, a movie that does not show. Do not change the size in the game's options: that is a documented limit, not part of this test |
 | 31 | Quit within 30 seconds of starting, then start again | Normal start: quitting cleanly is not a strike |
@@ -371,25 +373,20 @@ first (`saves-<date>-<time>-before-save-fix`), then the saving routine with the 
 again; verify should say "save fix ON: N buffer(s) given back". Any crash while saving, or a
 verify warning about the save fix: `.\relight install --save-fix off` at once, and send a report.
 
-### Stage C: the interface scaler (experimental)
+### Stage C: the HUD (new in 1.0.0-rc.9)
 
-Only after stage B has passed. This is the least certain part: it was built without anyone
-seeing the game, and it is expected to look unfinished.
+Only after stage B has passed. The HUD pinning was built without anyone seeing it in the game. Photos of
+the whole screen are the evidence here; take one at each step.
 
 | # | Do | What you should see |
 |---|---|---|
-| 42 | `.\relight install --resolution <size> --ui-scale auto` | The plan says "interface x2" (x4 at 3840x2160) and, under "Good to know", that it is EXPERIMENTAL and what is not covered |
-| 43 | Start the game. Expect the main menu to look wrong (large text, original-size boxes). Load a save | The game starts and a save loads |
-| 44 | Open inventory, character sheet, journal, map, options, equipment; click buttons, scroll lists; read long item descriptions in the inventory | These full-screen menus are twice the size, centred, readable; clicks land on what they point at; no freeze on a long description |
-| 45 | Play a few minutes: a conversation, a fight, a level-up if one is due; save, quit, start, load. Then `.\relight verify` | Note every screen that looks wrong or misbehaves; take a screenshot of each. Verify: "interface x2 with text: N menu(s) enlarged, M panel(s) left at original size"; the log has `uiwrap applied` before `uifonts applied` |
+| 42 | At widescreen (stage B's size): load a save, then walk into another area and back; save, quit, start, load that save | The HUD stays along the screen's edges through every load and area change. Note any part that jumps back to the top-left or overlaps another, and when |
+| 43 | Open and close a few full-screen menus (inventory, map), start a fight and a conversation | Menus small and centred, as without Relight; the HUD back along the edges after each; the combat queue shown (it stays to one side of the centre: expected) |
+| 44 | `.\relight install --hud original`, start the game, load a save, then `.\relight verify` | The HUD in the top-left corner, as the game lays it out (the comparison photo). The log says `hud off in relight.cfg`. Then `.\relight install --hud pinned` |
+| 45 | On a 4K screen: `.\relight install --resolution 1920x1080`, start the game | The screen shows 1920x1080 enlarged: the interface at the size it has on a 1080p screen, the HUD along the edges. Note whether the picture is sharp or soft (integer scaling in the graphics driver's settings makes it sharp, if offered) |
 
-To see the menus without the enlarged text: set `uifonts=0` in `relight\relight.cfg` (a hand
-edit the loader honours: status shows it as a note), start the game, look, then set it back to
-`1` by hand.
-
-If the game crashes with the scaler on: start it again. `.\relight verify` then says the scaler
-was switched off by the crash guard; the rest of Relight keeps working. `.\relight install --ui-scale off`
-removes it for good; `.\relight install` alone switches it back on for another try.
+If the game crashes with the HUD pinned: `.\relight report` first, then `.\relight install --hud original`
+and start again; send the report.
 
 ### Sending the results
 
@@ -412,7 +409,7 @@ such a close as a normal exit, not as a crash ([safety.md](safety.md), rule 9).
 
 | # | Do | What you should see |
 |---|---|---|
-| 49 | `.\relight install --ui-scale off --resolution off --save-fix off`, start the game | Back to the 4:3 size it had, menus at their original size |
+| 49 | `.\relight install --resolution off --save-fix off`, start the game | Back to the 4:3 size it had, menus at their original size |
 | 50 | `.\relight uninstall`, answer `y` | "Relight is removed. The game is as it was before." It names where the copy of the saves and the logs stay |
 | 51 | `.\relight status --json` | `bink.sha256` equals the value in `status-before.json` (step 13); `"kind": "Original"`; in the game folder, `relight_bink.dll` and the `relight` folder are gone |
 | 52 | Start the game from Steam | It runs as it did before Relight |
@@ -469,10 +466,10 @@ below). Send the file with an issue, or next to the zip from
 |---|---|---|---|
 | Does the start gate work on the real game? | Step 22: `exe.startCalls` in `status --json`. Steps 24 and 25: `relight\relight.log` | `exe.startCalls` is not empty; the log has `gate reached`, then `wide applied <size>`, then `gate released held=N ms`; verify says `widescreen <size> in place` | `exe.startCalls` is empty; or the log has `gate missed` and `wide not applied: ...`; verify says "too late" |
 | Does the game free the save buffer itself? | Steps 38 to 40: `relight\relight.log` | `savefix observed` lines with `saves=` 2 or more and `repeats=0 changed=0`; `callers=` large for `0x006FB7B2`; nothing in the 160 bytes after the site that uses the buffer again (read by the developer) | `repeats=` or `changed=` above 0; verify says "do NOT switch the save fix on" |
-| Are the documented offsets of the interface right? | Steps 43 to 45: `relight\relight.log` | `ui applied s=2`; then for each full-screen menu a line `panel 0x... l,t,w,h controls=N scaled`, and `font <name> scaled` lines | `ui not applied: ...`; or `panel ... left: a control is not as documented`, `left: memory not readable or writable`, or `the set-rectangle function is not as documented; scaler stopped` |
-| Does the workaround for Intel's driver hold on Intel Arc? (`.\relight install --graphics-fix on`, then a start) | `relight\relight.log`, `logs\K1DriverCompat.log`, `.\relight verify` | `k1dc nul guard in`; a counts line with `terminated=` above 0, `nomem=0`, `missing=0`; the game reaches its menu and plays with the lighting back; verify says "Intel driver workaround in: ..." | `k1dc nul guard not in: ...`; or the game still closes 3-4 s in (another fault in the driver): `.\relight report`, then `--graphics-fix auto` |
-| Do the two new groups go in on the real game? | Steps 39 and 45: `relight\relight.log` | `savefix applied mode=observe`; `uiwrap applied` | `savefix not applied: ...`; `uiwrap not applied: ...` followed by `uifonts not applied: the line-breaker fix did not go in` |
+| Does the HUD pinning work on the real game? | Steps 24, 25, 28 and 42 to 44: photos, `relight\relight.log` | `hud pinned mipc28x6 800x600 to <size>: moved=N kept=M` with N above 0; `hud control` lines; on the photos the HUD along the edges, also after a load and an area change | `hud not pinned: ...` (the reason); or the line is there but a part sits elsewhere on the photo, or jumps back after a load: the `hud control` lines and the photo together say which |
+| Does the workaround for Intel's driver hold on Intel Arc? (seen on the real PC with 1.0.0-rc.8, 2026-12-14; since 1.0.0-rc.9 the fix is on there by default) | `relight\relight.log`, `logs\K1DriverCompat.log`, `.\relight verify` | `k1dc nul guard in`; a counts line with `terminated=` above 0, `nomem=0`, `missing=0`; the game reaches its menu and plays with the lighting back; verify says "Intel driver workaround in: ..." | `k1dc nul guard not in: ...`; or the game still closes 3-4 s in (another fault in the driver): `.\relight report`, then `--graphics-fix off` |
+| Does the save fix's group go in on the real game? | Step 39: `relight\relight.log` | `savefix applied mode=observe` | `savefix not applied: ...` |
 
-A panel line `left: not 640x480` is not a "no": it is a panel the scaler leaves alone on
-purpose. Those lines, with the `layout 0x... <name>` lines before them, are the list of what
-the scaler does not cover yet.
+Answered by the PC test of 1.0.0-rc.8 (seen on the real PC, 2026-12-14): the start gate works on the real game
+(`gate reached`, widescreen at 1920x1080, 1920x1200 and 3840x2160), and the workaround for Intel's driver
+holds on one Intel Arc PC.

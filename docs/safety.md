@@ -247,8 +247,8 @@ Since 1.0.0-rc.8 the loader changes one thing in the bundled graphics fix after 
 import slot for Windows' `GetProcAddress` points at a function of Relight's. It is the workaround for
 Intel's OpenGL driver, which reads the fix's shader programs past their end
 ([chapter 6](how-it-works/06-why-it-looks-wrong-on-intel.md#relights-workaround-for-intels-driver),
-[ADR 0017](adr/0017-wrapping-one-call-of-the-graphics-fix.md)). New in 1.0.0-rc.8, not yet tried on a
-real PC.
+[ADR 0017](adr/0017-wrapping-one-call-of-the-graphics-fix.md)). New in 1.0.0-rc.8, seen working on the
+real PC (2026-12-14, an Intel Arc laptop).
 
 - The file on disk is not changed. It is shipped exactly as released (MPL-2.0) and checked against its
   fingerprint before it is loaded, as before.
@@ -271,13 +271,14 @@ What fails safe:
 - If the driver gives no function for the drawing context in use, the call does nothing and is counted
   (`missing`).
 - If a start with the fix on still dies, the crash guard (rule 9) applies nothing at the next start, and
-  `--graphics-fix off`, or `auto` on Intel Arc, takes the fix out.
+  `--graphics-fix off` takes the fix out.
 
 Why this is acceptable: the fix reaches every Windows and OpenGL function through lookups, and the change
 sits in exactly one of them, where it can be logged and counted. Changing the file would break its
 fingerprint and the promise to ship it unmodified; the other ways out (a fix by its author, replacement
-shader files, another OpenGL library, a fork) are weighed in ADR 0017. On Intel Arc the fix stays off by
-default until the workaround has been seen to work there.
+shader files, another OpenGL library, a fork) are weighed in ADR 0017. On Intel Arc the fix was off by
+default until the workaround had been seen to work there (on one Arc PC, 2026-12-14); since 1.0.0-rc.9 it is
+on by default there too.
 
 *Enforced by:* the simulated end-to-end test of `native/loader/glwrap.c` in `native/tests/host_tests.c`
 (a made-up fix image, the real slot search and write, a fake driver that ignores the length; it fails
@@ -306,31 +307,36 @@ each);
 `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes`; scenarios in
 `eng/loader-run.ps1`.
 
-### 8a. Code of ours that the game calls (the interface scaler)
+### 8a. Code of ours that the game calls (the HUD pinning; the dormant interface scaler)
 
-With the experimental interface scaler switched on, the game calls three functions of Relight's from inside its own: when a panel has
-finished loading, when a font's settings were read, and (for the log only) when a panel starts
-loading. The rules for them, each enforced by a unit test against made-up memory:
+With widescreen and the HUD pinning on (since 1.0.0-rc.9), the game calls two functions of Relight's from
+inside its own: when a panel starts loading (its layout's name) and when a panel has finished loading. Up to
+1.0.0-rc.8 the interface scaler used the same two and a third, when a font's settings were read; the scaler
+is retired for 1.0 and its hooks are no longer applied ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)).
+The rules for them, each enforced by a unit test against made-up memory:
 
 - look at everything first, change nothing unless all of it is as documented;
-- touch only what can be recognised: a panel that is exactly 640x480, a control whose function
-  table lies in the game and that belongs to this panel, a font whose name is a font's;
+- touch only what can be recognised: a HUD panel (its layout's name starts with `mipc`) at the size
+  Relight set up (for the scaler: a panel that is exactly 640x480, a font whose name is a font's), a
+  control whose function table lies in the game and that belongs to this panel;
 - never the same panel or font twice; never from inside another call of ours; never on a second thread;
 - no files, no memory allocation, no waiting, no floating point: notes go to a ring that the
   loader's thread writes to the log;
 - the wrapper restores every register and the flags before the game's own instructions run.
 
 What this cannot guarantee: that the documented offsets are right for this game. If they are
-wrong in a way the checks do not see, the game can crash in a menu. The scaler is therefore
-opt-in, has its own stricter crash guard, and is removed by one command.
+wrong in a way the checks do not see, the game can crash when the HUD loads. The HUD pinning only moves
+controls, never resizes them, and `relight install --hud original` removes it with one command. Not yet
+tried on a real PC.
 
-Before the enlarged text, the guard against the game's line-breaker looping for ever (group
-`uiwrap`, one site at `0x0045A5E0`) goes in, all or none, because enlarged text in a label that
-kept its size is what triggers that loop. If the guard cannot go in, the enlarged text stays out
+For the dormant scaler: before the enlarged text, the guard against the game's line-breaker looping for
+ever (group `uiwrap`, one site at `0x0045A5E0`) went in, all or none, because enlarged text in a label that
+kept its size is what triggers that loop. If the guard could not go in, the enlarged text stayed out
 ([ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
 
-*Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` in
-`native/tests/host_tests.c`; `eng/native.ps1` ("no floating-point or SSE instruction in the
+*Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` and the HUD
+pinning's cases (fake HUD panels; a refused control leaves the panel untouched; a panel that is not a HUD is
+left alone) in `native/tests/host_tests.c`; `eng/native.ps1` ("no floating-point or SSE instruction in the
 loader": the built DLL is disassembled and searched).
 
 ### 8b. The save fix (experimental)
@@ -386,8 +392,8 @@ one wrong original byte at the site, and with the stack check dropped);
 ### 9. Kill switch and crash guard
 
 `enabled=0` in `relight\relight.cfg` turns the loader off without uninstalling; a missing or
-unreadable file means off. `k1dc=0`, `memfix=0` and `ui=0` switch off the graphics fix, the
-crash guards and the interface scaler one by one. The file is meant to be edited: the tool reads
+unreadable file means off. `k1dc=0`, `memfix=0` and `hud=0` switch off the graphics fix, the
+crash guards and the HUD pinning one by one. The file is meant to be edited: the tool reads
 it exactly as the loader does (the same 26 contract cases, and 10,000 generated files checked by one digest, are read by the tests of both), and a
 hand edit the loader honours counts as installed, with a note. A line the loader would ignore,
 or does not know, is reported as damage, naming that line. Uninstall removes the file whatever
@@ -418,8 +424,8 @@ so a crash in between was no strike; fixed in loader 5.) Then:
  two in a row          -> stays off until `relight install` is run (it removes the log)
 ```
 
-The interface scaler is judged on its own: a start that dies after `applying ui` switches only
-the scaler off, at once, and it stays off until `relight install`. Everything else keeps working.
+Up to 1.0.0-rc.8 the interface scaler was judged on its own: a start that died after `applying ui`
+switched only the scaler off, at once, until `relight install`. The scaler is retired since 1.0.0-rc.9.
 
 `relight status`, `doctor` and `verify` say which of these happened and what to do, at once: a
 start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds past

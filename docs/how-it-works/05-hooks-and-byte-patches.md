@@ -2,16 +2,18 @@
 
 Status: written 2026-12-12, updated up to 2026-12-14. Most byte values and addresses are upstream's, quoted
 to teach the method. Relight's own patches exist in its loader (`native/loader/patches.c`): four crash
-guards (since 0.1.0), the widescreen change (since 0.2.0), the interface scaler's hooks (since 0.3.0), and
-the save fix and the line-breaker guard (since 1.0.0-rc.2). They are built, inspected and unit-tested. In the
+guards (since 0.1.0), the widescreen change (since 0.2.0), the interface scaler's hooks (since 0.3.0; dormant
+since 1.0.0-rc.9, their HUD use new then), and the save fix and the line-breaker guard (since 1.0.0-rc.2). They are built, inspected and unit-tested. In the
 second test on a real Windows PC (version 1.0.0-rc.5, 2026-12-13) the four crash guards found their expected
 original bytes in the real game and went in (`memfix applied 4/4`), but every start with Relight's changes
 applied crashed, with widescreen and without. The crash dumps showed two causes. Without widescreen, the crash
 guards went in while Steam was still unpacking the game's code, and the loader then made those pages
 read-only under Steam's feet (chapter 3; the rules below now prevent it). With the graphics fix on, Intel's
-OpenGL driver crashed inside it (chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test
-([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The interface scaler,
-the line-breaker guard and the save fix have **not yet been tried in the game**.
+OpenGL driver crashed inside it (chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8. In the third
+test (version 1.0.0-rc.8, 2026-12-14) the crash guards went in on every start, widescreen worked at three
+sizes, and no start crashed (seen on the real PC, 2026-12-14;
+[known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The HUD pinning
+(1.0.0-rc.9), the line-breaker guard and the save fix have **not yet been tried in the game**.
 
 Chapter 4 got our code into the game's process. This chapter explains what that code then does to the
 game's code, and the rules that keep it from breaking the game.
@@ -188,7 +190,8 @@ routine that applies any table (`rl_build_group` in `native/loader/patches.c`, `
 ```
 
 Groups are independent: if widescreen cannot go in, the crash guards still do, and the log says both.
-The interface scaler's groups (`ui`, `uifonts`, `uirows`, `uinames`) are described in chapter 10.
+The interface scaler's groups (`ui`, `uifonts`, `uirows`, `uinames`; dormant since 1.0.0-rc.9) and the HUD
+pinning (group `hud`, new in 1.0.0-rc.9) are described in chapter 10.
 
 ## Relight's first patches: the four crash guards
 
@@ -330,7 +333,8 @@ string. If it lands on the start of the current **line** instead, the line resta
 loop never ends: every turn adds a line-break entry until memory runs out. It needs a label narrower than
 its text with no space in it, which the original fonts avoid by a pixel and enlarged fonts do not. So the
 guard (group `uiwrap`) goes in just before the interface scaler's enlarged text, and only then; if the guard
-cannot go in, the enlarged text stays out (`uifonts not applied: the line-breaker fix did not go in`).
+cannot go in, the enlarged text stays out (`uifonts not applied: the line-breaker fix did not go in`). With the
+scaler retired for 1.0 (chapter 10), the guard is dormant with it.
 
 It is one stub site at `0x0045A5E0`. The 16 original bytes are checked as always; the new code compares
 with the start of the line, and when there was no progress takes the rest of the text as one line and

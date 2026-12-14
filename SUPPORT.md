@@ -46,17 +46,18 @@ Never attach game files, and never the game's exe.
 | macOS, Linux, Proton, Steam Deck | Version 1 is for Windows 11 |
 | Faults inside K1 Modern Driver Compatibility itself | That is Synchro's project ([CREDITS.md](CREDITS.md)). If you are not sure where a fault lies, report it here first |
 
-## The interface scaler is experimental
+## The HUD at widescreen, and the retired interface scaler
 
-`relight install --ui-scale auto` enlarges the game's full-screen menus and text. It is
-experimental, has never been run in the game, and has known limits; these are not faults to report:
+Since 1.0.0-rc.9 Relight pins the in-game HUD to the screen's edges at widescreen, at its original size
+(`relight install --hud original` leaves it as the game lays it out, in the top-left corner). It is new
+and has not been tried on a real PC. Known limits, not faults to report:
 
-- Not enlarged: the main menu, the in-game HUD, popups, tooltips and dialogue. With the
-  scaler on, they look small next to the parts that are enlarged.
-- Only whole-number sizes: twice at 1920x1080 and 1920x1200, four times at 3840x2160.
-- With the scaler on, change the screen size with `relight install --resolution`, not in the
-  game's own options.
+- Menus, the HUD and text keep their original pixel size: small, and tiny at 3840x2160. On a 4K screen,
+  play at 1920x1080 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)).
+- A HUD part in the middle of the screen (the combat queue) stays to one side of the centre.
+- `relight install --ui-scale` is retired and refused: its larger text emptied the buttons of screens it
+  did not enlarge ([known issues](docs/known-issues.md#interface-scaling-is-retired-for-10)).
+- Change the screen size with `relight install --resolution`, not in the game's own options.
 
-`relight install --ui-scale off` switches it off again. What is useful to report: a panel that
-is cut off, overlaps, or crashes the game, together with the zip from `relight report`
-(`relight.log` lists every panel the game loaded and what the scaler did with it).
+What is useful to report: a HUD part that is out of place or jumps back after a load, with a screenshot of
+the whole screen and the zip from `relight report` (`relight.log` has a `hud` line for each part it moved).

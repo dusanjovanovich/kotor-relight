@@ -2,14 +2,14 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-Status, 2026-12-14: this guide describes version 1.0.0-rc.8 **as built**. The tool is checked by
-unit tests on a simulated PC. Version 1.0.0-rc.5 ran on one real PC: install, verify and restore
-worked, and the loader ran inside the game, but every start with its changes applied crashed
-([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The
-fixes in this build have not run on a real PC yet, and neither have `relight run` and the reading
-of Windows' crash record in their current form. The screens quoted and shown here are the tool's
-real output against a simulated PC. What the game then looks like is what the design intends,
-not something seen.
+Status, 2026-12-14: this guide describes version 1.0.0-rc.9 **as built**. The tool is checked by
+unit tests on a simulated PC. Version 1.0.0-rc.5 ran on one real PC, but every start with its changes
+applied crashed. Version 1.0.0-rc.8 ran on the same PC (an Intel Arc laptop) without a crash: the graphics
+fix with its lighting, widescreen at 1920x1080, 1920x1200 and 3840x2160, saving and loading (seen on the
+real PC, 2026-12-14; [known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+What is new in 1.0.0-rc.9 (the HUD pinned to the screen's edges, the graphics fix on by default on Intel
+Arc, interface scaling retired) has not run on a real PC yet. The screens quoted and shown here are the
+tool's real output against a simulated PC.
 
 ## How to use, in six steps
 
@@ -25,7 +25,8 @@ folder and choose "Open in Terminal". `.\relight` shows the start screen.
 ![relight doctor: every check passes](screens/doctor.png)
 
 **3. Install.** `.\relight install` shows exactly what it will change, asks, and only then does
-it. Add `--resolution 1920x1200` (or one of the other six sizes) for widescreen.
+it. Add `--resolution 1920x1200` (or one of the other six sizes) for widescreen; on a 4K screen,
+`--resolution 1920x1080` ([why](#widescreen-optional)).
 
 ![relight install: the plan, then what was done](screens/install.png)
 
@@ -110,9 +111,9 @@ wrappers, leftovers of an on-disk widescreen patch), Flawless Widescreen running
 library, Windows compatibility mode, Windows' Fault Tolerant Heap, the settings file, the folder
 location, Windows' VirtualStore, the screen, the graphics card (Intel Arc and the graphics fix), Relight's own state, and the last game start.
 
-"Graphics card" names the graphics adapters and warns while the graphics fix is on with Intel Arc
-graphics. Since 1.0.0-rc.8 it passes once a start has shown Relight's workaround for Intel's driver
-in and ended well ([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+"Graphics card" names the graphics adapters. With the graphics fix on and Intel Arc graphics it adds a
+note until a start has shown Relight's workaround for Intel's driver in and the game still running after
+half a minute; then it passes ([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 "Fault Tolerant Heap" warns when Windows has switched its Fault Tolerant Heap on for the game,
 which it does by itself after the game has crashed a few times. The game runs with it, but it
@@ -143,7 +144,7 @@ The screen has these parts:
 |---|---|
 | `INSTALL` | The game folder, and Relight's data folder for this game |
 | `PLAN` | Every step, numbered. "(already so)" marks a step that needs no change |
-| `GOOD TO KNOW` | Notes, for example what the interface scaler does not cover |
+| `GOOD TO KNOW` | Notes, for example that the interface keeps its original size at 3840x2160 |
 | `Proceed? [y/N]` | Only `y` or `yes` goes on. Anything else cancels and changes nothing |
 | `DONE` | What was done, step by step |
 | last line | "Relight is installed. Start the game from Steam, then run 'relight verify'." |
@@ -175,16 +176,16 @@ it is set up unless you name it.
 ### Choosing the parts
 
 Every part follows one rule: **named = set it; not named = keep what is set up** (for a first
-install: graphics fix and crash guards on, everything else off; on Intel Arc graphics the graphics fix
-starts off, because Intel's current OpenGL driver crashed with it on the one PC tried. Since
-1.0.0-rc.8, `--graphics-fix on` there brings the fix with Relight's workaround for that driver, not
-yet tried on a real PC, see
-[known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+install: graphics fix and crash guards on, the HUD pinned when you choose widescreen, everything else
+off). Since 1.0.0-rc.9 the graphics fix is on by default on Intel Arc graphics too, with Relight's
+workaround for Intel's OpenGL driver, which worked on the one Arc PC tried
+([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). An install
+made before keeps `k1dc=0` if it has it, and says that `--graphics-fix auto` now switches the fix on.
 
 ```
 .\relight install --graphics-fix off      Synchro's graphics fix off (on switches it back)
-.\relight install --graphics-fix on       on, also on Intel Arc (with the workaround for Intel's driver)
-.\relight install --graphics-fix auto     on, but off where Intel Arc is the only graphics (first install)
+.\relight install --graphics-fix on       on
+.\relight install --graphics-fix auto     on, on every graphics card (what a first install does)
 .\relight install --crash-fixes off       the four crash guards off
 ```
 
@@ -192,7 +193,8 @@ yet tried on a real PC, see
 
 **On AMD graphics.** Nothing of Relight has been tried on AMD yet. On a PC with a Radeon card,
 install for the screen's size, for example `.\relight install --resolution 2560x1440` (widescreen;
-at that size the interface keeps its original size). The graphics fix stays on. If the game
+at that size the interface keeps its original size and the HUD is pinned to the screen's edges). The
+graphics fix is on. If the game
 crashes or looks broken, try `Frame Buffer=0` in `swkotor.ini` first
 ([section 9](#the-games-own-driver-switches-in-swkotorini)), then `--graphics-fix off`. K1DC's own
 `look=ati` setting only changes how the lighting looks; it is not a fix. Never copy an old
@@ -210,8 +212,13 @@ crashes or looks broken, try `Frame Buffer=0` in `swkotor.ini` first
 Only 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 are accepted,
 and only if the screen offers them. Naming the size is the safer choice: a laptop panel may run at
 a size that is not one of the seven (2880x1800, for example), and then `native` is refused. The
-refusal names the sizes this screen does offer. Menus and HUD keep their original size: small and centred. If you move
-between a laptop panel and a monitor, run the command again on the screen you play on.
+refusal names the sizes this screen does offer. If you move between a laptop panel and a monitor, run
+the command again on the screen you play on.
+
+Menus and text keep their original size: small and centred, and tiny at 3840x2160 (seen on the real PC,
+2026-12-14). **On a 4K screen, play at 1920x1080:** the screen shows it at exactly twice the size, so the
+interface looks as it does on a 1080p screen. For a sharp picture, switch on integer scaling in the
+graphics driver's settings (Intel's or AMD's), if it offers it.
 
 **Switching screens.** `run` takes the same `--resolution`, so one command sets the size for the
 screen you are on and starts the game: `.\relight run --resolution 1920x1080` on the monitor,
@@ -221,22 +228,25 @@ says so in one line and starts the game; otherwise it shows install's whole plan
 is in it too), asks, makes the change and then starts the game. Add `--yes` to skip the
 question.
 
-### Interface scaler (optional, experimental)
+### The HUD at widescreen
 
 ```
-.\relight install --resolution 1920x1200 --ui-scale auto
-.\relight install --ui-scale off
+.\relight install --hud pinned      the HUD along the screen's edges (the default with widescreen)
+.\relight install --hud original    the HUD as the game lays it out
 ```
 
-It enlarges the game's full-screen menus and their text by two (1920x1080, 1920x1200) or four
-(3840x2160). At the other sizes no whole number fits, so the interface keeps its original size;
-install says so and leaves the scaler off. The main menu, the in-game HUD, popups, tooltips and
-dialogue are not enlarged and will look mismatched: large text in small boxes. That is the known state, not a fault.
-Before the enlarged text goes in, a guard against an endless loop in the game's line-breaker goes
-in (large text in a small box can trigger it; [ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
-If that guard cannot go in, the text keeps its original size.
+At widescreen sizes the game loads its 800x600 HUD layout, so without help the whole HUD sits in the
+top-left corner (seen on the real PC, 2026-12-14). Since 1.0.0-rc.9 Relight pins it to the screen's
+edges, at its original size: the minimap top-left, the menu buttons top-right, the portraits
+bottom-left, the action bar bottom-right. It is on whenever widescreen is, unless you choose
+`--hud original`. New in 1.0.0-rc.9, not yet tried on a real PC
+([known issues](known-issues.md#the-hud-sits-in-the-top-left-corner-at-widescreen)).
 
-While widescreen or the scaler is on, do not change the screen size in the game's own options.
+`--ui-scale`, which enlarged the menus and text up to 1.0.0-rc.8, is retired: it is refused with a
+message ([known issues](known-issues.md#interface-scaling-is-retired-for-10)). A plain install over an
+older install takes its `ui` lines out of `relight.cfg`, with a note.
+
+While widescreen is on, do not change the screen size in the game's own options.
 Use `relight install --resolution`.
 
 ### The save fix (optional, experimental: it can damage saves)
@@ -296,7 +306,9 @@ Start the game from Steam as always. Afterwards:
 reported: graphics fix loaded, crash guards applied, and what the fix itself logged. With the
 graphics fix on it also says "Intel driver workaround in: N program(s) handed over terminated"
 (since 1.0.0-rc.8), or why the workaround is not in; on Intel Arc that line matters
-([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). With
+widescreen it says "HUD pinned to 1920x1080 (N element(s) moved)" (since 1.0.0-rc.9), or why the HUD was
+not pinned.
 
 Or let Relight start the game and check afterwards:
 
@@ -355,7 +367,9 @@ happened in and whose it is:
 A crash is a `[warn]` with advice. Code `c0000374` means Windows found its memory bookkeeping
 damaged; with the save fix on, verify says to switch it off now, unless the crash came before
 the current install (the setting may have been different then; verify says "before the current
-install"). Windows refusing the loader or the graphics fix is a `[FAIL]` (see "Windows blocks the
+install"). A crash recorded before the last start that ended well (`healthy` in a newer loader log) is
+past: since 1.0.0-rc.9 it is an `[ok]` with a short note ("N older crash records from before the last good
+start"), not a warning. Windows refusing the loader or the graphics fix is a `[FAIL]` (see "Windows blocks the
 loader" below) until it is over: for the loader, once the loader has started after it; for the
 graphics fix, once a later start's log says the fix loaded. From then on it is named as over.
 Relight only reads this record.
@@ -377,9 +391,10 @@ log's start and its `exit` (the loader writes the times since version 6), "Last 
 | `--no-input` | install, uninstall, restore, run | Never ask; refuse instead |
 | `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d`, `m` and `diag` and the names `minimal` and `diagnostic` are understood too |
 | `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
-| `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, but off where Intel Arc is the only graphics; `on` there: with Relight's workaround for Intel's driver, new in 1.0.0-rc.8, not yet tried on a real PC); not given = keep what is set up |
+| `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, on every graphics card since 1.0.0-rc.9, Intel Arc included, with Relight's workaround for Intel's driver); not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
-| `--resolution`, `--ui-scale`, `--save-fix` | install (`--resolution` also run) | See above |
+| `--resolution`, `--hud pinned\|original`, `--save-fix` | install (`--resolution` also run) | See above. `--hud` is new in 1.0.0-rc.9 |
+| `--ui-scale` | install | Retired in 1.0.0-rc.9: refused with a message |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
 | `--forget-record` | uninstall, restore | When Relight's record cannot be read; see troubleshooting |
 | `--no-wait` | run | Start the game and return at once |
@@ -411,17 +426,17 @@ edit it with Notepad. Relight judges the file by what the loader will make of it
 | `enabled=1` | everything: the game runs as if Relight were not there |
 | `k1dc=1` | the graphics fix |
 | `memfix=1` | the crash guards |
-| `ui=2` (or 4) | the interface scaler |
-| `uifonts=1` | the enlarged text only (and the line-breaker guard that goes in before it) |
+| `hud=1` | the HUD pinning (the HUD as the game lays it out) |
 | `savefix=2` (observe) or `1` (on) | the save fix |
 
 - A change the loader honours is fine: `status` and `verify` show the install as installed, with
   a note "edited by hand" and what is in effect.
 - A line the loader would ignore, or does not know, makes the install "damaged", and `verify`
   names that line. `relight install` writes a clean file.
-- A plain `relight install` keeps what you set by hand for `k1dc`, `memfix`, `ui` and
+- A plain `relight install` keeps what you set by hand for `k1dc`, `memfix`, `hud` and
   `savefix`. Name the part to change it (`--graphics-fix on`, for example). It switches
-  `enabled` back on, and writes `uifonts` and `uirows` afresh.
+  `enabled` back on, and takes out the retired `ui`, `uifonts` and `uirows` lines.
+- A `ui=` line is ignored by the loader since 1.0.0-rc.9 (its log says `ui retired: ignored`).
 - `relight uninstall` removes the file whatever it holds.
 
 Do not edit `width=` and `height=` by hand; use `--resolution`, which also sets the game's own
@@ -438,7 +453,7 @@ Two commands come first each time; both change nothing: `.\relight verify` and `
 - **It starts and closes at once.** Start it again. Relight's crash guard is designed for this:
   when a start dies in its first half minute with Relight's changes in, the next start applies
   nothing. Then run `.\relight verify`; it says what happened. If the game runs without
-  Relight's changes but not with them, switch parts off one at a time (`--ui-scale off`, then
+  Relight's changes but not with them, switch parts off one at a time (`--hud original`, then
   `--resolution off`, then `--graphics-fix off`), and send a report.
 - **It does not start even with `enabled=0`.** Then Relight's changes are not the cause of that
   start. `.\relight uninstall`, try again, and check the game itself with Steam's "Verify
@@ -494,12 +509,18 @@ it silently falls back to a small size. Two causes are known from the design:
   get in before the game's own code; it then leaves the size alone on purpose. Nothing is
   broken. Please send a report: whether this happens on the real game is an open question.
 
-### With the scaler on, menus look mismatched
+### The HUD looks wrong at widescreen
 
-Expected for now: only full-screen menus are enlarged. `.\relight install --ui-scale off`
-switches it off. To keep the larger menus but the original text, set `uifonts=0` in
-`relight.cfg` (the next `relight install` sets it back to 1). Useful to report: a menu that is
-cut off, overlaps, or where clicks miss.
+The HUD pinning is new in 1.0.0-rc.9 and has not been seen on a real PC. If a part of the HUD is out of
+place, overlaps another, or jumps back after loading a save or entering a new area: take a screenshot of
+the whole screen and run `.\relight report` (the loader's log has a `hud` line for each part it moved).
+`.\relight install --hud original` puts the HUD back as the game lays it out (in the top-left corner).
+
+### The interface is tiny on a 4K screen
+
+Expected: the game draws its interface at its original pixel sizes. Play at 1920x1080 instead
+(`.\relight install --resolution 1920x1080`); the screen enlarges it exactly twice. See
+[Widescreen](#widescreen-optional).
 
 ### An antivirus program removed `binkw32.dll` (or another file)
 
@@ -566,8 +587,7 @@ That is the crash guard reporting. Before the loader changes anything it writes 
 | What happened | What verify says | What the loader does next | What you do |
 |---|---|---|---|
 | One start did not finish | `[warn]` | The next start applies nothing; the one after tries again | Usually nothing. Ending the game from Task Manager or Steam's Stop button in its first half minute also counts |
-| The second in a row | `[FAIL]` | Stays off until `relight install` is run | `.\relight report` first (it keeps the log), then `.\relight install` to try again; `--resolution off`, `--ui-scale off` or `uninstall` if it keeps happening |
-| A start died with the scaler in | `[warn]` | Only the scaler is switched off, at once; the rest keeps working | `.\relight install` switches it back on; `--ui-scale off` removes it |
+| The second in a row | `[FAIL]` | Stays off until `relight install` is run | `.\relight report` first (it keeps the log), then `.\relight install` to try again; `--hud original`, `--resolution off` or `uninstall` if it keeps happening |
 
 `verify` may also say "The loader stopped: relight\relight.cfg cannot be read". Then another
 program held that file when the game started (an editor, a backup or antivirus program), or

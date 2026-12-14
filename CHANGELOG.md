@@ -9,6 +9,44 @@ steps; their tags are never pushed.
 
 ## [Unreleased]
 
+Seen on the real PC (2026-12-14), version 1.0.0-rc.8 on the Intel Arc 140V laptop (Intel driver 32.0.101.8991),
+with the graphics fix on: every start ran past half a minute (`healthy`), no crash and no error from Windows;
+the start gate and the four crash guards went in on every start; the workaround for Intel's driver terminated
+every fragment program (67 per drawing context, up to 335 in one session, none passed on) and the fix's
+lighting was back; widescreen worked at 1920x1080, 1920x1200 and 3840x2160; saving and loading worked, also
+with an old save from Steam Cloud; 8x anti-aliasing, 16x anisotropic filtering, frame-buffer effects and soft
+shadows worked. It also showed the HUD in the top-left corner at widescreen, a tiny interface at 3840x2160, and
+`--ui-scale auto` emptying the buttons of the main menu and small popups. This round answers those three.
+
+### Added
+
+- The HUD is pinned to the screen's edges at widescreen, at its original size. At any width but 1024, 1280 and
+  1600 the game loads its 800x600 HUD layout (`mipc28x6`) with absolute positions, so the HUD sat in the
+  top-left corner. Right after the HUD's layout is loaded, each control left of the layout's centre stays and
+  each right of it moves right by (screen width - layout width); above the centre stays, below moves down by
+  (screen height - layout height); sizes are unchanged (the rule of the open-source engine reone). Through each
+  control's own set-rectangle function, with the interface scaler's checks; one refused control leaves the
+  panel as it was. On by default with widescreen (`hud=1` in `relight.cfg`); `install --hud pinned|original`.
+  Loader log version 8: `hud pinned <layout> <w>x<h> to <W>x<H>: moved=N kept=M`, `hud control l,t -> l,t`,
+  `hud not pinned: <reason>`, `hud off in relight.cfg`. `verify` says "HUD pinned to WxH (N element(s)
+  moved)"; JSON `relight.lastRun.hud` and `relight.hud`. Self-test 3 is the HUD test. ADR 0018. Not yet tried
+  on a real PC.
+
+### Changed
+
+- The graphics fix is on by default on Intel Arc too: `--graphics-fix auto` is on on every graphics card, with
+  Relight's workaround for Intel's driver, which worked on one real Arc PC. A plain install keeps an existing
+  `k1dc=0` and says that `--graphics-fix auto` now switches the fix on. `doctor`'s "Graphics card" check gives
+  a note, not a warning, until a start shows the workaround in and `healthy`.
+- `--ui-scale` is retired for 1.0 and refused with a message. It doubled the text everywhere but enlarged only
+  the 640x480 screens, so on the real PC the 800x600 main menu and small popups lost their button labels (text
+  that no longer fits is not drawn). Install no longer writes `ui`, `uifonts` or `uirows` and takes them out of
+  an older install; the loader ignores a `ui=` line (`ui retired: ignored`). The scaler's code and tests stay,
+  dormant, for a later interface milestone (ADR 0018, which amends ADR 0014). On a 4K screen the advice is
+  1920x1080, which the screen enlarges exactly twice.
+- `verify` no longer warns about Windows crash records from before the last start that ended well (`healthy`
+  in a newer loader log): an `[ok]` with a short note instead.
+
 ## [1.0.0-rc.8] - 2026-12-14
 
 The graphics fix on Intel Arc: the cause of Intel's driver crash was found in the driver code held in the

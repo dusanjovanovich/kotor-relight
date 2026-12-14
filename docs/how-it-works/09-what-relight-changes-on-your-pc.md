@@ -7,10 +7,12 @@ disk. In the second test on a real Windows PC (version 1.0.0-rc.5) install, veri
 were proven on a copy of the Steam game, and the loader ran inside the game for the first time. But every
 start with Relight's changes applied crashed, with widescreen and without. The crash dumps showed two causes:
 Relight's crash guards written while Steam was still unpacking the code (chapter 3), and Intel's OpenGL driver
-crashing inside the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7 (for the driver crash: the
-graphics fix off by default on Intel Arc); 1.0.0-rc.8 adds a workaround for the driver crash's cause, used
-when the fix is switched on there. All of it is waiting for the PC test
-([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The interface scaler and the save fix have **not yet been tried in the game**.
+crashing inside the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7, and 1.0.0-rc.8 adds a
+workaround for the driver crash's cause. In the third test (version 1.0.0-rc.8, 2026-12-14) no start crashed
+(seen on the real PC, 2026-12-14;
+[known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). Since 1.0.0-rc.9
+the graphics fix is on by default on Intel Arc too, the HUD is pinned with widescreen (`--hud`), and the
+interface scaler (`--ui-scale`) is retired. The HUD pinning and the save fix have **not yet been tried in the game**.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
 chapter is that list.
@@ -26,9 +28,9 @@ chapter is that list.
 | `relight run` | no (starts the game) | starts the game (through Steam for Steam's own install, directly for a `--game-dir` copy), waits until it is closed, then shows what `verify` shows |
 | `relight install` | **yes** | installs; run again it repairs (after a Steam file check, an interrupted run, antivirus removing the loader), updates, and resets the crash guard |
 | `relight install --resolution <native\|WxH\|off>` | **yes** | the same, and switches widescreen on (at the screen's own size, or a given one) or off |
-| `relight install --ui-scale <auto\|off>` | **yes** | the same, and switches the experimental interface scaler on or off (it needs widescreen) |
+| `relight install --hud <pinned\|original>` | **yes** | the same, and pins the HUD to the screen's edges or leaves it as the game lays it out (with widescreen; new in 1.0.0-rc.9). `--ui-scale` is retired since 1.0.0-rc.9 and refused |
 | `relight install --save-fix <observe\|on\|off>` | **yes** | the same, and sets the experimental save fix (`on` is refused on a first install and until an observe run over two saves saw nothing wrong without Windows' Fault Tolerant Heap, and takes a fresh copy of the saves first) |
-| `relight install --graphics-fix <auto\|on\|off>`, `--crash-fixes <on\|off>` | **yes** | the same, with that part switched on or off; `auto` is on, but off on Intel Arc graphics (what a first install does); `on` there runs the fix with Relight's workaround for Intel's driver (1.0.0-rc.8, not yet tried on a real PC) |
+| `relight install --graphics-fix <auto\|on\|off>`, `--crash-fixes <on\|off>` | **yes** | the same, with that part switched on or off; `auto` (what a first install does) is on on every graphics card since 1.0.0-rc.9, Intel Arc included, with Relight's workaround for Intel's driver (seen working on the real PC, 2026-12-14) |
 | `relight uninstall` | **yes** | removes Relight and puts back what it changed |
 | `relight restore` | **yes** | uninstall, and also puts `swkotor.ini` back byte for byte as it was before install |
 | `relight uninstall --purge`, `relight restore --purge` | **yes** | the same, and also removes Relight's record and logs for the game; with `--delete-saves-backup` also the copies of the saves |
@@ -40,7 +42,7 @@ Options for the three that change things: `--dry-run` (show the plan and stop), 
 lists every recorded change with its fingerprints). `relight install` also takes `--graphics-fix`
 (`auto`, `on` or `off`), `--crash-fixes` (`on` or `off`; `--without-graphics-fix` and `--without-crash-fixes`
 mean `off`),
-`--resolution`, `--ui-scale` and `--save-fix`; a part that is not named keeps what is set up. These
+`--resolution`, `--hud` and `--save-fix`; a part that is not named keeps what is set up. These
 options are accepted only by those three commands; `--game-dir` and `--no-color` work everywhere, `--json`
 wherever there is a result to print ([json.md](../json.md)).
 
@@ -109,7 +111,7 @@ with the user's and the PC's names taken out.
 | Place | Item | Change | On uninstall |
 |-------|------|--------|--------------|
 | Game folder | `relight\k1-modern-driver-compatibility.asi` | added: Synchro's graphics fix, unmodified (chapter 6) | removed, if its fingerprint is still the one installed |
-| Game folder | `relight\relight.cfg` | added: `enabled=1`, `k1dc=1`, `memfix=1`; with widescreen also `width=1920` and `height=1200` (the chosen size); with the scaler `ui=`, `uifonts=1`, `uirows=1`; with the save fix `savefix=2` (observe) or `savefix=1` (on). It is meant to be edited by hand ("Kill switch" under "Fail-safe behaviours" below) | removed, whatever it holds |
+| Game folder | `relight\relight.cfg` | added: `enabled=1`, `k1dc=1`, `memfix=1`; with widescreen also `width=1920` and `height=1200` (the chosen size) and, unless `--hud original`, `hud=1`; with the save fix `savefix=2` (observe) or `savefix=1` (on). It is meant to be edited by hand ("Kill switch" under "Fail-safe behaviours" below) | removed, whatever it holds |
 | Game folder | `relight\LICENSES.txt` | added: licence texts for the installed files | removed, same rule |
 | Game folder | `relight_bink.dll` | added: a copy of the game's own `binkw32.dll` (chapter 4) | removed, but only after `binkw32.dll` is the game's own again |
 | Game folder | `binkw32.dll` | replaced by Relight's loader. **Last step of install, first step of uninstall** | the game's own file is put back |
@@ -420,16 +422,17 @@ half minute counts as a strike (the next start runs without Relight once; harmle
 Known limit: if `relight_bink.dll` is deleted while the loader is in place, Windows refuses to start the
 game (chapter 4). `relight doctor` says so; `relight install`, `relight uninstall` or Steam's verify fixes it.
 
-## The interface scaler (experimental)
+## The HUD pinning, and the retired interface scaler
 
-`relight install --resolution native --ui-scale auto` adds three lines to `relight\relight.cfg`
-(`ui=2` at 1920x1080 and 1920x1200, `ui=4` at 3840x2160; `uifonts=1`, `uirows=1`) and nothing else on
-disk. At the other sizes no whole number fits: the interface keeps its original size, install says so,
-and none of the three lines is written. The enlarging happens in
-memory each time the game starts ([chapter 10](10-how-the-interface-is-drawn.md)).
-`--ui-scale off` takes the lines out again. Setting `ui=0` by hand has the same effect for the
-next start. If the game dies with the scaler in, the loader leaves the scaler off from then on
-and `relight verify` says so; `relight install` switches it back on.
+Since 1.0.0-rc.9, an install with widescreen adds one line to `relight\relight.cfg`, `hud=1`, and nothing
+else on disk. The HUD is moved to the screen's edges in memory each time the game starts
+([chapter 10](10-how-the-interface-is-drawn.md)). `relight install --hud original` takes the line out;
+`hud=0` by hand has the same effect for the next start. New in 1.0.0-rc.9, not yet tried on a real PC.
+
+The interface scaler (`--ui-scale`, up to 1.0.0-rc.8) wrote `ui=2` or `ui=4`, `uifonts=1` and `uirows=1`. It
+is retired for 1.0 ([ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md)): `--ui-scale` is
+refused, install takes those lines out of an older install with a note, and the loader ignores a `ui=` line
+written by hand.
 
 ## How we know
 

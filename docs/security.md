@@ -133,13 +133,15 @@ each group only if every byte it replaces is the one expected:
 - four crash guards: small jumps at four fixed places in the game's code;
 - with widescreen on: two numbers of one comparison, and, for the first moments of the start, a
   few of the game's own import slots (the start gate, [ADR 0013](adr/0013-start-gate.md));
-- with the experimental interface scaler on: hooks in three of the game's functions, the numbers
-  it uses to lay out its menus, and a guard in its line-breaker
-  ([ADR 0014](adr/0014-interface-first-wave.md));
+- with widescreen and the HUD pinning on (since 1.0.0-rc.9): hooks in two of the game's functions,
+  through which the HUD's controls are moved to the screen's edges
+  ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). The interface scaler of
+  [ADR 0014](adr/0014-interface-first-wave.md) (hooks, layout numbers, a line-breaker guard) is retired
+  and no longer applied;
 - with the graphics fix on: one import slot of the fix itself (Windows' `GetProcAddress`) points at
   Relight's code, so that the fix's fragment programs reach the graphics driver with a zero byte at
-  the end; the fix's file is not changed (the workaround for Intel's driver, new in 1.0.0-rc.8, not
-  yet tried on a real PC, [ADR 0017](adr/0017-wrapping-one-call-of-the-graphics-fix.md));
+  the end; the fix's file is not changed (the workaround for Intel's driver, new in 1.0.0-rc.8, seen
+  working on the real PC (2026-12-14), [ADR 0017](adr/0017-wrapping-one-call-of-the-graphics-fix.md));
 - with the experimental save fix on: a call to Relight's code at one place in the game's save
   routine. It is off by default and can damage saves if it is wrong for this game
   ([ADR 0016](adr/0016-fixes-from-kmrp-research.md), [safety.md](safety.md)).

@@ -2,13 +2,15 @@
 
 Problems a player may meet with Relight installed. Most belong to the game itself and are there
 without Relight too; the last group is Relight's own limits. Each says what to do. Relight has been tried
-on one real PC so far (2026-12-13), so most of this list comes from the game's history,
+on one real PC so far (an Intel Arc laptop, 2026-12-13 and 2026-12-14), so most of this list comes from the game's history,
 from [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic),
 from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
 how Relight is built. Where an item was not tried with Relight, it says so.
 
-First, the crashes of the first real PC test, with a fix and a workaround waiting to be tried on the PC:
-[the game crashes with Relight's changes applied](#the-game-crashes-with-relights-changes-applied-intel-arc).
+First, what the PC tests found: [the HUD in the top-left corner at widescreen](#the-hud-sits-in-the-top-left-corner-at-widescreen),
+with a change in 1.0.0-rc.9 waiting to be tried, and
+[the crashes with Relight's changes applied](#the-game-crashes-with-relights-changes-applied-intel-arc),
+resolved on that PC in 1.0.0-rc.8.
 
 The game's own problems, by kind: [saving](#saving), [movies](#movies),
 [graphics drivers](#graphics-drivers), [during play](#during-play) and
@@ -16,23 +18,65 @@ The game's own problems, by kind: [saving](#saving), [movies](#movies),
 
 ## Waiting for the PC test
 
+### The HUD sits in the top-left corner at widescreen
+
+Seen on the real PC (2026-12-14, version 1.0.0-rc.8, at 1920x1080 and 3840x2160): the in-game display (the
+minimap, the menu buttons, the party portraits, the action bar) is drawn in the top-left corner of the
+screen at its original size, not along the screen's edges.
+
+The cause: the game picks its HUD layout by the screen's width. It has layouts for 1024, 1280 and 1600 pixels
+wide. At any other width it loads its 800x600 layout (`mipc28x6`), whose positions are absolute, so the whole
+HUD lands in the top-left 800x600 of the screen. Every widescreen size Relight offers except 1600x900 is such a
+width.
+
+**New in 1.0.0-rc.9, not yet tried on a real PC:** Relight pins the HUD to the screen's edges, at its original
+size. Each part of the HUD left of the layout's centre stays where it is; each part right of it moves right by
+the difference between the screen's width and the layout's. In the same way, parts above the centre stay and
+parts below it move down. No part changes size. It is on by default with widescreen.
+
+- `.\relight install --hud original` leaves the HUD as the game lays it out; `--hud pinned` switches the
+  pinning back on.
+- After a start, `.\relight verify` says "HUD pinned to 1920x1080 (N element(s) moved)", or why it was not
+  pinned.
+- A part in the middle of the layout (the combat queue at the top, for example) follows the same rule, so it
+  stays to one side of the centre instead of being centred.
+- If a part of the HUD looks out of place, or jumps back after a load or a new area: take a screenshot of the
+  whole screen, run `.\relight report`, and send both.
+
+## Resolved on the real PC
+
 ### The game crashes with Relight's changes applied (Intel Arc)
 
-Status, 2026-12-14: on the one PC Relight has been tried on (an Intel Arc 140V laptop, Windows 11 26H2,
-Intel graphics driver 32.0.101.8991, version 1.0.0-rc.5), **every start with Relight's changes applied
-crashed**. Crash dumps from that PC showed two separate causes:
+Status, 2026-12-14: **resolved on the one real PC tried.** On that PC (an Intel Arc 140V laptop, Windows 11
+26H2, Intel graphics driver 32.0.101.8991) every start of version 1.0.0-rc.5 with Relight's changes applied
+crashed. Version 1.0.0-rc.8, with the graphics fix switched on, ran there without a crash. Seen on the real
+PC (2026-12-14), with its laptop panel (1920x1200) and a 4K monitor:
+
+- Every start ran past half a minute (`healthy` in the loader's log). No crash, and no error from Windows.
+- The start gate was reached and the four crash guards went in (`memfix applied 4/4`) on every start.
+- With the graphics fix on, Relight's workaround handed every fragment program to the driver with a zero byte
+  at the end: 67 for each drawing context, up to 335 in one session, none passed on without one. The fix's
+  lighting was back.
+- Widescreen worked at 1920x1080, 1920x1200 and 3840x2160.
+- Saving and loading worked, also with an old save from Steam Cloud.
+- High graphics settings worked: 8x anti-aliasing, 16x anisotropic filtering, frame-buffer effects and soft
+  shadows.
+
+**Since 1.0.0-rc.9 the graphics fix is on by default on Intel Arc too** (`--graphics-fix auto` now means on
+everywhere), with the workaround. It has worked on one Arc PC with one Intel driver; other Intel chips and
+drivers have not been tried.
+
+The crash dumps of the rc.5 test had shown two separate causes:
 
 - **About 1 second after start, without widescreen: Relight's own bug.** Steam unpacks the game's code
   when it starts. The crash guards went in while Steam was still writing that code, and Relight set the
   pages back to read-only under Steam's feet, so Steam's next write crashed the game. **Fixed in
   1.0.0-rc.7:** Relight now waits for the game's own first call (the start gate) on every start, and never
   writes to code Steam has not finished with.
-- **3-4 seconds after start, with or without widescreen: Intel's OpenGL driver.** It crashes while the
-  graphics fix (Synchro's K1 Modern Driver Compatibility) hands it its shader programs, at a different
-  program each start. It is not widescreen. Without the graphics fix the game ran, widescreen included.
-  **Since 1.0.0-rc.7 the graphics fix is off by default on Intel Arc graphics** (`--graphics-fix auto`):
-  the game then draws with its own, plainer path (flatter lighting, less shine and fewer reflections, no
-  screen effects). `relight doctor` names the graphics card.
+- **3-4 seconds after start, with or without widescreen: Intel's OpenGL driver.** It crashed while the
+  graphics fix (Synchro's K1 Modern Driver Compatibility) handed it its shader programs, at a different
+  program each start. It was not widescreen. 1.0.0-rc.7 switched the graphics fix off by default on Intel Arc;
+  1.0.0-rc.8 brought the workaround below.
 
 **The cause of the driver crash**, found later in the same dumps. The graphics fix passes each of its
 fragment programs to the driver as text with its exact length and no zero byte at the end. The OpenGL
@@ -41,29 +85,26 @@ byte, so it reads past the end of the program into whatever lies behind it in me
 fails, and the driver crashes in its own error handling. Whether a zero byte happened to follow a program
 decided which program failed, so it was a different one each start. The programs themselves are fine.
 
-**Relight's workaround, new in 1.0.0-rc.8, not yet tried on a real PC.** Relight's loader gives the driver
-a copy of each fragment program with a zero byte added after it; the length it passes stays the same. The
-graphics fix file stays as released, unmodified. The workaround is in on every graphics card: a driver that
-follows the specification never reads the added byte. How it works:
-[chapter 6](how-it-works/06-why-it-looks-wrong-on-intel.md#relights-workaround-for-intels-driver). The
-graphics fix stays off by default on Intel Arc until the workaround has been seen to work on a real PC.
+**Relight's workaround, new in 1.0.0-rc.8, seen working on the real PC (2026-12-14).** Relight's loader gives
+the driver a copy of each fragment program with a zero byte added after it; the length it passes stays the
+same. The graphics fix file stays as released, unmodified. The workaround is in on every graphics card: a
+driver that follows the specification never reads the added byte. How it works:
+[chapter 6](how-it-works/06-why-it-looks-wrong-on-intel.md#relights-workaround-for-intels-driver).
 
 What to do:
 
-- **On Intel Arc:** install as usual; Relight leaves the graphics fix off and says so. To try the fix with
-  the workaround: `.\relight install --graphics-fix on`, start the game, play a little, close it, then
-  `.\relight verify`. The line "Last game start" should say "Intel driver workaround in: N program(s)
-  handed over terminated", with N above 0. If it says the workaround is not in, it gives the reason: go back
-  with `.\relight install --graphics-fix auto` and send a report. `relight doctor`'s "Graphics card" check
-  warns while the fix is on with Intel Arc graphics, until a start shows the workaround in and the game still running after half a minute.
+- **On Intel Arc:** install as usual; the graphics fix is on. After the first start, `.\relight verify`: the
+  line "Last game start" should say "Intel driver workaround in: N program(s) handed over terminated", with N
+  above 0. If it says the workaround is not in, it gives the reason: switch the fix off with
+  `.\relight install --graphics-fix off` and send a report. `relight doctor`'s "Graphics card" check passes
+  once a start shows the workaround in and the game still running after half a minute.
 - **If the game closes a few seconds after start** with the fix on: run `.\relight report`, then
-  `.\relight install --graphics-fix auto` turns the fix off again.
-- **After a crash, run `.\relight report` before starting the game again**, and send the report. Since
-  1.0.0-rc.7 the report keeps one more log, Windows' own crash reports and the game's graphics settings,
-  and `relight verify` checks Windows' crash record against the last start.
+  `.\relight install --graphics-fix off` turns the fix off.
+- **After a crash, run `.\relight report` before starting the game again**, and send the report. The report
+  keeps one more log, Windows' own crash reports and the game's graphics settings, and `relight verify`
+  checks Windows' crash record against the last start.
 
-The fix for the first crash (1.0.0-rc.7) and the workaround for the second (1.0.0-rc.8) still need the PC
-test; this page will say how it went. Nothing has been tried on other graphics chips yet. Relight does not change driver settings. Not tried with Relight.
+Nothing has been tried on other graphics chips yet. Relight does not change driver settings.
 
 ## Saving
 
@@ -180,8 +221,9 @@ game without Relight's graphics fix (`relight install --graphics-fix off`) to se
 involved, and send a report. An `atioglxx.dll` in the game folder itself is an old fix for ATI
 cards, not the driver: `relight doctor` names it (check `other-files`).
 On Intel Arc graphics, Intel's current OpenGL driver crashed with Relight's graphics fix, because it reads
-each shader program past its end. Relight leaves the fix off there by default; since 1.0.0-rc.8
-`--graphics-fix on` brings it with a workaround, not yet tried on a real PC:
+each shader program past its end. Since 1.0.0-rc.8 Relight's loader hands the driver each program with a zero
+byte at the end; on one Arc PC the game then ran without a crash (seen on the real PC, 2026-12-14), and since
+1.0.0-rc.9 the fix is on by default there:
 [see above](#the-game-crashes-with-relights-changes-applied-intel-arc).
 
 ### AMD: switching off `Frame Buffer`
@@ -196,14 +238,11 @@ Nothing of Relight has been tried on AMD graphics yet. For a first try on a PC w
 Radeon card:
 
 - Install for the screen's size, for example `.\relight install --resolution 2560x1440`. That is
-  widescreen; at 2560x1440 the interface keeps its original size (the scaler works only at the
-  1920-wide sizes and at 3840x2160).
-- The graphics fix stays on for AMD: `--graphics-fix auto` switches it off only when Intel Arc is the
-  only graphics. If the processor also has Intel Arc graphics built in, the fix stays on for the
-  Radeon, and install and `relight doctor`'s "Graphics card" check say so; if the game should run on
-  the Intel Arc instead and close a few seconds after start, `--graphics-fix off`. Relight's workaround
-  for Intel's driver ([above](#the-game-crashes-with-relights-changes-applied-intel-arc)) is in on AMD too;
-  a driver that follows the OpenGL specification never reads the byte it adds.
+  widescreen; the interface keeps its original size, and since 1.0.0-rc.9 the HUD is pinned to the
+  screen's edges ([above](#the-hud-sits-in-the-top-left-corner-at-widescreen); not yet tried on a real PC).
+- The graphics fix is on for AMD, as everywhere (`--graphics-fix auto`). Relight's workaround for Intel's
+  driver ([above](#the-game-crashes-with-relights-changes-applied-intel-arc)) is in on AMD too; a driver
+  that follows the OpenGL specification never reads the byte it adds.
 - If the game crashes or looks broken, try `Frame Buffer=0` first (above), then
   `.\relight install --graphics-fix off`. After a crash, run `.\relight report` before the next
   start.
@@ -312,9 +351,9 @@ Seen on the first PC test, 2026-12-13.
 
 ### Changing the screen size in the game's options
 
-With widescreen or the interface scaler on, the game's own Options > Graphics > Resolution list
+With widescreen on, the game's own Options > Graphics > Resolution list
 can be used to pick another size, and the game then falls back to a small 4:3 picture or shows
-the menus wrongly. Change the size with Relight instead:
+the menus wrongly. Relight pins the HUD only for the size it was set up for. Change the size with Relight instead:
 `relight install --resolution 1920x1080` (or another of the seven sizes, or `off`).
 
 ### The crash guard can switch Relight off after two quick kills
@@ -369,11 +408,27 @@ reach them from an elevated terminal: `regedit` started there, and `echo $env:LO
 there for the folder (copy out the saves copies you want before deleting it). This has not been
 tried on a PC. Only the owner's test PCs can have such an install: no version was published.
 
-### The interface scaler is experimental
+### The interface is small at 3840x2160
 
-It enlarges only the game's full-screen 640x480 menus. The main menu, the in-game HUD, popups,
-tooltips and dialogue keep their size and look mismatched next to it. `relight install
---ui-scale off` switches it off.
+Seen on the real PC (2026-12-14): at 3840x2160 the menus, the HUD and the text are tiny. That is expected:
+the game draws its interface at its original pixel sizes, whatever the size of the screen, and Relight does
+not enlarge it in version 1 ([below](#interface-scaling-is-retired-for-10)).
+
+What helps on a 4K screen: play at 1920x1080, `.\relight install --resolution 1920x1080`. The screen shows
+1920x1080 at exactly twice the size, so the interface looks as it does on a 1080p screen. For a sharp
+picture, switch on integer scaling in the graphics driver's settings (Intel's or AMD's), if it offers it.
+
+### Interface scaling is retired for 1.0
+
+Up to 1.0.0-rc.8, `relight install --ui-scale auto` enlarged the interface by a whole number. It doubled the
+text everywhere, but enlarged only the full-screen 640x480 menus. Seen on the real PC (2026-12-14): the
+800x600 main menu and small popups, such as the Yes/No question when loading a game, lost their button
+labels. The doubled text no longer fitted its box, and the game draws no text that does not fit.
+
+Since 1.0.0-rc.9 `--ui-scale` is refused with a message, and a `ui=` line in `relight\relight.cfg` is
+ignored. The scaler's code stays in Relight, switched off, for a later version that lays out each screen
+properly ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). On a 4K screen, use 1920x1080
+([above](#the-interface-is-small-at-3840x2160)).
 
 ### Two monitors and black screens
 
