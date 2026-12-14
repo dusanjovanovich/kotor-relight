@@ -97,22 +97,22 @@ void wrap_graphics_fix(HANDLE module)
  * more at exit (as flush_savefix does, with the same rule for the log's size budget). */
 void flush_glwrap(int at_exit)
 {
-    static u32 last_calls, last_handed;
-    static int written;
+    static struct rl_glwrap_counts last;    /* all zero: nothing is written before anything happened */
     struct rl_glwrap_counts n;
     if (!glwrap_in) {
         return;
     }
     rl_glwrap_counts_now(&n);
-    if (written && n.calls == last_calls && n.handed == last_handed) {
+    /* Every count compared, so a flush that came in the middle of a call (calls counted, terminated
+     * not yet) is followed by one with the final numbers (M5g native review). */
+    if (n.handed == last.handed && n.calls == last.calls && n.terminated == last.terminated
+        && n.passed == last.passed && n.nomem == last.nomem && n.missing == last.missing) {
         return;
     }
     if (!at_exit && !log_has_room()) {
         return;
     }
-    written = 1;
-    last_calls = n.calls;
-    last_handed = n.handed;
+    last = n;
     log_text("k1dc nul guard handed=");
     log_number(n.handed);
     log_text(" calls=");

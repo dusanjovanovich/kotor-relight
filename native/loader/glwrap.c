@@ -54,7 +54,7 @@ static int ours(rl_uptr p)
 static int keep(volatile rl_uptr *place, rl_uptr value)
 {
     if (*place == 0) {
-        RL_SWAP(place, (rl_uptr)0, value);
+        (void)RL_SWAP(place, (rl_uptr)0, value);
     }
     return *place == value;
 }

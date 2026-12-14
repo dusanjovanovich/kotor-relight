@@ -133,17 +133,40 @@ static void expect(const char *what, u32 got, u32 want)
     }
 }
 
+/* Is word one of the words after the program's own name on the command line? Whole words only,
+ * and never the program's path: a folder called "native\build\selftest-run" or a user called
+ * Douglas must not switch on "ui" or "gl" (M5g native review). */
 static int has(const char *text, const char *word)
 {
-    u32 i, j;
-    for (i = 0; text[i] != 0; i++) {
-        for (j = 0; word[j] != 0 && text[i + j] == word[j]; j++) {
+    const char *p = text;
+    if (*p == '"') {
+        for (p++; *p != 0 && *p != '"'; p++) {
         }
-        if (word[j] == 0) {
-            return 1;
+        if (*p == '"') {
+            p++;
+        }
+    } else {
+        while (*p != 0 && *p != ' ' && *p != '\t') {
+            p++;
         }
     }
-    return 0;
+    for (;;) {
+        u32 j;
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        if (*p == 0) {
+            return 0;
+        }
+        for (j = 0; word[j] != 0 && p[j] == word[j]; j++) {
+        }
+        if (word[j] == 0 && (p[j] == 0 || p[j] == ' ' || p[j] == '\t')) {
+            return 1;
+        }
+        while (*p != 0 && *p != ' ' && *p != '\t') {
+            p++;
+        }
+    }
 }
 
 /* The workaround for Intel's driver (M5g): the stand-in fix's install, as the real one comes
@@ -605,7 +628,7 @@ __declspec(noinline) static void game_main(void)
         }
     }
     check_savefix(line);
-    if (has(line, "gl")) {
+    if (has(line, "gl") || has(line, "glbug") || has(line, "glfallback")) {
         check_gl(line);
     }
     say(failures == 0 ? "fakegame: PASS\r\n" : "fakegame: FAIL\r\n");
