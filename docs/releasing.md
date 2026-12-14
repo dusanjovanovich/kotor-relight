@@ -51,10 +51,14 @@ On Windows, `eng/pack.ps1` also starts the packed `relight.exe` once (`--version
 other gate runs the Debug build. `eng/pack.ps1` restores the exe's packages in locked mode (`dotnet restore src/Relight.Cli
 --locked-mode -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RelightSingleFile=true`) and
 then publishes with `--no-restore`; the lock files must not change, or packing fails. So every NuGet
-package in the exe is held to the content hash in its lock file. The CLI project sets
-`EnableSingleFileAnalyzer=true` in every build, so that the SDK's ILLink tasks are in its lock file,
-and `PublishSingleFile` is set only through `RelightSingleFile` (a global `PublishSingleFile` would
-reach the libraries and change their package graph). Not covered by a lock file: the .NET runtime
+package in the exe is held to the content hash in its lock file. All four shipped projects have
+`EnableSingleFileAnalyzer=true` in every build (`Directory.Build.props`), so that code which would misbehave
+inside a one-file exe is a build error in each of them and the SDK's ILLink tasks are in each lock file.
+What a release exe is stands in one place, the `RelightSingleFile` group of `Relight.Cli.csproj`
+(`PublishSingleFile`, `SelfContained`, and no trimming, compression or self-extraction): those are set only
+through `RelightSingleFile`, because as command-line properties they would reach the libraries and change
+their package graph. The runtime (`-r win-x64`) stays on the command line: named in the project instead, it
+gives an exe of other bytes. The switches `eng/pack.ps1` still repeats on its command line change nothing. Not covered by a lock file: the .NET runtime
 pack and the apphost pack, which NuGet downloads without recording them; they come from nuget.org at
 the SDK's version (`global.json` pins the SDK exactly) and NuGet checks their repository signature.
 

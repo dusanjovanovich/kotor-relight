@@ -17,16 +17,20 @@
          of the restore here, and the gate's own step fails on it (eng/supply-chain.ps1, "dependency
          audit" in eng/verify.ps1). -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Nothing here is ever packed as a NuGet package: 'dotnet pack' is a no-op, not four packages nobody meant (M6/B6). -->
+    <IsPackable>false</IsPackable>
     <Authors>Relight contributors</Authors>
     <Product>Relight</Product>
     <Copyright>Copyright (C) Relight contributors. GPL-3.0-only.</Copyright>
-    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerDefaultPreReleaseIdentifiers>dev</MinVerDefaultPreReleaseIdentifiers>
   </PropertyGroup>
 
-  <!-- Release builds never carry the build machine's folder names. -->
+  <!-- Release builds never carry the build machine's folder names. This file is read before the SDK gives
+       Configuration its default, so the condition holds only when the configuration comes from the command
+       line (-c Release; dotnet publish passes it): that is every Release build this repository makes. A
+       project that set Configuration itself would get no mapping here; the release is also covered by
+       ContinuousIntegrationBuild (eng/pack.ps1) and checked by eng/scan-paths.ps1 (M6/B5). -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
   </PropertyGroup>
@@ -54,6 +58,11 @@
        whether the last command was a build or a publish. -->
   <PropertyGroup Condition="'$(IsShippedCode)' == 'true'">
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <!-- All four shipped assemblies go into the one-file exe (eng/pack.ps1), so all four are held to the
+         single-file analyzer (IL3000 and its kin), in every build. That also puts the package it needs (the
+         SDK's ILLink tasks) into each of their lock files for a build and a publish alike, so the release
+         restore can be held to the lock files (M5e audit L1, M6/B3). -->
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
   </PropertyGroup>
   <ItemGroup Condition="'$(IsShippedCode)' == 'true'">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
