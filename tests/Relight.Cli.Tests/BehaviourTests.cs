@@ -1066,6 +1066,81 @@ public class BehaviourTests
         return (check.GetProperty("status").GetString()!, check.GetProperty("detail").GetString()!);
     }
 
+    private static async Task<JsonElement> Check(FakeGame game, string command, string id)
+    {
+        using var json = JsonDocument.Parse((await CliRunner.Run(game, [command, "--json"])).Out);
+        var check = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().SingleOrDefault(c => c.GetProperty("id").GetString() == id);
+        return check.ValueKind == JsonValueKind.Undefined ? default : check.Clone(); // Undefined: no such row
+    }
+
+    [Fact]
+    public async Task Graphics_fix_on_installs_on_intel_arc_and_status_verify_and_doctor_show_the_nul_guard()
+    {
+        // M5g: loader 7 hands Intel's OpenGL driver NUL-terminated shader text from the graphics fix (the nul guard),
+        // so '--graphics-fix on' is meant to work on Intel Arc; the default there stays off.
+        var game = FakeGame.Create();
+        const string Adapter = Relight.Core.Games.GraphicsAdapters.ClassKey + @"\0000";
+        game.Registry.Machine[Adapter + "|DriverDesc"] = "Intel(R) Arc(TM) 140V GPU (16GB)";
+        game.Registry.Machine[Adapter + "|ProviderName"] = "Intel Corporation";
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "on"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal("Warn", (await Check(game, "doctor", "graphics-card")).GetProperty("status").GetString()); // not started yet
+
+        const string Head = "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\n";
+        const string Rest = "gate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n";
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+
+        // In, with its counts written twice: the newest wins.
+        game.Add("relight/relight.log", Head + "k1dc nul guard in\r\n" + Rest + "k1dc nul guard handed=1 calls=2 terminated=2 passed=0 nomem=0 missing=0\r\nk1dc nul guard handed=1 calls=4 terminated=3 passed=1 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
+        using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            var guard = status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard");
+            Assert.True(guard.GetProperty("in").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, guard.GetProperty("problem").ValueKind);
+            Assert.Equal([1u, 4u, 3u, 1u, 0u, 0u], new[] { "handed", "calls", "terminated", "passed", "noMem", "missing" }.Select(n => guard.GetProperty(n).GetUInt32()));
+        }
+
+        var verify = await CliRunner.Run(game, ["verify", "--json"]);
+        Assert.Equal(0, verify.ExitCode);
+        var lastRun = await Check(game, "verify", "last-run");
+        Assert.Equal("Pass", lastRun.GetProperty("status").GetString());
+        Assert.Contains("Intel driver workaround in: 3 program(s) handed over terminated", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(JsonValueKind.Undefined, (await Check(game, "verify", "graphics-card")).ValueKind); // verify shows it only as a warning
+        var card = await Check(game, "doctor", "graphics-card");
+        Assert.Equal("Pass", card.GetProperty("status").GetString());
+        Assert.Contains("was in at the last start (3 program(s) handed over terminated)", card.GetProperty("detail").GetString(), StringComparison.Ordinal);
+
+        // Not in: verify and doctor name the reason.
+        game.Add("relight/relight.log", Head + "k1dc nul guard not in: the fix does not import GetProcAddress by name\r\n" + Rest + "k1dc nul guard handed=0 calls=0 terminated=0 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
+        using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            var guard = status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard");
+            Assert.False(guard.GetProperty("in").GetBoolean());
+            Assert.Equal("the fix does not import GetProcAddress by name", guard.GetProperty("problem").GetString());
+        }
+
+        lastRun = await Check(game, "verify", "last-run");
+        Assert.Equal("Warn", lastRun.GetProperty("status").GetString());
+        Assert.Contains("Relight's workaround for Intel's OpenGL driver is not in: the fix does not import GetProcAddress by name", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        card = await Check(game, "verify", "graphics-card");
+        Assert.Equal("Warn", card.GetProperty("status").GetString());
+        Assert.EndsWith("At the last start the workaround was not in: the fix does not import GetProcAddress by name.", card.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal("Warn", (await Check(game, "doctor", "graphics-card")).GetProperty("status").GetString());
+
+        // Missing from a loader 7 log: a worry, and nulGuard is null.
+        game.Add("relight/relight.log", Head + Rest + "\r\nexit t=95000\r\n");
+        using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            Assert.Equal(JsonValueKind.Null, status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard").ValueKind);
+        }
+
+        lastRun = await Check(game, "verify", "last-run");
+        Assert.Equal("Warn", lastRun.GetProperty("status").GetString());
+        Assert.Contains("the loader did not report its Intel driver workaround", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal("Warn", (await Check(game, "doctor", "graphics-card")).GetProperty("status").GetString());
+    }
+
     private const string TimedLog = "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n";
 
     [Fact]

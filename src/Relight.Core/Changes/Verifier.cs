@@ -360,6 +360,11 @@ public static class LastRun
         var parts = new List<string>();
         var worries = new List<string>();
         Note(run.Lines, "k1dc", run.FixLoaded, "graphics fix loaded", parts, worries);
+        if (run.FixLoaded && run.Version >= 7)
+        {
+            NulGuard(run.NulGuard, parts, worries);
+        }
+
         Note(run.Lines, "memfix", run.GuardsApplied, "crash guards applied", parts, worries);
         if (run.Wide is not null)
         {
@@ -470,6 +475,33 @@ public static class LastRun
         return worries.Count == 0
             ? new CheckResult(id, title, CheckStatus.Pass, Sentence(parts))
             : new CheckResult(id, title, CheckStatus.Warn, Sentence([.. parts, .. worries]), "See relight\\relight.log and logs\\K1DriverCompat.log in the game folder.");
+    }
+
+    /// <summary>
+    /// Loader 7's nul guard (M5g): it hands Intel's OpenGL driver NUL-terminated shader text from the graphics fix.
+    /// Without it the fix crashes the game on Intel Arc a few seconds after start; elsewhere it changes nothing.
+    /// </summary>
+    private static void NulGuard(NulGuardRun? guard, List<string> parts, List<string> worries)
+    {
+        if (guard is null)
+        {
+            worries.Add("the loader did not report its Intel driver workaround");
+            return;
+        }
+
+        if (!guard.In)
+        {
+            worries.Add($"Relight's workaround for Intel's OpenGL driver is not in: {guard.Problem}. That matters on Intel Arc graphics, where the graphics fix then crashes the game a few seconds after start");
+            return;
+        }
+
+        parts.Add(guard.Calls == 0
+            ? "Intel driver workaround in: the fix had not compiled its programs yet"
+            : $"Intel driver workaround in: {guard.Terminated} program(s) handed over terminated");
+        if (guard.NoMem != 0 || guard.Missing != 0)
+        {
+            worries.Add($"the Intel driver workaround passed {guard.NoMem} program(s) on unterminated for lack of memory and had no driver function for {guard.Missing} call(s), which matters on Intel Arc graphics");
+        }
     }
 
     private static void Note(IReadOnlyList<string> lines, string prefix, bool good, string goodText, List<string> parts, List<string> worries)

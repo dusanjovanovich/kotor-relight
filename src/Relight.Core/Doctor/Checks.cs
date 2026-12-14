@@ -380,8 +380,11 @@ public sealed class ScreenCheck : IDoctorCheck
 }
 
 /// <summary>
-/// Is the graphics fix on where it crashes the game? On Intel Arc graphics, Intel's current OpenGL driver crashes inside
-/// the graphics fix's shader programs a few seconds after start (M5f; docs/known-issues.md). Shared by doctor and verify.
+/// Is the graphics fix on where it has crashed the game? On Intel Arc graphics, Intel's current OpenGL driver read past
+/// the graphics fix's shader programs and crashed a few seconds after start (M5f; docs/known-issues.md). Since loader 7
+/// (1.0.0-rc.8, M5g) Relight hands the driver NUL-terminated copies (the nul guard), so '--graphics-fix on' is meant to
+/// work there; the default stays off. With the fix on, a warning until the last start shows the guard at work: in,
+/// programs handed over terminated, and a good end. Shared by doctor and verify (verify shows it only as a warning).
 /// </summary>
 public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCheck
 {
@@ -410,7 +413,7 @@ public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCh
         var other = adapters.FirstOrDefault(a => a.IsAmdOrNvidia);
         if (arc is not null && other is not null)
         {
-            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"{other.Name}, with Intel Arc graphics ({arc.Name}) beside it: the graphics fix is meant for {other.Name}. Intel's current OpenGL driver crashes with it, so if the game runs on the Intel Arc and closes a few seconds after start, switch it off ('relight install --graphics-fix off').");
+            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"{other.Name}, with Intel Arc graphics ({arc.Name}) beside it: the graphics fix is meant for {other.Name}. Should the game run on the Intel Arc, Relight works around Intel's OpenGL driver bug (new, not yet tried on a real PC); if it still closes a few seconds after start, switch the fix off ('relight install --graphics-fix off').");
         }
 
         if (arc is null)
@@ -418,9 +421,19 @@ public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCh
             return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, string.Join(", ", adapters.Select(a => a.Name).Distinct()) + ": nothing known against the graphics fix.");
         }
 
-        return state.RelightInstalled && state.Relight.GraphicsFix
-            ? new CheckResult(CheckId, CheckTitle, CheckStatus.Warn, $"Intel Arc graphics ({arc.Name}) with the graphics fix on: Intel's current OpenGL driver crashes the game a few seconds after start with it.",
-                "'relight install --graphics-fix auto' switches it off on this PC; the game then runs with its own, plainer drawing. A newer Intel driver may fix this: after updating, '--graphics-fix on' tries again.")
-            : new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}): the graphics fix stays off here, as Intel's current OpenGL driver crashes the game with it.");
+        if (!state.RelightInstalled || !state.Relight.GraphicsFix)
+        {
+            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}): the graphics fix is off here by default, as Intel's OpenGL driver crashes the game with it on its own. '--graphics-fix on' now switches it on with Relight's workaround for that driver (new, not yet tried on a real PC).");
+        }
+
+        var run = state.Relight.LastRun;
+        if (run.NulGuard is { In: true, Terminated: > 0 } guard && (run.Lines.Contains("healthy") || run.Has("exit")) && !run.DiedAfterApplying())
+        {
+            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}) with the graphics fix on: Relight's workaround for Intel's OpenGL driver was in at the last start ({guard.Terminated} program(s) handed over terminated) and the game ran on normally.");
+        }
+
+        var notIn = run.NulGuard is { In: false, Problem: { } problem } ? $" At the last start the workaround was not in: {problem}." : string.Empty;
+        return new CheckResult(CheckId, CheckTitle, CheckStatus.Warn, $"Intel Arc graphics ({arc.Name}) with the graphics fix on: Relight works around Intel's OpenGL driver bug since 1.0.0-rc.8 (new, not yet tried on a real PC).{notIn}",
+            "If the game still closes within seconds of starting, 'relight install --graphics-fix auto' switches the fix off on this PC; the game then runs with its own, plainer drawing. 'relight report' collects the logs.");
     }
 }

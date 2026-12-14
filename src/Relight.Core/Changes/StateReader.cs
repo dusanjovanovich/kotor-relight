@@ -20,7 +20,7 @@ public enum OpState
 /// Works out what state Relight is in by comparing the journal with the game folder. It only reads.
 /// Nothing is stored about progress: the truth is always what is on disk.
 /// </summary>
-public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals)
+public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals)
 {
     /// <summary>The path of a file in the game folder, given with forward slashes.</summary>
     public string InGame(string gamePath, string relative) =>
@@ -236,7 +236,29 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         {
             Version = header.StartsWith(LoaderName, StringComparison.Ordinal) && header.Length > LoaderName.Length && char.IsAsciiDigit(header[LoaderName.Length]) ? header[LoaderName.Length] - '0' : 0,
             SaveFix = ReadSaveFix(lines),
+            NulGuard = ReadNulGuard(lines),
         };
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^k1dc nul guard handed=([0-9]{1,10}) calls=([0-9]{1,10}) terminated=([0-9]{1,10}) passed=([0-9]{1,10}) nomem=([0-9]{1,10}) missing=([0-9]{1,10})$")]
+    private static partial System.Text.RegularExpressions.Regex NulGuardCounts();
+
+    /// <summary>Loader 7's nul guard (M5g): one exact line on whether it went in, then its counts, written again whenever they grow.</summary>
+    private static NulGuardRun? ReadNulGuard(List<string> lines)
+    {
+        const string notIn = "k1dc nul guard not in: ";
+        var went = lines.Contains("k1dc nul guard in");
+        var problem = lines.FirstOrDefault(l => l.StartsWith(notIn, StringComparison.Ordinal))?[notIn.Length..]
+            ?? (lines.Contains("k1dc nul guard off (test build)") ? "test build" : null);
+        if (!went && problem is null)
+        {
+            return null;
+        }
+
+        // The last line is the newest; a count past 4294967295 is no count the loader wrote.
+        var counts = lines.Select(l => NulGuardCounts().Match(l)).LastOrDefault(m => m.Success);
+        uint Count(int group) => counts is not null && uint.TryParse(counts.Groups[group].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
+        return new NulGuardRun(went, went ? null : problem, Count(1), Count(2), Count(3), Count(4), Count(5), Count(6));
     }
 
     private const string LoaderName = "relight-loader ";

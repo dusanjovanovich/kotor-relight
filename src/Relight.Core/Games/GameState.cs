@@ -118,6 +118,12 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     public SaveFixRun? SaveFix { get; init; }
 
     /// <summary>
+    /// What loader 7 said about its nul guard, the wrapper that hands Intel's OpenGL driver NUL-terminated shader
+    /// text from the graphics fix (M5g); null when the log has no "k1dc nul guard" line about it.
+    /// </summary>
+    public NulGuardRun? NulGuard { get; init; }
+
+    /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
     /// turns a crash into an orderly close, and nobody quits before the opening logos are over. The loader's
     /// RL_QUICK_EXIT_MS (native/loader/rl.h).
@@ -221,6 +227,22 @@ public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Fre
     /// <summary>Separate saves in that session (a pause of more than two seconds starts a new one).</summary>
     public int Saves { get; init; }
 }
+
+/// <summary>
+/// The loader's nul guard at the last start (loader 7, M5g): it wraps the graphics fix's GetProcAddress import so the
+/// fix's shader programs reach the OpenGL driver NUL-terminated. Intel's driver ignores the length the fix passes and
+/// reads past the text, which crashed the game on Intel Arc a few seconds after start. The counts are the loader's
+/// newest line of them.
+/// </summary>
+/// <param name="In">The guard went in ("k1dc nul guard in").</param>
+/// <param name="Problem">Why it did not, in the loader's words ("test build" for a test build of the loader); null when it went in.</param>
+/// <param name="Handed">Wrapper functions handed to the fix.</param>
+/// <param name="Calls">Program-string calls seen.</param>
+/// <param name="Terminated">Calls given a NUL-terminated copy.</param>
+/// <param name="Passed">Calls passed on unchanged (other targets or formats, a negative length, no text).</param>
+/// <param name="NoMem">Copies that could not be made; those calls went on unchanged.</param>
+/// <param name="Missing">Calls with no driver function to pass them to.</param>
+public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Calls, uint Terminated, uint Passed, uint NoMem, uint Missing);
 
 /// <summary>The interface scaler at the last start of the game.</summary>
 /// <param name="Scale">The scale that went in (2 or 4), or 0 if it did not.</param>
