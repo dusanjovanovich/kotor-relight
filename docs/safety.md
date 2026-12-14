@@ -179,8 +179,8 @@ its own (a copy of the saves, its data for a game), a link inside it is deleted 
 it points to is looked into, changed or deleted, and the tidy of the data folder never looks into one
 (a linked `games` folder included).
 Purge and the tidy remove a linked `backups` or `logs` folder as a link; uninstall and the clean-up
-of a cut-short saves copy delete nothing through one; the daily log writes nothing into a linked
-`logs` folder.
+of a cut-short saves copy delete nothing through one; neither the daily log nor a crash file
+writes anything into a linked `logs` folder.
 *Enforced by:* `ReparsePointTests` (a link marked in the TestKit's `Faults.Links`, which records any
 change made through it; real junctions exist only on NTFS and have not been tried).
 

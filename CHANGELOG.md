@@ -48,7 +48,7 @@ steps; their tags are never pushed.
   logs folder, the `games` folder and the data folder itself: every folder from the top of
   Relight's data down. Purge, uninstall, the clean-up of a cut-short saves copy and the
   tidy of old logs never delete anything through such a link; purge and the tidy remove the link
-  itself, and the log writes nothing through one. Before, `uninstall --purge` with a junction
+  itself, and neither the log nor a crash file writes anything through one. Before, `uninstall --purge` with a junction
   `backups -> D:\Backups` deleted everything in `D:\Backups` but folders named `saves-*`.
 - Lines of `relight.cfg` that the loader does not know are shown with every character outside
   printable ASCII replaced by `?`: an escape sequence in the file no longer reaches the terminal.

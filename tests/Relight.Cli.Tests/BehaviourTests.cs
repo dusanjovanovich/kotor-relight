@@ -722,6 +722,25 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_crash_file_is_never_written_through_a_linked_logs_folder()
+    {
+        // The same rule as the daily log: a junction at logs points somewhere that is not Relight's (final M5e F3, safety L3).
+        var game = FakeGame.Create();
+        Assert.Equal(Relight.Core.Changes.ChangeOutcome.Done, game.Rig().Install().Outcome);
+        game.OnWait = () => throw new InvalidOperationException("thought impossible"); // run takes no lock and refuses no link
+        var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        game.Files.Directory.CreateDirectory(logs);
+        var faults = new Faults();
+        faults.Links.Add(logs);
+
+        var result = await CliRunner.Run(game, ["run"], files: new FaultyFileSystem(game.Files, faults));
+
+        Assert.Equal(70, result.ExitCode);
+        Assert.Empty(faults.ThroughLinks);
+        Assert.DoesNotContain(game.Files.AllFiles, f => game.Files.Path.GetFileName(f).StartsWith("crash-", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task In_json_mode_an_error_is_an_object_too()
     {
         var game = FakeGame.Create();

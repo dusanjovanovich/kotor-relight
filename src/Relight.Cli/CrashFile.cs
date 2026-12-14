@@ -23,6 +23,11 @@ internal static class CrashFile
             text.AppendLine(CultureInfo.InvariantCulture, $"Windows: {(host.Environment.IsWindows ? "yes" : "no (simulated)")}");
             text.AppendLine();
             text.AppendLine(error.ToString());
+            if (Core.Changes.AtomicFile.IsLink(host.Files, folder))
+            {
+                return null; // a junction: the same rule as the daily log, nothing through it (final M5e F3, safety L3)
+            }
+
             host.Files.Directory.CreateDirectory(folder);
             var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(redactor.Clean(text.ToString()));
 
