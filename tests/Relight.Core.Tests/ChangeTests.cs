@@ -283,6 +283,38 @@ public class ChangeTests
     }
 
     [Fact]
+    public void The_whole_settings_step_sits_in_the_plan_where_the_engine_does_it()
+    {
+        // M6/RV-UNINST: the plan showed the step at the newest setting that can be undone, the engine did it at the
+        // newest setting of any kind. With a setting that already had Relight's value recorded after the flag, the
+        // two orders differed. One rule (ChangeEngine.UndoOrder) now places it for both.
+        var game = FakeGame.Create();
+        game.Files.File.WriteAllText(game.InGame("swkotor.ini"), FakeGame.Ini.Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal));
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        rig.Install();
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        var kept = journal.Ops.Single(o => o.Kind == OpKind.IniKey && o.Before == o.After);
+        var flag = journal.Ops.Single(o => o.Kind == OpKind.RegistryToken);
+        var ops = journal.Ops.Where(o => o != kept).ToList();
+        ops.Insert(ops.IndexOf(flag) + 1, kept);
+        rig.Journals.Write(journal with { Ops = ops });
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t");
+        var result = rig.Engine.Remove(plan.Journal!, false);
+
+        const string Whole = "Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)";
+        var planned = plan.Steps.Select(s => s.Text).ToList();
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Contains(Whole, planned);
+        Assert.Contains(Whole, result.Done);
+        Assert.Equal(
+            planned.IndexOf(Whole) < planned.IndexOf("Remove the compatibility flag HIGHDPIAWARE"),
+            result.Done.ToList().IndexOf(Whole) < result.Done.ToList().IndexOf("Removed the compatibility flag HIGHDPIAWARE"));
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
     public void A_compatibility_flag_that_was_already_there_stays()
     {
         var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ HIGHDPIAWARE" });

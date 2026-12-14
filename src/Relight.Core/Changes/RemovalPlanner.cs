@@ -136,22 +136,18 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
         // A setting that already had Relight's value before install is not Relight's to undo: leave it out.
         // With restore the whole settings file comes back instead.
         // A plain uninstall puts the settings file back whole when nothing but Relight's values changed in it: the
-        // plan then shows that one step where the first of those values would be set back, as the engine does it.
+        // plan then shows that one step in the place the engine does it (ChangeEngine.UndoOrder, the one rule both use).
         var whole = journal is not null && !options.RestoreSettingsFile && refusals.Count == 0 && engine.SettingsGoBackWhole(journal);
         var steps = new List<PlanStep>();
-        var settingsShown = false;
-        foreach (var op in journal is null ? [] : journal.Ops.Reverse().Where(ChangeEngine.Undoable))
+        foreach (var (op, settingsSlot) in journal is null ? [] : ChangeEngine.UndoOrder(journal))
         {
-            if (op.Kind != OpKind.IniKey)
+            if (settingsSlot && whole)
             {
-                steps.Add(new PlanStep(ChangeEngine.DescribeUndo(op), false));
-            }
-            else if (whole && !settingsShown)
-            {
-                settingsShown = true;
                 steps.Add(new PlanStep(ChangeEngine.SettingsBackWhole(profiles.Profile.IniName), false));
             }
-            else if (!whole && !options.RestoreSettingsFile)
+
+            var settingsElsewhere = op.Kind == OpKind.IniKey && (whole || options.RestoreSettingsFile);
+            if (!settingsElsewhere && ChangeEngine.Undoable(op))
             {
                 steps.Add(new PlanStep(ChangeEngine.DescribeUndo(op), false));
             }
