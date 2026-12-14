@@ -220,6 +220,125 @@ public sealed class UnhappyPathTests : IDisposable
         Assert.Equal(before, pc.Tree());
     }
 
+    // ------------------------------------------------------------------ a folder that cannot be written
+
+    /// <summary>Takes the right to write in a folder away (as for a game under Program Files) until the returned object is disposed.</summary>
+    private static WriteProtected Protect(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows takes the right to write away with access rules, not with a mode; the in-process fault tests cover a write that fails.");
+        }
+        else
+        {
+            var guard = new WriteProtected(folder);
+            var probe = Path.Combine(folder, "probe");
+            try
+            {
+                File.WriteAllText(probe, string.Empty);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return guard; // as wanted: the folder is closed
+            }
+
+            File.Delete(probe);
+            guard.Dispose();
+            Assert.Skip("This user may write anywhere (root?), so a folder cannot be closed to the tool.");
+        }
+
+        throw new System.Diagnostics.UnreachableException();
+    }
+
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private sealed class WriteProtected : IDisposable
+    {
+        private readonly string folder;
+        private readonly UnixFileMode before;
+
+        public WriteProtected(string folder)
+        {
+            this.folder = folder;
+            before = File.GetUnixFileMode(folder);
+            File.SetUnixFileMode(folder, before & ~(UnixFileMode.UserWrite | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite));
+        }
+
+        public void Dispose() => File.SetUnixFileMode(folder, before);
+    }
+
+    [Fact]
+    public async Task A_first_install_into_a_game_folder_it_may_not_write_fails_with_exit_1_and_leaves_the_pc_as_it_was()
+    {
+        pc.Arrange();
+        var before = pc.Tree();
+
+        Ran install;
+        using (Protect(pc.Game))
+        {
+            install = await pc.Run("install", "--yes", "--json");
+        }
+
+        Assert.Equal(1, install.Exit);
+        Assert.Equal(("rolled-back", "It failed, and every change was undone. The game is as it was."), (install.Result.GetProperty("outcome").GetString(), install.Result.GetProperty("summary").GetString()));
+        Assert.StartsWith("The install failed: ", Assert.Single(install.Texts("problems")), StringComparison.Ordinal);
+        Assert.Empty(install.Texts("done"));
+        Assert.Equal(before, pc.Tree());
+        Assert.Equal("NotInstalled", await pc.Status());
+        Assert.DoesNotContain(pc.HomeFiles(), f => f.EndsWith("/journal.json", StringComparison.Ordinal)); // no record of an install that is not there
+
+        // Once the folder can be written, the same command goes through, and the way back is exact.
+        Assert.Equal(0, (await pc.Run("install", "--yes")).Exit);
+        Assert.Equal("Installed", await pc.Status());
+        Assert.Equal(0, (await pc.Run("restore", "--yes", "--purge", "--delete-saves-backup")).Exit);
+        Assert.Equal(before, pc.Tree());
+        Assert.False(Directory.Exists(pc.Home));
+    }
+
+    [Fact]
+    public async Task An_update_or_a_removal_that_cannot_write_relights_folder_ends_incomplete_with_exit_4_and_running_it_again_finishes()
+    {
+        var before = await ArrangeInstalled();
+
+        // A change of a choice that cannot be written: the install that was there stays, and is said to be unfinished.
+        Ran update;
+        using (Protect(pc.InGame("relight")))
+        {
+            update = await pc.Run("install", "--yes", "--json", "--graphics-fix", "off");
+        }
+
+        Assert.Equal(4, update.Exit);
+        Assert.Equal("incomplete", update.Result.GetProperty("outcome").GetString());
+        Assert.Equal(2, update.Texts("problems").Count);
+        Assert.StartsWith("The update failed: ", update.Texts("problems")[0], StringComparison.Ordinal);
+        Assert.Equal("The earlier install was left in place. Run 'relight install' again to finish, or 'relight uninstall' to remove it.", update.Texts("problems")[1]);
+        Assert.Equal(Cfg, pc.Cfg());
+        Assert.Equal(FakeDll.RelightLoader(), await File.ReadAllBytesAsync(pc.InGame("binkw32.dll"), TestContext.Current.CancellationToken)); // the game still starts, with Relight
+        Assert.Equal("Interrupted", await pc.Status());
+        Assert.Equal(0, (await pc.Run("install", "--yes", "--graphics-fix", "off")).Exit); // "again to finish"
+        Assert.Equal(Cfg.Replace("k1dc=1", "k1dc=0", StringComparison.Ordinal), pc.Cfg());
+        Assert.Equal("Installed", await pc.Status());
+
+        // A removal that cannot delete Relight's files: the game's own library is back, the rest is listed.
+        Ran removal;
+        using (Protect(pc.InGame("relight")))
+        {
+            removal = await pc.Run("uninstall", "--yes", "--json");
+        }
+
+        Assert.Equal(4, removal.Exit);
+        Assert.Equal("incomplete", removal.Result.GetProperty("outcome").GetString());
+        Assert.Contains("Put the game's own binkw32.dll back", removal.Texts("done"));
+        Assert.Equal(["relight/LICENSES.txt", "relight/relight.cfg", "relight/k1-modern-driver-compatibility.asi"], removal.Texts("problems").Select(p => p[..p.IndexOf(':', StringComparison.Ordinal)]));
+        Assert.Equal(FakeDll.Original(), await File.ReadAllBytesAsync(pc.InGame("binkw32.dll"), TestContext.Current.CancellationToken)); // the game starts, without Relight
+        Assert.Equal("Interrupted", await pc.Status());
+        Assert.Contains(pc.HomeFiles(), f => f.EndsWith("/journal.json", StringComparison.Ordinal)); // the record is kept, so it can be run again
+
+        var again = await pc.Run("uninstall", "--yes", "--json");
+        Assert.Equal(0, again.Exit);
+        Assert.Equal(before, pc.Tree());
+        Assert.Equal("NotInstalled", await pc.Status());
+    }
+
     // ------------------------------------------------------------------ a record that cannot be read
 
     public static TheoryData<string> BrokenRecords => ["cut", "empty", "not json", "another game", "a file of the game"];
