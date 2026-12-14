@@ -157,7 +157,7 @@ The graphics fix's own check found its 28 sites as it expects them. Every other 
 level 0 or 1. No site is at level 3: every start with Relight's changes applied crashed in that test. The
 crash dumps showed why: the crash guards were written while Steam was still unpacking the code (a timing bug
 in Relight's loader, chapter 3, not a wrong address), and Intel's OpenGL driver crashed inside the graphics fix
-(chapter 6). Fixes for both are in 1.0.0-rc.7, waiting for the PC test.
+(chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test.
 
 ## The legal and ethical frame
 

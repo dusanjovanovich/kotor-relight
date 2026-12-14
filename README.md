@@ -18,7 +18,7 @@ command puts everything back.
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Status: release candidate, not published yet.** The current build is 1.0.0-rc.7. Version 1.0.0-rc.5 was tried on one real PC
+> **Status: release candidate, not published yet.** The current build is 1.0.0-rc.8. Version 1.0.0-rc.5 was tried on one real PC
 > (2026-12-13): install, verify and a byte-exact restore worked on a copy of the game, and Relight's loader
 > ran inside the game. But **every start with Relight's changes applied crashed** on that PC (Intel Arc), with
 > widescreen and without. Its crash dumps showed two causes: Relight's own bug (the crash guards went in while
@@ -103,7 +103,7 @@ The common tasks:
 [Known limits](#known-limits), or `native` for the size the screen runs at now; `off` switches it
 back). Only sizes your screen offers are accepted. Menus and HUD keep their original size, small and
 centred. *In the latest PC test widescreen ran only with the graphics fix off; the fixes for the
-crashes are in 1.0.0-rc.7 and not yet tried. Try it only if you want to help test.*
+crashes are in 1.0.0-rc.7 and 1.0.0-rc.8 and not yet tried. Try it only if you want to help test.*
 
 **Switching screens.** On a laptop with a monitor, let Relight set the size for the screen you are
 on and start the game in one command: `.\relight run --resolution 1920x1080` on the monitor,

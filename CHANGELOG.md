@@ -9,13 +9,22 @@ steps; their tags are never pushed.
 
 ## [Unreleased]
 
+## [1.0.0-rc.8] - 2026-12-14
+
+The graphics fix on Intel Arc: the cause of Intel's driver crash was found in the driver code held in the
+crash dumps (it ignores the length given with each shader program and reads past the end), and Relight's
+loader now hands it each program with a zero byte at the end. The fix stays off by default on Intel Arc;
+`--graphics-fix on` brings it with the workaround. Everything of 1.0.0-rc.7 is included. None of it has run
+in the game yet: the PC test of this build decides.
+
 ### Added
 
 - Loader log version 7: after `k1dc loaded`, `k1dc nul guard in` or `k1dc nul guard not in: <why>`, and the
   counts `k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N` (when they change and at
   exit). `verify`'s "Last game start" says "Intel driver workaround in: N program(s) handed over terminated",
   or why it is not in. `doctor`'s "Graphics card" check still warns when the graphics fix is on with Intel Arc
-  graphics, until a start shows the workaround in and a good end; then it passes.
+  graphics, until a start shows the workaround in and the game still running after half a minute; then it
+  passes.
 - Self-test 5 (`run-selftest-gl.cmd`, in `run-all.cmd`): a stand-in graphics fix hands its fragment programs
   without a zero byte to a stand-in OpenGL library with two drawing contexts, which checks that each arrives
   with one. New stand-in scenarios in `eng/loader-run.ps1`, among them a test build without the workaround
@@ -699,8 +708,9 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Eight health checks with advice.
 
 <!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
-     1.0.0-rc.2 to 1.0.0-rc.7 are local candidates whose tags are not pushed. -->
-[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.7...HEAD
+     1.0.0-rc.2 to 1.0.0-rc.8 are local candidates whose tags are not pushed. -->
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.8...HEAD
+[1.0.0-rc.8]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.8
 [1.0.0-rc.7]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.7
 [1.0.0-rc.6]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.6
 [1.0.0-rc.5]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.5

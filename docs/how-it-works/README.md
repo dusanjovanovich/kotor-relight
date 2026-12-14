@@ -67,8 +67,8 @@ in [CHANGELOG.md](../../CHANGELOG.md)). Nothing has been published yet.
 | 1.0.0-rc.2 | A way out of every state, the experimental save fix (observe, then on), the line-breaker guard, `relight run`, Windows' crash record | the save fix not yet tried in the game |
 | 1.0.0-rc.3 to rc.5 | Fixes from a hardening review, a new start screen, and fixes for what the first PC test found | rc.5 is the version of the second PC test |
 | 1.0.0-rc.6 | Refusal of an elevated run, old compatibility modes taken off the exe, two more doctor checks, hardening | built |
-| 1.0.0-rc.7 (coming) | A crash guard and `verify` that see a crash the game's runtime turns into a normal close; fixes for the two crash causes of the second PC test; `--graphics-fix auto`; four more widescreen sizes | built; not yet tried in the game |
-| 1.0.0-rc.8 (coming) | Relight's workaround for Intel's OpenGL driver: the graphics fix's programs handed over with a zero byte at the end (the fix still off by default on Intel Arc, `--graphics-fix on` to try it); self-test 5 | not yet tried in the game |
+| 1.0.0-rc.7 (built, superseded by rc.8 before its PC test) | A crash guard and `verify` that see a crash the game's runtime turns into a normal close; fixes for the two crash causes of the second PC test; `--graphics-fix auto`; four more widescreen sizes | built; not yet tried in the game |
+| 1.0.0-rc.8 (built, PC test pending) | Relight's workaround for Intel's OpenGL driver: the graphics fix's programs handed over with a zero byte at the end (the fix still off by default on Intel Arc, `--graphics-fix on` to try it); self-test 5 | not yet tried in the game |
 
 The HUD, sharp fonts, full-size movies and other sizes are not in version 1.
 

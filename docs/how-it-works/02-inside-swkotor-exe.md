@@ -221,7 +221,7 @@ reached the start gate, its four crash guards found their expected bytes and wen
 and the graphics fix loaded with all 28 of its hooks; every such start then crashed. The crash dumps showed
 why: without widescreen the crash guards had gone in while Steam was still unpacking the code (chapter 3), and
 with the graphics fix on, Intel's OpenGL driver crashed inside it (chapter 6). Fixes for both are in
-1.0.0-rc.7, waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 ## How we know
 

@@ -8,7 +8,7 @@ reached**; the file's headers and import table were read there too (chapter 2). 
 Relight's changes applied crashed, with widescreen and without. The starts without widescreen crashed because
 of this chapter's subject: the loader wrote to the code while Steam was still unpacking it
 ([below](#what-the-crash-dumps-showed-about-the-unpacking)). The widescreen starts crashed in Intel's
-graphics driver (chapter 6). Fixes for both are in 1.0.0-rc.7, waiting for the PC test
+graphics driver (chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test
 ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 The Steam copy of `swkotor.exe` is not the plain program. It is the program inside a protective shell. This

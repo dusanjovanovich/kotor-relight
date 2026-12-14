@@ -8,7 +8,7 @@ PC; the native side is built, inspected and unit-tested in its portable parts. V
 tried on a real PC (2026-12-13): the loader ran in the real game, and install, verify and restore worked on
 Windows; but every start with Relight's changes applied crashed, with widescreen and without. The crash
 dumps showed two causes (the crash guards written while Steam was still unpacking the code; Intel's OpenGL
-driver crashing inside the graphics fix); fixes for both are in 1.0.0-rc.7, waiting for the PC test
+driver crashing inside the graphics fix); fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test
 ([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The other Windows adapters (event logs, the process
 token) are not yet known to have run.
 

@@ -2,7 +2,7 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-Status, 2026-12-14: this guide describes version 1.0.0-rc.7 **as built**. The tool is checked by
+Status, 2026-12-14: this guide describes version 1.0.0-rc.8 **as built**. The tool is checked by
 unit tests on a simulated PC. Version 1.0.0-rc.5 ran on one real PC: install, verify and restore
 worked, and the loader ran inside the game, but every start with its changes applied crashed
 ([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The

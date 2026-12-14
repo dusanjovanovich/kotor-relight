@@ -9,7 +9,7 @@ original bytes in the real game and went in (`memfix applied 4/4`), but every st
 applied crashed, with widescreen and without. The crash dumps showed two causes. Without widescreen, the crash
 guards went in while Steam was still unpacking the game's code, and the loader then made those pages
 read-only under Steam's feet (chapter 3; the rules below now prevent it). With the graphics fix on, Intel's
-OpenGL driver crashed inside it (chapter 6). Fixes for both are in 1.0.0-rc.7, waiting for the PC test
+OpenGL driver crashed inside it (chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test
 ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The interface scaler,
 the line-breaker guard and the save fix have **not yet been tried in the game**.
 
