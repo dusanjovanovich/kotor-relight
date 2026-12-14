@@ -73,6 +73,10 @@ their tags are never pushed.
   (before, `eng/sign.ps1` ran it through `Invoke-Expression` inside the attested build). Nothing
   is signed in version 1, so no release changes.
 - CI keeps the zips it packs as an artifact only for pushes to main, never for a pull request.
+- A tracked pre-push guard for contributors' clones, `eng/hooks/pre-push`, turned on with
+  `pwsh eng/install-hooks.ps1`: it refuses a push that would send a path on the internal list, an
+  author, committer or tagger address that is not a GitHub noreply one, or a tag other than a
+  release tag `vX.Y.Z`.
 
 ### Fixed
 
