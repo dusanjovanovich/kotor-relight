@@ -287,6 +287,13 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         var preexisting = existing?.Preexisting ?? [.. GameFiles.RuntimeFiles.Concat(["logs"]).Where(f => Exists(reader.InGame(game, f)))];
         var journal = new Journal(Journal.SchemaFor(ops), toolVersion, game, state.Exe.Sha256!, existing?.Phase ?? JournalPhase.Installing, original, existing?.SavesBackup, preexisting, ops, existing?.IniBackupSha256);
+        // The record is checked as it will be read back before anything is written: a record Relight itself would
+        // call damaged must never be the only way back (final M5e reviews: safety M1).
+        if (journals.Problem(journal) is { } problem)
+        {
+            return Refused([$"Relight would write a record of this install that it could not read back ({problem}). Nothing was changed. Please report this as a bug ('relight report' collects what is needed)."]);
+        }
+
         var steps = new List<PlanStep>();
         if (existing is null)
         {
@@ -648,9 +655,16 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             text.Add(TakeOff(earlier.Key!));
         }
 
-        foreach (var word in Doctor.CompatibilityLayers.Tokens(current, GameFiles.IsCompatibilityMode))
+        // Each word once, whatever its letters: Windows reads "winxpsp3" as WINXPSP3, and a hand edit can leave a word
+        // twice. One change takes every copy off, so the record holds nothing it would not believe (final M5e F1).
+        foreach (var word in Doctor.CompatibilityLayers.Tokens(current, GameFiles.IsCompatibilityMode).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
         {
-            var rest = current!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => !string.Equals(t, word, StringComparison.Ordinal)).ToList();
+            if (!StateReader.HasToken(current, word))
+            {
+                continue;
+            }
+
+            var rest = current!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => !string.Equals(t, word, StringComparison.OrdinalIgnoreCase)).ToList();
             var after = rest.All(t => t == "~") ? string.Empty : string.Join(' ', rest);
             ops.Add(new JournalOp(OpKind.RegistryTokenRemoved, name, current, after, null, word));
             text.Add(TakeOff(word));

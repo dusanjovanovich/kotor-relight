@@ -279,9 +279,29 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
         return aside;
     }
 
-    /// <summary>Writes the journal (to a temporary file first, then swapped in).</summary>
+    /// <summary>Why a record could not be read back as it stands, or null when it could (final M5e reviews: safety M1).</summary>
+    public string? Problem(Journal journal)
+    {
+        try
+        {
+            Validate(journal, journal.GamePath);
+            return null;
+        }
+        catch (InvalidDataException e)
+        {
+            return e.Message;
+        }
+        catch (ArgumentException e)
+        {
+            return e.Message;
+        }
+    }
+
+    /// <summary>Writes the journal (to a temporary file first, then swapped in). One it would not read back is never written.</summary>
+    /// <exception cref="InvalidDataException">The record would not be believed when read back.</exception>
     public void Write(Journal journal)
     {
+        Validate(journal, journal.GamePath);
         var json = JsonSerializer.Serialize(journal, JournalJsonContext.Default.Journal);
         AtomicFile.Write(files, PathFor(journal.GamePath), Encoding.UTF8.GetBytes(json));
     }

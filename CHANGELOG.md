@@ -85,6 +85,11 @@ steps; their tags are never pushed.
 
 ### Fixed
 
+- A compatibility mode written twice in the exe's flags, or in other letters
+  (`~ WINXPSP3 WINXPSP3`, `~ WINXPSP3 winxpsp3`), is taken off in one step and put back exactly.
+  Before, `install` ended with exit 70, or wrote a record that every later command called
+  damaged. A record is now checked as it will be read back before it is written: an install
+  whose record would not be believed is refused, with nothing changed.
 - `relight report` reads only the last 4 MB of a long log (a graphics fix log of hundreds of
   megabytes could end it with exit 70, out of memory), and a cut file starts at a line.
 - Two Relight commands in quick succession with a scanner holding the first one's lock file no

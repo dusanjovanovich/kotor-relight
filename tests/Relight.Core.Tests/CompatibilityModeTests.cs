@@ -50,6 +50,49 @@ public class CompatibilityModeTests
         }
     }
 
+    [Theory]
+    [InlineData("~ WINXPSP3 WINXPSP3", "~ HIGHDPIAWARE")]
+    [InlineData("~ WINXPSP3 winxpsp3", "~ HIGHDPIAWARE")]
+    [InlineData("~ WINXPSP3 WINXPSP3 HIGHDPIAWARE", "~ HIGHDPIAWARE")]
+    [InlineData("~ winxpsp3 RUNASADMIN WinXpSp3", "~ RUNASADMIN HIGHDPIAWARE")]
+    public void A_mode_written_twice_or_in_another_case_is_taken_off_once_and_put_back_exactly(string before, string installed)
+    {
+        // A hand edit or another tool can leave the same word twice, or in other letters; Windows reads it either way
+        // (final M5e reviews: differential F1, safety M1).
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = before });
+        var pristine = game.Snapshot();
+        var rig = game.Rig();
+
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal(installed, Flags(game));
+        var journal = rig.Journals.Read(game.GameFolder)!; // the record it wrote is one it believes
+        Assert.Single(journal.Ops, o => o.Kind == OpKind.RegistryTokenRemoved);
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(before, Flags(game));
+        Assert.Equal(pristine, game.Snapshot());
+    }
+
+    [Fact]
+    public void A_plan_whose_record_could_not_be_read_back_is_refused_and_nothing_is_written()
+    {
+        // A planner fault stands in here as a record store that knows the exe by another name: the registry change
+        // the plan records is then not one the store believes. Install must refuse, not write a record nothing reads.
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ WINXPSP3" });
+        var rig = game.Rig();
+        var store = new JournalStore(game.Files, game.Environment, new FakeProfiles(game.Profiles.Profile with { ExeName = "other.exe" }));
+        var planner = new InstallPlanner(game.Files, game.Registry, game.Payload, store, rig.Reader, game.Profiles);
+        var pristine = game.Snapshot();
+
+        var plan = planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+
+        Assert.Null(plan.Journal);
+        Assert.Contains(plan.Refusals, r => r.Contains("could not read back", StringComparison.Ordinal));
+        Assert.Equal(pristine, game.Snapshot());
+        Assert.Throws<InvalidDataException>(() => store.Write(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t").Journal!));
+        Assert.DoesNotContain(game.Files.AllFiles, f => f.EndsWith("journal.json", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Without_an_old_mode_the_record_stays_in_the_first_format_and_names_none()
     {

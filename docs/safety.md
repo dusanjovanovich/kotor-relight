@@ -81,7 +81,9 @@ another folder, or any file that is not one of Relight's own, is rejected; so is
 entry, a fingerprint that is not a SHA-256, or an ini change outside `swkotor.ini` or with a line
 break, `]` or `=` in a section or key name, a registry change for any value but the one named
 after the game's exe, or a removed compatibility mode that is not an old
-compatibility mode, was not in the value it was taken from, or is still in the value Relight left. A file is put back as the game's own video library only
+compatibility mode, was not in the value it was taken from, or is still in the value Relight left. The same check
+runs on a record before it is written: an install whose record would not be believed is refused,
+with nothing changed. A file is put back as the game's own video library only
 if it has the recorded fingerprint and is a library with its own code, never Relight's loader. The
 backup of `swkotor.ini` is put back by `restore` only if it has the fingerprint recorded with it,
 and a read-only flag the user set on the file stays set.
@@ -90,7 +92,8 @@ and a read-only flag the user set on the file stays set.
 (and the two tests beside it), `Install_then_uninstall_leaves_the_pc_byte_identical`,
 `A_setting_the_user_changed_after_install_is_left_alone`,
 `A_crash_at_any_moment_of_an_update_can_still_be_undone_exactly`,
-`A_journal_that_names_anything_but_relights_own_files_is_not_believed`, `RealDiskTests`;
+`A_journal_that_names_anything_but_relights_own_files_is_not_believed`,
+`CompatibilityModeTests.A_plan_whose_record_could_not_be_read_back_is_refused_and_nothing_is_written`, `RealDiskTests`;
 `UndoPropertyTests` (install then restore returns the exact starting PC on 300 seeded random
 cases, half of them with the install cut off at a random step).
 
