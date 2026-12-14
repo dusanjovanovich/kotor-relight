@@ -296,8 +296,12 @@ and start the game again a few seconds later. Ctrl+C
 stops the waiting, never the game. It recognises the game by the path of its exe, so another copy
 of the game that happens to run does not count. It refuses (exit code 3) when Relight is not
 installed or not in order, when the game is already running, and on anything but Windows. If
-Windows cannot start the game, it says so (exit code 1). After the game has closed, its exit
-code is verify's.
+Windows cannot start the game, it says so (exit code 1). While it waits, it holds the game's
+process (reading only), so it can say afterwards how long the game ran and with which exit code.
+A game that ended within 15 seconds did not get past its opening: `run` says "The game ended after
+N s (exit code ...): a failed start.", shows Windows' crash record of that very process when there
+is one, asks you to run `relight report` before the next start, and exits with 1. After a game
+that ran longer, its exit code is verify's.
 
 Run from an elevated terminal ("Run as administrator"), `run --resolution` is refused like
 `install`; a plain `run` changes nothing and goes ahead, but warns that a game it starts directly

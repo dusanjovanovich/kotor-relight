@@ -236,6 +236,9 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 | `summary` | string | One line for people |
 | `resolution` | object or null | With `--resolution`: the size change as [install](#install-uninstall-restore) reports it (`nothing-to-do` when that size was already set up); `null` without `--resolution` |
 | `verify` | object or null | After the game was closed: what [verify](#doctor-and-verify) found; `null` otherwise |
+| `seconds` | number or null | How long the game's process lived, in seconds with one decimal; `null` when Windows did not let Relight hold the process, or it was not waited for. Added in M5f |
+| `exitCode` | string or null | The process's exit code as Windows gave it: `"0"`, `"3"`, or Windows' own codes in hex (`"0xC0000005"`); `null` when unknown. Added in M5f |
+| `crash` | string or null | For `ended-early`: Windows' crash record of that process, in words (module, offset, code); `null` when there is none. Added in M5f |
 
 | `outcome` | Exit code | Meaning |
 |---|---|---|
@@ -245,6 +248,7 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 | `started` | 0 | `--no-wait`: the game was started |
 | `not-seen` | 1 | The game did not appear within three minutes |
 | `stopped-waiting` | 130 | Ctrl+C while waiting; the game was left alone |
+| `ended-early` | 1 | The game ended within 15 seconds of its process's start: a failed start, whatever verify says. Added in M5f |
 | `closed` | 0 or 1 | The game was closed; the exit code is verify's |
 
 ## `about`

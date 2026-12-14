@@ -110,8 +110,143 @@ public sealed partial class WindowsProcessToken : IProcessToken
 }
 
 /// <summary>The real process list.</summary>
-public sealed class WindowsProcessInspector : IProcessInspector
+public sealed partial class WindowsProcessInspector : IProcessInspector
 {
+    private const uint Synchronize = 0x0010_0000;
+    private const uint QueryLimitedInformation = 0x1000;
+
+    /// <inheritdoc />
+    public IWatchedProcess? Watch(string processName, string exePath)
+    {
+        var held = new List<WatchedProcess>();
+        WatchedProcess? newest = null;
+        var processes = Process.GetProcessesByName(processName);
+        try
+        {
+            foreach (var process in processes)
+            {
+#pragma warning disable CA2000 // Each one goes into the list; every one but the newest is disposed in finally, the newest by the caller.
+                if (WatchedProcess.Open(process.Id, exePath) is { } one)
+#pragma warning restore CA2000
+                {
+                    held.Add(one);
+                }
+            }
+
+            newest = held.OrderByDescending(p => p.Started).FirstOrDefault();
+            return newest;
+        }
+        finally
+        {
+            foreach (var other in held.Where(p => !ReferenceEquals(p, newest)))
+            {
+                other.Dispose();
+            }
+
+            foreach (var process in processes)
+            {
+                process.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// A handle with the least rights that still tell the start, the end and the exit code (SYNCHRONIZE and
+    /// PROCESS_QUERY_LIMITED_INFORMATION). Kept open, Windows keeps those readable after the process has ended.
+    /// </summary>
+    private sealed class WatchedProcess : IWatchedProcess
+    {
+        private IntPtr handle;
+
+        private WatchedProcess(int id, IntPtr handle, DateTimeOffset started)
+        {
+            Id = id;
+            this.handle = handle;
+            Started = started;
+        }
+
+        public int Id { get; }
+
+        public DateTimeOffset Started { get; }
+
+        /// <summary>The process, when it runs from this exe and may be held; null otherwise.</summary>
+        public static WatchedProcess? Open(int id, string exePath)
+        {
+            try
+            {
+                var handle = OpenProcess(Synchronize | QueryLimitedInformation, false, (uint)id);
+                if (handle == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                var name = new char[1024];
+                var length = name.Length;
+                if (!QueryFullProcessImageNameW(handle, 0, name, ref length)
+                    || !string.Equals(Path.GetFullPath(new string(name, 0, length)), Path.GetFullPath(exePath), StringComparison.OrdinalIgnoreCase)
+                    || !GetProcessTimes(handle, out var created, out _, out _, out _))
+                {
+                    CloseHandle(handle);
+                    return null;
+                }
+
+                return new WatchedProcess(id, handle, DateTimeOffset.FromFileTime(created).ToUniversalTime());
+            }
+            catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException or MarshalDirectiveException or ArgumentException or IOException)
+            {
+                return null;
+            }
+        }
+
+        public ProcessEnd? Ending()
+        {
+            const uint Signalled = 0;
+            if (handle == IntPtr.Zero || WaitForSingleObject(handle, 0) != Signalled || !GetProcessTimes(handle, out _, out var ended, out _, out _))
+            {
+                return null;
+            }
+
+            return new ProcessEnd(DateTimeOffset.FromFileTime(ended).ToUniversalTime(), GetExitCodeProcess(handle, out var code) ? code : null);
+        }
+
+        public void Dispose()
+        {
+            if (handle != IntPtr.Zero)
+            {
+                CloseHandle(handle);
+                handle = IntPtr.Zero;
+            }
+        }
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial IntPtr OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool QueryFullProcessImageNameW(IntPtr process, uint flags, [Out] char[] name, ref int size);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(IntPtr handle);
+
     /// <inheritdoc />
     public bool IsRunningFrom(string processName, string exePath)
     {

@@ -1041,6 +1041,20 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_crash_in_a_module_windows_could_not_name_is_said_so_honestly()
+    {
+        // Event 1000 says "unknown" when the address was in no module it could name (M5f: 0x10020d52, 0.94 s in).
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), false, "unknown", "c0000005") { Offset = "0x10020d52" });
+
+        var result = await CliRunner.Run(game, ["verify", "--json"]);
+
+        Assert.Contains("crashed in a module Windows could not name (often code loaded or made at run time) at 0x10020d52, code c0000005", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("neither Relight's nor the game's", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice()
     {
         var game = FakeGame.Create();
@@ -1088,6 +1102,109 @@ public class BehaviourTests
         Assert.Contains("The game has been closed", result.Out, StringComparison.Ordinal);
         Assert.Contains("crash guards applied", result.Out, StringComparison.Ordinal);
         Assert.Equal(8 + 9, waits); // seen gone at the eighth look, then nine more looks to be sure (H-C33)
+    }
+
+    [Fact]
+    public async Task Run_reports_a_game_that_ended_within_seconds_as_a_failed_start_with_windows_crash_record()
+    {
+        // M5f: rc.5's "run" said "The game has been closed" for a game that died 0.94 s after it was created.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var started = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var process = new FakeWatchedProcess(4242, started);
+        game.Processes.Game = process;
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddHours(-2), false, "other.dll", "c0000005") { ProcessId = 99 }); // an earlier start
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            waits++;
+            if (waits == 2)
+            {
+                game.Processes.Running.Add("swkotor");
+            }
+            else if (waits == 3)
+            {
+                process.Ended = new Relight.Core.Ports.ProcessEnd(started.AddMilliseconds(940), 0xC0000005);
+                game.Processes.Running.Clear();
+                game.Add("relight/relight.log", "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n\r\nexit t=930\r\n");
+                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), false, "unknown", "c0000005") { ProcessId = 4242, Offset = "0x10020d52" });
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("The game ended after 0.9 s (exit code 0xC0000005): a failed start.", result.Out, StringComparison.Ordinal);
+        Assert.Contains("Windows recorded a crash of this start", result.Out, StringComparison.Ordinal);
+        Assert.Contains("a module Windows could not name", result.Out, StringComparison.Ordinal);
+        Assert.Contains("0x10020d52", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("other.dll", result.Out, StringComparison.Ordinal);
+        Assert.Contains("relight report", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("The game has been closed", result.Out, StringComparison.Ordinal);
+        Assert.True(process.Disposed);
+    }
+
+    [Fact]
+    public async Task Run_as_json_names_a_start_that_ended_early_with_its_lifetime_and_exit_code()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var started = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var process = new FakeWatchedProcess(7, started);
+        game.Processes.Game = process;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        game.OnWait = () =>
+        {
+            process.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(3.5), 3);
+            game.Processes.Running.Clear();
+        };
+
+        var result = await CliRunner.Run(game, ["run", "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        using var json = JsonDocument.Parse(result.Out);
+        var run = json.RootElement.GetProperty("result");
+        Assert.Equal("ended-early", run.GetProperty("outcome").GetString());
+        Assert.Equal(3.5, run.GetProperty("seconds").GetDouble());
+        Assert.Equal("3", run.GetProperty("exitCode").GetString());
+        Assert.Equal(JsonValueKind.Null, run.GetProperty("crash").ValueKind);
+    }
+
+    [Fact]
+    public async Task Run_says_how_long_the_game_ran_and_a_short_first_process_of_steams_wrapper_is_no_failed_start()
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var started = DateTimeOffset.UtcNow.AddHours(-1);
+        var wrapper = new FakeWatchedProcess(1, started);
+        var real = new FakeWatchedProcess(2, started.AddSeconds(3));
+        game.Processes.Game = wrapper;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            waits++;
+            if (waits == 1)
+            {
+                wrapper.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(1), 0); // Steam's wrapper ends the first process...
+                game.Processes.Game = real;                                                  // ...and starts the game again
+            }
+            else if (waits == 4)
+            {
+                real.Ended = new Relight.Core.Ports.ProcessEnd(real.Started.AddMinutes(25), 0);
+                game.Add("relight/relight.log", GoodLog);
+                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Processes.Running.Clear();
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("The game has been closed (it ran 25 min).", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("ended after", result.Out, StringComparison.Ordinal);
+        Assert.True(wrapper.Disposed);
+        Assert.True(real.Disposed);
     }
 
     [Fact]

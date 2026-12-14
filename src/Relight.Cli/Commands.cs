@@ -7,6 +7,7 @@ using Relight.Core;
 using Relight.Core.Changes;
 using Relight.Core.Doctor;
 using Relight.Core.Games;
+using Relight.Core.Ports;
 using Relight.Core.Reports;
 using Relight.Infrastructure;
 
@@ -294,11 +295,16 @@ public static partial class RelightApp
             var asJson = parsed.GetValue(json);
             var screen = Screen.For(asJson ? host.Error : host.Out, host, parsed.GetValue(noColor));
             ChangeReport? sized = null;
-            int Ended(ExitCode code, string outcome, string summary, DoctorReport? verified = null)
+            int Ended(ExitCode code, string outcome, string summary, DoctorReport? verified = null, GameLifetime? lived = null)
             {
                 if (asJson)
                 {
-                    JsonOutput.Write(host.Out, host.Version, "run", new RunReport(outcome, summary, sized, verified));
+                    JsonOutput.Write(host.Out, host.Version, "run", new RunReport(outcome, summary, sized, verified)
+                    {
+                        Seconds = lived is null ? null : Math.Round(lived.Lived.TotalSeconds, 1),
+                        ExitCode = lived?.ExitCodeText,
+                        Crash = lived?.Crash is { } crash ? GameLifetime.Describe(crash, host.Profiles.Profile.ExeName) : null,
+                    });
                 }
 
                 return (int)code;
@@ -413,6 +419,7 @@ public static partial class RelightApp
             }
 
             screen.Line("Waiting for the game to appear, then for you to close it. Ctrl+C stops the waiting, not the game.");
+            IWatchedProcess? watched = null;
             try
             {
                 // A cold Steam takes its time, and may first show a window of its own.
@@ -433,12 +440,32 @@ public static partial class RelightApp
                     return Ended(ExitCode.Failure, "not-seen", NotSeen);
                 }
 
+                // Held, so that its start, end and exit code can be read once it has gone (M5f).
+                watched = host.Processes.Watch(process, exePath);
+
                 // Closed means gone for ten looks in a row: Steam's wrapper may end the first process
-                // and start the game again a few seconds later (H-C33).
+                // and start the game again a few seconds later (H-C33). The newest process is the one held.
                 const int SteadyPolls = 10;
                 for (var gone = 0; gone < SteadyPolls;)
                 {
-                    gone = host.Processes.IsRunningFrom(process, exePath) ? 0 : gone + 1;
+                    var running = host.Processes.IsRunningFrom(process, exePath);
+                    if (running && (watched is null || watched.Ending() is not null) && host.Processes.Watch(process, exePath) is { } newer)
+                    {
+                        if (watched is not null && newer.Id == watched.Id)
+                        {
+                            if (!ReferenceEquals(newer, watched))
+                            {
+                                newer.Dispose();
+                            }
+                        }
+                        else
+                        {
+                            watched?.Dispose();
+                            watched = newer;
+                        }
+                    }
+
+                    gone = running ? 0 : gone + 1;
                     if (gone < SteadyPolls)
                     {
                         await delay(TimeSpan.FromSeconds(1), host.Cancel);
@@ -447,11 +474,28 @@ public static partial class RelightApp
             }
             catch (OperationCanceledException)
             {
+                watched?.Dispose();
                 screen.Line("Stopped waiting. The game was left alone. Run 'relight verify' after you have closed it.");
                 return Ended(ExitCode.Cancelled, "stopped-waiting", "Stopped waiting; the game was left alone.");
             }
 
-            screen.Line("The game has been closed.");
+            var lifetime = GameLifetime.Of(watched, services.GetRequiredService<ICrashLog>(), exe);
+            watched?.Dispose();
+            var early = lifetime is { Early: true };
+            var closed = lifetime is null ? "The game has been closed." : early
+                ? $"The game ended after {lifetime.LivedText}{(lifetime.ExitCodeText is { } shown ? $" (exit code {shown})" : string.Empty)}: a failed start."
+                : $"The game has been closed (it ran {lifetime.LivedText}).";
+            screen.Line(closed);
+            if (early)
+            {
+                // It did not get past its opening: a crash, whatever the loader's log ends with (the game's C runtime
+                // turns a crash into an orderly close).
+                screen.Line(lifetime!.Crash is { } crash
+                    ? $"Windows recorded a crash of this start: in {GameLifetime.Describe(crash, exe)}."
+                    : "Windows has no crash record of it (yet, or none it lets Relight read).");
+                screen.Line("Run 'relight report' now and send the zip: it keeps the logs of this start, which the next start replaces.");
+            }
+
             screen.Line();
             var after = inspector.Inspect(parsed.GetValue(gameDir));
             var report = services.GetRequiredService<Verifier>().Verify(after);
@@ -460,8 +504,10 @@ public static partial class RelightApp
                 DoctorView.Render(screen, report, "Verify", "The install is whole.", "{0} thing(s) worth a look; nothing is broken.", "{0} problem(s) found.");
             }
 
-            log.LogInformation("run: verify healthy={Healthy}", report.Healthy);
-            return Ended(report.Healthy ? ExitCode.Ok : ExitCode.Failure, "closed", "The game has been closed.", report);
+            log.LogInformation("run: verify healthy={Healthy} early={Early}", report.Healthy, early);
+            return early
+                ? Ended(ExitCode.Failure, "ended-early", closed, report, lifetime)
+                : Ended(report.Healthy ? ExitCode.Ok : ExitCode.Failure, "closed", closed, report, lifetime);
         });
         return run;
     }

@@ -14,8 +14,9 @@ public static class WindowsEventMapping
 
     /// <summary>
     /// Event 1000 of "Application Error": the program, its version and stamp, the faulting module, its version and
-    /// stamp, the exception code, the offset. Null when it is about another program or too short. The code is written
-    /// as Windows prints it, lower case without "0x" (c0000374), the form verify compares.
+    /// stamp, the exception code, the offset, then (when there) the process number and the process's creation time
+    /// as a FILETIME, both in hex. Null when it is about another program or too short. The code is written as
+    /// Windows prints it, lower case without "0x" (c0000374), the form verify compares.
     /// </summary>
     public static CrashRecord? ApplicationError(IReadOnlyList<object?> values, DateTimeOffset when, string exeName)
     {
@@ -31,8 +32,27 @@ public static class WindowsEventMapping
             string text => text.Trim().ToLowerInvariant() is var lower && lower.StartsWith("0x", StringComparison.Ordinal) ? lower[2..] : text.Trim().ToLowerInvariant(),
             _ => "?",
         };
-        return new CrashRecord(when, false, values[3] as string ?? "?", code);
+        var created = values.Count > 9 ? Number(values[9]) : null;
+        return new CrashRecord(when, false, values[3] as string ?? "?", code)
+        {
+            Offset = values.Count > 7 && values[7] is { } offset ? Convert.ToString(offset, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty : string.Empty,
+            ProcessId = values.Count > 8 && Number(values[8]) is { } id and > 0 and <= int.MaxValue ? (int)id : null,
+            ProcessStarted = created is > 0 and < 0x7FFF_FFFF_FFFF_FFFF ? DateTimeOffset.FromFileTime((long)created.Value).ToUniversalTime() : null,
+        };
     }
+
+    /// <summary>A number as the event gives it: an integer, or text in hex ("0x1a2c") or decimal; null for anything else.</summary>
+    private static ulong? Number(object? value) => value switch
+    {
+        uint n => n,
+        int n when n >= 0 => (ulong)n,
+        ulong n => n,
+        long n when n >= 0 => (ulong)n,
+        string text when text.Trim() is var t && t.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            && ulong.TryParse(t[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var hex) => hex,
+        string text when ulong.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var plain) => plain,
+        _ => null,
+    };
 
     /// <summary>
     /// A code-integrity event (3033, 3077): "... (the program) attempted to load (a file) that did not meet the ...

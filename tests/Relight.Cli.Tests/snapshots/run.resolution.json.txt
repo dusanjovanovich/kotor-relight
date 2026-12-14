@@ -59,7 +59,10 @@
       ],
       "problems": []
     },
-    "verify": null
+    "verify": null,
+    "seconds": null,
+    "exitCode": null,
+    "crash": null
   }
 }
 

@@ -24,7 +24,38 @@ public class CrashRecordTests
 
         var record = WindowsEventMapping.ApplicationError(values, When, "SWKOTOR.EXE");
 
-        Assert.Equal(new CrashRecord(When, false, "ntdll.dll", expected), record);
+        Assert.Equal(new CrashRecord(When, false, "ntdll.dll", expected) { Offset = "0x000a1b2c" }, record);
+    }
+
+    [Fact]
+    public void An_application_error_gives_the_process_number_its_start_and_the_offset()
+    {
+        // Event 1000's ninth and tenth values: the process number and its creation time (a FILETIME), both in hex.
+        var created = new DateTimeOffset(2026, 12, 13, 11, 59, 58, TimeSpan.Zero);
+        object?[] values = ["swkotor.exe", "1.0.3.0", "3e8f5a2b", "igxe2lpgicd32.dll", "32.0.101.8991", "abcdef12", "c0000005", "0x000e10ed", "0x1a2c", "0x" + created.ToFileTime().ToString("x16", System.Globalization.CultureInfo.InvariantCulture), "C:\\Games\\swkotor.exe"];
+
+        var record = WindowsEventMapping.ApplicationError(values, When, "swkotor.exe")!;
+
+        Assert.Equal(0x1a2c, record.ProcessId);
+        Assert.Equal(created, record.ProcessStarted);
+        Assert.Equal("0x000e10ed", record.Offset);
+    }
+
+    [Fact]
+    public void A_crash_is_matched_to_a_start_by_process_number_by_start_or_by_time()
+    {
+        var started = When;
+        var ended = When.AddSeconds(3);
+        var bare = new CrashRecord(When.AddSeconds(4), false, "unknown", "c0000005");
+
+        Assert.True(bare.IsOf(null, started, ended));                                          // by time: after the start, soon after the end
+        Assert.False(bare.IsOf(null, started.AddMinutes(10), ended.AddMinutes(10)));          // before that start
+        Assert.False((bare with { When = ended.AddMinutes(3) }).IsOf(null, started, ended));  // long after its end
+        Assert.False((bare with { ProcessId = 7 }).IsOf(8, started, ended));                  // another process
+        Assert.True((bare with { ProcessId = 7 }).IsOf(7, started, ended));
+        Assert.True((bare with { ProcessStarted = started.AddSeconds(1) }).IsOf(null, started, ended));
+        Assert.False((bare with { ProcessId = 7, ProcessStarted = started.AddHours(-1) }).IsOf(7, started, ended)); // the number used again
+        Assert.False((bare with { Blocked = true }).IsOf(null, started, ended));
     }
 
     [Fact]

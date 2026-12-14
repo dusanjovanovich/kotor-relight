@@ -26,11 +26,21 @@ internal sealed record AboutInfo(string Version, bool DeveloperBuild, IReadOnlyL
 }
 
 /// <summary>What `relight run --json` prints.</summary>
-/// <param name="Outcome">refused, not-started, start-failed, started, not-seen, stopped-waiting or closed.</param>
+/// <param name="Outcome">refused, not-started, start-failed, started, not-seen, stopped-waiting, ended-early or closed.</param>
 /// <param name="Summary">One line for people.</param>
 /// <param name="Resolution">With --resolution: what came of switching the size first (as install reports it); null without.</param>
 /// <param name="Verify">After the game was closed: what verify found; null otherwise.</param>
-internal sealed record RunReport(string Outcome, string Summary, ChangeReport? Resolution, DoctorReport? Verify);
+internal sealed record RunReport(string Outcome, string Summary, ChangeReport? Resolution, DoctorReport? Verify)
+{
+    /// <summary>How long the game's process lived, in seconds (one decimal); null when Windows did not let Relight hold it.</summary>
+    public double? Seconds { get; init; }
+
+    /// <summary>Its exit code as Windows gave it ("0", "3", "0xC0000005"); null when unknown.</summary>
+    public string? ExitCode { get; init; }
+
+    /// <summary>For a start that ended early: Windows' crash record of it, in words; null when there is none.</summary>
+    public string? Crash { get; init; }
+}
 
 [JsonSourceGenerationOptions(
     WriteIndented = true,

@@ -89,6 +89,31 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         }
 
         var module = last.Module.ToLowerInvariant();
+        var heap = last.Code == "c0000374";
+        // The save fix as it was then: an install since the crash may have switched it (H-C26).
+        var before = installed is { } at && last.When < at;
+        var detail = $"On {when} the game crashed in {Place(last, exe)}, code {last.Code}{(heap ? ": Windows found its memory bookkeeping damaged" : string.Empty)}{(before ? ", before the current install" : string.Empty)}.{more}";
+        var advice = heap && state.Relight.SaveFix == 1 && !before
+            ? "The save fix is ON and this is the kind of damage a wrong save fix would do. Switch it off now ('relight install --save-fix off'), check your newest saves, and send 'relight report'."
+            : "Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; " + (module == GameFiles.Proxy ? "this one is in Relight's loader." : "to compare, 'relight uninstall' and try the same place again.");
+        return new CheckResult(id, title, CheckStatus.Warn, detail, advice);
+    }
+
+    /// <summary>
+    /// Where a crash happened, in words: the module and whose it is, and where in it when Windows says. Event 1000
+    /// names the module "unknown" when the address was in none it could name: code made at run time, or a module
+    /// already unloaded (M5f).
+    /// </summary>
+    public static string Place(CrashRecord record, string exe)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var at = record.Offset.Length > 0 ? " at " + record.Offset : string.Empty;
+        var module = record.Module.ToLowerInvariant();
+        if (module == CrashRecord.UnknownModule)
+        {
+            return "a module Windows could not name (often code loaded or made at run time)" + at;
+        }
+
         var whose = module == GameFiles.Proxy ? "Relight's loader"
             : module == GameFiles.Original ? "the game's own video library"
             : module.EndsWith(".asi", StringComparison.Ordinal) ? "the graphics fix (Synchro's file)"
@@ -96,14 +121,7 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
             : module.StartsWith("ig", StringComparison.Ordinal) || module.StartsWith("nvogl", StringComparison.Ordinal) || module.StartsWith("atio", StringComparison.Ordinal) || module.StartsWith("atig", StringComparison.Ordinal) ? "the graphics driver"
             : module is "ntdll.dll" or "kernelbase.dll" or "kernel32.dll" ? "Windows itself (the fault only surfaced there)"
             : "a file that is neither Relight's nor the game's";
-        var heap = last.Code == "c0000374";
-        // The save fix as it was then: an install since the crash may have switched it (H-C26).
-        var before = installed is { } at && last.When < at;
-        var detail = $"On {when} the game crashed in {last.Module} ({whose}), code {last.Code}{(heap ? ": Windows found its memory bookkeeping damaged" : string.Empty)}{(before ? ", before the current install" : string.Empty)}.{more}";
-        var advice = heap && state.Relight.SaveFix == 1 && !before
-            ? "The save fix is ON and this is the kind of damage a wrong save fix would do. Switch it off now ('relight install --save-fix off'), check your newest saves, and send 'relight report'."
-            : "Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; " + (module == GameFiles.Proxy ? "this one is in Relight's loader." : "to compare, 'relight uninstall' and try the same place again.");
-        return new CheckResult(id, title, CheckStatus.Warn, detail, advice);
+        return $"{record.Module} ({whose}){at}";
     }
 
     private DateTimeOffset? LastWrite(string path) =>

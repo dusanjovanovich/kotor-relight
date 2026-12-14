@@ -36,7 +36,41 @@ public sealed class FakeProcesses : IProcessInspector
 {
     public HashSet<string> Running { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The process <see cref="Watch"/> hands out while the game runs; null: it cannot be held, as for another user's.</summary>
+    public FakeWatchedProcess? Game { get; set; }
+
+    /// <summary>Every process a caller took hold of, in order.</summary>
+    public List<FakeWatchedProcess> Watched { get; } = [];
+
     public bool IsRunning(string processName) => Running.Contains(processName);
+
+    public IWatchedProcess? Watch(string processName, string exePath)
+    {
+        if (!Running.Contains(processName) || Game is null)
+        {
+            return null;
+        }
+
+        Watched.Add(Game);
+        return Game;
+    }
+}
+
+/// <summary>A held process whose start, end and exit code the test sets.</summary>
+public sealed class FakeWatchedProcess(int id, DateTimeOffset started) : IWatchedProcess
+{
+    public int Id { get; } = id;
+
+    public DateTimeOffset Started { get; } = started;
+
+    /// <summary>Set by the test when the process has ended.</summary>
+    public ProcessEnd? Ended { get; set; }
+
+    public bool Disposed { get; private set; }
+
+    public ProcessEnd? Ending() => Ended;
+
+    public void Dispose() => Disposed = true;
 }
 
 /// <summary>Relight's own process rights, as the test says: a token without elevation (UAC on, not elevated) unless told.</summary>

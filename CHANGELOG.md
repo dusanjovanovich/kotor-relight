@@ -18,6 +18,14 @@ steps; their tags are never pushed.
   (milliseconds since the loader was loaded); `verify` and install's crash-guard reset read the
   same rule, and a log of loader 5 or older keeps its old meaning. A close after ten seconds is
   still no strike. `native/LOADER.lock` is updated.
+- `run` no longer says "The game has been closed" for a game that died in its first second. It
+  holds the game's process while it waits (reading only) and says how long it ran; a game that
+  ended within 15 seconds is "a failed start" with its exit code, Windows' crash record of that
+  process (matched by process number and start), and the advice to run `relight report`; exit
+  code 1. `run --json` has the outcome `ended-early` and the fields `seconds`, `exitCode` and
+  `crash`.
+- `verify` words a crash in a module Windows could not name ("unknown" in its record) as such,
+  with the address, instead of "a file that is neither Relight's nor the game's".
 
 ## [1.0.0-rc.6] - 2026-12-14
 
