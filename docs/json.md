@@ -114,6 +114,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `wide` | string or null | The widescreen size this install was set up for, as `"1920x1200"`; `null` when off |
 | `interfaceScale` | number | The interface scale this install was set up for: 2 or 4; 0 when the scaler is off |
 | `saveFix` | number | The save fix as set up in `relight.cfg`: 0 off, 1 on, 2 observing |
+| `graphicsFix` | boolean | The graphics fix as set up in `relight.cfg` (`k1dc=1`); `false` when it is off or the file cannot be read. Added in M5f |
 | `notes` | array of strings | Things worth knowing that are not problems, such as `relight.cfg` edited by hand |
 
 `relight.lastRun` (read from `relight\relight.log` and `logs\K1DriverCompat.log` in the game folder):
@@ -186,14 +187,19 @@ Each check:
 | `detail` | string | What was found |
 | `advice` | string or null | What to do. Always present for `Warn` and `Fail` |
 
-The ids of `doctor`, in order: `platform`, `not-elevated`, `this-copy`, `game-found`, `exe-build`,
+The ids of `doctor` (19), in today's order: `platform`, `not-elevated`, `this-copy`, `game-found`, `exe-build`,
 `game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
-`settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`
-(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated`, `other-files` and `flawless-widescreen` in 1.0.0-rc.6; added
-checks, so `schemaVersion` stays `1`).
+`settings-file`, `game-path`, `virtualstore`, `screen`, `graphics-card`, `relight`, `last-run`
+(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated`, `other-files` and `flawless-widescreen` in 1.0.0-rc.6,
+`graphics-card` in M5f; added checks, so `schemaVersion` stays `1`). `graphics-card` names the graphics adapters and
+warns when the graphics fix is on with Intel Arc graphics and nothing else (Intel's current OpenGL driver crashes the
+game with it); it is `Skip` where the adapters cannot be read. Checks are added between releases, so the order is not
+fixed: go by `id`, not by position.
 
-The ids of `verify`, in order: `install`, then, only when an install record can be read,
-`files`, `payload`, `backups`, `exe`, `settings`, `last-run`, `windows-record`. The last one
+The ids of `verify`: `install`, then, only when an install record can be read,
+`files`, `payload`, `backups`, `exe`, `settings`, `graphics-card` (only when it warns, as in
+`doctor`; added in M5f), `last-run`, `windows-record`. Because a row can be there or not, the order
+is not fixed: go by `id`, not by position. The last one
 ("Windows crash record") is `Skip` when not on Windows, `Pass` when Windows recorded no crash of
 the game in seven days, `Warn` for a crash (naming the file and whose it is) and `Fail` when
 Windows refused to load Relight's loader or the graphics fix. A refusal of the loader older than
