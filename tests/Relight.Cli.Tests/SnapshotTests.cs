@@ -198,18 +198,53 @@ public class SnapshotTests
         + "layout 0x0A001000 mainmenu16x12\r\npanel 0x0A001000 0,0,800,600 controls=14 left: not 640x480\r\nfont fnt_d16x16b scaled\r\n"
         + "panel 0x0A002000 0,0,640,480 controls=37 scaled\r\npanel 0x0A003000 0,0,640,480 controls=12 scaled\r\nhealthy\r\n";
 
+    /// <summary>An install with the interface scaler as rc.8 made it (retired since rc.9), and a start of that loader.</summary>
     private static void ScaledInstalledAndPlayed(FakeGame game)
     {
-        game.Rig().Install(new Relight.Core.Changes.InstallOptions(Resolution: Relight.Core.Changes.ResolutionChoice.Native, Interface: Relight.Core.Changes.InterfaceChoice.Auto));
+        game.Rig().InstallWithRetiredScaling();
         game.Add("relight/relight.log", LoaderLogUi);
         game.Add("logs/K1DriverCompat.log", FixLog);
     }
 
     [Fact]
-    public Task Install_with_the_interface_enlarged_dry_run() => Check("install.ui.dry-run", null, ["install", "--resolution", "native", "--ui-scale", "auto", "--dry-run"]);
+    public Task Install_with_the_interface_enlarged_is_refused_as_retired() => Check("install.ui.retired", null, ["install", "--resolution", "native", "--ui-scale", "auto", "--dry-run"]);
 
     [Fact]
-    public Task Install_interface_without_widescreen_is_refused() => Check("install.ui.refused", null, ["install", "--ui-scale", "auto", "--yes"]);
+    public Task Install_over_an_install_with_the_interface_enlarged() => CheckAfter("install.ui.removed", ScaledInstalledAndPlayed, ["install", "--dry-run"]);
+
+    [Fact]
+    public Task Install_hud_pinned_without_widescreen_is_refused() => Check("install.hud.refused", null, ["install", "--hud", "pinned", "--yes"]);
+
+    [Fact]
+    public Task Install_widescreen_with_the_games_own_hud_dry_run() => Check("install.hud.original.dry-run", null, ["install", "--resolution", "native", "--hud", "original", "--dry-run"]);
+
+    private const string LoaderLogHud =
+        "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\nsavefix off\r\n"
+        + "applying hud\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\nhud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\nhealthy\r\n"
+        + "k1dc nul guard handed=1 calls=67 terminated=67 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n";
+
+    private static void HudInstalledAndPlayed(FakeGame game)
+    {
+        game.Rig().Install(new Relight.Core.Changes.InstallOptions(Resolution: Relight.Core.Changes.ResolutionChoice.Native));
+        game.Add("relight/relight.log", LoaderLogHud);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+    }
+
+    [Fact]
+    public Task Status_with_the_hud_pinned() => CheckAfter("status.hud", HudInstalledAndPlayed, ["status"]);
+
+    [Fact]
+    public Task Verify_with_the_hud_pinned() => CheckAfter("verify.hud", HudInstalledAndPlayed, ["verify"]);
+
+    [Fact]
+    public Task Verify_when_the_hud_was_not_pinned() => CheckAfter(
+        "verify.hud.not-pinned",
+        g =>
+        {
+            HudInstalledAndPlayed(g);
+            g.Add("relight/relight.log", LoaderLogHud.Replace("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\n", "hud not pinned: a control refused its new place\r\n", StringComparison.Ordinal));
+        },
+        ["verify"]);
 
     [Fact]
     public Task Status_with_the_interface_enlarged() => CheckAfter("status.ui", ScaledInstalledAndPlayed, ["status"]);

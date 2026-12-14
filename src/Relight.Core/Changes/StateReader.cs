@@ -164,7 +164,12 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
 
         // What is in effect is what the settings file says; the record only says what install wrote.
         var size = (config is null ? WideOf(journal) : config.Wide)?.ToString();
-        var scale = config?.InterfaceScale ?? 0;
+        var scale = GameFiles.InterfaceScalingRetired ? 0 : config?.InterfaceScale ?? 0;
+        if (config is not null && GameFiles.InterfaceScalingRetired && RetiredKeys.Any(config.Present.Contains) && !problems.Any(p => p.Contains("interface scaling is retired", StringComparison.Ordinal)))
+        {
+            notes.Add($"{GameFiles.Config.Replace('/', '\\')} still has the interface scaler's settings ({string.Join(", ", RetiredKeys.Where(config.Present.Contains))}). Interface scaling is retired in 1.0 and the loader ignores them; 'relight install' removes them.");
+        }
+
         if (config is { Enabled: false })
         {
             notes.Add("Relight is switched off in its settings file (enabled is not 1): the game starts as if Relight were not there. 'relight install' switches it back on.");
@@ -178,8 +183,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return (problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size, scale)
             : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder, size, scale)
             : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size, scale)) with
-        { Notes = notes, SaveFix = config?.SaveFix ?? 0, GraphicsFix = config?.GraphicsFix ?? false };
+        { Notes = notes, SaveFix = config?.SaveFix ?? 0, GraphicsFix = config?.GraphicsFix ?? false, Hud = config?.Hud ?? false };
     }
+
+    /// <summary>The settings of the retired interface scaler (ADR 0018): install removes them.</summary>
+    public static readonly IReadOnlyList<string> RetiredKeys = ["ui", "uifonts", "uirows"];
 
     /// <summary>The loader's settings file in the game folder as the loader will read it, or null if there is none.</summary>
     public LoaderConfig? ReadConfig(string gamePath)
@@ -196,7 +204,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return width is null || height is null ? null : ScreenSize.Parse($"{width}x{height}");
     }
 
-    /// <summary>The interface scale in effect according to the loader's settings file (2 or 4), or 0.</summary>
+    /// <summary>The interface scale the loader's settings file asks for (2 or 4), or 0. Dormant since 1.0.0-rc.9 (ADR 0018).</summary>
     public int ConfiguredScale(string gamePath) => ReadConfig(gamePath)?.InterfaceScale ?? 0;
 
     /// <summary>The size the game had before an install switched widescreen on, if the journal records one.</summary>
@@ -222,7 +230,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         var header = lines.Count > 0 ? lines[0] : string.Empty;
         var at = header.IndexOf(strikes, StringComparison.Ordinal);
         var count = at >= 0 && at + strikes.Length < header.Length && char.IsAsciiDigit(header[at + strikes.Length]) ? header[at + strikes.Length] - '0' : 0;
-        return new LoaderRun(
+        var run = new LoaderRun(
             true,
             lines.Any(l => l.StartsWith("k1dc loaded", StringComparison.Ordinal)),
             lines.Any(l => l.StartsWith("memfix applied ", StringComparison.Ordinal)),
@@ -238,6 +246,48 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             SaveFix = ReadSaveFix(lines),
             NulGuard = ReadNulGuard(lines),
         };
+        return run.Version >= 8 ? run with { Hud = ReadHud(lines) } : run;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^hud pinned ([!-~]{1,64}) ([0-9]{1,5})x([0-9]{1,5}) to ([0-9]{1,5})x([0-9]{1,5}): moved=([0-9]{1,9}) kept=([0-9]{1,9})$")]
+    private static partial System.Text.RegularExpressions.Regex HudPinned();
+
+    /// <summary>
+    /// Loader 8's HUD lines (1.0.0-rc.9): "hud pinned LAYOUT WxH to WxH: moved=N kept=M", "hud not pinned: REASON" or
+    /// "hud skipped: REASON" (the crash guard switched the pinning off), the newest of them winning (the HUD is built
+    /// again on area changes); "hud: no HUD layout seen" (written at "healthy" when the pinning went in but no HUD had
+    /// loaded yet); "hud off in relight.cfg" when switched off.
+    /// </summary>
+    private static HudRun? ReadHud(List<string> lines)
+    {
+        const string notPinned = "hud not pinned: ";
+        const string skipped = "hud skipped: ";
+        for (var i = lines.Count - 1; i >= 0; i--)
+        {
+            if (lines[i] == "hud: no HUD layout seen")
+            {
+                return new HudRun(false, null, null, null, 0, 0, HudRun.NoLayoutYet);
+            }
+
+            if (lines[i].StartsWith(skipped, StringComparison.Ordinal) && lines[i].Length > skipped.Length)
+            {
+                return new HudRun(false, null, null, null, 0, 0, lines[i][skipped.Length..]);
+            }
+
+            if (HudPinned().Match(lines[i]) is { Success: true } match)
+            {
+                string Group(int n) => match.Groups[n].Value;
+                static string Size(string width, string height) => int.Parse(width, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture) + "x" + int.Parse(height, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return new HudRun(true, Group(1), Size(Group(2), Group(3)), Size(Group(4), Group(5)), int.Parse(Group(6), System.Globalization.CultureInfo.InvariantCulture), int.Parse(Group(7), System.Globalization.CultureInfo.InvariantCulture), null);
+            }
+
+            if (lines[i].StartsWith(notPinned, StringComparison.Ordinal) && lines[i].Length > notPinned.Length)
+            {
+                return new HudRun(false, null, null, null, 0, 0, lines[i][notPinned.Length..]);
+            }
+        }
+
+        return lines.Contains("hud off in relight.cfg") ? new HudRun(false, null, null, null, 0, 0, "off in relight.cfg") : null;
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^k1dc nul guard handed=([0-9]{1,10}) calls=([0-9]{1,10}) terminated=([0-9]{1,10}) passed=([0-9]{1,10}) nomem=([0-9]{1,10}) missing=([0-9]{1,10})$")]

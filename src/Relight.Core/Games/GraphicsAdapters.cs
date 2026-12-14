@@ -86,9 +86,9 @@ public static class GraphicsAdapters
     public static GraphicsAdapter? IntelArc(IRegistryStore registry) => Read(registry).FirstOrDefault(a => a.IsIntelArc);
 
     /// <summary>
-    /// What '--graphics-fix auto' looks at: the Intel Arc adapter, and the AMD or NVIDIA card beside it if there is one
-    /// (a PC whose Intel processor has Arc graphics built in, with a separate Radeon or GeForce the screen is on). Only
-    /// Intel Arc on its own switches the graphics fix off.
+    /// The Intel Arc adapter, and the AMD or NVIDIA card beside it if there is one (a PC whose Intel processor has Arc
+    /// graphics built in, with a separate Radeon or GeForce the screen is on): what install's notes and doctor speak of.
+    /// Since 1.0.0-rc.9 it no longer switches the graphics fix off ('--graphics-fix auto' is on everywhere).
     /// </summary>
     public static (GraphicsAdapter? Arc, GraphicsAdapter? Other) ArcAndOther(IRegistryStore registry)
     {

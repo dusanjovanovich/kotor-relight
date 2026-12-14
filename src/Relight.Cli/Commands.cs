@@ -31,17 +31,20 @@ public static partial class RelightApp
         Command Changing(Command command) => kit.Changing(command);
 
         // Every part follows one rule: named = set it; not named = keep what is set up (on for a first install).
-        var graphicsFix = new Option<string?>("--graphics-fix") { Description = "The graphics fix for current drivers: 'auto' (on, but off where Intel Arc is the only graphics), 'on' (also on Intel Arc, with Relight's workaround for its driver) or 'off'. Not given: keep what is set up ('auto' for a first install).", HelpName = "auto|on|off" };
+        var graphicsFix = new Option<string?>("--graphics-fix") { Description = "The graphics fix for current drivers: 'auto' (on, on every graphics card; on Intel Arc with Relight's workaround for its driver), 'on' or 'off'. Not given: keep what is set up ('auto' for a first install).", HelpName = "auto|on|off" };
         CommandKit.OneOf(graphicsFix, "auto", "on", "off");
         var crashFixes = new Option<string?>("--crash-fixes") { Description = "The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).", HelpName = "on|off" };
         CommandKit.OneOf(crashFixes, "on", "off");
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "The same as --graphics-fix off." };
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "The same as --crash-fixes off." };
-        var uiScale = new Option<string?>("--ui-scale") { Description = "EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by the whole number that goes with the widescreen size (so it needs widescreen: --resolution now, or set up before); the HUD, popups and dialogue keep their size and look mismatched next to them. 'off' keeps the original size. Not given: keep what is set up.", HelpName = "auto|off" };
+        // Interface scaling is retired for 1.0 (ADR 0018): the option stays, 'auto' is refused, 'off' removes old settings.
+        var uiScale = new Option<string?>("--ui-scale") { Description = "RETIRED in 1.0: 'auto' is refused (it enlarged the text but not every screen, so labels vanished); 'off' removes the settings an earlier version wrote, as every install now does. On a 4K screen, --resolution 1920x1080 gives the interface the size it has on a 1080p screen.", HelpName = "auto|off" };
         CommandKit.OneOf(uiScale, "auto", "off");
+        var hud = new Option<string?>("--hud") { Description = "The game's HUD at widescreen: 'pinned' to the screen's edges at its original size, or 'original' (the game's own layout, in the top-left corner). Not given: keep what is set up ('pinned' with widescreen for a first install).", HelpName = "pinned|original" };
+        CommandKit.OneOf(hud, "pinned", "original");
         var saveFix = new Option<string?>("--save-fix") { Description = "EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.", HelpName = "observe|on|off" };
         CommandKit.OneOf(saveFix, "observe", "on", "off");
-        var install = Changing(new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { graphicsFix, crashFixes, withoutGraphics, withoutCrashFixes, resolution, uiScale, saveFix });
+        var install = Changing(new Command("install", "Install Relight into the game: shows the plan, asks, then makes the changes. Also repairs and updates.") { graphicsFix, crashFixes, withoutGraphics, withoutCrashFixes, resolution, hud, uiScale, saveFix });
         install.SetAction(parsed =>
         {
             if (ReadResolution(parsed.GetValue(resolution), host.Error) is not var (choice, size))
@@ -51,6 +54,13 @@ public static partial class RelightApp
 
             // The words were checked by the parser (CommandKit.OneOf), in any case.
             var interfaceChoice = CommandKit.Choice(parsed, uiScale) switch { "auto" => InterfaceChoice.Auto, "off" => InterfaceChoice.Off, _ => InterfaceChoice.Keep };
+            if (interfaceChoice == InterfaceChoice.Auto && GameFiles.InterfaceScalingRetired)
+            {
+                host.Error.WriteLine(GameFiles.UiScaleRetired);
+                return (int)ExitCode.Usage;
+            }
+
+            var hudChoice = CommandKit.Choice(parsed, hud) switch { "pinned" => HudChoice.Pinned, "original" => HudChoice.Original, _ => HudChoice.Keep };
             var graphicsWanted = CommandKit.Choice(parsed, graphicsFix);
             var crashWanted = CommandKit.Choice(parsed, crashFixes);
             static bool? Switch(string? named, bool without) => without ? false : named is null or "auto" ? null : named == "on";
@@ -60,7 +70,7 @@ public static partial class RelightApp
                 return (int)ExitCode.Usage;
             }
 
-            var options = new InstallOptions(Switch(graphicsWanted, parsed.GetValue(withoutGraphics)), Switch(crashWanted, parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice, CommandKit.Choice(parsed, saveFix) switch { "observe" => SaveFixChoice.Observe, "on" => SaveFixChoice.On, "off" => SaveFixChoice.Off, _ => SaveFixChoice.Keep }, GraphicsFixAuto: graphicsWanted == "auto");
+            var options = new InstallOptions(Switch(graphicsWanted, parsed.GetValue(withoutGraphics)), Switch(crashWanted, parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice, CommandKit.Choice(parsed, saveFix) switch { "observe" => SaveFixChoice.Observe, "on" => SaveFixChoice.On, "off" => SaveFixChoice.Off, _ => SaveFixChoice.Keep }, GraphicsFixAuto: graphicsWanted == "auto", Hud: hudChoice);
             InstallPlan? plan = null;
             Proposal Propose()
             {

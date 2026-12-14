@@ -380,11 +380,13 @@ public sealed class ScreenCheck : IDoctorCheck
 }
 
 /// <summary>
-/// Is the graphics fix on where it has crashed the game? On Intel Arc graphics, Intel's current OpenGL driver read past
-/// the graphics fix's shader programs and crashed a few seconds after start (M5f; docs/known-issues.md). Since loader 7
-/// (1.0.0-rc.8, M5g) Relight hands the driver NUL-terminated copies (the nul guard), so '--graphics-fix on' is meant to
-/// work there; the default stays off. With the fix on, a warning until the last start shows the guard at work: in,
-/// programs handed over terminated, and a good end. Shared by doctor and verify (verify shows it only as a warning).
+/// Is the graphics fix safe on this graphics card? On Intel Arc graphics, Intel's current OpenGL driver read past the
+/// graphics fix's shader programs and crashed a few seconds after start (M5f; docs/known-issues.md). Since loader 7
+/// (1.0.0-rc.8, M5g) Relight hands the driver NUL-terminated copies (the nul guard), which worked on the owner's Arc PC
+/// (rc.8 test), so since 1.0.0-rc.9 the fix is on by default there too. With the fix on: a pass once the last start
+/// shows the guard at work (in, programs handed over terminated, none passed on unterminated, a good end); a pass with
+/// a mild note before that; a warning only when the guard was not in or a start died. Shared by doctor and verify
+/// (verify shows it only as a warning).
 /// </summary>
 public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCheck
 {
@@ -413,7 +415,7 @@ public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCh
         var other = adapters.FirstOrDefault(a => a.IsAmdOrNvidia);
         if (arc is not null && other is not null)
         {
-            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"{other.Name}, with Intel Arc graphics ({arc.Name}) beside it: the graphics fix is meant for {other.Name}. Should the game run on the Intel Arc, Relight works around Intel's OpenGL driver bug (new, not yet tried on a real PC); if it still closes a few seconds after start, switch the fix off ('relight install --graphics-fix off').");
+            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"{other.Name}, with Intel Arc graphics ({arc.Name}) beside it: the graphics fix is meant for {other.Name}. Should the game run on the Intel Arc, Relight works around Intel's OpenGL driver bug (it worked on a real Arc PC); if it still closes a few seconds after start, switch the fix off ('relight install --graphics-fix off').");
         }
 
         if (arc is null)
@@ -421,9 +423,14 @@ public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCh
             return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, string.Join(", ", adapters.Select(a => a.Name).Distinct()) + ": nothing known against the graphics fix.");
         }
 
-        if (!state.RelightInstalled || !state.Relight.GraphicsFix)
+        if (!state.RelightInstalled)
         {
-            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}): the graphics fix is off here by default, as Intel's OpenGL driver crashes the game with it on its own. '--graphics-fix on' now switches it on with Relight's workaround for that driver (new, not yet tried on a real PC).");
+            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}): the graphics fix goes on with Relight's workaround for Intel's OpenGL driver (worked on a real Arc PC).");
+        }
+
+        if (!state.Relight.GraphicsFix)
+        {
+            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}) with the graphics fix off. '--graphics-fix auto' switches it on with Relight's workaround (worked on a real Arc PC).");
         }
 
         var run = state.Relight.LastRun;
@@ -435,8 +442,16 @@ public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCh
             return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}) with the graphics fix on: Relight's workaround for Intel's OpenGL driver was in at the last start ({guard.Terminated} program(s) handed over terminated) and the game ran on normally.");
         }
 
-        var notIn = run.NulGuard is { In: false, Problem: { } problem } ? $" At the last start the workaround was not in: {problem}." : string.Empty;
-        return new CheckResult(CheckId, CheckTitle, CheckStatus.Warn, $"Intel Arc graphics ({arc.Name}) with the graphics fix on: Relight works around Intel's OpenGL driver bug since 1.0.0-rc.8 (new, not yet tried on a real PC).{notIn}",
-            "If the game still closes within seconds of starting, 'relight install --graphics-fix auto' switches the fix off on this PC; the game then runs with its own, plainer drawing. 'relight report' collects the logs.");
+        // Not yet seen at work is no warning: the workaround worked on a real Arc PC. Only a guard that was not in, or a
+        // start that died, is.
+        var notIn = run.NulGuard is { In: false } ? $" At the last start the workaround was not in: {run.NulGuard.Problem ?? "no reason given"}." : null;
+        var died = run.DiedAfterApplying() && !state.GameRunning;
+        if (notIn is null && !died)
+        {
+            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}) with the graphics fix on, with Relight's workaround for Intel's OpenGL driver (it worked on a real Arc PC). The last start does not show it at work yet: play past the first half minute, then run 'relight doctor' again.");
+        }
+
+        return new CheckResult(CheckId, CheckTitle, CheckStatus.Warn, $"Intel Arc graphics ({arc.Name}) with the graphics fix on, with Relight's workaround for Intel's OpenGL driver.{notIn ?? " The last start did not finish."}",
+            "If the game closes within seconds of starting, 'relight install --graphics-fix off' switches the fix off on this PC; the game then runs with its own, plainer drawing. 'relight report' collects the logs.");
     }
 }

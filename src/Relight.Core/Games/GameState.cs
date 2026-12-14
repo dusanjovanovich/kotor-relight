@@ -108,7 +108,8 @@ public enum RelightStatus
 /// <param name="Strikes">How many starts in a row began applying and did not report a good end (the crash guard's count).</param>
 /// <param name="Wide">The size the loader made the game accept, as "1920x1200"; null if it did not.</param>
 /// <param name="GateReached">True when the loader got in before the game's own code ran.</param>
-/// <param name="Interface">What the loader said about the interface scaler; null when the log has nothing on it.</param>
+/// <param name="Interface">What the loader said about the interface scaler; null when the log has nothing on it. Dormant since
+/// 1.0.0-rc.9 (interface scaling retired, ADR 0018): only an older loader's log has it; kept for a later scaling milestone.</param>
 public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false, InterfaceRun? Interface = null)
 {
     /// <summary>The loader's own format number from the first line of its log ("relight-loader 4"); 0 if unknown.</summary>
@@ -122,6 +123,15 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// text from the graphics fix (M5g); null when the log has no "k1dc nul guard" line about it.
     /// </summary>
     public NulGuardRun? NulGuard { get; init; }
+
+    /// <summary>
+    /// What loader 8 said about pinning the game's HUD to the screen's edges (1.0.0-rc.9): the last "hud pinned" or
+    /// "hud not pinned" line wins; null when the log says nothing about the HUD (and always for an older loader's log).
+    /// </summary>
+    public HudRun? Hud { get; init; }
+
+    /// <summary>How many "hud control" lines (one per element the loader moved, capped) the log has. A method, so it is not part of status --json.</summary>
+    public int HudControlLines() => Version >= 8 ? Lines.Count(l => l.StartsWith("hud control ", StringComparison.Ordinal)) : 0;
 
     /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
@@ -244,7 +254,26 @@ public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Fre
 /// <param name="Missing">Calls with no driver function to pass them to.</param>
 public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Calls, uint Terminated, uint Passed, uint NoMem, uint Missing);
 
-/// <summary>The interface scaler at the last start of the game.</summary>
+/// <summary>
+/// The game's HUD at the last start (loader 8): pinned to the screen's edges at its original size, or why not.
+/// </summary>
+/// <param name="Pinned">The loader pinned it ("hud pinned ...").</param>
+/// <param name="Layout">The HUD layout that was pinned ("mipc28x6"); null when not pinned.</param>
+/// <param name="Base">The layout's own size ("800x600"); null when not pinned.</param>
+/// <param name="Screen">The size it was pinned to ("1920x1080"); null when not pinned.</param>
+/// <param name="Moved">Elements moved to the right or bottom edge.</param>
+/// <param name="Kept">Elements left where they were (top left).</param>
+/// <param name="Problem">Why it was not pinned, in the loader's words ("off in relight.cfg" for hud off); null when pinned.</param>
+public sealed record HudRun(bool Pinned, string? Layout, string? Base, string? Screen, int Moved, int Kept, string? Problem)
+{
+    /// <summary>The <see cref="Problem"/> of a start whose pinning went in but that loaded no HUD before "healthy": no trouble.</summary>
+    public const string NoLayoutYet = "no HUD layout seen yet";
+}
+
+/// <summary>
+/// The interface scaler at the last start of the game. Dormant since 1.0.0-rc.9 (interface scaling retired, ADR 0018):
+/// the loader no longer applies it, so only an older loader's log fills this; kept for a later scaling milestone.
+/// </summary>
 /// <param name="Scale">The scale that went in (2 or 4), or 0 if it did not.</param>
 /// <param name="Fonts">Text was scaled too.</param>
 /// <param name="Rows">Row heights were scaled too.</param>
@@ -261,7 +290,8 @@ public sealed record InterfaceRun(int Scale, bool Fonts, bool Rows, bool Switche
 /// <param name="LastRun">What happened the last time the game started.</param>
 /// <param name="DataFolder">Where the journal and backups for this game are.</param>
 /// <param name="Wide">The widescreen size this install was set up for, as "1920x1200"; null when widescreen is off.</param>
-/// <param name="InterfaceScale">The interface scale this install was set up for (2 or 4); 0 when the scaler is off.</param>
+/// <param name="InterfaceScale">The interface scale in effect (2 or 4); 0 when the scaler is off, which it always is since 1.0.0-rc.9
+/// (interface scaling retired, ADR 0018; dormant).</param>
 public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder, string? Wide = null, int InterfaceScale = 0)
 {
     /// <summary>The save fix as set up: 0 off, 1 on, 2 observing.</summary>
@@ -269,6 +299,9 @@ public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnly
 
     /// <summary>The graphics fix as the loader's settings file sets it (k1dc=1); false when off or unknown.</summary>
     public bool GraphicsFix { get; init; }
+
+    /// <summary>The HUD pinned to the screen's edges as the loader's settings file sets it (hud=1); false when off or unknown.</summary>
+    public bool Hud { get; init; }
 
     /// <summary>Things worth knowing that are not problems, such as settings changed by hand.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];

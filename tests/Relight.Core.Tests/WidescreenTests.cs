@@ -34,7 +34,7 @@ public class WidescreenTests
 
         Assert.Contains("Width=1920", Ini(game), StringComparison.Ordinal);
         Assert.Contains("Height=1200", Ini(game), StringComparison.Ordinal);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", Cfg(game));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", Cfg(game));
         Assert.Equal("1920x1200", rig.Inspector.Inspect(null).Relight.Wide);
 
         Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);

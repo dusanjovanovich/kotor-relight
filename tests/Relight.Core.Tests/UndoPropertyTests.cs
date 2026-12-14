@@ -67,9 +67,11 @@ public class UndoPropertyTests
             3 => (ResolutionChoice.Exact, new ScreenSize(1920, 1080)),
             _ => (ResolutionChoice.Exact, new ScreenSize(1920, 1200)),
         };
-        var ui = random.Next(3) switch { 0 => InterfaceChoice.Keep, 1 => InterfaceChoice.Off, _ => InterfaceChoice.Auto };
+        // '--ui-scale auto' is retired (refused) since 1.0.0-rc.9; the HUD choice took its place among the picks.
+        var ui = random.Next(2) == 0 ? InterfaceChoice.Keep : InterfaceChoice.Off;
+        var hud = random.Next(3) switch { 0 => HudChoice.Keep, 1 => HudChoice.Pinned, _ => HudChoice.Original };
         var save = random.Next(4) switch { 0 => SaveFixChoice.Keep, 1 => SaveFixChoice.Off, 2 => SaveFixChoice.Observe, _ => SaveFixChoice.On };
-        return new InstallOptions(Part(), Part(), resolution, size, ui, save);
+        return new InstallOptions(Part(), Part(), resolution, size, ui, save, Hud: hud);
     }
 
     private static FakeGame RandomPc(Random random)

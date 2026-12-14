@@ -1,0 +1,315 @@
+using Relight.Core.Changes;
+using Relight.Core.Doctor;
+using Relight.Core.Games;
+using Relight.Core.Ports;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+/// <summary>
+/// M5h (1.0.0-rc.9): the game's HUD pinned to the screen's edges (relight.cfg hud=1, '--hud pinned|original'), what
+/// loader 8 says about it, and verify's quieter view of old Windows crash records.
+/// </summary>
+public class HudTests
+{
+    private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
+
+    private const string Start8 = "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\nsavefix off\r\ndone\r\n";
+
+    private const string Pinned = "hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\nhud control 10,560 -> 10,1160\r\nhud control 720,540 -> 1840,1140\r\n";
+
+    private static string Cfg(FakeGame game) => game.Files.File.ReadAllText(game.InGame("relight/relight.cfg"));
+
+    private static InstallPlan Plan(FakeGame game, InstallOptions options)
+    {
+        var rig = game.Rig();
+        return rig.Planner.Plan(rig.Inspector.Inspect(null), options, "t");
+    }
+
+    private static InstallOptions Wide => new(Resolution: ResolutionChoice.Native);
+
+    [Fact]
+    public void A_first_install_with_widescreen_pins_the_hud_and_says_so()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+
+        var plan = Plan(game, Wide);
+
+        Assert.Contains(plan.Notes, n => n == "The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried on a real PC). '--hud original' keeps the game's own layout.");
+        Assert.Contains(plan.Steps, s => s.Text == "Add relight\\relight.cfg  (graphics fix on, crash fixes on, widescreen 1920x1200, HUD pinned to the screen edges)");
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", Cfg(game));
+        var state = rig.Inspector.Inspect(null);
+        Assert.True(state.Relight.Hud);
+        Assert.True(Plan(game, new InstallOptions()).NothingToDo);
+    }
+
+    [Fact]
+    public void Without_widescreen_no_hud_line_is_written_and_pinned_is_refused()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+
+        var plain = Plan(game, new InstallOptions());
+        Assert.DoesNotContain(plain.Notes, n => n.Contains("HUD", StringComparison.Ordinal));
+        Assert.DoesNotContain(plain.Steps, s => s.Text.Contains("HUD", StringComparison.Ordinal));
+        Assert.Equal(["Pinning the HUD needs widescreen: add --resolution native (or a size)."], Plan(game, new InstallOptions(Hud: HudChoice.Pinned)).Refusals);
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Hud: HudChoice.Original)).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Cfg(game));
+        Assert.False(rig.Inspector.Inspect(null).Relight.Hud);
+
+        // Widescreen switched off later takes the hud line with it.
+        Assert.Equal(ChangeOutcome.Done, rig.Install(Wide).Outcome);
+        Assert.Contains("hud=1\r\n", Cfg(game), StringComparison.Ordinal);
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Off)).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Cfg(game));
+    }
+
+    [Fact]
+    public void Hud_original_keeps_the_games_layout_and_a_plain_install_keeps_that_choice()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+
+        var plan = Plan(game, Wide with { Hud = HudChoice.Original });
+        Assert.Contains(plan.Notes, n => n == "The game's HUD keeps its own layout: at 1920x1200 it sits in the top-left corner. '--hud pinned' pins it to the screen's edges.");
+        Assert.Contains(plan.Steps, s => s.Text.EndsWith("widescreen 1920x1200, HUD original layout)", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n", Cfg(game));   // said, so a plain install keeps it
+
+        Assert.True(Plan(game, new InstallOptions()).NothingToDo);         // not said: keep
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Hud: HudChoice.Pinned)).Outcome);
+        Assert.Contains("height=1200\r\nhud=1\r\n", Cfg(game), StringComparison.Ordinal);
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Hud: HudChoice.Original)).Outcome);
+        Assert.Contains("height=1200\r\nhud=0\r\n", Cfg(game), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_settings_file_from_before_rc9_without_hud_gets_it_pinned_and_a_hand_set_hud0_is_kept()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(Wide with { Hud = HudChoice.Original }).Outcome);
+        // An rc.8 install wrote widescreen without a hud line. A plain install over such a file pins the HUD.
+        game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nsavefix=0\r\n");
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Contains("hud=1\r\n", Cfg(game), StringComparison.Ordinal);
+
+        game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n");
+        var state = rig.Inspector.Inspect(null);
+        Assert.Contains(state.Relight.Notes, n => n.Contains("In effect: graphics fix on, crash fixes on, widescreen 1920x1200, HUD original layout.", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Contains("height=1200\r\nhud=0\r\n", Cfg(game), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void At_3840x2160_the_plan_advises_1920x1080_for_the_1080p_size()
+    {
+        var game = FakeGame.Create();
+        game.Display.Connect(new DisplayMode(3840, 2160, 32, 60), new DisplayMode(1920, 1080, 32, 60));
+
+        var four = Plan(game, Wide);
+        var full = Plan(game, new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1080)));
+
+        Assert.Contains(four.Notes, n => n == "At 3840x2160 the game's interface keeps its original pixel size and is small. For the size it has on a 1080p screen, use --resolution 1920x1080: a 4K screen enlarges it exactly 2x (switch on integer scaling in Intel's or AMD's graphics settings for a sharp picture).");
+        Assert.DoesNotContain(full.Notes, n => n.StartsWith("At 3840x2160", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("hud=1\r\n", true, true)]
+    [InlineData("hud=0\r\n", false, true)]
+    [InlineData("hud=2\r\n", false, true)]
+    [InlineData("hud=1 \r\n", true, true)]   // trailing blanks are cut, as for every key
+    [InlineData("", false, true)]
+    [InlineData("hud\r\n", false, true)]     // a bare key: no value, nothing set (as for the other keys)
+    public void The_settings_file_reads_hud_as_a_switch(string line, bool hud, bool sound)
+    {
+        var read = LoaderConfig.Parse("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1080\r\n" + line);
+
+        Assert.Equal(hud, read.Hud);
+        Assert.Equal(sound, read.Sound);
+        Assert.Equal(line.StartsWith("hud=", StringComparison.Ordinal), read.Present.Contains("hud"));
+        Assert.EndsWith(hud ? ", HUD pinned to the screen edges" : ", HUD original layout", read.Describe(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_hand_set_ui_is_reported_as_ignored()
+    {
+        var read = LoaderConfig.Parse("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1080\r\nui=2\r\nuifonts=1\r\n");
+
+        Assert.Equal(["ui=2: interface scaling is retired in 1.0; the loader ignores it"], read.Ignored);
+        Assert.False(read.Sound);
+        Assert.Equal(2, read.InterfaceScale);     // as the contract reads it (dormant)
+        Assert.Equal("graphics fix on, crash fixes on, widescreen 1920x1080, HUD original layout", read.Describe());
+        Assert.Equal(["ui=4: interface scaling is retired in 1.0; the loader ignores it"], LoaderConfig.Parse("ui=4\r\n").Ignored);
+        Assert.Empty(LoaderConfig.Parse("ui=0\r\n").Ignored);
+    }
+
+    private static GameState After(string log, InstallOptions? options = null, string? cfg = null)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(options ?? Wide).Outcome);
+        if (cfg is not null)
+        {
+            game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), cfg);
+        }
+
+        game.Add("relight/relight.log", log);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+        return rig.Inspector.Inspect(null);
+    }
+
+    [Fact]
+    public void A_pinned_hud_is_read_with_its_layout_sizes_and_counts()
+    {
+        var state = After(Start8 + Pinned + "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
+
+        Assert.Equal(new HudRun(true, "mipc28x6", "800x600", "1920x1200", 9, 14, null), state.Relight.LastRun.Hud);
+        Assert.Equal(3, state.Relight.LastRun.HudControlLines());
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("; widescreen 1920x1200 in place; HUD pinned to 1920x1200 (9 element(s) moved);", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_newest_hud_line_wins()
+    {
+        var notAfterPinned = After(Start8 + Pinned + "healthy\r\nhud not pinned: a control refused its new place\r\n");
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, "a control refused its new place"), notAfterPinned.Relight.LastRun.Hud);
+
+        var pinnedAfterNot = After(Start8 + "hud not pinned: not the configured size (1024x768)\r\n" + Pinned + "healthy\r\n");
+        Assert.True(pinnedAfterNot.Relight.LastRun.Hud!.Pinned);
+    }
+
+    [Theory]
+    [InlineData("hud not pinned: a control refused its new place", "a control refused its new place")]
+    [InlineData("hud skipped: the game did not survive a start with it; off until 'relight install' is run", "the game did not survive a start with it; off until 'relight install' is run")]
+    public void A_hud_not_pinned_although_asked_for_is_a_worry(string line, string reason)
+    {
+        var state = After(Start8 + line + "\r\nhealthy\r\n");
+
+        Assert.Equal(reason, state.Relight.LastRun.Hud!.Problem);
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("HUD not pinned: " + reason, check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_hud_not_pinned_is_no_worry_when_relight_cfg_does_not_ask_for_it_or_widescreen_did_not_go_in()
+    {
+        var original = After(Start8 + "hud off in relight.cfg\r\nhealthy\r\n", Wide with { Hud = HudChoice.Original });
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, "off in relight.cfg"), original.Relight.LastRun.Hud);
+        Assert.Equal(CheckStatus.Pass, LastRun.Check(original).Status);
+
+        var late = After("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate missed\r\nwide not applied: too late, the game had already started (1920x1200)\r\nhud not pinned: widescreen is not in\r\ndone\r\nhealthy\r\n");
+        var check = LastRun.Check(late);
+        Assert.DoesNotContain("HUD not pinned", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("wide not applied", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_hud_layout_seen_yet_is_a_note_not_a_worry()
+    {
+        var state = After(Start8 + "hud: no HUD layout seen\r\nhealthy\r\n");
+
+        Assert.Equal(HudRun.NoLayoutYet, state.Relight.LastRun.Hud!.Problem);
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("HUD pinning in, no HUD layout seen yet", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_older_loaders_log_says_nothing_about_the_hud()
+    {
+        var state = After(Start8.Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal) + Pinned + "healthy\r\n");
+
+        Assert.Null(state.Relight.LastRun.Hud);
+        Assert.Equal(0, state.Relight.LastRun.HudControlLines());
+        Assert.DoesNotContain("HUD", LastRun.Check(state).Detail, StringComparison.Ordinal);
+        Assert.Null(After(Start8 + "healthy\r\n").Relight.LastRun.Hud);   // a loader 8 log without a hud line
+    }
+
+    [Fact]
+    public void A_start_that_died_after_the_hud_went_in_switches_only_the_hud_pinning_off()
+    {
+        var state = After("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\ngate reached\r\nwide applied 1920x1080\r\napplying hud\r\nhud applied\r\ndone\r\n\r\nexit t=2200\r\n");
+
+        Assert.True(state.Relight.LastRun.DiedAfterApplying());
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Equal("The last start did not finish after the HUD was pinned. Relight's crash guard has switched the HUD pinning off; everything else stays on.", check.Detail);
+        Assert.Equal("It stays off until you run 'relight install', which tries it again. To keep the game's own HUD layout: 'relight install --hud original'. 'relight report' collects the log.", check.Advice);
+
+        // The next start runs with the pinning off (ui=off on its first line): install resets the guard.
+        var next = After("relight-loader 8 strikes=0 ui=off\r\napplying t=31\r\ngate reached\r\nwide applied 1920x1080\r\nhud skipped: the game did not survive a start with it; off until 'relight install' is run\r\ndone\r\nhealthy\r\n");
+        Assert.DoesNotContain("interface scaler", LastRun.Check(next).Detail, StringComparison.Ordinal);
+    }
+
+    private static (FakeGame Game, Verifier Verifier, Rig Rig) Installed(string log, DateTimeOffset logWritten)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        game.Add("relight/relight.log", log);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten.UtcDateTime);
+        return (game, new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, TimeProvider.System), rig);
+    }
+
+    private const string GoodStart = "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n\r\nexit t=600000\r\n";
+
+    [Fact]
+    public void Crash_records_from_before_the_last_good_start_are_past()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (game, verifier, rig) = Installed(GoodStart, now.AddHours(-1));       // that start ran from 70 to 60 minutes ago
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" });
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-3), false, "swkotor.exe", "c0000005"));
+
+        var check = verifier.WindowsRecord(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        var newest = now.AddDays(-2).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal($"Windows has recorded no crash of the game since the last good start. 2 older crash record(s) from before the last good start (the newest on {newest}, in igxe2lpgicd32.dll (the graphics driver) at 0x000e10ed).", check.Detail);
+    }
+
+    [Fact]
+    public void A_crash_record_during_or_after_the_last_good_start_still_warns()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (game, verifier, rig) = Installed(GoodStart, now.AddHours(-1));
+        game.Crashes.Records.Add(new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005"));  // during it
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "ntdll.dll", "c0000374"));
+
+        var check = verifier.WindowsRecord(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("crashed in swkotor.exe", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("2 records", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\n\r\nexit t=3000\r\n")]           // died
+    [InlineData("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\n\r\nexit t=60000\r\n")]          // never healthy
+    [InlineData("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\ndone\r\nhealthy\r\nexit\r\n")]                               // an exit without its time
+    public void Without_a_good_last_start_an_older_crash_record_still_warns(string log)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (game, verifier, rig) = Installed(log, now.AddHours(-1));
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "ntdll.dll", "c0000005"));
+
+        Assert.Equal(CheckStatus.Warn, verifier.WindowsRecord(rig.Inspector.Inspect(null)).Status);
+    }
+
+    [Fact]
+    public void A_refusal_of_the_graphics_fix_is_not_made_past_by_a_good_start_without_it()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (game, verifier, rig) = Installed(GoodStart.Replace("k1dc loaded\r\nk1dc nul guard in\r\n", "k1dc not loaded: refused\r\n", StringComparison.Ordinal), now.AddHours(-1));
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), true, "k1-modern-driver-compatibility.asi", string.Empty));
+
+        Assert.Equal(CheckStatus.Fail, verifier.WindowsRecord(rig.Inspector.Inspect(null)).Status);
+    }
+}

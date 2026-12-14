@@ -1,0 +1,21 @@
+VERIFY
+  [ok]   Relight                Installed.
+  [ok]   Installed files        All 5 files have the fingerprints recorded at install.
+  [ok]   Version                The installed files are the ones this Relight carries.
+  [ok]   Backups                The game's own binkw32.dll is backed up, and so are the saves from
+                                before install.
+  [ok]   Game exe               Unchanged since install.
+  [ok]   Settings               As Relight set them.
+  [warn] Last game start        Graphics fix loaded; Intel driver workaround in: 67 program(s)
+                                handed over terminated; crash guards applied; widescreen 1920x1200
+                                in place; the fix reports: hooks installed=28/28 waited=0.345,
+                                accepted by the game; HUD not pinned: a control refused its new
+                                place.
+                                See relight\relight.log and logs\K1DriverCompat.log in the game
+                                folder.
+  [ok]   Windows crash record   Windows has recorded no crash of the game in the last seven days (as
+                                far as its log can be read).
+
+1 thing(s) worth a look; nothing is broken.
+
+--- exit 0

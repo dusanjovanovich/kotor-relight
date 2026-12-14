@@ -108,15 +108,30 @@ public static class GameFiles
     /// <summary>SHA-256 as upper-case hex.</summary>
     public static string Fingerprint(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
+    /// <summary>
+    /// Interface scaling ('--ui-scale auto', the loader's ui, uifonts and uirows) is retired for 1.0 (since 1.0.0-rc.9,
+    /// ADR 0018): it enlarged the text but not every screen, so labels vanished. Dormant, not deleted: the loader keeps
+    /// its scaler and reads the keys, the tool keeps reading the scaler's log lines (<see cref="Games.InterfaceRun"/>).
+    /// Re-enabling it later is this switch, the loader's apply_interface and the command line's '--ui-scale auto'.
+    /// </summary>
+    public static bool InterfaceScalingRetired => true;
+
+    /// <summary>Why '--ui-scale auto' is refused, and what to do instead (the 4K advice).</summary>
+    public const string UiScaleRetired = "--ui-scale is retired in 1.0: it enlarged the text but not every screen, so labels vanished. On a 4K screen, 1920x1080 gives the interface the size it has on a 1080p screen (the screen enlarges it 2x).";
+
     /// <summary>The loader's settings file for a choice of components and, for widescreen, a size.</summary>
     /// <param name="graphicsFix">Load the graphics fix.</param>
     /// <param name="crashFixes">Apply the crash guards.</param>
     /// <param name="wide">The widescreen size, or null.</param>
-    /// <param name="scaleInterface">Enlarge the interface for that size.</param>
+    /// <param name="scaleInterface">Enlarge the interface for that size. Dormant: install never asks for it while
+    /// <see cref="InterfaceScalingRetired"/>.</param>
     /// <param name="saveFix">The save fix: 0 off, 1 on, 2 observe (docs/adr/0016).</param>
-    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null, bool scaleInterface = false, int saveFix = 0) =>
+    /// <param name="hud">The game's HUD, written only with widescreen: true pins it to the screen's edges (hud=1), false keeps
+    /// the game's own layout (hud=0, so a later plain install keeps that choice), null writes no line.</param>
+    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null, bool scaleInterface = false, int saveFix = 0, bool? hud = null) =>
         $"enabled=1\r\nk1dc={(graphicsFix ? 1 : 0)}\r\nmemfix={(crashFixes ? 1 : 0)}\r\n"
         + (wide is null ? string.Empty : $"width={wide.Width}\r\nheight={wide.Height}\r\n")
+        + (wide is null || hud is not { } pinned ? string.Empty : $"hud={(pinned ? 1 : 0)}\r\n")
         + (wide is null || !scaleInterface || wide.InterfaceScale == 0 ? string.Empty : $"ui={wide.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n")
         + (saveFix is 1 or 2 ? $"savefix={saveFix}\r\n" : string.Empty);
 }

@@ -1,0 +1,36 @@
+GAME
+  Game            Star Wars: Knights of the Old Republic
+  Folder          {PC}/Steam/steamapps/common/swkotor
+                  Found in the Steam library {PC}/Steam.
+  Exe             [ok] Steam build (wrapped by Steam, code identical to 1.03)
+  Fingerprint     89BC38AA...5CBCBD45  (4,395,008 bytes)
+  Video library   Relight's loader  (90370577...A3230ECD)
+  Running         no
+
+RELIGHT
+  State                [ok] Installed.
+  Widescreen           1920x1200
+  Save fix             off
+  HUD                  pinned to the screen edges
+  Last game start      [ok] Graphics fix loaded; Intel driver workaround in: 67 program(s) handed
+                       over terminated; crash guards applied; widescreen 1920x1200 in place; HUD
+                       pinned to 1920x1200 (9 element(s) moved); the fix reports: hooks
+                       installed=28/28 waited=0.345, accepted by the game.
+  Record and backups   {PC}/RelightData/games/{id}
+
+OTHER MODS
+  none found
+
+SETTINGS
+  Width                 1920
+  Height                1200
+  RefreshRate           60
+  FullScreen            1
+  V-Sync                1
+  Grass                 0
+  Soft Shadows          0
+  Frame Buffer          0
+  Compatibility flags   ~ HIGHDPIAWARE
+  Screen now            1920x1200 at 60 Hz
+
+--- exit 0
