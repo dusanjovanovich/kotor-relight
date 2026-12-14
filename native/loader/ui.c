@@ -320,6 +320,12 @@ static void pin_hud(u32 panel)
             }
             if (rl_ui_set_extent(functions[i], control, at) != 0) {
                 ready = 0;
+                /* Controls moved before this one stay moved: give the panel the screen's size all
+                 * the same, so none of them is left outside it (C review E-1). */
+                if (rl_ui_writable(panel + 0x0C, 8)) {
+                    set32(panel + 0x0C, cfg.width);
+                    set32(panel + 0x10, cfg.height);
+                }
                 hud_left(panel, RL_WHY_CALL, rect, i);
                 return;
             }
@@ -339,7 +345,13 @@ static void pin_hud(u32 panel)
             }
         }
     }
-    /* The panel now covers the screen, so the moved controls are inside it (drawing and the mouse). */
+    /* The panel now covers the screen, so the moved controls are inside it (drawing and the mouse).
+     * The game's own function ran for each control since the panel was last looked at: look again
+     * before writing to it (C review F-1). */
+    if (!rl_ui_writable(panel + 0x0C, 8)) {
+        hud_left(panel, RL_WHY_MEMORY, rect, count);
+        return;
+    }
     set32(panel + 0x0C, cfg.width);
     set32(panel + 0x10, cfg.height);
     sizes[0] = rect[2];
@@ -470,7 +482,13 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
             return;
         }
     }
-    /* The panel itself: now 640s by 480s, so it is never seen as 640x480 again. */
+    /* The panel itself: now 640s by 480s, so it is never seen as 640x480 again. Looked at again
+     * first: the game's function ran for each control since the last look (C review F-1). */
+    if (!rl_ui_writable(panel + 0x0C, 8)) {
+        note(RL_NOTE_LEFT, RL_WHY_MEMORY, panel, rect, found, 0);
+        busy = 0;
+        return;
+    }
     set32(panel + 0x0C, (u32)(640 * s));
     set32(panel + 0x10, (u32)(480 * s));
     note(RL_NOTE_SCALED, 0, panel, rect, found, 0);
@@ -600,9 +618,17 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame)
     if (frame->ecx == hud_panel) {
         hud_panel = 0;
     }
-    if (rl_ui_readable(text, 16)) {
+    {
+        /* A name of up to sixteen characters, ended by a zero when shorter. All sixteen at once when
+         * they can be read; else one by one, as far as they can: a short name may lie at the very
+         * end of readable memory (C review F-2). */
+        int all = rl_ui_readable(text, 16);
         for (i = 0; i < 16; i++) {
-            int c = rl_ui_at(text + i)[0];
+            int c;
+            if (!all && !rl_ui_readable(text + i, 1)) {
+                break;
+            }
+            c = rl_ui_at(text + i)[0];
             if (c < 0x21 || c > 0x7E) {
                 break;
             }

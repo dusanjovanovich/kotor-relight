@@ -242,6 +242,7 @@ void apply_hud(void)
     values.width = config.width;
     values.height = config.height;
     values.scale = 1;
+    values.handlers[RL_HANDLER_SAVE] = 0;       /* not this group's; never left as the stack had it (C review F-4) */
     values.handlers[RL_HANDLER_PANEL] = (u32)rl_ui_panel_loaded;
     values.handlers[RL_HANDLER_FONT] = (u32)rl_ui_font_loaded;
     values.handlers[RL_HANDLER_NAME] = (u32)rl_ui_layout_started;
@@ -299,6 +300,7 @@ void apply_scaler(void)
     values.width = config.width;
     values.height = config.height;
     values.scale = config.ui;
+    values.handlers[RL_HANDLER_SAVE] = 0;
     values.handlers[RL_HANDLER_PANEL] = (u32)rl_ui_panel_loaded;
     values.handlers[RL_HANDLER_FONT] = (u32)rl_ui_font_loaded;
     values.handlers[RL_HANDLER_NAME] = (u32)rl_ui_layout_started;

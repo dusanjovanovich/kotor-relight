@@ -681,6 +681,7 @@ static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f;
 
 static u32 unwritable_from, unwritable_to;
 static int misbehave_at = -1;
+static int panel_gone_at = -1;  /* at this call the game's function takes the panel's memory away (C review F-1) */
 static u32 grow_next;   /* the game's function changes the next control to this width (0: no) */
 int rl_ui_writable(u32 address, u32 len)
 {
@@ -698,6 +699,10 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
     last_control = control;
     memcpy(last_rect, rect, sizeof last_rect);
     memcpy(mem + (control + 4 - MEM_BASE), rect, 16);   /* as the game's function would */
+    if ((int)calls - 1 == panel_gone_at) {
+        unwritable_from = PANEL;
+        unwritable_to = PANEL + 0x100;
+    }
     if (grow_next != 0) {
         w32(CONTROL(1) + 0x0C, grow_next);               /* ... and something else changes another control */
         grow_next = 0;
@@ -719,6 +724,7 @@ static void fake_panel(u32 controls)
     calls = 0;
     reenter = 0;
     misbehave_at = -1;
+    panel_gone_at = -1;
     grow_next = 0;
     unwritable_from = unwritable_to = 0;
     w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
@@ -2295,6 +2301,59 @@ static void test_hud(void)
     CHECK("... and the HUD counts as touched: the game's function ran once", rl_ui_hud_touched() == 1);
     n = hud_load("mipc28x6", notes, RL_RING);
     CHECK("... for the rest of the run", n == 0);
+
+    /* What is left behind (C review E-1): a control moved before the failure must not end up
+     * outside its panel, so the panel still gets the screen's size; the rest stays where it was. */
+    hud_world(800, 600, 1920, 1080);
+    misbehave_at = 1;
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("stopped part-way: the control already moved stays moved, the others stay put, the panel covers the screen",
+        r != 0 && r->why == RL_WHY_CALL && at_xy(1, 1820, 10) && at_xy(2, 10, 500) && at_xy(3, 700, 500)
+        && r32(PANEL + 0x0C) == 1920 && r32(PANEL + 0x10) == 1080);
+
+    /* The game's function takes the panel's memory away while the controls are moved (C review
+     * F-1): the panel's size is not written without a second look. */
+    hud_world(800, 600, 1920, 1080);
+    panel_gone_at = 0;
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a panel that is no longer writable after the game's calls is not written to",
+        r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_MEMORY && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600);
+
+    /* A layout name shorter than sixteen characters at the very end of readable memory (C review
+     * F-2): it is read up to its end, and no further. */
+    hud_world(800, 600, 1920, 1080);
+    {
+        struct { struct rl_frame f; u32 stack[2]; } s;
+        struct rl_frame f;
+        memset(&s, 0, sizeof s);
+        memcpy(mem + 0x9000 - 9, "mipc28x6", 9);
+        set_unreadable(MEM_BASE + 0x9000, MEM_BASE + 0x9100);
+        s.f.ecx = PANEL;
+        s.stack[1] = MEM_BASE + 0x9000 - 9;
+        rl_ui_layout_started(&s.f);
+        memset(&f, 0, sizeof f);
+        f.ecx = PANEL;
+        rl_ui_panel_loaded(&f);
+        n = rl_ui_take(notes, RL_RING, 0);
+        r = hud_result(notes, n);
+        CHECK("a short name at the end of readable memory is read, and the HUD pinned", r != 0 && r->kind == RL_NOTE_HUD && strcmp(r->name, "mipc28x6") == 0 && at_xy(1, 1820, 10));
+        set_unreadable(0, 0);
+    }
+    hud_world(800, 600, 1920, 1080);
+    {
+        struct { struct rl_frame f; u32 stack[2]; } s;
+        memset(&s, 0, sizeof s);
+        memcpy(mem + 0x9000 - 6, "mipc28", 6);   /* no end before memory stops being readable */
+        set_unreadable(MEM_BASE + 0x9000, MEM_BASE + 0x9100);
+        s.f.ecx = PANEL;
+        s.stack[1] = MEM_BASE + 0x9000 - 6;
+        rl_ui_layout_started(&s.f);     /* must not read past the readable part (the sanitizer watches) */
+        n = rl_ui_take(notes, RL_RING, 0);
+        CHECK("a name cut off by unreadable memory is taken as far as it can be read", n == 1 && notes[0].kind == RL_NOTE_LAYOUT && strcmp(notes[0].name, "mipc28") == 0);
+        set_unreadable(0, 0);
+    }
 
     /* With the HUD off, a mipc layout is not pinned. */
     {

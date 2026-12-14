@@ -172,8 +172,12 @@ static void load_graphics_fix(void)
         log_text("k1dc refused: path too long\r\n");
         return;
     }
-    /* Opened without write sharing and kept open until after the load, so the bytes that were
-     * fingerprinted are the bytes that get loaded. */
+    /* Opened without write sharing and kept open until after the load: no other program can
+     * open this file for writing, delete it or put another in its place meanwhile. That holds
+     * for the file, not for the path: LoadLibraryW looks the path up again, so someone who can
+     * already write to the game's folder (and could replace this loader itself) could still
+     * swap the folder in between. No boundary is crossed there, and nothing here can close it
+     * (C review F-3). */
     file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (file == INVALID_HANDLE_VALUE) {
         log_text("k1dc refused: file missing or unreadable (error ");
