@@ -131,6 +131,18 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     public HudRun? Hud { get; init; }
 
     /// <summary>
+    /// True when the log has the line the loader writes once it has begun changing the game's HUD: "applying hud"
+    /// (loader 8), or "applying hud t=N" with its time (loader 9). A method, so it is not part of status --json.
+    /// </summary>
+    public bool AppliedHud() => Lines.Any(l => l == "applying hud" || TimeOf(l, "applying hud") is not null);
+
+    /// <summary>
+    /// True when the game's HUD was changed in this start: <see cref="AppliedHud"/>, or a "hud pinned" line (should
+    /// the first be missing). A crash of such a start may be the HUD pinning's. A method, so it is not part of status --json.
+    /// </summary>
+    public bool HudChanged() => Version >= 8 && (AppliedHud() || Lines.Any(l => l.StartsWith("hud pinned ", StringComparison.Ordinal)));
+
+    /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
     /// turns a crash into an orderly close, and nobody quits before the opening logos are over. The loader's
     /// RL_QUICK_EXIT_MS (native/loader/rl.h).

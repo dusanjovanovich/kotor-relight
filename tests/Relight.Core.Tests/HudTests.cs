@@ -320,6 +320,91 @@ public class HudTests
         Assert.DoesNotContain("2 records", check.Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>A start of loader 9 with widescreen and the HUD pinning in, up to "done", as the loader writes it.</summary>
+    private const string Start9 = "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1200\r\nui off\r\nhud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\n";
+
+    private const string Pinned9 = "layout 0x0badf00d mipc28x6\r\nhud control 700,4 -> 1820,4\r\nhud stretch 100,540 -> 100,1140 1720x60\r\nhud pinned mipc28x6 800x600 to 1920x1200: moved=75 kept=14 stretched=3\r\n";
+
+    private const string HudFirstAdvice = "The HUD was pinned in that start: if it happens again at the same place, try 'relight install --hud original' first (the game's own HUD layout), then 'relight install --graphics-fix off' to try without the graphics fix, or 'relight uninstall' to compare without Relight.";
+
+    private static (CheckResult LastRun, CheckResult Windows) VerifyWide(string log, DateTimeOffset logWritten, InstallOptions? options, params CrashRecord[] records)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(options ?? Wide).Outcome);
+        game.Add("relight/relight.log", log);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten.UtcDateTime);
+        game.Crashes.Records.AddRange(records);
+        var report = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, TimeProvider.System).Verify(rig.Inspector.Inspect(null));
+        return (report.Checks.Single(c => c.Id == "last-run"), report.Checks.Single(c => c.Id == "windows-record"));
+    }
+
+    [Theory]
+    [InlineData("applying hud\r\n")]             // loader 8, and loader 9 before its line got a time
+    [InlineData("applying hud t=41250\r\n")]     // loader 9
+    [InlineData("")]                             // the line lost: the pinned line alone says it
+    public void A_crash_in_a_start_with_the_hud_pinned_names_the_original_hud_first(string applyingHud)
+    {
+        // The start ran from 70 to 60 minutes ago and its log ends in "exit" (the game's runtime closes it that way
+        // after a crash); Windows recorded a crash of the game in between.
+        var now = DateTimeOffset.UtcNow;
+        var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005") { Offset = "0x0012ab34" };
+
+        var (lastRun, windows) = VerifyWide(Start9 + applyingHud + Pinned9 + "healthy\r\n\r\nexit t=600000\r\n", now.AddHours(-1), null, crash);
+
+        Assert.Equal(CheckStatus.Warn, lastRun.Status);
+        Assert.StartsWith("The last start crashed: Windows recorded a crash of the game 300 s after it started, in swkotor.exe (the game's own code) at 0x0012ab34, code c0000005.", lastRun.Detail, StringComparison.Ordinal);
+        Assert.StartsWith("Run 'relight report' and send the zip. " + HudFirstAdvice, lastRun.Advice, StringComparison.Ordinal);
+        Assert.Equal(CheckStatus.Warn, windows.Status);
+        Assert.Equal("Run 'relight report' and send the zip. This crash came after the last start began, and the HUD was pinned in that start: if it happens again at the same place, try 'relight install --hud original' first (the game's own HUD layout), then 'relight install --graphics-fix off'. A crash in the game's own code or the graphics driver can also happen without Relight; to compare, 'relight uninstall' and try the same place again.", windows.Advice);
+    }
+
+    [Fact]
+    public void A_hard_crash_in_mid_game_with_the_hud_pinned_names_the_original_hud_first()
+    {
+        // No "exit": the game was gone at once, long after "healthy". The log was last written an hour ago; the crash
+        // record is newer than that, so it is this start's.
+        var now = DateTimeOffset.UtcNow;
+        var crash = new CrashRecord(now.AddMinutes(-59), false, "swkotor.exe", "c0000005");
+
+        var (_, windows) = VerifyWide(Start9 + "applying hud t=41250\r\n" + Pinned9 + "healthy\r\n", now.AddHours(-1), null, crash);
+
+        Assert.Equal(CheckStatus.Warn, windows.Status);
+        Assert.Contains("try 'relight install --hud original' first (the game's own HUD layout), then 'relight install --graphics-fix off'.", windows.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_crash_in_a_start_without_the_hud_pinned_keeps_the_advice_it_had()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005");
+        var noHud = Start9.Replace("hud hooks in\r\nhud applied\r\n", "hud off in relight.cfg\r\n", StringComparison.Ordinal) + "healthy\r\n\r\nexit t=600000\r\n";
+
+        var (lastRun, windows) = VerifyWide(noHud, now.AddHours(-1), Wide with { Hud = HudChoice.Original }, crash);
+
+        Assert.Equal("Run 'relight report' and send the zip. If it happens again at the same place: 'relight install --graphics-fix off' to try without the graphics fix, or 'relight uninstall' to compare without Relight.", lastRun.Advice);
+        Assert.Equal("Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; to compare, 'relight uninstall' and try the same place again.", windows.Advice);
+
+        // The hooks in, but no HUD loaded in that start: nothing of the HUD was changed, so it is not named.
+        var (hooksOnly, _) = VerifyWide(Start9 + "healthy\r\nhud: no HUD layout seen\r\n\r\nexit t=600000\r\n", now.AddHours(-1), null, crash);
+        Assert.DoesNotContain("--hud original", hooksOnly.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_older_crash_than_the_start_with_the_hud_pinned_does_not_name_the_hud()
+    {
+        // The last start (HUD pinned) never got "healthy", so the older record still warns; but it is from before that
+        // start, and says nothing about the HUD.
+        var now = DateTimeOffset.UtcNow;
+        var crash = new CrashRecord(now.AddDays(-2), false, "swkotor.exe", "c0000005");
+
+        var (_, windows) = VerifyWide(Start9 + "applying hud t=20250\r\n" + Pinned9 + "\r\nexit t=25000\r\n", now.AddHours(-1), null, crash);
+
+        Assert.Equal(CheckStatus.Warn, windows.Status);
+        Assert.DoesNotContain("--hud original", windows.Advice, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\n\r\nexit t=3000\r\n")]           // died
     [InlineData("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\n\r\nexit t=60000\r\n")]          // never healthy

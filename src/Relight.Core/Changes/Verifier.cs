@@ -102,8 +102,29 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         var after = Math.Max(0, (crash.When - started).TotalSeconds);
         return new CheckResult("last-run", "Last game start", CheckStatus.Warn,
             $"The last start crashed: Windows recorded a crash of the game {after.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} s after it started, in {GameLifetime.Describe(crash, exe)}. The loader's log ends in an ordinary close: the game's own runtime closes it that way after a crash, so Relight's crash guard did not count it.",
-            "Run 'relight report' and send the zip. If it happens again at the same place: 'relight install --graphics-fix off' to try without the graphics fix, or 'relight uninstall' to compare without Relight.");
+            "Run 'relight report' and send the zip. " + (HudToTryFirst(state)
+                ? "The HUD was pinned in that start: if it happens again at the same place, try 'relight install --hud original' first (the game's own HUD layout), then 'relight install --graphics-fix off' to try without the graphics fix, or 'relight uninstall' to compare without Relight."
+                : "If it happens again at the same place: 'relight install --graphics-fix off' to try without the graphics fix, or 'relight uninstall' to compare without Relight."));
     }
+
+    /// <summary>
+    /// True when the HUD pinning is the first thing to try without after a crash of the last start: the loader changed
+    /// the game's HUD in that start (<see cref="LoaderRun.HudChanged"/>) and relight.cfg still asks for it. The HUD
+    /// pinning is the newest part and the only one that changes what the game draws in play.
+    /// </summary>
+    private static bool HudToTryFirst(GameState state) => state.Relight.Hud && state.Relight.LastRun.HudChanged();
+
+    /// <summary>
+    /// When the start the log describes began: the log's last write minus the time on its "exit" line (loader 6 and
+    /// later). Without an "exit" the start is not known, only that it was before the log's last write: that write is
+    /// returned, and a crash of that start is never older than it (a dead game writes no more). Null for an "exit"
+    /// without its time (an older loader), or without a log.
+    /// </summary>
+    private static DateTimeOffset? LogStartAt(LoaderRun run, DateTimeOffset? logTime) =>
+        logTime is not { } written ? null
+        : run.ExitTime() is { } lived ? written - TimeSpan.FromMilliseconds(lived)
+        : run.Has("exit") ? null
+        : written;
 
     /// <summary>The newest thing Windows itself recorded about the game crashing, or about refusing Relight's loader.</summary>
     public CheckResult WindowsRecord(GameState state)
@@ -159,7 +180,11 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         var detail = $"On {when} the game crashed in {Place(last, exe)}, code {last.Code}{(heap ? ": Windows found its memory bookkeeping damaged" : string.Empty)}{(before ? ", before the current install" : string.Empty)}.{more}";
         var advice = heap && state.Relight.SaveFix == 1 && !before
             ? "The save fix is ON and this is the kind of damage a wrong save fix would do. Switch it off now ('relight install --save-fix off'), check your newest saves, and send 'relight report'."
-            : "Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; " + (module == GameFiles.Proxy ? "this one is in Relight's loader." : "to compare, 'relight uninstall' and try the same place again.");
+            : "Run 'relight report' and send the zip. "
+                + (HudToTryFirst(state) && LogStartAt(state.Relight.LastRun, logTime) is { } began && last.When >= began - TimeSpan.FromSeconds(5)
+                    ? $"This crash came after the last start began, and the HUD was pinned in that start: if it happens again at the same place, try 'relight install --hud original' first (the game's own HUD layout){(state.Relight.GraphicsFix ? ", then 'relight install --graphics-fix off'" : string.Empty)}. "
+                    : string.Empty)
+                + "A crash in the game's own code or the graphics driver can also happen without Relight; " + (module == GameFiles.Proxy ? "this one is in Relight's loader." : "to compare, 'relight uninstall' and try the same place again.");
         return new CheckResult(id, title, CheckStatus.Warn, detail, advice);
     }
 
@@ -177,9 +202,7 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
             return null;
         }
 
-        return run.ExitTime() is { } lived ? written - TimeSpan.FromMilliseconds(lived)
-            : run.Has("exit") ? null // an older loader's exit without its time: when that start began is not known
-            : written;
+        return LogStartAt(run, written); // null for an older loader's exit without its time: when that start began is not known
     }
 
     /// <summary>
@@ -362,7 +385,7 @@ public static class LastRun
             // The loader judges its interface step on its own (guard.c, rl_guard_decide): a start that died after
             // "applying hud" (loader 8) or "applying ui" (the scaler, dormant since 1.0.0-rc.9) switches only that step
             // off and is not counted against the rest.
-            if (run.Lines.Contains("applying hud"))
+            if (run.AppliedHud())
             {
                 return new CheckResult(id, title, CheckStatus.Warn,
                     "The last start did not finish after the HUD was pinned. Relight's crash guard has switched the HUD pinning off; everything else stays on.",
