@@ -551,7 +551,8 @@ rather than removed, uninstall replaces it with the game's own as well.
 ### Steam's "Verify integrity of game files" put the original file back
 
 Steam then replaces Relight's loader with the game's own `binkw32.dll`. Relight is switched
-off and the game runs unmodified; `status`, `doctor` and `verify` say "reverted by Steam".
+off and the game runs unmodified; `status`, `doctor` and `verify` say that the game's own video
+library is back ("Steam's file check does this").
 Run `.\relight install` again: it puts the loader back. Or `.\relight uninstall` to remove the rest.
 
 ### A game update brought a new `binkw32.dll`, or another mod replaced it

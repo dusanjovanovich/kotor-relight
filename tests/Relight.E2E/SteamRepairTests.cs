@@ -72,7 +72,8 @@ public sealed class SteamRepairTests : IDisposable
         Assert.Equal("nothing-to-do", (await pc.Run("install", "--yes", "--json")).Result.GetProperty("outcome").GetString());
     }
 
-    [Fact(Skip = "M6-BUG: docs/user-guide.md (\"Steam's 'Verify integrity of game files' put the original file back\") says status, doctor and verify say \"reverted by Steam\"; none of them prints those words (StateReader.cs:184 says \"the game's own video library is back (Steam's file check does this)\"). Docs and output disagree; low severity.")]
+    // The user guide ("Steam's 'Verify integrity of game files' put the original file back") quotes these words.
+    [Fact]
     public async Task After_steams_file_check_status_doctor_and_verify_use_the_words_the_user_guide_quotes()
     {
         pc.Arrange();
@@ -83,7 +84,7 @@ public sealed class SteamRepairTests : IDisposable
         {
             // The screens wrap and pad their lines: compare with every run of blanks and line ends as one space.
             var said = string.Join(' ', (await pc.Run(command)).Out.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            Assert.Contains("reverted by Steam", said, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Steam's file check does this", said, StringComparison.Ordinal);
         }
     }
 
