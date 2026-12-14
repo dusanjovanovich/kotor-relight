@@ -23,7 +23,7 @@ folder and choose "Open in Terminal". `.\relight` shows the start screen.
 ![relight doctor: every check passes](screens/doctor.png)
 
 **3. Install.** `.\relight install` shows exactly what it will change, asks, and only then does
-it. Add `--resolution 1920x1200` (or one of the other two sizes) for widescreen.
+it. Add `--resolution 1920x1200` (or one of the other six sizes) for widescreen.
 
 ![relight install: the plan, then what was done](screens/install.png)
 
@@ -181,6 +181,15 @@ starts off, because Intel's current OpenGL driver crashes with it, see
 
 `--without-graphics-fix` and `--without-crash-fixes` still work and mean the same as `off`.
 
+**On AMD graphics.** Nothing of Relight has been tried on AMD yet. On a PC with a Radeon card,
+install for the screen's size, for example `.\relight install --resolution 2560x1440` (widescreen;
+at that size the interface keeps its original size). The graphics fix stays on. If the game
+crashes or looks broken, try `Frame Buffer=0` in `swkotor.ini` first
+([section 9](#the-games-own-driver-switches-in-swkotorini)), then `--graphics-fix off`. K1DC's own
+`look=ati` setting only changes how the lighting looks; it is not a fix. Never copy an old
+`atioglxx.dll` into the game folder; `doctor` names one. More in
+[known issues](known-issues.md#amd-switching-off-frame-buffer).
+
 ### Widescreen (optional)
 
 ```
@@ -189,10 +198,10 @@ starts off, because Intel's current OpenGL driver crashes with it, see
 .\relight install --resolution off          back to the size the game had
 ```
 
-Only 1920x1080, 1920x1200 and 3840x2160 are accepted, and only if the screen offers them.
-Naming the size is the safer choice: a laptop panel may run at a size that is not one of the
-three (2880x1800, for example), and then `native` is refused. The refusal names the sizes this
-screen does offer. Menus and HUD keep their original size: small and centred. If you move
+Only 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 are accepted,
+and only if the screen offers them. Naming the size is the safer choice: a laptop panel may run at
+a size that is not one of the seven (2880x1800, for example), and then `native` is refused. The
+refusal names the sizes this screen does offer. Menus and HUD keep their original size: small and centred. If you move
 between a laptop panel and a monitor, run the command again on the screen you play on.
 
 **Switching screens.** `run` takes the same `--resolution`, so one command sets the size for the
@@ -211,8 +220,9 @@ question.
 ```
 
 It enlarges the game's full-screen menus and their text by two (1920x1080, 1920x1200) or four
-(3840x2160). The main menu, the in-game HUD, popups, tooltips and dialogue are not enlarged
-and will look mismatched: large text in small boxes. That is the known state, not a fault.
+(3840x2160). At the other sizes no whole number fits, so the interface keeps its original size;
+install says so and leaves the scaler off. The main menu, the in-game HUD, popups, tooltips and
+dialogue are not enlarged and will look mismatched: large text in small boxes. That is the known state, not a fault.
 Before the enlarged text goes in, a guard against an endless loop in the game's line-breaker goes
 in (large text in a small box can trigger it; [ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
 If that guard cannot go in, the text keeps its original size.

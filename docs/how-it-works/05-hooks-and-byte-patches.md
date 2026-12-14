@@ -6,7 +6,11 @@ guards (since 0.1.0), the widescreen change (since 0.2.0), the interface scaler'
 the save fix and the line-breaker guard (since 1.0.0-rc.2). They are built, inspected and unit-tested. In the
 second test on a real Windows PC (version 1.0.0-rc.5, 2026-12-13) the four crash guards found their expected
 original bytes in the real game and went in (`memfix applied 4/4`), but every start with Relight's changes
-applied crashed, with widescreen and without; the cause is being investigated ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The interface scaler,
+applied crashed, with widescreen and without. The crash dumps showed two causes. Without widescreen, the crash
+guards went in while Steam was still unpacking the game's code, and the loader then made those pages
+read-only under Steam's feet (chapter 3; the rules below now prevent it). With the graphics fix on, Intel's
+OpenGL driver crashed inside it (chapter 6). Fixes for both are in 1.0.0-rc.7, waiting for the PC test
+([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The interface scaler,
 the line-breaker guard and the save fix have **not yet been tried in the game**.
 
 Chapter 4 got our code into the game's process. This chapter explains what that code then does to the
@@ -127,7 +131,7 @@ why, and what it does instead.
 | 1 | **Verify every original byte before writing anything.** Each patch site lists the exact bytes it expects. | The address is only right for one build of the game. If the bytes differ, this is another build, another mod already changed the place, or (on Steam) the code is not decrypted yet. Writing anyway corrupts the program. |
 | 2 | **All or nothing.** Check all sites first; write only if every check passed. | A half-patched game is worse than an unpatched one. Example: the screen is switched to 4K but the menu code still centres for 640x480. |
 | 3 | **Suspend the game's other threads while writing.** A thread is one of several lines of execution inside the process. | Another thread could be running the very bytes we are replacing, and would execute half old, half new. Upstream also retries if a thread is stopped inside a site. |
-| 4 | **Change page protection, then restore it.** Windows marks code memory "read and execute, not write". The patcher asks for write access, writes, and puts the old protection back. | Leaving code writable weakens the process and is a pattern security tools flag. |
+| 4 | **Change page protection, then restore it.** Windows marks code memory "read and execute, not write". The patcher asks for write access, writes, and puts the old protection back. | Leaving code writable weakens the process and is a pattern security tools flag. Putting back the *wrong* protection is worse: on Steam it crashed the game (chapter 3). Since 1.0.0-rc.7 Relight's loader restores each page's own old protection, page by page |
 | 5 | **Flush the instruction cache.** After writing, tell Windows that code changed. | The processor may hold an already-decoded copy of the old bytes. |
 | 6 | **Roll back on failure.** Keep a copy of everything overwritten; if any write fails, put all of it back. | Rule 2 again: never leave a mix. |
 
@@ -146,8 +150,11 @@ why, and what it does instead.
    game runs with all fixes
 ```
 
-Rule 1 is also what makes the Steam wait possible (chapter 3): the loader keeps checking until the bytes
-at its sites become the expected ones, which is the moment the code has been decrypted.
+Rule 1 is also how the loader waited for Steam (chapter 3): it kept checking until the bytes at its sites
+became the expected ones. On the real game that was not enough: Steam's wrapper writes over pages that
+already hold the expected code once more, while they are still writable and not executable (seen in the real
+game's crash dumps, 2026-12-14). Since 1.0.0-rc.7 a site also needs its page to be executable, and the crash
+guards normally wait for the start gate.
 
 ## Patches as data: sites and groups
 
@@ -231,16 +238,18 @@ How the loader applies them (`apply_group` in `native/loader/loader.c`; the same
 group):
 
 ```
-   every 5 ms, for at most 10 s:  do all four sites hold their original bytes?
-   (or: has the start gate been reached? chapter 3)
-              │ yes                                         │ never
+   every 5 ms, for at most 10 s:  has the start gate been reached (chapter 3)?
+   (widescreen only: or 250 ms since all four sites held their original bytes on executable pages)
+              │ then: all four original, all four pages executable?
+              │ yes                                         │ no
               ▼                                             ▼
-   ask Windows for one page; build the 4 stubs      log which site held what;
-   make the page read+execute                       apply nothing
+   ask Windows for one page; build the 4 stubs      log which site held what, or that Steam
+   make the page read+execute                       was still unwrapping; apply nothing
               ▼
    look at all four sites once more ── changed ──► free the page, log, apply nothing
               ▼
-   for each site: make writable, write, restore protection, flush, read back
+   for each site, page by page: make writable, write, put that page's own protection back;
+   flush, read back
               │ all four fine                  │ one failed
               ▼                                ▼
    log "memfix applied 4/4"            write the original bytes back over the sites already
@@ -248,7 +257,9 @@ group):
 ```
 
 The wait at the top is how the loader knows Steam has unwrapped the code (chapter 3): before that, the sites
-hold encrypted noise, and nothing is written.
+hold encrypted noise, and then the original code on pages Steam still holds writable. Nothing is written to
+a page that is not executable yet. That rule and the gate on every start are new in 1.0.0-rc.7, after the
+second PC test's crash about one second in; built and unit-tested, not yet run in the game.
 
 ## Relight's second patch: the size check
 
@@ -271,13 +282,15 @@ used to accept 800x600. That is the whole of Relight's widescreen change to the 
 
 Rules specific to this patch:
 
-- **A size is written only if it is on a list.** The list has three entries (1920x1080, 1920x1200,
-  3840x2160). It is compiled into the loader, and the installer has the same list; a test compares the two.
+- **A size is written only if it is on a list.** The list has seven entries (1600x900, 1680x1050,
+  1920x1080, 1920x1200, 2560x1440, 2560x1600, 3840x2160). It is compiled into the loader, and the installer
+  has the same list; a test compares the two.
   A size that is not on it, or half a size, builds no patch at all. So nothing the settings file says can
   make the loader write an arbitrary number into the game.
 - **It is applied at the start gate or not at all** (chapter 3). If the loader gets in too late, it leaves
   the size check alone and logs `wide not applied: too late`.
-- The exact bytes for each of the three sizes are fixed in a unit test ("golden bytes").
+- The exact bytes for 1920x1080, 1920x1200, 2560x1440 and 3840x2160 are fixed in a unit test ("golden
+  bytes"), and the two numbers are checked at every size on the list.
 
 ## Why Relight does not pause threads
 
@@ -300,11 +313,14 @@ thread is sitting inside an ordinary function call that the loader holds. Nothin
 being written. Nothing was suspended from outside, so nothing can be left holding a lock. When the loader's
 thread is done, the call returns and the game goes on.
 
-Without the gate (widescreen off, or the gate missed), the loader writes only the crash guards, which patch
-code for loading textures and tearing down grass: not running in the first second of the process. It
-re-checks the bytes immediately before writing and reads them back after. This is a judgement. In the
-second PC test the guards went in (`memfix applied 4/4`), and the starts crashed later for a reason still
-being investigated; until that is known, this judgement is neither confirmed nor ruled out.
+Without the gate (it was missed), the loader writes only the crash guards, which patch code for loading
+textures and tearing down grass: not running in the first second of the process. It re-checks the bytes
+immediately before writing and reads them back after. This is a judgement. In the second PC test the starts
+without widescreen had no gate at all (up to 1.0.0-rc.6 it was set only for widescreen) and crashed about
+one second in, though not for the reason this judgement is about: no game thread was in the bytes, but
+Steam's wrapper was still writing those pages (chapter 3). Since 1.0.0-rc.7 the gate is set on every start
+that changes anything, so the crash guards normally go in at the gate too, and without it only on pages Steam
+has finished with. Not yet run in the game.
 
 ## The line-breaker guard
 
@@ -405,19 +421,23 @@ logs the core of the same evidence; a gate check makes sure the shipped loader d
 A patch that makes the game die at start could make it unstartable. The loader guards against that with
 its own log, and nothing else: no extra file, no extra Windows function.
 
-The log (`relight\relight.log`) starts with `relight-loader 5 strikes=N ui=on|off` (the number is the log
-format: 4 since 1.0.0-rc.2, 5 since 1.0.0-rc.3), and three lines matter:
+The log (`relight\relight.log`) starts with `relight-loader 6 strikes=N ui=on|off` (the number is the log
+format: 4 since 1.0.0-rc.2, 5 since 1.0.0-rc.3, 6 since 1.0.0-rc.7), and four lines matter:
 
 | Line | Written when |
 |------|--------------|
-| `applying` | before the graphics fix is loaded (it changes the game as it loads) and before Relight changes the first byte |
+| `applying t=<ms>` | before the graphics fix is loaded (it changes the game as it loads) and before Relight changes the first byte |
+| `gate reached` | the game's own code has made its first call (chapter 3): proof that it ran |
 | `healthy` | 30 seconds later, if the game is still running |
-| `exit` | when the game closes in an orderly way |
+| `exit t=<ms>` | when the game closes in an orderly way, or its runtime ends it after a crash |
+
+The times are milliseconds since the loader was loaded.
 
 At the next start the loader reads the previous log before replacing it:
 
 ```
    previous log has "applying"  and neither "healthy" nor "exit"?
+   or "exit" less than 10 s after "applying", with "gate reached" between them?
         │ no                                   │ yes: the game died early with our changes in
         ▼                                      ▼
    carry on as usual                    that is a STRIKE
@@ -429,6 +449,15 @@ A start that skipped everything keeps the strike count, so "crash, skip, crash" 
 stops. A good start (applied, then `healthy` or `exit`) clears the count. `relight verify`, `status` and
 `doctor` say what happened and what to do; `relight install` moves the log aside to
 `relight\relight.previous.log`, which resets the guard and keeps the evidence.
+
+Why the ten seconds: the game's 2004 C runtime turns a crash into an orderly close, so a crash still ends
+in `exit`. In the PC tests the crashes 1 and 3-4 seconds in left logs that looked like normal closes, and
+counted as good starts. Nobody quits that early, so since 1.0.0-rc.7 such a close counts as a
+crash, but only past `gate reached`: started directly, the first process is often Steam's wrapper handing
+the start on to Steam, and it closes before the game's code runs. A quick close without the gate (a Steam
+relaunch, a DRM message) is no strike; `verify`'s check of Windows' crash record still reports a real crash
+there. A log without the times (loader 5 and older) keeps the old meaning. Built and unit-tested; not yet
+run in the game.
 
 Limits, stated plainly: a crash after the first half minute is not caught. Ending the game from Task Manager
 in its first half minute looks like a crash (one start then runs without Relight; harmless). A power cut
@@ -505,7 +534,9 @@ The four crash guards are in the same position on the Steam exe: upstream's two 
 CD builds, KMRP applies copies of them on Steam, and neither reports a play-test there. That is why they are
 byte-guarded, switchable (`relight install --crash-fixes off`), and treated as unproven: in the one PC test
 their original bytes matched on the real Steam game (`memfix applied 4/4`), which puts their sites at
-"bytes match" (chapter 8), but the starts crashed, and whether they are involved is being investigated.
+"bytes match" (chapter 8). The crash dumps tie the crash about one second in to when and how they were
+written (while Steam was still unpacking, chapter 3), not to what they change; what they change has still
+not been seen working.
 
 ## How we know
 
@@ -525,9 +556,9 @@ their original bytes matched on the real Steam game (`memfix applied 4/4`), whic
 | Failure modes A1, A3, A5, the 256-thread limit, unpaused writes | Our bug hunt of KMRP source (read only, nothing run) | No - code reading only |
 | KPM's loader stops at first failure and keeps earlier hooks; gives up after 30 s | KPM source read on 2026-12-12 (`src/KotorPatcher/src/core/patcher.cpp`); KMRP: `docs/audit-2026-12-findings.md` | No - code reading only |
 | The four crash guards: addresses, original and replacement bytes, what each fixes | KPM `Patches/TextureBucketSafety` and `Patches/GrassMemorySafety` at commit `760e9239`, kept in `third_party/kpm-patches/` | The original bytes matched in the real Steam game, in memory: `memfix applied 4/4` in the second PC test (2026-12-13). What each fixes: no - from upstream source |
-| How a "replace" hook is laid out (jump, no-ops, stub, jump back) | KPM `patcher.cpp` (`ApplyReplaceHook`), read on 2026-12-12; our `native/loader/patches.c` | Unit-tested on the build machine (jump targets, golden bytes, 105 bytes in total); the four stubs went in in the second PC test (`memfix applied 4/4`), and the starts crashed later, cause under investigation |
-| Sites, fixups and groups; the size check as one in-place site; golden bytes for 1920x1080, 1920x1200 and 3840x2160; a size off the list builds nothing | Our own source, `native/loader/patches.c`, `cfg.c`; `native/tests/host_tests.c` (`test_wide`, `test_cfg_numbers`) | Unit-tested; in the second PC test every widescreen start crashed in the graphics driver 3-4 s in (cause under investigation) |
-| The installer and the loader hold the same three sizes | `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes` | Unit-tested |
+| How a "replace" hook is laid out (jump, no-ops, stub, jump back) | KPM `patcher.cpp` (`ApplyReplaceHook`), read on 2026-12-12; our `native/loader/patches.c` | Unit-tested on the build machine (jump targets, golden bytes, 105 bytes in total); the four stubs went in in the second PC test (`memfix applied 4/4`); without widescreen they went in too early and the start crashed (chapter 3; fixed in 1.0.0-rc.7, not yet tried) |
+| Sites, fixups and groups; the size check as one in-place site; golden bytes for 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the two numbers at every listed size; a size off the list builds nothing | Our own source, `native/loader/patches.c`, `cfg.c`; `native/tests/host_tests.c` (`test_wide`, `test_cfg_numbers`) | Unit-tested; in the second PC test every widescreen start with the graphics fix on crashed in Intel's OpenGL driver 3-4 s in, and a start at 1920x1200 with it off ran (chapter 6) |
+| The installer and the loader hold the same seven sizes | `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes` | Unit-tested |
 | What hooking libraries do about threads: MinHook and Detours pause them; safetyhook moved away from it; the deadlock on the allocator or loader lock | Their sources and issue trackers; Raymond Chen's articles on Microsoft's developer blog; read 2026-12-12 | No - code and documentation reading only |
 | KMRP's applier pauses threads and never recorded a thread found inside a site | KMRP: `src/controller-native/K1KpmApplier.cpp` and its audits, read only | No - code reading only |
 | The save-leak fix: frees a copy of a register through the game's `free`, clears nothing; no published ownership analysis | KPM `Patches/SaveGameMemoryLeak` (manifest, hooks, `main.cpp`) and its merge request, read 2026-12-12; KMRP: `docs/audit-2026-12-findings.md` | No - code reading only |
@@ -535,8 +566,9 @@ their original bytes matched on the real Steam game (`memfix applied 4/4`), whic
 | The line-breaker's endless loop, its cause and the place `0x0045A5E0` with 16 original bytes | KMRP: `tools/build_wrap_progress_fix.py`, read only, 2026-12-13; [ADR 0016](../adr/0016-fixes-from-kmrp-research.md) | Our stub bytes decoded by hand and fixed in `test_uiwrap`; the original bytes never compared with a real exe |
 | The save fix's site `0x005DDE32` (`8B 8B C0 00 00 00`), the buffer in `ESI`, `free` at `0x006FB7B2` | KPM `Patches/SaveGameMemoryLeak`; KMRP's hook table and audit | No - from upstream source and docs. Whether the game frees the buffer itself is open question 12 |
 | The save fix's two modes, its checks, the cdecl thunk and disarming | Our own source, `native/loader/savefix.c`, `save.c`, `patches.c`; `native/tests/host_tests.c` (`test_savefix`, `test_cdecl_thunk`) | Unit-tested against made-up memory; deliberate faults (no disarm, a wrong original byte, no stack check) seen to fail; not yet tried in the game |
-| The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; in the second PC test it counted one crash and kept everything out of the next start, and missed crashes the game's runtime turned into a normal exit (a known limit, being fixed) |
+| The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; in the second PC test it counted one crash and kept everything out of the next start, and missed crashes the game's runtime turned into a normal exit. The rule for a close within ten seconds past the gate (since 1.0.0-rc.7): unit-tested and shared contract cases (`tests/contract/guard`), not yet run in the game |
 | `relight install` resets the guard; read-only commands do not | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
+| A page is patched only when executable; each page's own protection is put back (since 1.0.0-rc.7) | Our own source, `native/loader/apply.c` (`write_code`, `group_is_ready`), `patches.c` (`rl_code_settled`, `rl_protect_after`); `native/tests/host_tests.c` | Unit-tested (seen to fail with the old rule); built and inspected; not yet run in the game |
 | The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c`, `apply.c`, `log.c` | Built and inspected; a stand-in game that exercises it exists (`native/testgame/`) but has not been run: it runs on Windows only. The loader itself ran in the real game in the second PC test (`gate reached`, `memfix applied 4/4`) |
 | Our four sites share no byte or page with the graphics fix's 28 | `native/tests/host_tests.c`, from the site list in `third_party/k1dc/MANIFEST.json` | Unit-tested |
 | Upstream's two patches list only the GOG and CD builds; KMRP applies copies on Steam; the save-leak fix's ownership analysis was not redone | KPM patch manifests; KMRP: `docs/kpm-edition.md` (section 5), `src/controller-native/kotor1.hooks.toml`, `docs/audit-2026-12-findings.md` | No - from upstream docs |

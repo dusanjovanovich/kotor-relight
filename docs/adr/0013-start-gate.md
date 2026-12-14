@@ -1,6 +1,8 @@
 # 0013: A start gate instead of pausing threads; widescreen is one small patch
 
-Status: accepted (2026-12-12). Amends 0009 (its "nothing else runs under the loader lock").
+Status: accepted (2026-12-12). Amends 0009 (its "nothing else runs under the loader lock"). Amended
+2026-12-14 (1.0.0-rc.7): the gate is set on every start that changes anything, not only for widescreen
+(see the end of Consequences).
 
 ## Context
 
@@ -64,5 +66,25 @@ table alone. If either is false the gate is never reached, widescreen does not a
 `relight verify` says so. In the second test on a real PC (version 1.0.0-rc.5, 2026-12-13) both facts
 held: the exe imports `GetVersionExA`, `GetStartupInfoA` and `GetCommandLineA` by name (not `GetVersion`),
 and the loader logged `gate reached`. Every start with Relight's changes applied then crashed, with
-widescreen and without, for a reason being investigated. Full-size movies, in-game resolution switching and the hardware-mipmap workaround wait
+widescreen and without. Full-size movies, in-game resolution switching and the hardware-mipmap workaround wait
 until widescreen works in the game.
+
+**Amendment, 2026-12-14 (1.0.0-rc.7).** The crash dumps of that test showed two causes. The widescreen
+starts crashed in Intel's OpenGL driver while the graphics fix compiled its shader programs; that has nothing
+to do with the gate. The starts without widescreen crashed about one second in because of the "blast
+radius" rule above: with no gate, the loader patched the crash guards as soon as their bytes looked right,
+which was during Steam's last pass over the already-unpacked code, while the code pages were still writable
+and not executable; it then set those pages to read-and-execute, and Steam's next write crashed the game
+([how-it-works, chapter 3](../how-it-works/03-steams-wrapper.md#what-the-crash-dumps-showed-about-the-unpacking)).
+So the blast-radius rule is replaced:
+
+- The gate is set on every start that changes anything (widescreen, crash guards, save fix, or the graphics
+  fix alone), when the crash guard allows the start. `gate reached` in the log then always proves the game's
+  own code ran, which the crash guard's quick-exit rule relies on (a close within ten seconds counts as a
+  crash only past the gate).
+- Without the gate, a patch site is ready only when its bytes are the expected ones **and** its page is
+  executable. Only widescreen still gives up on the gate 250 ms after that ("late is late"); every other
+  start waits for the game's first call or the ten-second wait limit.
+- The loader writes code page by page and gives each page its own old protection back.
+
+Built and unit-tested, not yet run in the game ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).

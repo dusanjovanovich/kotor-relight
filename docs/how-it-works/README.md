@@ -1,14 +1,17 @@
 # How it works: a learning series
 
 Status: written 2026-12-12, updated with each version, brought up to date on 2026-12-14 (version
-1.0.0-rc.5). Ten chapters. The command-line tool is built: it installs, verifies and removes the loader, the
-Intel graphics fix and four crash guards, can make the engine run at one of three screen sizes
-(`--resolution`), and has an experimental scaler for the game's full-screen menus (`--ui-scale`).
+1.0.0-rc.5; the crash causes found in its dumps added the same day). Ten chapters. The command-line tool is
+built: it installs, verifies and removes the loader, the Intel graphics fix and four crash guards, can make the
+engine run at one of seven screen sizes (`--resolution`), and has an experimental scaler for the game's full-screen menus (`--ui-scale`).
 Everything else in this series is "how this kind of modding works". The installer is tested against a fake
 game. In the second test on a real Windows PC with the Steam game, install, verify and a byte-exact restore
 were proven on a copy of the game, and Relight's loader ran inside the real game for the first time: it
 reached the start gate, its crash guards went in, and the graphics fix loaded. But every start with Relight's
-changes applied crashed, with widescreen and without; the cause is being investigated ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+changes applied crashed, with widescreen and without. The crash dumps from that PC showed two causes: about
+1 s in, Relight's own bug (its crash guards went in while Steam was still unpacking the game's code, chapter
+3); 3-4 s in, Intel's OpenGL driver crashing while the graphics fix compiled its shader programs (chapter 6).
+Fixes for both are in 1.0.0-rc.7, waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 The exe's headers and the game's interface files were read on that PC too (chapters 2, 7, 10). The interface
 scaler and the save fix have not been tried in the game yet.
 
@@ -55,12 +58,14 @@ in [CHANGELOG.md](../../CHANGELOG.md)). Nothing has been published yet.
 | Version | What it added | State on 2026-12-14 |
 |---------|---------------|---------------------|
 | before 0.1.0 | Read-only `relight status` / `relight doctor` / `relight about` | done |
-| 0.1.0 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | loaded in the second PC test (crash guards 4/4, graphics fix 28/28); every start with changes applied crashed, under investigation |
-| 0.2.0 | Widescreen for the engine: the size check, the start gate, the crash guard, `--resolution` | start gate reached in the second PC test; the widescreen starts crashed in Intel's OpenGL driver, under investigation |
+| 0.1.0 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | loaded in the second PC test (crash guards 4/4, graphics fix 28/28); every start with changes applied crashed: the crash guards went in while Steam was still unpacking (fixed in rc.7, not yet tried) |
+| 0.2.0 | Widescreen for the engine: the size check, the start gate, the crash guard, `--resolution` | start gate reached in the second PC test; the widescreen starts crashed in Intel's OpenGL driver with the graphics fix on, and ran with it off (rc.7: the fix off by default on Intel Arc, not yet tried) |
 | 0.3.0 | The interface scaler for full-screen menus, `--ui-scale` (experimental). HUD, main menu, popups, dialogue and sharp fonts are not built | not yet tried in the game |
 | 1.0.0-rc.1 | `relight report`, `--purge`, the release files | built |
 | 1.0.0-rc.2 | A way out of every state, the experimental save fix (observe, then on), the line-breaker guard, `relight run`, Windows' crash record | the save fix not yet tried in the game |
 | 1.0.0-rc.3 to rc.5 | Fixes from a hardening review, a new start screen, and fixes for what the first PC test found | rc.5 is the version of the second PC test |
+| 1.0.0-rc.6 | Refusal of an elevated run, old compatibility modes taken off the exe, two more doctor checks, hardening | built |
+| 1.0.0-rc.7 (coming) | A crash guard and `verify` that see a crash the game's runtime turns into a normal close; fixes for the two crash causes of the second PC test; `--graphics-fix auto`; four more widescreen sizes | built; not yet tried in the game |
 
 The HUD, sharp fonts, full-size movies and other sizes are not in version 1.
 
@@ -105,6 +110,7 @@ Sources are named in one of three ways:
 | Built and inspected; not yet run inside a game | Our native code: compiled for 32-bit Windows and its file examined (imports, exports), but never started. |
 | Seen in the real Steam file (2026-12-13) | Read from the owner's real Steam `swkotor.exe` on the PC (headers, sections, import table). A description only; nothing from the file is in this repository. |
 | Seen in the real game's files (2026-12-13) | Read from the owner's real Steam game folder (fonts, interface layouts, movies). A description only; nothing from the files is in this repository. |
+| Seen in the real game's crash dumps (2026-12-14) | Read from the full crash dumps Windows wrote on the owner's PC when the game crashed in the second PC test (the faulting code and address, the page protections, the threads' stacks). A description only; the dumps stay outside this repository. |
 | Ran in the real game in the second PC test | Our native code was installed and loaded in the Steam game on a Windows PC and wrote its log (2026-12-13). Every start with Relight's changes applied then crashed, so nothing it changes has been seen working. Where a row names a log line (`memfix applied 4/4`, `gate reached`), that much was seen. |
 | No - code reading only | We read upstream's source code ourselves and did not run it. |
 
@@ -113,8 +119,9 @@ graphics fix's fingerprint and export list, the game's own video library's expor
 (2026-12-13) added what the real Steam exe and game files hold (rows marked "Seen in the real ...") and a
 few log lines from the real game: the start gate was reached, the four crash guards' bytes matched
 (`memfix applied 4/4`) and the graphics fix installed its 28 hooks. Every start with Relight's changes
-applied crashed, so no change has been seen working. When a later test verifies a fact, its row is updated
-in the same commit.
+applied crashed, so no change has been seen working. The crash dumps of those starts (rows marked "Seen in
+the real game's crash dumps") showed why: how Steam's wrapper unpacks the code (chapter 3) and where Intel's
+driver crashed (chapter 6). When a later test verifies a fact, its row is updated in the same commit.
 
 ### How much weight to give upstream
 
@@ -123,6 +130,6 @@ Two things are worth knowing before you read on:
 1. Much of KMRP's reverse-engineering documentation was produced with AI assistance, and most of it was
    confirmed on one PC only (an NVIDIA RTX 3080 at 3440x1440). Chapter 8 explains what that means.
 2. Our exact targets are the least tested ones upstream: Intel graphics, and both of our screen shapes,
-   16:9 (1920x1080, 3840x2160) and 16:10 (1920x1200). Upstream calibrated its layouts on one 21:9 screen. Where upstream says "not tested", this series repeats it plainly.
+   16:9 (1600x900, 1920x1080, 2560x1440, 3840x2160) and 16:10 (1680x1050, 1920x1200, 2560x1600). Upstream calibrated its layouts on one 21:9 screen. Where upstream says "not tested", this series repeats it plainly.
 
 This is why Relight treats every address as a claim to be checked at run time, never as a fact (chapter 5).

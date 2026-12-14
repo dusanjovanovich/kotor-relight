@@ -41,7 +41,8 @@ wrong; they cannot be combined, because Relight only works on Steam's unchanged 
 What on-disk patches can do that Relight cannot:
 
 - The 4 GB patch (Large Address Aware), which needs an exe without Steam's wrapper.
-- Any screen size, where Relight offers three (1920x1080, 1920x1200, 3840x2160).
+- Any screen size, where Relight offers seven (1600x900, 1680x1050, 1920x1080, 1920x1200,
+  2560x1440, 2560x1600, 3840x2160).
 - Hand-made menus laid out for the new size, where Relight's interface scaler enlarges the old
   ones (experimental).
 - The GOG and disc versions, which Relight refuses.

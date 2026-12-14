@@ -1,8 +1,9 @@
 # 10. How the game draws its interface, and how Relight enlarges it
 
 *Status, 2026-12-14: built in version 0.3.0 without seeing the game, and not yet tried in the
-game. (In the second test on a real Windows PC every start with Relight's changes applied crashed;
-the scaler needs widescreen, and it was not switched on there. See
+game. (In the second test on a real Windows PC every start with Relight's changes applied crashed, for
+two causes found later in the crash dumps, neither of them the scaler; the scaler needs widescreen, and it
+was not switched on there. See
 [known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc).) In version 1
 the scaler is experimental and opt-in (`--ui-scale auto`). How the game works inside comes from other
 people's notes; what the game's interface files hold was read on that PC and is marked "seen in the real
@@ -38,7 +39,9 @@ for drawing, four for working out which part the mouse is over.
 ## What Relight changes
 
 Relight makes everything in that drawing a whole number of times bigger: 2 on a 1920-wide
-screen, 4 on a 3840-wide one. Whole numbers keep the game's own art crisp.
+screen (1920x1080, 1920x1200), 4 at 3840x2160. Whole numbers keep the game's own art crisp. At the
+other widescreen sizes (1600x900, 1680x1050, 2560x1440, 2560x1600) no whole number fits, so the
+scaler is not used and the interface keeps its original size.
 
 ```
  1. The game loads a menu and fills in each part's rectangle from the file.

@@ -1,7 +1,9 @@
 # 8. How the game was reverse engineered
 
-Status: written 2026-12-12, status brought up to date 2026-12-14. We have done no reverse engineering of the game ourselves. This chapter
-describes how others did it, how much of it is proven, and what Relight does about the difference.
+Status: written 2026-12-12, status brought up to date 2026-12-14. We have done no reverse engineering of the game ourselves. The nearest we came:
+on 2026-12-14 we read the crash dumps of the second PC test (where each crash happened, the memory pages'
+protections, the threads' stacks; chapters 3 and 6). This chapter describes how others did it, how much of it
+is proven, and what Relight does about the difference.
 
 Every address in this series was found by someone looking at a finished program with no source code. That
 work is called reverse engineering. Knowing how it is done tells you how much to trust its results.
@@ -144,7 +146,7 @@ on the ladder it stands.
 
 | Rule | Meaning | Planned for |
 |------|---------|-------------|
-| Byte-guarded | No site is written unless every expected original byte is there (chapter 5). A wrong address therefore cannot corrupt the game; at worst the mod declines to apply. | Since 0.1.0 |
+| Byte-guarded | No site is written unless every expected original byte is there (chapter 5). A wrong address therefore cannot corrupt the game; at worst the mod declines to apply. On Steam the bytes alone are not enough: the wrapper still writes over code that already looks right (seen in the real game's crash dumps, 2026-12-14; chapter 3), so the site's page must also be executable, and the loader normally waits for the start gate | Since 0.1.0; the page rule since 1.0.0-rc.7 |
 | Verified against the binary before use | Before a site ships in a release, its bytes are confirmed against the real game on a real PC, not only against documents. | Every release |
 | Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project), its level on the ladder, and the date and hardware of any test. | Since 0.1.0 |
 | Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right. | From the start |
@@ -152,8 +154,10 @@ on the ladder it stands.
 As of 2026-12-14 the four crash-guard sites are at level 2: in the second test on a real Windows PC
 (2026-12-13) their expected original bytes were found in the real, decrypted game (`memfix applied 4/4`).
 The graphics fix's own check found its 28 sites as it expects them. Every other site in this series is at
-level 0 or 1. No site is at level 3: every start with Relight's changes applied crashed in that test, for a
-reason still being investigated.
+level 0 or 1. No site is at level 3: every start with Relight's changes applied crashed in that test. The
+crash dumps showed why: the crash guards were written while Steam was still unpacking the code (a timing bug
+in Relight's loader, chapter 3, not a wrong address), and Intel's OpenGL driver crashed inside the graphics fix
+(chapter 6). Fixes for both are in 1.0.0-rc.7, waiting for the PC test.
 
 ## The legal and ethical frame
 

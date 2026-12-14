@@ -21,7 +21,9 @@ command puts everything back.
 > **Status: release candidate, not published yet.** The current build is 1.0.0-rc.6. Version 1.0.0-rc.5 was tried on one real PC
 > (2026-12-13): install, verify and a byte-exact restore worked on a copy of the game, and Relight's loader
 > ran inside the game. But **every start with Relight's changes applied crashed** on that PC (Intel Arc), with
-> widescreen and without; this is being investigated ([known issues](docs/known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+> widescreen and without. Its crash dumps showed two causes: Relight's own bug (the crash guards went in while
+> Steam was still unpacking the game's code) and Intel's OpenGL driver crashing inside the graphics fix. Fixes
+> for both are in 1.0.0-rc.7, waiting for the PC test ([known issues](docs/known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 > The interface scaler and the save fix have not been tried in the game yet. Until version
 > 1.0.0, Relight is for people who want to help test: run `relight doctor` first, send a report,
 > and undo everything if something looks wrong.
@@ -37,8 +39,8 @@ command puts everything back.
 |---|---|---|
 | Dark, flat or broken lighting, fog, reflections and grass streaks on current Intel and AMD drivers | Installs Synchro's K1 Modern Driver Compatibility 2.0.1, unmodified | On, unless `--graphics-fix off`; off by default on Intel Arc graphics, whose current OpenGL driver crashes with it |
 | Known crashes in the game's memory handling (texture buckets, grass buffers) | Four crash guards by VexFlint, applied in memory, byte for byte | On, unless `--crash-fixes off` |
-| The game accepts only a few old screen sizes, none of them wide | Widescreen at 1920x1080, 1920x1200 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
-| Menus and text are tiny at large sizes | The full-screen menus and their text enlarged by two or four. **Experimental** | Only with `--ui-scale auto` |
+| The game accepts only a few old screen sizes, none of them wide | Widescreen at 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
+| Menus and text are tiny at large sizes | The full-screen menus and their text enlarged by two (1920 wide) or four (3840x2160); at the other sizes they keep their original size. **Experimental** | Only with `--ui-scale auto` |
 | The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental: if it is wrong for this game it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
 
 It also checks the PC before it touches anything (`relight doctor`: nineteen checks, from the
@@ -95,10 +97,11 @@ programs and Smart App Control.
 The [user guide](docs/user-guide.md) has every option and a troubleshooting section by symptom.
 The common tasks:
 
-**Widescreen.** `.\relight install --resolution 1920x1200` (or `1920x1080`, `3840x2160`, or
-`native` for the size the screen runs at now; `off` switches it back). Only sizes your screen
-offers are accepted. Menus and HUD keep their original size, small and centred. *Widescreen did
-not work in the latest PC test; it is being fixed. Try it only if you want to help test.*
+**Widescreen.** `.\relight install --resolution 1920x1200` (or another of the seven sizes under
+[Known limits](#known-limits), or `native` for the size the screen runs at now; `off` switches it
+back). Only sizes your screen offers are accepted. Menus and HUD keep their original size, small and
+centred. *In the latest PC test widescreen ran only with the graphics fix off; the fixes for the
+crashes are in 1.0.0-rc.7 and not yet tried. Try it only if you want to help test.*
 
 **Switching screens.** On a laptop with a monitor, let Relight set the size for the screen you are
 on and start the game in one command: `.\relight run --resolution 1920x1080` on the monitor,
@@ -107,8 +110,9 @@ says so in one line; otherwise it shows the plan and asks first. Do not change t
 game's own options while widescreen is on.
 
 **The interface scaler (experimental).** `.\relight install --resolution native --ui-scale auto`
-enlarges the full-screen menus (inventory, character, journal, map, options) by two, or by four at
-3840x2160. The main menu, the HUD, popups and dialogue are **not** enlarged and look mismatched
+enlarges the full-screen menus (inventory, character, journal, map, options) by two at 1920x1080
+and 1920x1200, or by four at 3840x2160; at the other sizes no whole number fits and it enlarges
+nothing. The main menu, the HUD, popups and dialogue are **not** enlarged and look mismatched
 next to it. If the game crashes with it, the crash guard switches only the scaler off.
 `--ui-scale off` removes it.
 
@@ -137,7 +141,7 @@ make the report before starting the game again.
 |---|---|---|
 | `relight` | Start screen | no |
 | `relight status` | The game, its exe, other mods, settings, Relight's own state | no |
-| `relight doctor` | Eighteen health checks, with advice for each problem | no |
+| `relight doctor` | Nineteen health checks, with advice for each problem | no |
 | `relight install` | Shows a plan, asks, then installs. Also repairs and updates. Options: `--resolution`, `--ui-scale`, `--save-fix`, `--graphics-fix`, `--crash-fixes` | yes |
 | `relight run` | Starts the game, waits until it is closed, then shows what `verify` shows; with `--resolution` it first sets that size | only with `--resolution` |
 | `relight verify` | Checks an install, reads what happened the last time the game started, and what Windows recorded if it crashed | no |
@@ -189,8 +193,9 @@ Exactly what is changed on a PC, file by file: [how it works, chapter 9](docs/ho
 
 ## Known limits
 
-- Three widescreen sizes only (1920x1080, 1920x1200, 3840x2160), and only if your screen offers
-  them.
+- Seven widescreen sizes only (1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600,
+  3840x2160), and only if your screen offers them. The interface scaler works only at the 1920-wide
+  sizes (by two) and at 3840x2160 (by four); at the others the menus keep their original size.
 - Without the scaler, menus and HUD keep their original size: small and centred, tiny at
   3840x2160. The scaler is experimental and covers only the full-screen menus.
 - No full-size movies: the game still switches the screen to 640x480 for each movie. No sharp

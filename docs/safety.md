@@ -251,13 +251,14 @@ One limit: Synchro's fix applies its own 28 changes one by one, by its own rules
 what it logged but does not control it.
 
 The same holds for every group of patches: the crash guards, and widescreen. Widescreen has two
-more rules. A size is written into the game only if it is on a list of three that the installer
+more rules. A size is written into the game only if it is on a list of seven that the installer
 and the loader share. And it is applied only if the loader got in before the game's own code ran
 (the start gate, [ADR 0013](adr/0013-start-gate.md)); otherwise it is left out for that start
 and reported as "too late". No thread of the game is ever paused from outside.
 
 *Enforced by:* `apply_group` in `native/loader/apply.c`; `native/tests/host_tests.c` (a size off
-the list builds nothing; golden bytes for the three sizes);
+the list builds nothing; golden bytes for four of the seven sizes, the two numbers checked at
+each);
 `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes`; scenarios in
 `eng/loader-run.ps1`.
 

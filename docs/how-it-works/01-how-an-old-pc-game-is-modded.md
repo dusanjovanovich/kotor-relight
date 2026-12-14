@@ -2,8 +2,9 @@
 
 Status: written 2026-12-12, brought up to date 2026-12-14. Describes how this kind of modding works in
 general. Relight's own parts are built. In the second test on a real Windows PC (version 1.0.0-rc.5) Relight's
-loader ran inside the game, but every start with its changes applied crashed; the cause is being investigated
-([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+loader ran inside the game, but every start with its changes applied crashed. The crash dumps showed two
+causes, one Relight's own (chapter 3) and one in Intel's graphics driver (chapter 6); fixes for both are in
+1.0.0-rc.7, waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 Star Wars: Knights of the Old Republic (KOTOR) came out for Windows in 2003. Nobody outside the original
 studio has its source code. Every mod for it works by changing what the finished program reads or does. This
@@ -124,7 +125,8 @@ Relight is mainly kind 4, with a little of kind 1:
   and the memory-safety fixes (since 0.1.0), widescreen for the engine (since 0.2.0) and an experimental
   scaler for full-screen menus and their text (since 0.3.0). In the second test on a real PC (2026-12-13)
   the loader ran in the game, but every start with Relight's changes applied crashed, with widescreen and
-  without (under investigation); the scaler has not been tried in the game yet.
+  without (the causes, found in the crash dumps, are in chapters 3 and 6; fixed in 1.0.0-rc.7, not yet
+  tried); the scaler has not been tried in the game yet.
 - **Kind 1** for the few settings that go with them, such as the screen size in `swkotor.ini`.
 - **No kind 3.** Relight will never write to `swkotor.exe` on disk.
 - **Kind 2 is avoided where possible.** The upstream project KMRP showed that menus can be laid out at run

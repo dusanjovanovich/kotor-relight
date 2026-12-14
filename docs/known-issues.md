@@ -171,6 +171,23 @@ It switches off some effects. Relight's graphics fix is meant to make those effe
 current drivers, so try it with the fix first; the switch is the game's own and Relight leaves it
 as you set it ([user guide, section 9](user-guide.md#the-games-own-driver-switches-in-swkotorini)).
 
+Nothing of Relight has been tried on AMD graphics yet. For a first try on a PC with a dedicated
+Radeon card:
+
+- Install for the screen's size, for example `.\relight install --resolution 2560x1440`. That is
+  widescreen; at 2560x1440 the interface keeps its original size (the scaler works only at the
+  1920-wide sizes and at 3840x2160).
+- The graphics fix stays on for AMD: `--graphics-fix auto` switches it off only on Intel Arc
+  graphics. (If the processor also has Intel Arc graphics built in, Relight leaves the fix off
+  there too; `relight doctor`'s "Graphics card" check names the adapters, and
+  `--graphics-fix on` switches it on.)
+- If the game crashes or looks broken, try `Frame Buffer=0` first (above), then
+  `.\relight install --graphics-fix off`. After a crash, run `.\relight report` before the next
+  start.
+- K1DC's own `look=ati` setting only changes how the lighting looks. It is not a fix for AMD.
+- Never copy an old `atioglxx.dll` into the game folder. It is an old fix for ATI cards, not meant
+  for current drivers; `relight doctor` names one if it is there (check `other-files`).
+
 ## During play
 
 ### The game minimises itself after Taris
@@ -275,7 +292,7 @@ Seen on the first PC test, 2026-12-13.
 With widescreen or the interface scaler on, the game's own Options > Graphics > Resolution list
 can be used to pick another size, and the game then falls back to a small 4:3 picture or shows
 the menus wrongly. Change the size with Relight instead:
-`relight install --resolution 1920x1080` (or `1920x1200`, `3840x2160`, `off`).
+`relight install --resolution 1920x1080` (or another of the seven sizes, or `off`).
 
 ### The crash guard can switch Relight off after two quick kills
 
@@ -287,7 +304,8 @@ A crash later than half a minute (while saving, for example) is not caught by it
 verify` reads Windows' record of such a crash instead. The game's own runtime turns a crash into
 a normal close (sometimes with a message box such as "R6025" or "abnormal program termination"),
 so the loader cannot see a crash as such; it counts a close less than ten seconds after it began
-changing the game as a crash, since nobody quits that early. A close later than that reads as a
+changing the game as a crash, since nobody quits that early, but only once the game's own code has
+started (a Steam relaunch closes before that and is not counted). A close later than that reads as a
 normal close.
 
 **After a crash, run `relight report` before starting the game again.** The next start writes a

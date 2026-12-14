@@ -101,6 +101,8 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
    fix file changed / missing    -> not loaded, guards still in
    memfix=0                      -> fix loaded, code untouched
    one site one byte off         -> none of the four guards go in
+   guards, Steam still unwrapping -> pages writable and not executable while a last pass rewrites
+                                    them: the guards go in only at the gate
    widescreen on                 -> gate reached, size check changed, guards in
    widescreen on, game "late"    -> gate missed, guards in, size check untouched, said plainly
    a size not on the list        -> ignored
@@ -219,7 +221,7 @@ never add an exclusion for this test.
 | # | Do | What you should see |
 |---|---|---|
 | 5 | In the self-test folder, double-click `run-all.cmd` | Four lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; interface scaler; save fix |
-| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 5` and have `applying`, `k1dc loaded` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0` |
+| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 6` and have `applying t=`, `k1dc loaded` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0` |
 
 Any `FAIL`, or an error window from Windows: stop here. Keep the four result files and send
 them; the game has not been touched. This is where a new loader runs first, in a stand-in game,
@@ -296,12 +298,12 @@ Only after stage A has passed.
 | # | Do | What you should see |
 |---|---|---|
 | 22 | `.\relight status --json` | `exe.startCalls` lists at least one function (keep the list); `display.modes` lists your screen's modes |
-| 23 | On the built-in screen (or the only one): `.\relight install --resolution <size> --dry-run` with the screen's width and height (for example 1920x1080), then without `--dry-run`. Name the size; do not use `native`: a laptop panel may run at a size that is not one of the three (2880x1800, for example), and `native` would then be refused | The plan sets that Width and Height and a RefreshRate your screen offers; exit code 0 |
+| 23 | On the built-in screen (or the only one): `.\relight install --resolution <size> --dry-run` with the screen's width and height (for example 1920x1080), then without `--dry-run`. Name the size; do not use `native`: a laptop panel may run at a size that is not one of the seven (2880x1800, for example), and `native` would then be refused | The plan sets that Width and Height and a RefreshRate your screen offers; exit code 0 |
 | 24 | Start the game from Steam | It runs at that size. Menus and HUD are small and centred; the mouse lands where it points; the 3D view fills the screen |
 | 25 | `.\relight verify` | "Last game start": `widescreen <size> in place`. In `relight\relight.log`: `gate reached`, `wide applied <size>`, `gate released held=N ms` (note N) |
 | 26 | [The saving routine](#the-saving-routine) at that size, with the memory check | Every check of the routine; note the two memory numbers |
 | 27 | In the game, in full screen: Alt-Tab to the desktop and back, twice | Note how long the game takes to come back, and any freeze or black picture. A slow return is the game's own (it reloads everything; [known-issues.md](known-issues.md)) |
-| 28 | If there is a second screen, connect it. On it: `.\relight install --resolution <size>` for each of 1920x1080, 1920x1200 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size. At 3840x2160, look at the menus' background textures: note any small squares or blocks in them, with a screenshot. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
+| 28 | If there is a second screen, connect it. On it: `.\relight install --resolution <size>` for each of 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size. At 3840x2160, look at the menus' background textures: note any small squares or blocks in them, with a screenshot. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
 | 29 | With both screens on, play a few minutes on one of them | Note whether the mouse can leave the game onto the other screen (expected: it can; [known-issues.md](known-issues.md)) and whether the picture goes black |
 | 30 | In the game: anti-aliasing on; watch a movie (it switches the screen to 640x480 and back, as the original game does) | Note anything odd: a black rectangle, a wrong size after the movie, a movie that does not show. Do not change the size in the game's options: that is a documented limit, not part of this test |
 | 31 | Quit within 30 seconds of starting, then start again | Normal start: quitting cleanly is not a strike |

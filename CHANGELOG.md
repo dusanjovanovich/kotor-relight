@@ -9,8 +9,29 @@ steps; their tags are never pushed.
 
 ## [Unreleased]
 
+### Added
+
+- Widescreen at 1600x900, 1680x1050, 2560x1440 and 2560x1600, next to 1920x1080, 1920x1200 and
+  3840x2160. No whole-number interface scale fits the added sizes, so the interface keeps its
+  original size there: `--ui-scale auto` says so and writes no scale. The loader's list and the
+  installer's grow together; `native/LOADER.lock` is updated.
+- `install --graphics-fix auto`: the graphics fix on, but off on Intel Arc graphics (an Intel
+  adapter named Arc, or on Intel's Xe2 OpenGL driver), read from the machine-wide display adapter
+  key. A first install does this. `--graphics-fix on` still forces the fix there, with a warning.
+  `doctor` has a new check, "Graphics card" (nineteen checks), which warns when the fix is on with
+  Intel Arc graphics; `verify` shows the same row when it warns.
+
 ### Fixed
 
+- The loader no longer writes the crash guards while Steam's wrapper is still unpacking the game's
+  code. Crash dumps from the second PC test showed the cause of the crash about 1 s in without
+  widescreen: the guards went in during the wrapper's last pass over pages that already held the
+  original code, while those pages were writable and not executable, and the loader then set them to
+  read-and-execute, so the wrapper's next write crashed the game. The start gate is now set on every
+  start that changes anything, not only for widescreen; a page is patched only when it is
+  executable; each page gets its own old protection back; and a start without widescreen waits for
+  the game's first call (at most ten seconds) instead of patching when the bytes look right.
+  `native/LOADER.lock` is updated (log format unchanged). Not yet run in the game.
 - The crash guard counts a start whose game closed less than ten seconds after the loader began
   changing it as a start that died. The game's 2004 C runtime turns a crash into an orderly close,
   so the loader wrote `exit` and a crash 1 or 3-4 seconds in counted as a good start (seen on the
@@ -36,6 +57,14 @@ steps; their tags are never pushed.
   `relight.previous.log` to `relight.previous2.log`, so the crashed start's log survives it.
 - `verify` words a crash in a module Windows could not name ("unknown" in its record) as such,
   with the address, instead of "a file that is neither Relight's nor the game's".
+
+### Changed
+
+- The graphics fix is off by default on Intel Arc graphics. Crash dumps from the second PC test
+  (Intel Arc 140V, driver 32.0.101.8991) showed Intel's 32-bit OpenGL driver crashing while the fix
+  compiles its shader programs, 3-4 s after start, at a different program each start; without the
+  fix the game ran, widescreen included. An install that keeps an existing setting warns on Intel
+  Arc instead of changing it.
 
 ## [1.0.0-rc.6] - 2026-12-14
 

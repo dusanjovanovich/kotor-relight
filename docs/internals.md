@@ -6,8 +6,10 @@ true to the code; when they disagree, the code is right and this page is the bug
 State on 2026-12-14 (after version 1.0.0-rc.5): the .NET side is checked by unit tests on a simulated
 PC; the native side is built, inspected and unit-tested in its portable parts. Version 1.0.0-rc.5 was
 tried on a real PC (2026-12-13): the loader ran in the real game, and install, verify and restore worked on
-Windows; but every start with Relight's changes applied crashed, with widescreen and without (under
-investigation, [known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The other Windows adapters (event logs, the process
+Windows; but every start with Relight's changes applied crashed, with widescreen and without. The crash
+dumps showed two causes (the crash guards written while Steam was still unpacking the code; Intel's OpenGL
+driver crashing inside the graphics fix); fixes for both are in 1.0.0-rc.7, waiting for the PC test
+([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The other Windows adapters (event logs, the process
 token) are not yet known to have run.
 
 ## Solution layout
@@ -154,9 +156,9 @@ Each check is a small class implementing `IDoctorCheck` and registered in
 the game; if it does and the game was not found, the runner reports it as skipped. A warning or
 failure always carries advice (a test enforces it).
 
-Eighteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `not-elevated`, `this-copy`,
+Nineteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `not-elevated`, `this-copy`,
 `game-found`, `exe-build`, `game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`,
-`fault-tolerant-heap`, `settings-file`, `game-path`, `virtualstore`, `screen`, `relight`, `last-run`.
+`fault-tolerant-heap`, `settings-file`, `game-path`, `virtualstore`, `screen`, `graphics-card`, `relight`, `last-run`.
 
 | Id | Fails when | Warns when |
 |---|---|---|
@@ -178,6 +180,7 @@ Eighteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
 | `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
 | `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (they may not show, and the game can crash when one starts; the advice names the driver's GPU scaling or a custom 640x480 resolution) (skipped where the screen cannot be read) |
+| `graphics-card` | - | the graphics fix is on with Intel Arc graphics (an Intel adapter named Arc, or on the Xe2 OpenGL driver `igxe2*`), where Intel's current OpenGL driver crashes with it. Adapters from the machine-wide display class key (`GraphicsAdapters`, read only); skipped when they cannot be read. `verify` shows the same row only when it warns |
 
 `other-mods` also fails on a second copy of the graphics fix in the game folder.
 
@@ -336,17 +339,17 @@ The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `s
 portable C with unit tests in `native/tests/host_tests.c`. The built loader is about 39 KB and
 imports exactly nineteen `kernel32.dll` functions.
 
-The log, `relight\relight.log` (version 5), is what `StateReader` parses. If it cannot be created,
+The log, `relight\relight.log` (version 6), is what `StateReader` parses. If it cannot be created,
 the loader releases the gate and applies nothing. In order:
 
 ```
-relight-loader 5 strikes=N ui=on|off
+relight-loader 6 strikes=N ui=on|off
 stopped: <why>                          (then nothing else but "done"; among the reasons:
                                          "relight\relight.cfg is missing", "... cannot be read (error N)")
-applying                                (before the graphics fix: from here on a crash is a strike)
+applying t=N                            (before the graphics fix: from here on a crash is a strike; N = ms since load)
 k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg
-gate reached | gate missed              (only when widescreen is on)
-memfix applied 4/4 waited=N ms | memfix not applied: ... | memfix off in relight.cfg
+gate reached | gate missed              (on every start that changes anything)
+memfix applied 4/4 waited=N ms | memfix not applied: ... (the bytes, or "Steam was still unwrapping") | memfix off in relight.cfg
 savefix off | savefix not applied: ... | then, once:
   savefix code after the site 0x005DDE32: <160 bytes as hex>
   savefix function 0x006FB7B2: <32 bytes>      savefix function 0x006FB7B2 callers=N
@@ -368,7 +371,8 @@ savefix freed= saves= hits= refused= disarmed=0|1                    (on, when i
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
                                          repeating lines stop; healthy, exit and the counts at exit do not)
 healthy                                 (30 s after start, if the game is still running)
-exit                                    (when the game closes normally; the save fix's counts first)
+exit t=N                                (when the game closes, normally or ended by its runtime after a crash;
+                                         the save fix's counts first)
 ```
 
 `StateReader` reads a log of up to 2 MB whole; a longer one (an older loader, or something else

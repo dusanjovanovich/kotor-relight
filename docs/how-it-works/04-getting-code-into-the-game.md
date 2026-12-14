@@ -4,7 +4,9 @@ Status: written 2026-12-12, rewritten the same day for Relight's own loader (ver
 up to date 2026-12-14. The loader (`native/loader/`) is built and inspected, and its portable parts are
 unit-tested. It ran inside the real game for the first time in the second test on a real Windows PC (version
 1.0.0-rc.5, 2026-12-13): it reached the start gate, applied its crash guards and loaded the graphics fix, but
-every start with its changes applied crashed; the cause is being investigated
+every start with its changes applied crashed. The crash dumps showed two causes: the loader wrote the crash
+guards while Steam was still unpacking the game's code (chapter 3), and Intel's OpenGL driver crashed inside
+the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7, waiting for the PC test
 ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). It has never been run under Wine
 (Wine could not be installed on the development Mac: Homebrew's Wine packages are disabled because they fail
 Apple's Gatekeeper check).
@@ -227,7 +229,7 @@ surprised by it.
 | Steam's `.rdata` import table is readable from the start | KMRP: `docs/kpm-edition.md` (section 4: only `.text` is described as encrypted; the import table differs only in letter case) | No - from upstream docs |
 | Upstream's proxy forwards every Bink export to `binkw32Hooked.dll` and loads `KotorPatcher.dll` | KPM source read on 2026-12-12: `src/KProxy/kproxy.cpp`, `bink_forwards.def` | No - code reading only |
 | The 85 names and ordinals Relight's proxy forwards | The export table of the Steam build's own `binkw32.dll`, read with `llvm-readobj` from the owner's copy on 2026-12-13 (names and ordinals only, `tests/contract/binkw32-exports.txt`; the copy was deleted). The earlier list, from KPM's `bink_forwards.def`, missed 28 names and install refused the real file | Yes - read from the real file |
-| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; ran in the real game in the second PC test (installed, loaded, its log written); every start with changes applied crashed, cause under investigation |
+| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; ran in the real game in the second PC test (installed, loaded, its log written); every start with changes applied crashed (causes found in the crash dumps: chapters 3 and 6; fixed in 1.0.0-rc.7, not yet tried) |
 | The loader's four steps, its log lines and its rules | Our own source, `native/loader/loader.c` | Built and inspected, portable parts unit-tested; the loader ran in the real game in the second PC test (`gate reached`, `memfix applied 4/4`, the graphics fix loaded) |
 | Windows starts a thread created in a DLL's entry function only after the loader lock is released | Microsoft documentation (DllMain best practices) | No - public platform documentation |
 | A missing forward target stops the game from starting | Microsoft documentation (forwarded exports are resolved by the Windows loader) | No - public platform documentation |

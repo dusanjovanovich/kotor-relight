@@ -5,7 +5,9 @@ Status: written 2026-12-12, updated with each version up to 1.0.0-rc.5; status b
 Mac, in memory and on a real disk folder, including a crash at every step, and as real processes on a real
 disk. In the second test on a real Windows PC (version 1.0.0-rc.5) install, verify and a byte-exact restore
 were proven on a copy of the Steam game, and the loader ran inside the game for the first time. But every
-start with Relight's changes applied crashed, with widescreen and without; the cause is being investigated
+start with Relight's changes applied crashed, with widescreen and without. The crash dumps showed two causes:
+Relight's crash guards written while Steam was still unpacking the code (chapter 3), and Intel's OpenGL driver
+crashing inside the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7, waiting for the PC test
 ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The interface scaler and the save fix have **not yet been tried in the game**.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
@@ -24,7 +26,7 @@ chapter is that list.
 | `relight install --resolution <native\|WxH\|off>` | **yes** | the same, and switches widescreen on (at the screen's own size, or a given one) or off |
 | `relight install --ui-scale <auto\|off>` | **yes** | the same, and switches the experimental interface scaler on or off (it needs widescreen) |
 | `relight install --save-fix <observe\|on\|off>` | **yes** | the same, and sets the experimental save fix (`on` is refused on a first install and until an observe run over two saves saw nothing wrong without Windows' Fault Tolerant Heap, and takes a fresh copy of the saves first) |
-| `relight install --graphics-fix <on\|off>`, `--crash-fixes <on\|off>` | **yes** | the same, with that part switched on or off |
+| `relight install --graphics-fix <auto\|on\|off>`, `--crash-fixes <on\|off>` | **yes** | the same, with that part switched on or off; `auto` is on, but off on Intel Arc graphics (what a first install does) |
 | `relight uninstall` | **yes** | removes Relight and puts back what it changed |
 | `relight restore` | **yes** | uninstall, and also puts `swkotor.ini` back byte for byte as it was before install |
 | `relight uninstall --purge`, `relight restore --purge` | **yes** | the same, and also removes Relight's record and logs for the game; with `--delete-saves-backup` also the copies of the saves |
@@ -33,15 +35,16 @@ chapter is that list.
 
 Options for the three that change things: `--dry-run` (show the plan and stop), `--yes` (do not ask),
 `--no-input` (never ask; refuse instead), `--verbosity quiet|normal|detailed` or `-q` / `-v` (`detailed`
-lists every recorded change with its fingerprints). `relight install` also takes `--graphics-fix`,
-`--crash-fixes` (each `on` or `off`; `--without-graphics-fix` and `--without-crash-fixes` mean `off`),
+lists every recorded change with its fingerprints). `relight install` also takes `--graphics-fix`
+(`auto`, `on` or `off`), `--crash-fixes` (`on` or `off`; `--without-graphics-fix` and `--without-crash-fixes`
+mean `off`),
 `--resolution`, `--ui-scale` and `--save-fix`; a part that is not named keeps what is set up. These
 options are accepted only by those three commands; `--game-dir` and `--no-color` work everywhere, `--json`
 wherever there is a result to print ([json.md](../json.md)).
 
 `--resolution` in short (chapter 7 has the reasons): `native` is the size the main screen is running at
-now; a size is written as `1920x1200`; only 1920x1080, 1920x1200 and 3840x2160 are accepted for now, and
-only if the screen offers them. Without the option, an install keeps what an earlier install set up, and a
+now; a size is written as `1920x1200`; only 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440,
+2560x1600 and 3840x2160 are accepted, and only if the screen offers them. Without the option, an install keeps what an earlier install set up, and a
 first install leaves the size alone. Anything else after `--resolution` is a usage error (exit 2).
 
 | Exit code | Meaning |
@@ -388,6 +391,10 @@ the guard has switched Relight off. `relight install` resets the guard by renami
 read-only commands never reset it. If it keeps happening, `relight install --resolution off` or
 `relight uninstall` takes the suspect change away.
 
+Since loader 6 (1.0.0-rc.7) a close less than ten seconds after `applying` also counts as a start that died,
+when the log has `gate reached` between them: the game's runtime turns a crash into an ordinary close, and a
+quick close before the gate is Steam handing a direct start on to itself (chapter 5).
+
 It does not catch a crash after the first half minute, and ending the game from Task Manager in its first
 half minute counts as a strike (the next start runs without Relight once; harmless).
 
@@ -398,8 +405,9 @@ half minute counts as a strike (the next start runs without Relight once; harmle
 | Refuse the unknown | Unknown exe, another mod's loader, a video library with functions the loader does not pass on, the game running: nothing is changed | Since 0.1.0, tested on a fake game |
 | Only one pinned file is ever loaded | The loader fingerprints the graphics fix at every game start and loads it only if it is the pinned one | Since 0.1.0, built; in the second PC test the loader loaded the pinned file in the real game |
 | Every patch group all or none | Every site of a group (crash guards; widescreen) is checked first; one mismatch and no site of that group is written; the log says why (chapter 5) | Since 0.1.0 (per group since 0.2.0), built; in the second PC test the crash guards' group was checked and went in whole (`memfix applied 4/4`) |
-| Widescreen in time or not at all | The size check is changed at the start gate, before the game reads its settings. If the gate is missed, it is left alone and the log says "too late" (chapter 3) | Since 0.2.0, built; the start gate was reached in the second PC test, and the widescreen starts crashed 3-4 s in, inside Intel's OpenGL driver (cause being investigated) |
-| Only three sizes can ever be written | The loader has its own list; a size in `relight.cfg` that is not on it is ignored | Since 0.2.0, unit-tested |
+| Widescreen in time or not at all | The size check is changed at the start gate, before the game reads its settings. If the gate is missed, it is left alone and the log says "too late" (chapter 3) | Since 0.2.0, built; the start gate was reached in the second PC test, and the widescreen starts with the graphics fix on crashed 3-4 s in, inside Intel's OpenGL driver (chapter 6); with it off a start at 1920x1200 ran |
+| Only seven sizes can ever be written | The loader has its own list; a size in `relight.cfg` that is not on it is ignored | Since 0.2.0 (seven since 1.0.0-rc.7), unit-tested |
+| Never write code Steam is still unpacking | The loader patches the game's code at the start gate, set on every start that changes anything, and only on executable pages; each page gets its own protection back (chapter 3) | Since 1.0.0-rc.7, unit-tested and built; not yet run in the game |
 | A size the screen cannot show is refused | `install --resolution` checks the screen's modes and writes a refresh rate it offers | Since 0.2.0, tested on a fake game |
 | Kill switch | `enabled=0` in `relight\relight.cfg` turns everything off without uninstalling; `k1dc=0`, `memfix=0` and `savefix=0` switch one part off. The tool reads the file exactly as the loader does (shared contract cases), so such an edit is not "damage". (Do not edit `width=` / `height=` by hand: use `--resolution`, which also sets the game's own settings) | Since 0.1.0, built; not yet tried in the game. Reading it the same way: since 1.0.0-rc.2, unit-tested on both sides |
 | A way out of every state | From every state at least one of install, uninstall and restore makes progress; `binkw32.dll` is never left missing or without its original | Since 1.0.0-rc.2, tested on a fake game |
@@ -413,7 +421,9 @@ game (chapter 4). `relight doctor` says so; `relight install`, `relight uninstal
 ## The interface scaler (experimental)
 
 `relight install --resolution native --ui-scale auto` adds three lines to `relight\relight.cfg`
-(`ui=2` or `ui=4`, `uifonts=1`, `uirows=1`) and nothing else on disk. The enlarging happens in
+(`ui=2` at 1920x1080 and 1920x1200, `ui=4` at 3840x2160; `uifonts=1`, `uirows=1`) and nothing else on
+disk. At the other sizes no whole number fits: the interface keeps its original size, install says so,
+and none of the three lines is written. The enlarging happens in
 memory each time the game starts ([chapter 10](10-how-the-interface-is-drawn.md)).
 `--ui-scale off` takes the lines out again. Setting `ui=0` by hand has the same effect for the
 next start. If the game dies with the scaler in, the loader leaves the scaler off from then on

@@ -9,11 +9,15 @@ upstream's. Relight's own widescreen change is built, inspected and unit-tested.
 Windows PC (version 1.0.0-rc.5, 2026-12-13, Intel Arc) the start gate was reached, but **every start with
 Relight's changes applied crashed**: with widescreen (3840x2160, 1920x1200, and 3840x2160 with
 `Frame Buffer=0`) 3-4 seconds in, inside Intel's OpenGL driver; without widescreen after about one second.
-The cause is being investigated ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). What the game's own files hold for fonts, menus and movies was read
+The crash dumps showed two causes: the 3-4 s crashes were Intel's driver crashing inside the graphics fix
+(chapter 6), and with the graphics fix off the game ran at 1920x1200; the 1 s crashes were Relight's own bug,
+the crash guards written while Steam was still unpacking the code (chapter 3). Neither was widescreen. Fixes
+for both are in 1.0.0-rc.7, waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). What the game's own files hold for fonts, menus and movies was read
 on that PC too and is marked "seen in the real game's files, 2026-12-13".
 
 Relight has two screen shapes as equal, first-class targets: **16:9** (1920x1080 and 3840x2160) and
-**16:10** (1920x1200). These are the least tested sizes upstream. Upstream's layout rules were calibrated on
+**16:10** (1920x1200). Since 1.0.0-rc.7 four more common sizes are accepted: 1600x900 and 2560x1440 (16:9),
+1680x1050 and 2560x1600 (16:10). These are the least tested sizes upstream. Upstream's layout rules were calibrated on
 one 21:9 screen (3440x1440). 16:10 is therefore an extrapolation that we must test ourselves, and 16:9 has
 only light coverage upstream. See "What is unverified" below.
 
@@ -110,14 +114,15 @@ Three of its interface groups also derive from a project that has no licence, wh
 
 - The 3D view fills the screen at its real size.
 - Menus, the HUD and text are the game's own, at their original pixel size: small and in the middle at
-  1920x1080 and 1920x1200, **tiny at 3840x2160**. That is what the design expects; none of it has been seen.
+  1920x1080 and 1920x1200 (and smaller still in the screen at 2560x1440 and 2560x1600), **tiny at
+  3840x2160**. That is what the design expects; none of it has been seen.
   The experimental scaler (chapter 10) enlarges the full-screen menus only.
 - Movies behave as in the original game: the screen switches to 640x480 for each video and back. It works,
   and it can flicker. Most of the videos are not 4:3 at all: the 53 story movies are 640x272 and 5 more are
   640x360; only the three logo movies are 640x480 (seen in the real game's files, 2026-12-13). Playing them at the full size needs a larger group of changes that upstream has an
   open "black movies" report for; it is not in version 1.
 
-### Three sizes, for now
+### Seven sizes
 
 `relight install --resolution` takes `native` (the size the screen is running at), a size such as
 `1920x1080`, or `off`. Without the option, an install keeps what was set up before, and a first install
@@ -125,11 +130,12 @@ leaves the size alone.
 
 | Rule | Why |
 |------|-----|
-| Only 1920x1080, 1920x1200 and 3840x2160 are accepted | With its own HUD layout the game is known to fit these. Other sizes are refused with the reason. Version 1 has these three |
+| Only 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 are accepted | The common 16:9 and 16:10 sizes. 1920x1080, 1920x1200 and 3840x2160 were the first targets; the other four were added in 1.0.0-rc.7 for a test PC with a 2560x1440 screen (the owner's decision). Other sizes are refused with the reason. Only 1920x1200 has run in the game so far, once, with the graphics fix off (second PC test) |
+| The interface scaler only at 1920x1080 and 1920x1200 (by two) and 3840x2160 (by four) | It enlarges by a whole number (chapter 10). At the other four sizes no whole number fits, so the interface keeps its original size: `--ui-scale auto` says so and writes no scale |
 | The screen must offer the size at 32-bit colour | Otherwise the game would fall back near 800x600 |
 | The refresh rate written is one the screen offers at that size: 60 if offered, else the nearest | The same fallback. This also corrected version 0.1.0, which always wrote 60 |
 | `swkotor.ini` must exist and be writable | The size lives there. Refused, not skipped |
-| The loader has the same list of three sizes | A size is never written into the game from a settings file alone (chapter 5) |
+| The loader has the same list of seven sizes | A size is never written into the game from a settings file alone (chapter 5) |
 | `--resolution off` | Puts `Width` and `Height` back to what they were, and the loader leaves the validator alone |
 
 `relight doctor` has a "Screen" check for the cases that show up later: the saved size is not offered by
@@ -318,14 +324,15 @@ first use in upstream's cache building, which the new design must avoid.
 |----------|-------|
 | 3840x2160 in the game | Upstream: explicitly untested in game. Its bug list has open or recent 4K layout issues. |
 | 16:10 (1920x1200) | A first-class target for Relight, equal to 16:9. Mostly unverified on Windows upstream. The layout rules were calibrated on a 21:9 screen (3440x1440) and carried to other shapes as a ratio, so 16:10 is an extrapolation that we must test ourselves. |
-| 16:9 (1920x1080) | A first-class target. The best-covered of our three sizes: Steam was checked there in the main menu, character creation, options and one movie. Not gameplay. |
+| 16:9 (1920x1080) | A first-class target. The best-covered of our sizes: Steam was checked there in the main menu, character creation, options and one movie. Not gameplay. |
+| 1600x900, 1680x1050, 2560x1440, 2560x1600 | Added in 1.0.0-rc.7. Not tried with Relight; which of the game's own HUD layouts it falls to at these widths has not been looked at. |
 | Intel or AMD graphics | Not tested at all upstream. |
 | The HUD built from the game's own files without KMRP's art | Claimed in upstream code comments; not demonstrated. |
-| Steam start-up race (chapter 3) | A late patch means the widescreen size is rejected and the game runs at 800x600. Relight's start gate is built for this and was reached in the real game in the second PC test (2026-12-13); the starts then crashed for another reason, being investigated. If it is missed, `relight verify` says "too late". |
+| Steam start-up race (chapter 3) | A late patch means the widescreen size is rejected and the game runs at 800x600. Relight's start gate is built for this and was reached in the real game in the second PC test (2026-12-13); the starts then crashed in Intel's graphics driver (chapter 6). If it is missed, `relight verify` says "too late". |
 | Does 16:9 show more of the scene, or crop it? | Unknown. Upstream's notes do not say whether the 3D view widens or loses top and bottom. To be seen on the PC. |
 | Changing the size in the game's own options | Once the validator accepts the size, the game's options screen may offer it and switch live. Relight has done nothing about that path; untested. |
 | Anti-aliasing at large sizes | Upstream records a black rectangle (1600x1200) in some set-ups, not reproduced by them. To be looked for on the PC. |
-| Movies | Upstream has an open report of black movies on one Windows 7 / AMD setup. In the second PC test (Intel Arc) the widescreen starts crashed in Intel's OpenGL driver 3-4 s in, at GL start-up or the first switch to 640x480 for a movie; the cause is being investigated. |
+| Movies | Upstream has an open report of black movies on one Windows 7 / AMD setup. In the second PC test (Intel Arc) the widescreen starts with the graphics fix on crashed in Intel's OpenGL driver 3-4 s in; the crash dumps put the crash inside the graphics fix's shader compiling, not in the movies (chapter 6). Movies with widescreen have not been looked at yet. |
 | Arithmetic at our sizes | Our code review found no number overflow at 3840x2160 and no rounding fault specific to 1920x1200. That was reading, not running. |
 
 ## What Relight built for the interface
@@ -358,12 +365,13 @@ how, and which screens are not covered. Built; not yet tried in the game.
 | Adjusted copies go to a cache folder registered with the game (hook `0x00407230`) | Our architecture report (reading of KMRP `src/controller-native/K1RuntimeAssets.cpp`) | No - code reading only |
 | Layout calibration carried from 21:9 as a ratio | Our bug hunt (KMRP `macos/tools/kmrp-guiadapt.c`) | No - code reading only |
 | 3840x2160 untested in game; 16:10 mostly unverified; Intel/AMD untested | KMRP: `docs/universal-resolution-math.md` ("Validation status"), `docs/kpm-edition.md` (section 7); our RE-notes report | No - upstream says untested |
-| 16:9 and 16:10 are both first-class targets (1920x1080, 3840x2160, 1920x1200) | Relight plan (owner's decision, 2026-12-12) | No widescreen size seen working in the game yet |
-| Relight changes the validator's two numbers and nothing else in the engine | Relight source: `native/loader/patches.c` (group `wide`); `native/tests/host_tests.c` (`test_wide`, golden bytes for the three sizes) | Unit-tested; built and inspected; in the second PC test every widescreen start crashed in Intel's OpenGL driver (cause being investigated) |
+| 16:9 and 16:10 are both first-class targets (1920x1080, 3840x2160, 1920x1200) | Relight plan (owner's decision, 2026-12-12) | 1920x1200 ran in the game once with the graphics fix off (second PC test, 2026-12-13); the others not yet tried |
+| 1600x900, 1680x1050, 2560x1440 and 2560x1600 accepted too; the interface keeps its original size there | Relight plan (owner's decision, 2026-12-14); `native/loader/cfg.c` (`rl_scale_for`), `GameFiles`; `native/tests/host_tests.c`, `WidescreenTests`, `InterfaceTests`, contract case 27 in `tests/contract/cfg` | Unit-tested and tested on a fake game; not tried in the game |
+| Relight changes the validator's two numbers and nothing else in the engine | Relight source: `native/loader/patches.c` (group `wide`); `native/tests/host_tests.c` (`test_wide`, golden bytes for four of the seven sizes, the two numbers checked at each) | Unit-tested; built and inspected; in the second PC test every widescreen start with the graphics fix on crashed in Intel's OpenGL driver (chapter 6), and with it off a start at 1920x1200 ran |
 | What KMRP's 75 sites are each for; the centring sites switch the game's centring off | Our reading of KMRP `src/engine/windows-sites.json`, `tools/build_windows_engine.py`, `reverse-engineering/resolution-switch.md` (section 3), 2026-12-12 | No - code reading only |
 | Without the HUD-selector patch the game falls through to one of its own HUD layouts at other widths | The same reading; KMRP's notes describe its modified exe, so the stock behaviour is an inference | No - code reading only; to be seen on the PC |
 | The game needs size, 32-bit colour and refresh rate to match one display mode | KMRP: `reverse-engineering/resolution-switch.md` (the mode-setting function at `0x0070D220`) | No - from upstream docs |
-| `--resolution`: the three sizes, the screen must offer the size, the refresh rate is one the screen offers, refusal when the ini cannot be written, `off` puts the old values back | Relight source: `InstallPlanner`; `WidescreenTests` | Tested on a fake game |
+| `--resolution`: the seven sizes, the screen must offer the size, the refresh rate is one the screen offers, refusal when the ini cannot be written, `off` puts the old values back | Relight source: `InstallPlanner`; `WidescreenTests` | Tested on a fake game |
 | The "Screen" check in `relight doctor` | Relight source: `ScreenCheck`; `WidescreenTests.Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to` | Tested on a fake game |
 | Reading the screen's modes on Windows (`EnumDisplaySettings`) | Relight source: `WindowsDisplayModes` | Our own code, read; not yet checked on a Windows PC |
 | Three of KMRP's interface groups derive from an unlicensed project | Our reading of KMRP's notes on the dialogue bars, list rows and minimap | No - from upstream docs |
