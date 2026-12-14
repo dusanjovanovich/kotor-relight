@@ -434,6 +434,8 @@ public class BehaviourTests
         var game = FakeGame.Create();
         var before = game.Snapshot();
 
+        // Retired options are not offered: --help does not list it. It is still read, and still refused as below.
+        Assert.DoesNotContain("--ui-scale", (await CliRunner.Run(game, ["install", "--help"])).Out, StringComparison.Ordinal);
         Assert.Equal(2, (await CliRunner.Run(game, ["install", "--ui-scale", "3", "--yes"])).ExitCode);
         foreach (var args in new[] { new[] { "install", "--ui-scale", "auto", "--yes" }, ["install", "--resolution", "native", "--ui-scale", "AUTO", "--yes"] })
         {
@@ -1209,7 +1211,7 @@ public class BehaviourTests
         // M5h: that worked on a real Arc PC, so the default ('auto', a first install) is on there too.
         var game = FakeGame.Create();
         const string Adapter = Relight.Core.Games.GraphicsAdapters.ClassKey + @"\0000";
-        game.Registry.Machine[Adapter + "|DriverDesc"] = "Intel(R) Arc(TM) 140V GPU (16GB)";
+        game.Registry.Machine[Adapter + "|DriverDesc"] = "Intel(R) Arc(TM) A770 Graphics";
         game.Registry.Machine[Adapter + "|ProviderName"] = "Intel Corporation";
 
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "off"])).ExitCode);

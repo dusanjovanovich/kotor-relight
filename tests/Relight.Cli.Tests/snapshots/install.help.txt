@@ -11,7 +11,6 @@ Options:
   --without-crash-fixes                The same as --crash-fixes off.
   --resolution <size>                  Widescreen: one of 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.
   --hud <pinned|original>              The game's HUD at widescreen: 'pinned' to the screen's edges at its original size, or 'original' (the game's own layout, in the top-left corner). Not given: keep what is set up ('pinned' with widescreen for a first install).
-  --ui-scale <auto|off>                RETIRED in 1.0: 'auto' is refused (it enlarged the text but not every screen, so labels vanished); 'off' removes the settings an earlier version wrote, as every install now does. On a 4K screen, --resolution 1920x1080 gives the interface the size it has on a 1080p screen.
   --save-fix <observe|on|off>          EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.
   --json                               Print the result as JSON (for scripts; see docs/json.md).
   --dry-run                            Show what would be done, then stop without changing anything.

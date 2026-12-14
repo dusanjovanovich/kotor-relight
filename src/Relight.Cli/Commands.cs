@@ -37,8 +37,9 @@ public static partial class RelightApp
         CommandKit.OneOf(crashFixes, "on", "off");
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "The same as --graphics-fix off." };
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "The same as --crash-fixes off." };
-        // Interface scaling is retired for 1.0 (ADR 0018): the option stays, 'auto' is refused, 'off' removes old settings.
-        var uiScale = new Option<string?>("--ui-scale") { Description = "RETIRED in 1.0: 'auto' is refused (it enlarged the text but not every screen, so labels vanished); 'off' removes the settings an earlier version wrote, as every install now does. On a 4K screen, --resolution 1920x1080 gives the interface the size it has on a 1080p screen.", HelpName = "auto|off" };
+        // Interface scaling is retired for 1.0 (ADR 0018): the option stays (dormant) but is not offered in --help;
+        // 'auto' is refused with the advice below, 'off' is accepted and does what every install now does.
+        var uiScale = new Option<string?>("--ui-scale") { Hidden = true, Description = "RETIRED in 1.0: 'auto' is refused (it enlarged the text but not every screen, so labels vanished); 'off' removes the settings an earlier version wrote, as every install now does. On a 4K screen, --resolution 1920x1080 gives the interface the size it has on a 1080p screen.", HelpName = "auto|off" };
         CommandKit.OneOf(uiScale, "auto", "off");
         var hud = new Option<string?>("--hud") { Description = "The game's HUD at widescreen: 'pinned' to the screen's edges at its original size, or 'original' (the game's own layout, in the top-left corner). Not given: keep what is set up ('pinned' with widescreen for a first install).", HelpName = "pinned|original" };
         CommandKit.OneOf(hud, "pinned", "original");
