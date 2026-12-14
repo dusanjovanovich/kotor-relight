@@ -9,7 +9,11 @@ namespace Relight.Core.Games;
 /// <param name="IsDll">Marked as a DLL.</param>
 /// <param name="Exports">The names it exports.</param>
 /// <param name="Forwards">True when at least one export only points at another DLL: the mark of a proxy.</param>
-public sealed record PeInfo(bool Valid, bool Is32Bit, bool IsDll, IReadOnlyList<string> Exports, bool Forwards);
+public sealed record PeInfo(bool Valid, bool Is32Bit, bool IsDll, IReadOnlyList<string> Exports, bool Forwards)
+{
+    /// <summary>The number (ordinal) each name in <see cref="Exports"/> is exported under, in the same order.</summary>
+    public IReadOnlyList<int> Ordinals { get; init; } = [];
+}
 
 /// <summary>
 /// A small, defensive reader for the export table of a PE file. Every offset is range-checked: the
@@ -57,10 +61,12 @@ public static class PeImage
         var exportRva = U32(file, optional + 0x60);
         var exportSize = U32(file, optional + 0x64);
         var names = new List<string>();
+        var numbers = new List<int>();
         var forwards = false;
         var directory = Offset(sections, exportRva, file.Length);
         if (exportRva != 0 && directory >= 0 && directory + 40 <= file.Length)
         {
+            var ordinalBase = U32(file, directory + 16);
             var functionCount = U32(file, directory + 20);
             var nameCount = U32(file, directory + 24);
             var functions = Offset(sections, U32(file, directory + 28), file.Length);
@@ -86,6 +92,7 @@ public static class PeImage
                 }
 
                 names.Add(name);
+                numbers.Add((int)Math.Min(ordinalBase + (uint)index, int.MaxValue));
 
                 // An export whose address lies inside the export table itself is a forward:
                 // it holds the text "otherdll.Function" instead of code.
@@ -94,7 +101,7 @@ public static class PeImage
             }
         }
 
-        return new PeInfo(true, machine == 0x014C, (characteristics & 0x2000) != 0, names, forwards);
+        return new PeInfo(true, machine == 0x014C, (characteristics & 0x2000) != 0, names, forwards) { Ordinals = numbers };
     }
 
     /// <summary>

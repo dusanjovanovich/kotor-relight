@@ -188,6 +188,7 @@ internal static class StatusView
             BinkKind.RelightProxy => "Relight's loader",
             BinkKind.ForeignProxy => Mark(screen, CheckStatus.Fail) + " another mod's loader",
             BinkKind.Missing => Mark(screen, CheckStatus.Fail) + " missing",
+            BinkKind.Other => Mark(screen, state.Exe.Supported ? CheckStatus.Fail : CheckStatus.Warn) + " not the game's own (another export table)",
             _ => Mark(screen, CheckStatus.Fail) + " not a 32-bit library",
         };
         game.AddRow(screen.Muted("Video library"), bink + (state.Bink.Sha256 is { } binkHash ? Markup.Escape($"  ({binkHash[..8]}...{binkHash[^8..]})") : string.Empty));

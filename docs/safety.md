@@ -33,7 +33,11 @@ game. Inside the game every patch first compares the bytes it is about to replac
 it expects, and if any single one differs, nothing at all is applied.
 
 The game's video library `binkw32.dll` is checked too: it must be a 32-bit library with its own
-code (not another mod's proxy), and every function it offers must be one Relight's loader passes on.
+code (not another mod's proxy), and its export table must be the game's: exactly the functions, under the same
+numbers, that Relight's loader passes on. A library with another table is called what it is by `status` and
+`doctor` and is never replaced. That comparison cannot see through a file made to look the same from outside
+(another mod's proxy that exports the same names and resolves them by hand): what holds then is the rest of the
+plan, which keeps the file found as "the original" and puts exactly that back.
 
 *Enforced by:* `GameTests.One_changed_byte_makes_the_exe_unknown`; `ChangeTests.Install_refuses_and_touches_nothing`
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E

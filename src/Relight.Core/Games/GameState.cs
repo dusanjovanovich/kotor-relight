@@ -60,7 +60,10 @@ public enum BinkKind
     /// <summary>There is no such file.</summary>
     Missing,
 
-    /// <summary>A plain 32-bit DLL with its own code: the game's video library.</summary>
+    /// <summary>
+    /// The game's video library: a 32-bit DLL with its own code whose export table (names and numbers) is the one
+    /// Relight's bundled loader forwards. A developer build without the loader cannot compare, and calls any such DLL this.
+    /// </summary>
     Original,
 
     /// <summary>Relight's loader.</summary>
@@ -71,10 +74,24 @@ public enum BinkKind
 
     /// <summary>Not a 32-bit DLL at all.</summary>
     Invalid,
+
+    /// <summary>
+    /// A 32-bit DLL with its own code that is not the game's video library: its export table differs (another mod's
+    /// stub-style proxy, another version of the library, or some other DLL under this name). Added after 1.0.0 (M5c/X3).
+    /// </summary>
+    Other,
 }
 
 /// <summary>The game's video library as found on disk.</summary>
-public sealed record BinkInfo(BinkKind Kind, string? Sha256, long Size, IReadOnlyList<string> Exports);
+public sealed record BinkInfo(BinkKind Kind, string? Sha256, long Size, IReadOnlyList<string> Exports)
+{
+    /// <summary>
+    /// True for a 32-bit DLL with its own code (no forwarders, not Relight's loader), whatever its export table:
+    /// <see cref="BinkKind.Original"/> or <see cref="BinkKind.Other"/>. Removal's rules are written for this shape,
+    /// as they were before the two were told apart. A method, so it is not part of status --json.
+    /// </summary>
+    public bool HasOwnCode() => Kind is BinkKind.Original or BinkKind.Other;
+}
 
 /// <summary>Whether Relight is installed in this game folder, and in what shape.</summary>
 public enum RelightStatus

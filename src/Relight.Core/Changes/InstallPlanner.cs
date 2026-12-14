@@ -479,18 +479,18 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
                     return null;
                 }
 
-                if (payload.Complete)
-                {
-                    var forwards = PeImage.Read(payload.Read("loader")).Exports;
-                    var unknown = state.Bink.Exports.Where(e => !forwards.Contains(e)).ToList();
-                    if (unknown.Count > 0)
-                    {
-                        refusals.Add($"The game's {GameFiles.Proxy} has {unknown.Count} function{(unknown.Count == 1 ? string.Empty : "s")} Relight's loader does not pass on: {string.Join(", ", unknown)}. Relight will not replace a library it does not fully cover; 'relight report' collects the library's full list for a bug report.");
-                        return null;
-                    }
-                }
-
                 return state.Bink.Sha256;
+            case BinkKind.Other:
+                // A library with its own code and another export table than the game's (M5c/X3): another mod's
+                // stub-style proxy, another version of the library, or a stray DLL. Never replaced, and never kept
+                // as "the game's own": every name the loader would not pass on is listed (the first PC test showed 3 of 28).
+                var (unknown, missing) = reader.TableDifference(state.Bink);
+                var what = unknown.Count > 0
+                    ? $"it has {unknown.Count} function{(unknown.Count == 1 ? string.Empty : "s")} Relight's loader does not pass on: {string.Join(", ", unknown)}"
+                    : missing > 0 ? $"{missing} of the functions of the Steam game's library are missing from it"
+                    : "its functions are numbered differently from the Steam game's library";
+                refusals.Add($"{GameFiles.Proxy} is not the game's own video library: {what}. Relight will not replace a library it does not fully cover. If another mod put it there, remove that mod, or use Steam's \"Verify integrity of game files\"; if it is the game's own file, 'relight report' collects its full list for a bug report.");
+                return null;
             case BinkKind.RelightProxy or BinkKind.Missing when existing is not null && kept == existing.OriginalBinkSha256:
                 return existing.OriginalBinkSha256;
             case BinkKind.RelightProxy or BinkKind.Missing when existing is not null && reader.Fingerprint(journals.BackupPath(game, GameFiles.Proxy)) == existing.OriginalBinkSha256:

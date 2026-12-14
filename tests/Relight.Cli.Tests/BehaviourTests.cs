@@ -962,11 +962,15 @@ public class BehaviourTests
         Assert.NotEqual(0, install.ExitCode);
         Assert.All(unknown, name => Assert.Contains(name, install.Out + install.Error, StringComparison.Ordinal));
 
+        Assert.Contains("not the game's own (another export table)", (await CliRunner.Run(game, ["status"])).Out, StringComparison.Ordinal);
+        var doctor = await CliRunner.Run(game, ["doctor"]);
+        Assert.Equal(1, doctor.ExitCode);
+        Assert.Contains("[FAIL] Video library", doctor.Out, StringComparison.Ordinal);
         var status = await CliRunner.Run(game, ["status", "--json"]);
         using (var json = JsonDocument.Parse(status.Out))
         {
             var bink = json.RootElement.GetProperty("result").GetProperty("bink");
-            Assert.Equal("Original", bink.GetProperty("kind").GetString());
+            Assert.Equal("Other", bink.GetProperty("kind").GetString()); // its own code, not the game's export table (M5c/X3)
             Assert.Equal([.. FakeDll.BinkExports, .. unknown], bink.GetProperty("exports").EnumerateArray().Select(e => e.GetString()));
         }
 

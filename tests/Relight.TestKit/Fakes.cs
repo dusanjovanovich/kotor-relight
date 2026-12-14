@@ -292,7 +292,7 @@ public sealed class Rig
     {
         Files = files;
         Journals = new JournalStore(files, environment, game.Profiles);
-        Reader = new StateReader(files, registry, Journals);
+        Reader = new StateReader(files, registry, Journals, game.Payload);
         Inspector = new GameInspector(files, registry, game.Processes, game.Profiles, new GameLocator(files, registry, environment, game.Profiles), Reader, game.Display, game.Token);
         Planner = new InstallPlanner(files, registry, game.Payload, Journals, Reader, game.Profiles);
         Engine = new ChangeEngine(files, registry, game.Payload, Journals, Reader, game.Profiles, game.Clock);

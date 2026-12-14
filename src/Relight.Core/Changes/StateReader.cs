@@ -20,7 +20,7 @@ public enum OpState
 /// Works out what state Relight is in by comparing the journal with the game folder. It only reads.
 /// Nothing is stored about progress: the truth is always what is on disk.
 /// </summary>
-public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals)
+public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals, Ports.IPayloadStore? payload = null)
 {
     /// <summary>
     /// The interface scaler's switch as this reader and the install planner see it. Always
@@ -53,8 +53,47 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         var kind = !pe.Valid || !pe.Is32Bit || !pe.IsDll ? BinkKind.Invalid
             : pe.Exports.Contains(GameFiles.MarkerExport) ? BinkKind.RelightProxy
             : pe.Forwards ? BinkKind.ForeignProxy
+            : gamesTable.Value is { } table && !table.SetEquals(pe.Exports.Zip(pe.Ordinals)) ? BinkKind.Other
             : BinkKind.Original;
         return new BinkInfo(kind, GameFiles.Fingerprint(bytes), bytes.Length, pe.Exports);
+    }
+
+    /// <summary>
+    /// The export table of the game's own video library, as the bundled loader knows it: every name it forwards, with
+    /// its number (native/loader/proxy.def repeats tests/contract/binkw32-exports.txt, and the build checks that).
+    /// Null when there is no loader to ask (a developer build, a reader made without the payload) or it cannot be
+    /// read: then a library is judged by its shape alone, as before (M5c/X3).
+    /// </summary>
+    private readonly Lazy<HashSet<(string Name, int Ordinal)>?> gamesTable = new(() =>
+    {
+        if (payload is not { Complete: true })
+        {
+            return null;
+        }
+
+        try
+        {
+            var loader = PeImage.Read(payload.Read("loader"));
+            var table = loader.Exports.Zip(loader.Ordinals).Where(e => e.First != GameFiles.MarkerExport).ToHashSet();
+            return loader.Valid && table.Count > 0 ? table : null;
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException)
+        {
+            return null; // a bundled loader that does not match its fingerprint: doctor's "this copy" says so
+        }
+    });
+
+    /// <summary>What of a library's export table is not the game's: names the loader does not forward, and how many of the game's are missing or numbered differently.</summary>
+    public (IReadOnlyList<string> Unknown, int Missing) TableDifference(BinkInfo library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        if (gamesTable.Value is not { } table)
+        {
+            return ([], 0);
+        }
+
+        var names = table.Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+        return ([.. library.Exports.Where(e => !names.Contains(e))], names.Count(n => !library.Exports.Contains(n)));
     }
 
     /// <summary>Compares one recorded change with the PC.</summary>

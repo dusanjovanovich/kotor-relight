@@ -188,7 +188,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         var bink = reader.Describe(proxy);
         var kept = reader.Describe(reader.InGame(journal.GamePath, GameFiles.Original));
         var stranded = bink.Kind == BinkKind.Missing
-            || (bink.Kind == BinkKind.RelightProxy && !(kept.Kind == BinkKind.Original && kept.Sha256 == journal.OriginalBinkSha256));
+            || (bink.Kind == BinkKind.RelightProxy && !(kept.HasOwnCode() && kept.Sha256 == journal.OriginalBinkSha256));
         if (!stranded)
         {
             return "The earlier install was left in place. Run 'relight install' again to finish, or 'relight uninstall' to remove it.";
@@ -511,10 +511,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         // The game's own video library: the kept copy in the game folder, or failing that the
         // backup taken at install, if that folder still exists.
-        var original = kept.Kind == BinkKind.Original ? kept : reader.Describe(journals.BackupPath(game, GameFiles.Proxy));
-        if (original.Kind == BinkKind.Original)
+        var original = kept.HasOwnCode() ? kept : reader.Describe(journals.BackupPath(game, GameFiles.Proxy));
+        if (original.HasOwnCode())
         {
-            if (kept.Kind == BinkKind.Original)
+            if (kept.HasOwnCode())
             {
                 ops.Add(new JournalOp(OpKind.File, GameFiles.Original, null, kept.Sha256));
             }
@@ -819,7 +819,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             // The recorded fingerprint and a library with its own code: a record that names Relight's loader
             // (or any proxy) as the game's own file is never believed here (H-C20).
             var found = reader.Describe(source);
-            if (found.Sha256 == journal.OriginalBinkSha256 && found.Kind == BinkKind.Original)
+            if (found.Sha256 == journal.OriginalBinkSha256 && found.HasOwnCode())
             {
                 return files.File.ReadAllBytes(source);
             }
@@ -837,9 +837,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     private bool IsGamesOwn(Journal journal, string path)
     {
         var found = reader.Describe(path);
-        if (found.Kind != BinkKind.Original)
+        if (!found.HasOwnCode())
         {
-            return false;
+            return false; // removal judges by shape, as it always did: the export table is status', doctor's and install's (M5c/X3)
         }
 
         if (found.Sha256 == journal.OriginalBinkSha256)
@@ -875,7 +875,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
                 // Anything else that is not a usable library (cut short, emptied by an antivirus) is
                 // simply replaced by the game's own file below.
-                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind is BinkKind.ForeignProxy or BinkKind.Original)
+                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind is BinkKind.ForeignProxy or BinkKind.Original or BinkKind.Other)
                 {
                     problems.Add($"{GameFiles.Proxy} now belongs to another mod (it is neither Relight's loader nor the game's own file). It was left alone. Remove that mod, or use Steam's \"Verify integrity of game files\", then run this again.");
                     break;

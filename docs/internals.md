@@ -73,9 +73,14 @@ offers, from the `IDisplayModes` port), the widescreen size an install was set u
 (`RelightInfo.Wide`, read from the journal) and, for the exe, which of the start gate's four
 Windows functions it imports (`ExeInfo.StartCalls`, read from the file with `PeImage.Imports`).
 
-`PeImage.Read` tells the kinds of `binkw32.dll` apart from its export table: the game's own (its
-own code), Relight's loader (it exports `RelightLoader`), another mod's proxy (exports that only
-point at another DLL), or not a 32-bit library at all. The reader checks every offset and never
+`PeImage.Read` reads a library's export table (names, numbers, forwards), and `StateReader.Describe` tells the
+kinds of `binkw32.dll` apart from it: Relight's loader (it exports `RelightLoader`), another mod's proxy (exports
+that only point at another DLL), the game's own (its own code, and exactly the names and numbers the bundled
+loader forwards, which are those of `tests/contract/binkw32-exports.txt`), a library with its own code and another
+table (`Other`: another mod's stub-style proxy, another version, a stray DLL; `status` and `doctor` say so and
+`install` refuses it), or not a 32-bit library at all. A developer build without the loader has no table to compare
+with and judges by shape alone. Removal still judges by shape (`BinkInfo.HasOwnCode`): a library a game update
+brought is left as it is, whatever its table. The reader checks every offset and never
 throws on bad input (a test feeds it every truncation and a wrong byte at every position).
 
 ## Changing things
@@ -178,7 +183,7 @@ Nineteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `settings-file` | - | `swkotor.ini` does not exist yet |
 | `game-path` | - | very long path, non-ASCII path, or inside OneDrive/Documents |
 | `virtualstore` | - | Windows keeps a copy of `swkotor.ini`, `saves` or `relight` in `%LOCALAPPDATA%\VirtualStore\<game path without the drive>`, which the game reads instead (skipped where `LOCALAPPDATA` is not set: not Windows). It reads the disk through `IFileSystem`, not the snapshot |
-| `video-library` | `binkw32.dll` is missing, another mod's proxy, or not a 32-bit library | - |
+| `video-library` | `binkw32.dll` is missing, another mod's proxy, not a 32-bit library, or (with Steam's exe) a library with its own code whose export table is not the game's | the same last case with an exe that is not Steam's build (that edition's library may differ) |
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
 | `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
 | `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (they may not show, and the game can crash when one starts; the advice names the driver's GPU scaling or a custom 640x480 resolution) (skipped where the screen cannot be read). With a record that cannot be read, or a newer Relight's, the advice names the way out of that first, since `install` refuses there |

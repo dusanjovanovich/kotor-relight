@@ -21,13 +21,13 @@ EXACTLY
   file      relight/k1-modern-driver-compatibility.asi: (absent) -> sha256 B09B8B660E582CAC22DC9BC1BD30AAFBCB0186D9D3B29D31CE6640CED1FEB598
   file      relight/relight.cfg: (absent) -> sha256 15C8C7674DB46F349DB64222651851740920BE7DDCB688C861A505E1699ECBBE
   file      relight/LICENSES.txt: (absent) -> sha256 5FA0C31C6A48F507A643E3C3F6FE64239C3786153007D17BF7788F39629B8457
-  file      relight_bink.dll: (absent) -> sha256 55EAB2C902BF126B8062853091CDC38F76454F5840C28ED26CC0916BED99252E
+  file      relight_bink.dll: (absent) -> sha256 2C52371FBB45B601F106F97ADC8112E488A94752B07608158E2D1AF3685F2DC7
   setting   swkotor.ini [Graphics Options] V-Sync: 1 -> 1
   setting   swkotor.ini [Graphics Options] RefreshRate: 60 -> 60
   setting   swkotor.ini [Graphics Options] Width: 1280 -> 1920
   setting   swkotor.ini [Graphics Options] Height: 960 -> 1200
   registry  {PC}/Steam/steamapps/common/swkotor/swkotor.exe: flag HIGHDPIAWARE
-  file      binkw32.dll: sha256 55EAB2C902BF126B8062853091CDC38F76454F5840C28ED26CC0916BED99252E -> sha256 903705772A83B44F234B4ECF942DB58EB795C9E6442FEFD44C93578EA3230ECD
+  file      binkw32.dll: sha256 2C52371FBB45B601F106F97ADC8112E488A94752B07608158E2D1AF3685F2DC7 -> sha256 903705772A83B44F234B4ECF942DB58EB795C9E6442FEFD44C93578EA3230ECD
 
 GOOD TO KNOW
   - The game's menus keep their original pixel size: at 1920x1200 they are small and centred.

@@ -285,6 +285,11 @@ public sealed class VideoLibraryCheck : IDoctorCheck
         BinkKind.Original => new CheckResult(Id, Title, CheckStatus.Pass, "binkw32.dll is the game's own."),
         BinkKind.RelightProxy => new CheckResult(Id, Title, CheckStatus.Pass, "binkw32.dll is Relight's loader."),
         BinkKind.ForeignProxy => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll has been replaced by another mod's loader.", "Remove that mod first, or use Steam's \"Verify integrity of game files\"."),
+        // Its own code, but not the game's export table (M5c/X3). With an exe that is not Steam's build the library may
+        // simply be that edition's: a warning there, as the exe's own row is.
+        BinkKind.Other => new CheckResult(Id, Title, state.Exe.Supported ? CheckStatus.Fail : CheckStatus.Warn,
+            "binkw32.dll is not the game's own video library: its export table is not the Steam game's (another mod's file, another version of the library, or some other DLL under that name)." + (state.Exe.Supported ? string.Empty : " With another edition of the game that can be normal."),
+            "If a mod put it there, remove that mod; Steam's \"Verify integrity of game files\" puts the game's own file back. 'relight status --json' lists what it exports."),
         BinkKind.Missing => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll is missing; the game will not start.", "Run 'relight uninstall' if Relight is installed; otherwise Steam's \"Verify integrity of game files\" restores it."),
         _ => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll is not a 32-bit Windows library.", "Steam's \"Verify integrity of game files\" restores it."),
     };

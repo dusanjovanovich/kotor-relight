@@ -98,10 +98,10 @@ New values may also be added to the string lists below; treat a value you do not
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kind` | string | `Missing`, `Original` (the game's own video library), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader) or `Invalid` (not a 32-bit DLL) |
+| `kind` | string | `Missing`, `Original` (the game's own video library: a 32-bit DLL with its own code and the export table, names and numbers, that Relight's loader forwards), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader: its exports point at another DLL), `Invalid` (not a 32-bit DLL) or `Other` (a 32-bit DLL with its own code and another export table: another mod's file, another version of the library, or some other DLL under that name; added after 1.0.0, before that such a file was `Original`) |
 | `sha256` | string or null | Fingerprint |
 | `size` | number | Bytes |
-| `exports` | array of strings | Every name the file exports, in the file's order. Before an install (or after Steam put its file back) this is the game's own video library: `install` refuses it when a name is not one the loader forwards (`tests/contract/binkw32-exports.txt`), and names each missing one. The report's `status.json` carries the same list |
+| `exports` | array of strings | Every name the file exports, in the file's order. Before an install (or after Steam put its file back) this is the game's own video library. A file whose table is not exactly the one the loader forwards (`tests/contract/binkw32-exports.txt`) has kind `Other`: `install` refuses it and names each function the loader would not pass on. The report's `status.json` carries the same list |
 
 `relight`:
 

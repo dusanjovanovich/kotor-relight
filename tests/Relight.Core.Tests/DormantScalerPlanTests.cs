@@ -25,7 +25,7 @@ public class DormantScalerPlanTests
         public ScalerRig(FakeGame game)
         {
             var journals = new JournalStore(game.Files, game.Environment, game.Profiles);
-            Reader = new StateReader(game.Files, game.Registry, journals) { InterfaceScalingRetired = false };
+            Reader = new StateReader(game.Files, game.Registry, journals, game.Payload) { InterfaceScalingRetired = false };
             Inspector = new GameInspector(game.Files, game.Registry, game.Processes, game.Profiles, new GameLocator(game.Files, game.Registry, game.Environment, game.Profiles), Reader, game.Display, game.Token);
             Planner = new InstallPlanner(game.Files, game.Registry, game.Payload, journals, Reader, game.Profiles);
             Engine = new ChangeEngine(game.Files, game.Registry, game.Payload, journals, Reader, game.Profiles, game.Clock);
