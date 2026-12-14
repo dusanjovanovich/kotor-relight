@@ -35,13 +35,13 @@ command puts everything back.
 
 | Problem in the original game | What Relight does | When |
 |---|---|---|
-| Dark, flat or broken lighting, fog, reflections and grass streaks on current Intel and AMD drivers | Installs Synchro's K1 Modern Driver Compatibility 2.0.1, unmodified | On, unless `--graphics-fix off` |
+| Dark, flat or broken lighting, fog, reflections and grass streaks on current Intel and AMD drivers | Installs Synchro's K1 Modern Driver Compatibility 2.0.1, unmodified | On, unless `--graphics-fix off`; off by default on Intel Arc graphics, whose current OpenGL driver crashes with it |
 | Known crashes in the game's memory handling (texture buckets, grass buffers) | Four crash guards by VexFlint, applied in memory, byte for byte | On, unless `--crash-fixes off` |
 | The game accepts only a few old screen sizes, none of them wide | Widescreen at 1920x1080, 1920x1200 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
 | Menus and text are tiny at large sizes | The full-screen menus and their text enlarged by two or four. **Experimental** | Only with `--ui-scale auto` |
 | The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental: if it is wrong for this game it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
 
-It also checks the PC before it touches anything (`relight doctor`: eighteen checks, from the
+It also checks the PC before it touches anything (`relight doctor`: nineteen checks, from the
 game's exe to Windows' compatibility modes, VirtualStore and other mods), takes old compatibility
 modes off the game's exe, sets V-Sync and the high-DPI flag, and after each game start tells you
 what happened (`relight verify`), including what Windows recorded if the game crashed.
