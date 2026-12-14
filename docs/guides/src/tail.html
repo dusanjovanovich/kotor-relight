@@ -1,0 +1,49 @@
+
+<script>
+(function () {
+  var key = "{{key}}";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("table.steps input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { saved = {}; }
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b, i) {
+      var row = b.closest("tr");
+      if (b.checked) { n++; row.classList.add("done"); } else { row.classList.remove("done"); }
+    });
+    document.getElementById("count").textContent = n;
+    document.getElementById("total").textContent = boxes.length;
+  }
+  boxes.forEach(function (b, i) {
+    b.checked = !!saved[i];
+    b.addEventListener("change", function () {
+      saved[i] = b.checked;
+      try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  document.getElementById("reset").addEventListener("click", function () {
+    if (!confirm("Clear all ticks?")) return;
+    saved = {}; try { localStorage.removeItem(key); } catch (e) {}
+    boxes.forEach(function (b) { b.checked = false; }); update();
+  });
+  document.querySelectorAll(".cmd").forEach(function (el) {
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.textContent = "Copy";
+    btn.addEventListener("click", function () {
+      var text = el.querySelector("span").textContent;
+      function done() { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1200); }
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, fallback); } else { fallback(); }
+      function fallback() {
+        var t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+        try { document.execCommand("copy"); done(); } catch (e) { btn.textContent = "Select & copy"; }
+        document.body.removeChild(t);
+      }
+    });
+    el.appendChild(btn);
+  });
+  update();
+})();
+</script>
+</body>
+</html>
