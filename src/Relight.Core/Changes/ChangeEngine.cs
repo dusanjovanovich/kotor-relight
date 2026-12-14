@@ -215,12 +215,15 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
 
         Checkpoint?.Invoke("removing");
-        var settingsBack = !restoreSettingsFile && PutSettingsBackWhole(journal, done, problems);
+        // The settings file may go back whole (PutSettingsBackWhole). That is decided and done where the first of its
+        // values would be undone, never before the loop: the video library is the newest change and goes back FIRST
+        // (rule 4), and what is done follows the plan that was shown (M6 end-to-end bug 6).
+        bool? settingsBack = restoreSettingsFile ? true : null;
         foreach (var op in journal.Ops.Reverse())
         {
-            if ((restoreSettingsFile || settingsBack) && op.Kind == OpKind.IniKey)
+            if (op.Kind == OpKind.IniKey && (settingsBack ??= PutSettingsBackWhole(journal, done, problems)))
             {
-                continue; // the whole settings file is (or was just) put back
+                continue; // the whole settings file is put back (with restore: at the end, from the backup)
             }
 
             try
@@ -979,39 +982,17 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     private bool PutSettingsBackWhole(Journal journal, List<string> done, List<string> problems)
     {
         var name = profiles.Profile.IniName;
-        var ini = journal.Ops.Where(o => o.Kind == OpKind.IniKey).ToList();
-        var target = reader.InGame(journal.GamePath, name);
-        var backup = journals.BackupPath(journal.GamePath, name);
-        if (ini.Count == 0 || !files.File.Exists(backup) || !files.File.Exists(target) || SettingsBackupProblem(journal) is not null
-            || files.File.GetAttributes(target).HasFlag(FileAttributes.ReadOnly))
-        {
-            return false;
-        }
-
         try
         {
-            var original = files.File.ReadAllBytes(backup);
-            var current = files.File.ReadAllBytes(target);
-            if (!IniEditor.IsPlainText(original))
-            {
-                return false;
-            }
-
-            var expected = IniEditor.Parse(original);
-            foreach (var op in ini)
-            {
-                expected.Set(op.Section!, op.Key!, op.After!);
-            }
-
-            if (!expected.ToBytes().AsSpan().SequenceEqual(current))
+            if (WholeSettingsBackup(journal) is not var (original, changed))
             {
                 return false; // something else changed in it: each value of Relight's is put back on its own
             }
 
-            if (!current.AsSpan().SequenceEqual(original))
+            if (changed)
             {
-                AtomicFile.Write(files, target, original);
-                done.Add($"Put {name} back as it was before Relight changed it (nothing else in it had changed)");
+                AtomicFile.Write(files, reader.InGame(journal.GamePath, name), original);
+                done.Add(SettingsBackWhole(name));
             }
 
             return true;
@@ -1021,6 +1002,59 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             problems.Add($"{name}: {e.Message}");
             return true;
         }
+    }
+
+    /// <summary>The step of a plain uninstall that puts the settings file back whole, as the plan shows it and the result reports it.</summary>
+    public static string SettingsBackWhole(string iniName) => $"Put {iniName} back as it was before Relight changed it (nothing else in it has changed)";
+
+    /// <summary>
+    /// True when a plain uninstall will write the settings file back whole (<see cref="SettingsBackWhole"/>) instead of
+    /// setting Relight's values back one by one. For the removal plan: it only reads, and a file that cannot be read
+    /// is no "whole" (the engine then reports the trouble when it comes to it).
+    /// </summary>
+    public bool SettingsGoBackWhole(Journal journal)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        try
+        {
+            return WholeSettingsBackup(journal) is (_, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The backup of the settings file, when the file now is exactly that backup with Relight's values set in it; and
+    /// whether the two differ at all. Null when the file must be undone value by value.
+    /// </summary>
+    private (byte[] Original, bool Changed)? WholeSettingsBackup(Journal journal)
+    {
+        var name = profiles.Profile.IniName;
+        var ini = journal.Ops.Where(o => o.Kind == OpKind.IniKey).ToList();
+        var target = reader.InGame(journal.GamePath, name);
+        var backup = journals.BackupPath(journal.GamePath, name);
+        if (ini.Count == 0 || !files.File.Exists(backup) || !files.File.Exists(target) || SettingsBackupProblem(journal) is not null
+            || files.File.GetAttributes(target).HasFlag(FileAttributes.ReadOnly))
+        {
+            return null;
+        }
+
+        var original = files.File.ReadAllBytes(backup);
+        var current = files.File.ReadAllBytes(target);
+        if (!IniEditor.IsPlainText(original))
+        {
+            return null;
+        }
+
+        var expected = IniEditor.Parse(original);
+        foreach (var op in ini)
+        {
+            expected.Set(op.Section!, op.Key!, op.After!);
+        }
+
+        return expected.ToBytes().AsSpan().SequenceEqual(current) ? (original, !current.AsSpan().SequenceEqual(original)) : null;
     }
 
     /// <summary>

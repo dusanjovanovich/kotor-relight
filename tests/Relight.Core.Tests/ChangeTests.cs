@@ -260,7 +260,7 @@ public class ChangeTests
         rig.Install();
 
         var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t");
-        var settings = plan.Steps.Select(s => s.Text).Where(t => t.Contains("swkotor.ini (if", StringComparison.Ordinal) || t.Contains("compatibility flag", StringComparison.Ordinal)).ToList();
+        var settings = plan.Steps.Select(s => s.Text).Where(t => t.Contains("swkotor.ini", StringComparison.Ordinal) || t.Contains("compatibility flag", StringComparison.Ordinal)).ToList();
         var expected = new List<string>();
         if (flags is null)
         {
@@ -269,13 +269,16 @@ public class ChangeTests
 
         if (vsync == "0")
         {
-            expected.Add("Set V-Sync back to 0 in swkotor.ini (if it is still 1)");
+            // Nothing else changed in the file since install: it goes back whole, and the plan says so (the engine
+            // did that all along; the plan used to list the value on its own).
+            expected.Add("Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)");
         }
 
         Assert.Equal(expected, settings);
         var result = rig.Engine.Remove(plan.Journal!, false);
         Assert.Equal(ChangeOutcome.Done, result.Outcome);
         Assert.Equal(flags is null, result.Done.Contains("Removed the compatibility flag HIGHDPIAWARE"));
+        Assert.Equal(vsync == "0", result.Done.Contains("Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)"));
         Assert.Equal(before, game.Snapshot());
     }
 
@@ -844,6 +847,47 @@ public class ChangeTests
         var gone = FakeGame.Create();
         gone.Files.File.Delete(gone.InGame("binkw32.dll"));
         Assert.Contains(gone.Rig().Planner.Plan(gone.Rig().Inspector.Inspect(null), new InstallOptions(), "t").Refusals, r => r.Contains("missing", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Uninstall_writes_nothing_in_the_game_folder_before_the_video_library_is_back(bool playerChangedTheSettings)
+    {
+        // Rule 4: undo puts the video library back FIRST. The settings file was written before it when it could go
+        // back whole (M6 end-to-end bug 6).
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);
+        var ini = game.InGame("swkotor.ini");
+        if (playerChangedTheSettings)
+        {
+            game.Files.File.WriteAllText(ini, game.Files.File.ReadAllText(ini).Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal));
+        }
+
+        var installed = game.Files.File.ReadAllText(ini);
+        Assert.Contains("Width=1920", installed, StringComparison.Ordinal);
+        var seen = new List<string>();
+        rig.Engine.Checkpoint = name =>
+        {
+            seen.Add(name);
+            if (name is "removing" or "undo binkw32.dll")
+            {
+                Assert.Equal(installed, game.Files.File.ReadAllText(ini));   // not written yet
+            }
+
+            if (name == "undo binkw32.dll")
+            {
+                Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+            }
+        };
+
+        var result = rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal(["removing", "undo binkw32.dll"], seen.Take(2));
+        Assert.StartsWith("Put the game's own binkw32.dll back", result.Done[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Width=1920", game.Files.File.ReadAllText(ini), StringComparison.Ordinal);
     }
 
     [Fact]

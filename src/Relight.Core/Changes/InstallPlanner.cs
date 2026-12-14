@@ -174,25 +174,31 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         Journal? existing = null;
+        var recordUnusable = false;
         try
         {
             existing = journals.Read(game);
         }
         catch (InvalidDataException e) when (JournalStore.IsNewer(e))
         {
+            recordUnusable = true;
             refusals.Add("This game was set up by a newer Relight. Use that version, or uninstall with it first.");
         }
         catch (InvalidDataException)
         {
+            recordUnusable = true;
             refusals.Add("Relight's record of an earlier install cannot be read. Run 'relight uninstall --forget-record' first: it removes Relight's files without the record.");
         }
 
         if (existing is { Schema: > Journal.CurrentSchema })
         {
+            recordUnusable = true;
             refusals.Add("This game was set up by a newer Relight. Use that version, or uninstall with it first.");
         }
 
-        var original = OriginalBink(state, game, existing, refusals);
+        // A record that cannot be used is refused with its own way out; the look at the video library would add
+        // "Run 'relight uninstall' first", which refuses there too (M6 end-to-end bug 4).
+        var original = recordUnusable ? null : OriginalBink(state, game, existing, refusals);
         if (refusals.Count > 0 || original is null)
         {
             return Refused(refusals);

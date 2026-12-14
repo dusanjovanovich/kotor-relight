@@ -104,6 +104,13 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             {
                 orphan = true;
             }
+            else if (journal is not null && options.RestoreSettingsFile)
+            {
+                // No record, and with it no backup: nothing to restore the settings file from. Refused, as restore
+                // is for a record set aside; it used to go ahead, promise the file back and leave it (M6 end-to-end bug 5).
+                orphan = true;
+                refusals.Add($"No record of this install was found, so the settings file cannot be restored: what it held before Relight is not known. 'relight uninstall' removes Relight's files and puts the game's own video library back; the size install set in {profiles.Profile.IniName} stays (set another in the game's options).");
+            }
             else if (journal is not null)
             {
                 orphan = true;
@@ -128,9 +135,28 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
 
         // A setting that already had Relight's value before install is not Relight's to undo: leave it out.
         // With restore the whole settings file comes back instead.
-        var steps = journal is null ? [] : journal.Ops.Reverse()
-            .Where(op => ChangeEngine.Undoable(op) && !(op.Kind == OpKind.IniKey && options.RestoreSettingsFile))
-            .Select(op => new PlanStep(ChangeEngine.DescribeUndo(op), false)).ToList();
+        // A plain uninstall puts the settings file back whole when nothing but Relight's values changed in it: the
+        // plan then shows that one step where the first of those values would be set back, as the engine does it.
+        var whole = journal is not null && !options.RestoreSettingsFile && refusals.Count == 0 && engine.SettingsGoBackWhole(journal);
+        var steps = new List<PlanStep>();
+        var settingsShown = false;
+        foreach (var op in journal is null ? [] : journal.Ops.Reverse().Where(ChangeEngine.Undoable))
+        {
+            if (op.Kind != OpKind.IniKey)
+            {
+                steps.Add(new PlanStep(ChangeEngine.DescribeUndo(op), false));
+            }
+            else if (whole && !settingsShown)
+            {
+                settingsShown = true;
+                steps.Add(new PlanStep(ChangeEngine.SettingsBackWhole(profiles.Profile.IniName), false));
+            }
+            else if (!whole && !options.RestoreSettingsFile)
+            {
+                steps.Add(new PlanStep(ChangeEngine.DescribeUndo(op), false));
+            }
+        }
+
         if (journal is not null)
         {
             steps.Add(new PlanStep("Remove the log and settings files that were written while the game ran", false));

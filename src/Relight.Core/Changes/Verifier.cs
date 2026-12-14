@@ -256,8 +256,8 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
             RelightStatus.RevertedBySteam => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight install' to put the loader back, or 'relight uninstall' to remove the rest."),
             RelightStatus.Interrupted => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight install' to finish it, or 'relight uninstall' to undo it."),
             RelightStatus.Orphaned => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight uninstall' to remove the files, then install again."),
-            _ when record == Record.Newer => new CheckResult(id, title, CheckStatus.Fail, detail, "Use that newer version of Relight to change or remove this install."),
-            _ when record == Record.Unreadable => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight uninstall --forget-record', then 'relight install'."),
+            _ when record == Record.Newer => new CheckResult(id, title, CheckStatus.Fail, detail, StateReader.RecordByNewerAdvice),
+            _ when record == Record.Unreadable => new CheckResult(id, title, CheckStatus.Fail, detail, StateReader.RecordUnreadableAdvice),
             _ => new CheckResult(id, title, CheckStatus.Fail, detail, "Run 'relight install' to repair it, or 'relight restore' to put the game back as it was."),
         };
     }

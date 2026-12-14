@@ -95,6 +95,18 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     public static bool HasToken(string? value, string token) =>
         (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(token, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The summary of an install whose record a newer Relight wrote.</summary>
+    public const string RecordByNewer = "This install was made by a newer Relight.";
+
+    /// <summary>The way out for <see cref="RecordByNewer"/>, as doctor and verify give it.</summary>
+    public const string RecordByNewerAdvice = "Use that newer version of Relight to change or remove this install.";
+
+    /// <summary>The summary of an install whose record cannot be read.</summary>
+    public const string RecordUnreadable = "Relight's record of this install cannot be read.";
+
+    /// <summary>The way out for <see cref="RecordUnreadable"/>, as doctor and verify give it: install, restore and a plain uninstall all refuse there.</summary>
+    public const string RecordUnreadableAdvice = "Run 'relight uninstall --forget-record', then 'relight install'.";
+
     /// <summary>Relight's state in a game folder.</summary>
     public RelightInfo Read(string gamePath, BinkInfo bink)
     {
@@ -107,11 +119,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         }
         catch (InvalidDataException e) when (JournalStore.IsNewer(e))
         {
-            return new RelightInfo(RelightStatus.Damaged, "This install was made by a newer Relight.", [e.Message, "Use that version of Relight for this game."], run, folder);
+            return new RelightInfo(RelightStatus.Damaged, RecordByNewer, [e.Message, "Use that version of Relight for this game."], run, folder);
         }
         catch (InvalidDataException e)
         {
-            return new RelightInfo(RelightStatus.Damaged, "Relight's record of this install cannot be read.", [e.Message, "'relight uninstall --forget-record' removes Relight's files without it."], run, folder);
+            return new RelightInfo(RelightStatus.Damaged, RecordUnreadable, [e.Message, "'relight uninstall --forget-record' removes Relight's files without it."], run, folder);
         }
 
         if (journal is null)
@@ -124,7 +136,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
 
         if (journal.Schema > Journal.CurrentSchema)
         {
-            return new RelightInfo(RelightStatus.Damaged, "This install was made by a newer Relight.", [$"Journal format {journal.Schema}; this tool understands {Journal.CurrentSchema}."], run, folder);
+            return new RelightInfo(RelightStatus.Damaged, RecordByNewer, [$"Journal format {journal.Schema}; this tool understands {Journal.CurrentSchema}."], run, folder);
         }
 
         if (journal.Phase != JournalPhase.Installed)

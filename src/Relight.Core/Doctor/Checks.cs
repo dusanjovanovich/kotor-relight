@@ -73,9 +73,12 @@ public sealed class GameFoundCheck : IDoctorCheck
 
     public bool NeedsGame => false;
 
-    public CheckResult Run(GameState state) => state.Location.Found
-        ? new CheckResult(Id, Title, CheckStatus.Pass, state.Location.Path!)
-        : new CheckResult(Id, Title, CheckStatus.Fail, state.Location.Detail, "Install the game from Steam, or point at it with --game-dir.");
+    public CheckResult Run(GameState state) =>
+        !state.Location.Found ? new CheckResult(Id, Title, CheckStatus.Fail, state.Location.Detail, "Install the game from Steam, or point at it with --game-dir.")
+        // Two copies and none chosen: install, uninstall, restore and run all refuse, so doctor must not call the PC
+        // good (it passed the first copy and ended "Everything looks good.": M6 end-to-end bug 2).
+        : state.Location.Ambiguous ? new CheckResult(Id, Title, CheckStatus.Fail, state.Location.Detail, "Relight never guesses which copy to change: run the command again with --game-dir <folder> for the copy you mean.")
+        : new CheckResult(Id, Title, CheckStatus.Pass, state.Location.Path!);
 }
 
 /// <summary>Is the exe one Relight knows, and is it Steam's?</summary>
@@ -306,6 +309,9 @@ public sealed class RelightInstallCheck : IDoctorCheck
             RelightStatus.RevertedBySteam => new CheckResult(Id, Title, CheckStatus.Warn, detail, "Run 'relight install' to put the loader back, or 'relight uninstall' to remove the rest."),
             RelightStatus.Interrupted => new CheckResult(Id, Title, CheckStatus.Warn, detail, "Run 'relight install' to finish it, or 'relight uninstall' to undo it."),
             RelightStatus.Orphaned => new CheckResult(Id, Title, CheckStatus.Warn, detail, "Run 'relight uninstall' to remove the files, then install again."),
+            // A record that cannot be used: install and restore both refuse there, so the advice is verify's (M6 end-to-end bug 3).
+            _ when info.Summary == StateReader.RecordByNewer => new CheckResult(Id, Title, CheckStatus.Fail, detail, StateReader.RecordByNewerAdvice),
+            _ when info.Summary == StateReader.RecordUnreadable => new CheckResult(Id, Title, CheckStatus.Fail, detail, StateReader.RecordUnreadableAdvice),
             _ => new CheckResult(Id, Title, CheckStatus.Fail, detail, "Run 'relight install' to repair it, or 'relight restore' to put the game back as it was."),
         };
     }

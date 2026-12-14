@@ -427,6 +427,132 @@ public class BehaviourTests
         Assert.True(result.GetProperty("display").GetProperty("modes").GetArrayLength() >= 8);
     }
 
+    private static string[] Texts(JsonElement result, string name) => [.. result.GetProperty(name).EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString()! : e.GetProperty("text").GetString()!)];
+
+    private static async Task<(int Exit, JsonElement Result)> Json(FakeGame game, params string[] args)
+    {
+        var run = await CliRunner.Run(game, args);
+        using var json = JsonDocument.Parse(run.Out);
+        return (run.ExitCode, json.RootElement.GetProperty("result").Clone());
+    }
+
+    private static FakeGame InTwoLibraries()
+    {
+        var two = FakeGame.Create(new FakeGameOptions { SecondLibrary = true });
+        two.Files.AddFile(two.Files.Path.Combine(two.SteamRoot, "steamapps", "appmanifest_32370.acf"), new("\"AppState\"\n{\n\t\"installdir\"\t\t\"swkotor\"\n}\n"));
+        two.Files.AddFile(two.Files.Path.Combine(two.SteamRoot, "steamapps", "common", "swkotor", "swkotor.exe"), new("x"));
+        return two;
+    }
+
+    [Fact]
+    public async Task Doctor_does_not_call_a_pc_good_on_which_every_changing_command_refuses()
+    {
+        // M6 end-to-end bug 2: the game in two Steam libraries. install, uninstall, restore and run refuse; doctor
+        // passed "Game folder" with the first copy and ended "Everything looks good." (exit 0).
+        var game = InTwoLibraries();
+        Assert.Equal(3, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+
+        var (exit, doctor) = await Json(game, "doctor", "--json");
+
+        Assert.Equal(1, exit);
+        Assert.False(doctor.GetProperty("healthy").GetBoolean());
+        var found = doctor.GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "game-found");
+        Assert.Equal("Fail", found.GetProperty("status").GetString());
+        Assert.Equal("Found in the Steam library {PC}/Steam, and in 1 more. Choose one with --game-dir.", found.GetProperty("detail").GetString());
+        Assert.Equal("Relight never guesses which copy to change: run the command again with --game-dir <folder> for the copy you mean.", found.GetProperty("advice").GetString());
+        Assert.DoesNotContain("Everything looks good", (await CliRunner.Run(game, ["doctor"])).Out, StringComparison.Ordinal);
+
+        // With the copy named, doctor is content again.
+        Assert.Equal(0, (await CliRunner.Run(game, ["doctor", "--game-dir", game.GameFolder])).ExitCode);
+    }
+
+    [Fact]
+    public async Task For_a_record_that_cannot_be_read_doctor_and_install_name_the_one_way_out_that_works()
+    {
+        // M6 end-to-end bugs 3 and 4: doctor advised 'relight install' and 'relight restore', install's second refusal
+        // advised 'relight uninstall'. All three refuse in that state; 'uninstall --forget-record' is the way out.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        var journal = game.Files.AllFiles.Single(f => f.EndsWith("journal.json", StringComparison.Ordinal));
+        var text = await game.Files.File.ReadAllTextAsync(journal, TestContext.Current.CancellationToken);
+        await game.Files.File.WriteAllTextAsync(journal, text[..(text.Length / 2)], TestContext.Current.CancellationToken);
+        Assert.Equal(3, (await CliRunner.Run(game, ["restore", "--yes"])).ExitCode);
+        Assert.Equal(3, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
+
+        var relight = await Check(game, "doctor", "relight");
+        Assert.Equal("Fail", relight.GetProperty("status").GetString());
+        Assert.Equal("Run 'relight uninstall --forget-record', then 'relight install'.", relight.GetProperty("advice").GetString());
+        Assert.Equal((await Check(game, "verify", "install")).GetProperty("advice").GetString(), relight.GetProperty("advice").GetString());
+
+        var (exit, install) = await Json(game, "install", "--yes", "--json");
+        Assert.Equal(3, exit);
+        Assert.Equal(["Relight's record of an earlier install cannot be read. Run 'relight uninstall --forget-record' first: it removes Relight's files without the record."], Texts(install, "refusals"));
+
+        // The way out works.
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--forget-record", "--yes"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["verify"])).ExitCode);
+    }
+
+    [Fact]
+    public async Task Restore_without_a_record_is_refused_with_the_reason_and_changes_nothing()
+    {
+        // M6 end-to-end bug 5: with Relight's files and no record, restore planned "Put swkotor.ini back as it was
+        // before Relight changed it", promised the folder as it was before Relight, reported "did not exist at install"
+        // and exited 0 with Relight's Width and Height still in the file. There is nothing to restore the file from:
+        // refused, as 'restore --forget-record' is.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1200", "--yes"])).ExitCode);
+        game.Files.Directory.Delete(game.Environment.DataFolder, recursive: true);
+        var orphaned = game.Snapshot();
+
+        var (exit, restore) = await Json(game, "restore", "--yes", "--json");
+
+        Assert.Equal(3, exit);
+        Assert.Equal("refused", restore.GetProperty("outcome").GetString());
+        Assert.Equal(["No record of this install was found, so the settings file cannot be restored: what it held before Relight is not known. 'relight uninstall' removes Relight's files and puts the game's own video library back; the size install set in swkotor.ini stays (set another in the game's options)."], Texts(restore, "refusals"));
+        Assert.Equal(orphaned, game.Snapshot());
+        var dry = await CliRunner.Run(game, ["restore", "--dry-run"]);
+        Assert.Equal(3, dry.ExitCode);
+        Assert.DoesNotContain("as it was before Relight", dry.Out, StringComparison.Ordinal);
+
+        // The advice works, and says what stays.
+        var (code, uninstall) = await Json(game, "uninstall", "--yes", "--json");
+        Assert.Equal(0, code);
+        Assert.Contains("No record of this install was found. The files will be removed; settings changed at install cannot be put back from here.", Texts(uninstall, "notes"));
+        Assert.Contains("Width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Uninstall_puts_the_video_library_back_first_and_does_what_its_plan_showed()
+    {
+        // M6 end-to-end bug 6: a plain uninstall wrote swkotor.ini before binkw32.dll (rule 4: the video library back
+        // FIRST), and its first line of what was done ("Put swkotor.ini back as it was ...") was no step of the plan.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1200", "--yes"])).ExitCode);
+        var (_, planned) = await Json(game, "uninstall", "--dry-run", "--json");
+        var plan = Texts(planned, "plan");
+        Assert.Equal("Put the game's own binkw32.dll back (first, in one step)", plan[0]);
+        Assert.Contains("Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)", plan);
+        Assert.DoesNotContain(plan, s => s.StartsWith("Set Width back", StringComparison.Ordinal) || s.StartsWith("Set Height back", StringComparison.Ordinal));
+
+        var (exit, uninstall) = await Json(game, "uninstall", "--yes", "--json");
+
+        Assert.Equal(0, exit);
+        var done = Texts(uninstall, "done");
+        Assert.StartsWith("Put the game's own binkw32.dll back", done[0], StringComparison.Ordinal);
+        Assert.Contains("Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)", done);
+        Assert.True(Array.IndexOf(done, "Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)") > 0);
+
+        // Changed by the player since: each value on its own, in the plan and in what is done.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1200", "--yes"])).ExitCode);
+        var ini = game.InGame("swkotor.ini");
+        await game.Files.File.WriteAllTextAsync(ini, (await game.Files.File.ReadAllTextAsync(ini, TestContext.Current.CancellationToken)).Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        var (_, own) = await Json(game, "uninstall", "--dry-run", "--json");
+        Assert.Contains(Texts(own, "plan"), s => s.StartsWith("Set Width back to 1280", StringComparison.Ordinal));
+        Assert.DoesNotContain(Texts(own, "plan"), s => s.StartsWith("Put swkotor.ini back", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("--graphics-fix", "auto", "--without-graphics-fix")]
     [InlineData("--graphics-fix", "on", "--without-graphics-fix")]
