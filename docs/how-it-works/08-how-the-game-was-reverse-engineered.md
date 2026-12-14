@@ -149,8 +149,11 @@ on the ladder it stands.
 | Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project), its level on the ladder, and the date and hardware of any test. | Since 0.1.0 |
 | Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right. | From the start |
 
-As of 2026-12-14 every site in this series is at level 0 or 1. The second test on a real Windows PC ran the
-game with Relight installed, and it worked, but no single site was checked there.
+As of 2026-12-14 the four crash-guard sites are at level 2: in the second test on a real Windows PC
+(2026-12-13) their expected original bytes were found in the real, decrypted game (`memfix applied 4/4`).
+The graphics fix's own check found its 28 sites as it expects them. Every other site in this series is at
+level 0 or 1. No site is at level 3: every start with Relight's changes applied crashed in that test, for a
+reason still being investigated.
 
 ## The legal and ethical frame
 

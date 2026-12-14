@@ -6,7 +6,8 @@ true to the code; when they disagree, the code is right and this page is the bug
 State on 2026-12-14 (after version 1.0.0-rc.5): the .NET side is checked by unit tests on a simulated
 PC; the native side is built, inspected and unit-tested in its portable parts. Version 1.0.0-rc.5 was
 tried on a real PC (2026-12-13): the loader ran in the real game, and install, verify and restore worked on
-Windows; widescreen did not work in that test. The other Windows adapters (event logs, the process
+Windows; but every start with Relight's changes applied crashed, with widescreen and without (under
+investigation, [known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The other Windows adapters (event logs, the process
 token) are not yet known to have run.
 
 ## Solution layout

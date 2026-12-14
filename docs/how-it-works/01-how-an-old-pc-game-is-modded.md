@@ -1,8 +1,9 @@
 # 1. How an old PC game is modded
 
 Status: written 2026-12-12, brought up to date 2026-12-14. Describes how this kind of modding works in
-general. Relight's own parts are built. In the second test on a real Windows PC (version 1.0.0-rc.5) the game
-worked with Relight installed at its normal size; widescreen did not work there yet.
+general. Relight's own parts are built. In the second test on a real Windows PC (version 1.0.0-rc.5) Relight's
+loader ran inside the game, but every start with its changes applied crashed; the cause is being investigated
+([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 Star Wars: Knights of the Old Republic (KOTOR) came out for Windows in 2003. Nobody outside the original
 studio has its source code. Every mod for it works by changing what the finished program reads or does. This
@@ -122,8 +123,8 @@ Relight is mainly kind 4, with a little of kind 1:
 - **Kind 4** for everything that needs new behaviour: the graphics fix for modern Intel and AMD chips
   and the memory-safety fixes (since 0.1.0), widescreen for the engine (since 0.2.0) and an experimental
   scaler for full-screen menus and their text (since 0.3.0). In the second test on a real PC (2026-12-13)
-  the game worked with Relight installed at its normal size. Widescreen did not work in that test, and the
-  scaler has not been tried in the game yet.
+  the loader ran in the game, but every start with Relight's changes applied crashed, with widescreen and
+  without (under investigation); the scaler has not been tried in the game yet.
 - **Kind 1** for the few settings that go with them, such as the screen size in `swkotor.ini`.
 - **No kind 3.** Relight will never write to `swkotor.exe` on disk.
 - **Kind 2 is avoided where possible.** The upstream project KMRP showed that menus can be laid out at run

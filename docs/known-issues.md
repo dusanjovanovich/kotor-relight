@@ -7,9 +7,37 @@ from [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_W
 from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
 how Relight is built. Where an item was not tried with Relight, it says so.
 
+First, one problem that is Relight's and is being worked on:
+[the game crashes with Relight's changes applied](#the-game-crashes-with-relights-changes-applied-intel-arc).
+
 The game's own problems, by kind: [saving](#saving), [movies](#movies),
 [graphics drivers](#graphics-drivers), [during play](#during-play) and
 [Windows, security and Steam](#windows-security-and-steam). Then [Relight's own limits](#relights-own-limits).
+
+## Under investigation
+
+### The game crashes with Relight's changes applied (Intel Arc)
+
+Status, 2026-12-14: on the one PC Relight has been tried on (an Intel Arc 140V laptop, Windows 11 26H2,
+Intel graphics driver 32.0.101.8991, version 1.0.0-rc.5), **every start with Relight's changes applied
+crashed**:
+
+- without widescreen, about 1 second after the game started;
+- with widescreen (3840x2160, 1920x1200, and with `Frame Buffer=0` too), 3-4 seconds in, inside Intel's
+  OpenGL driver.
+
+Relight's loader did its part before that: the start gate was reached, the crash guards went in and the
+graphics fix loaded. Starts with nothing applied (after the crash guard stepped in) did not crash. The cause
+is not known yet and is being investigated; nothing has been tried on other graphics chips.
+
+What to do meanwhile:
+
+- **To play now:** `.\relight uninstall` puts the game back exactly as it was.
+- **Once it is known which parts run**, keep only those, for example `.\relight install --resolution off
+  --graphics-fix off` (the switches are in the [user guide](user-guide.md)). This page will say which.
+- **After a crash, run `.\relight report` before starting the game again**, and send the report. The next
+  start overwrites the log that recorded the crash. Until this is fixed, `relight verify` and the crash
+  guard can read such a crash as a normal close, so do not take a "passed" start at its word.
 
 ## Saving
 
@@ -125,6 +153,8 @@ graphics driver or, if it began with a driver update, go back to the previous on
 game without Relight's graphics fix (`relight install --graphics-fix off`) to see whether it is
 involved, and send a report. An `atioglxx.dll` in the game folder itself is an old fix for ATI
 cards, not the driver: `relight doctor` names it (check `other-files`).
+A crash in Intel's driver with Relight's widescreen on one Intel Arc PC is a known Relight problem under
+investigation: [see above](#the-game-crashes-with-relights-changes-applied-intel-arc).
 
 ### AMD: switching off `Frame Buffer`
 

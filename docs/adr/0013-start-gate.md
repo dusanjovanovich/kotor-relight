@@ -61,7 +61,8 @@ Far less engine patching than planned, and nothing copied from KMRP's recipe. Th
 facts that cannot be checked without the game: which of those functions the exe imports
 (`relight status --json` reports them from the file) and that Steam's wrapper leaves the import
 table alone. If either is false the gate is never reached, widescreen does not apply, and
-`relight verify` says so. In the second test on a real PC (version 1.0.0-rc.5, 2026-12-13) the game
-worked with widescreen off, where no gate is set; widescreen did not work, and the cause is being
-investigated. Full-size movies, in-game resolution switching and the hardware-mipmap workaround wait
+`relight verify` says so. In the second test on a real PC (version 1.0.0-rc.5, 2026-12-13) both facts
+held: the exe imports `GetVersionExA`, `GetStartupInfoA` and `GetCommandLineA` by name (not `GetVersion`),
+and the loader logged `gate reached`. Every start with Relight's changes applied then crashed, with
+widescreen and without, for a reason being investigated. Full-size movies, in-game resolution switching and the hardware-mipmap workaround wait
 until widescreen works in the game.

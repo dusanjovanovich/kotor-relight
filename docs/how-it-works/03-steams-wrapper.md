@@ -2,9 +2,10 @@
 
 Status: written 2026-12-12, the start gate added the same day (version 0.2.0), status brought up to date
 2026-12-14. The measurements quoted here were made upstream (KMRP), on one PC. We have not measured anything
-on the Steam exe ourselves. In the second test on a real Windows PC (version 1.0.0-rc.5) Relight's loader ran
-in the Steam game and the game worked at its normal size, where no gate is set. Widescreen, which uses the
-gate, did not work in that test; the cause is being investigated.
+on the Steam exe ourselves. In the second test on a real Windows PC (version 1.0.0-rc.5, 2026-12-13)
+Relight's loader ran in the Steam game and **the start gate was reached**; the file's headers and import table
+were read there too (chapter 2). But every start with Relight's changes applied crashed, with widescreen and
+without; the cause is being investigated ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 The Steam copy of `swkotor.exe` is not the plain program. It is the program inside a protective shell. This
 one fact decides Relight's whole design: it is why the exe cannot be edited on disk, why the mod must work
@@ -223,13 +224,16 @@ untested in-game resolution switching. `relight status` and `relight verify` sho
 
 With widescreen off, no gate is set at all. The loader then behaves exactly as it did before the gate existed (version 0.1.0).
 
-Two things this rests on are **not verified**, because we have no real exe here:
+Two things this rests on were open until the second PC test (2026-12-13), and both are now answered:
 
-- Which of the four functions the real `swkotor.exe` imports by name. `relight status --json` lists them
-  (`exe.startCalls`) from the file's import table, so a real PC can tell us. If it imports none, the
-  gate cannot be set, widescreen will always be "too late", and `relight install` warns about it.
-- That Steam's wrapper leaves the import table alone. If it rewrites the slots, the gate is never reached,
-  and the result is again "too late", not a broken game.
+- Which of the four functions the real `swkotor.exe` imports by name: `GetVersionExA`, `GetStartupInfoA`
+  and `GetCommandLineA`. `GetVersion` is not imported, which is harmless, because the gate needs only one
+  (seen in the real Steam file, 2026-12-13). `relight status --json` lists them (`exe.startCalls`). Had it
+  imported none, the gate could not be set, widescreen would always be "too late", and `relight install`
+  would warn about it.
+- That Steam's wrapper leaves the import table alone: the loader's log said `gate reached` in the real
+  game. Had the wrapper rewritten the slots, the gate would never have been reached, and the result would
+  again have been "too late", not a broken game.
 
 The technique is not new. Ultimate ASI Loader, a widely used mod loader, starts its plugins the same way:
 on the first call from the game's own code to an early Windows function, ignoring calls that come from a
@@ -237,15 +241,16 @@ protection wrapper. Relight's version is much smaller and does one thing.
 
 The gate is built, its parts are unit-tested on the build machine, and a stand-in game that starts the way
 Steam's does (an entry point in `.bind`, then the "game's" first call) is built to exercise it. In the first
-PC test widescreen did not work; whether the gate is the reason is not known yet (2026-12-14).
+PC test the gate was reached on the real game; the starts then crashed later, for a reason not known yet
+(2026-12-14).
 
 ## How we know
 
 | Fact | Source | Checked by us? |
 |------|--------|----------------|
-| Steam exe: 4,395,008 bytes, five sections, fifth `.bind`, image size `0x4C3000` | KMRP: `docs/kpm-edition.md` (section 4); KPM `GameDetector.cs` | No - from upstream docs |
-| Steam `.text` is encrypted on disk; a disassembler sees no procedures | KMRP: `docs/kpm-edition.md` (section 4); KMRP `reverse-engineering/` notes | No - from upstream docs |
-| Decrypted `.text` equals CD 1.03 byte for byte (3,387,856 bytes); only `.bind` and the case of eight DLL names differ | KMRP: `docs/kpm-edition.md` (sections 4 and 7), read from a running game upstream on 2026-09-28 | No - from upstream docs |
+| Steam exe: 4,395,008 bytes, five sections, fifth `.bind`, image size `0x4C3000` | KMRP: `docs/kpm-edition.md` (section 4); KPM `GameDetector.cs` | Seen in the real Steam file (2026-12-13): five sections, the fifth `.bind`, the entry point inside it (the size through the fingerprint) |
+| Steam `.text` is encrypted on disk; a disassembler sees no procedures | KMRP: `docs/kpm-edition.md` (section 4); KMRP `reverse-engineering/` notes | Seen in the real Steam file (2026-12-13): `.text` has the high entropy of encrypted data |
+| Decrypted `.text` equals CD 1.03 byte for byte (3,387,856 bytes); only `.bind` and the case of eight DLL names differ | KMRP: `docs/kpm-edition.md` (sections 4 and 7), read from a running game upstream on 2026-09-28 | No - from upstream docs. Seen in the real Steam file (2026-12-13): `.text` is `0x33B1D0` = 3,387,856 bytes, and 8 of the 11 DLL names are in capitals |
 | Any on-disk change gives "Application load error 3:0000065432" | KMRP: `docs/kpm-edition.md` (sections 5 and 8) | No - from upstream docs |
 | The editable exe: origin, download page, relation to GOG | DeadlyStream file 1320; KMRP: `reverse-engineering/binary-inventory.md`; research archive (F1) | No - from upstream docs |
 | Steam Subscriber Agreement wording; community's own description | Research archive (F1) | No - from upstream docs |
@@ -256,10 +261,10 @@ PC test widescreen did not work; whether the gate is the reason is not known yet
 | Steam tested upstream only in menus and character creation at 1920x1080 | KMRP: `docs/kpm-edition.md` (section 7, "Not verified") | No - from upstream docs |
 | Late start-up steps can leave the game half-configured (A5) | Our bug hunt of KMRP `src/controller-native/K1KpmApplier.cpp` (read only, nothing run) | No - code reading only |
 | What the game reads first inside the race window | not established | - |
-| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s, 250 ms grace, "too late" instead of a late apply, no gate when widescreen is off | Relight source: `native/loader/loader.c` (`set_gate`, `gate`, `loader_thread`) | Built and inspected; not yet seen to work in the game (widescreen did not work in the second PC test) |
+| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s, 250 ms grace, "too late" instead of a late apply, no gate when widescreen is off | Relight source: `native/loader/loader.c` (`set_gate`, `gate`, `loader_thread`) | Built and inspected; `gate reached` in the real game in the second PC test (2026-12-13); the starts crashed later, cause under investigation |
 | Finding an import slot by name, safely, in a mapped program | Relight source: `native/loader/imports.c`; `native/tests/host_tests.c` (`test_imports`) | Unit-tested |
-| Which of the four functions the real exe imports | `relight status --json` (`exe.startCalls`), read from the file on disk | Not known yet; synthetic file only |
-| SteamStub leaves the game's import table to the Windows loader | Inferred from Steamless's description of the stub header; Ultimate ASI Loader's source (`startup.cpp`) relies on the same | No - code reading only |
+| Which of the four functions the real exe imports: `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA` by name; not `GetVersion` | The owner's Steam exe, read on the PC | Seen in the real Steam file (2026-12-13) |
+| SteamStub leaves the game's import table to the Windows loader | Inferred from Steamless's description of the stub header; Ultimate ASI Loader's source (`startup.cpp`) relies on the same | Seen in the real game (2026-12-13): the loader's log said `gate reached` |
 | Ultimate ASI Loader starts plugins on the first early kernel32 call from the game's code, skipping calls from `.bind` | Its source, read 2026-12-12 | No - code reading only |
 
 Previous: [2. Inside swkotor.exe](02-inside-swkotor-exe.md) |

@@ -4,9 +4,9 @@ Status: written 2026-12-12, updated with each version up to 1.0.0-rc.5; status b
 2026-12-14. `install`, `verify`, `uninstall` and `restore` are tested against a fake game on the development
 Mac, in memory and on a real disk folder, including a crash at every step, and as real processes on a real
 disk. In the second test on a real Windows PC (version 1.0.0-rc.5) install, verify and a byte-exact restore
-were proven on a copy of the Steam game, and the game worked with Relight installed at its normal size: the
-first time the loader ran inside the game. Widescreen did not work in that test; the cause is being
-investigated. The interface scaler and the save fix have **not yet been tried in the game**.
+were proven on a copy of the Steam game, and the loader ran inside the game for the first time. But every
+start with Relight's changes applied crashed, with widescreen and without; the cause is being investigated
+([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The interface scaler and the save fix have **not yet been tried in the game**.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
 chapter is that list.
@@ -396,9 +396,9 @@ half minute counts as a strike (the next start runs without Relight once; harmle
 | Behaviour | What it means | State |
 |-----------|---------------|-------|
 | Refuse the unknown | Unknown exe, another mod's loader, a video library with functions the loader does not pass on, the game running: nothing is changed | Since 0.1.0, tested on a fake game |
-| Only one pinned file is ever loaded | The loader fingerprints the graphics fix at every game start and loads it only if it is the pinned one | Since 0.1.0, built; the loader ran in the real game in the second PC test |
-| Every patch group all or none | Every site of a group (crash guards; widescreen) is checked first; one mismatch and no site of that group is written; the log says why (chapter 5) | Since 0.1.0 (per group since 0.2.0), built; the loader ran in the second PC test, no group checked there |
-| Widescreen in time or not at all | The size check is changed at the start gate, before the game reads its settings. If the gate is missed, it is left alone and the log says "too late" (chapter 3) | Since 0.2.0, built; widescreen did not work in the second PC test (cause being investigated) |
+| Only one pinned file is ever loaded | The loader fingerprints the graphics fix at every game start and loads it only if it is the pinned one | Since 0.1.0, built; in the second PC test the loader loaded the pinned file in the real game |
+| Every patch group all or none | Every site of a group (crash guards; widescreen) is checked first; one mismatch and no site of that group is written; the log says why (chapter 5) | Since 0.1.0 (per group since 0.2.0), built; in the second PC test the crash guards' group was checked and went in whole (`memfix applied 4/4`) |
+| Widescreen in time or not at all | The size check is changed at the start gate, before the game reads its settings. If the gate is missed, it is left alone and the log says "too late" (chapter 3) | Since 0.2.0, built; the start gate was reached in the second PC test, and the widescreen starts crashed 3-4 s in, inside Intel's OpenGL driver (cause being investigated) |
 | Only three sizes can ever be written | The loader has its own list; a size in `relight.cfg` that is not on it is ignored | Since 0.2.0, unit-tested |
 | A size the screen cannot show is refused | `install --resolution` checks the screen's modes and writes a refresh rate it offers | Since 0.2.0, tested on a fake game |
 | Kill switch | `enabled=0` in `relight\relight.cfg` turns everything off without uninstalling; `k1dc=0`, `memfix=0` and `savefix=0` switch one part off. The tool reads the file exactly as the loader does (shared contract cases), so such an edit is not "damage". (Do not edit `width=` / `height=` by hand: use `--resolution`, which also sets the game's own settings) | Since 0.1.0, built; not yet tried in the game. Reading it the same way: since 1.0.0-rc.2, unit-tested on both sides |
@@ -437,7 +437,7 @@ and `relight verify` says so; `relight install` switches it back on.
 | `prior` for settings | Relight source: `Journal.cs`, `StateReader.IsOurs`; `WidescreenTests.A_crash_at_any_moment_of_switching_widescreen_on_or_off_can_still_be_undone_exactly` (it failed before the field covered settings) | Tested on a fake game |
 | The game needs size, colour depth and refresh rate to match one display mode | KMRP: `reverse-engineering/resolution-switch.md` | No - from upstream docs |
 | Reading the screen's modes | Relight source: `WindowsDisplayModes.cs` | Our own code, read; not yet checked on a Windows PC. Tests use a stand-in screen |
-| The loader's log (version 3), `strikes`, `healthy`, `exit`, kept open while the game runs | Relight source: `native/loader/loader.c`, `log.c`, `guard.c`; read back by `StateReader`, `LastRun` | Loader: built and inspected, guard rule unit-tested; ran in the real game in the second PC test. Reading it: tested on a fake game |
+| The loader's log (version 3), `strikes`, `healthy`, `exit`, kept open while the game runs | Relight source: `native/loader/loader.c`, `log.c`, `guard.c`; read back by `StateReader`, `LastRun` | Loader: built and inspected, guard rule unit-tested; ran in the real game in the second PC test, where the game's runtime turned crashes into a normal `exit` (a known limit, being fixed). Reading it: tested on a fake game |
 | `--purge`: what is removed, what stays, and that nothing of Relight is left with both options | Relight source: `RemovalPlanner.cs`, `ChangeEngine.Purge`; `RemovalTests`, snapshots `uninstall.purge.*.txt` | Tested on a fake game; not on Windows |
 | The report: what goes in, and that names are replaced | Relight source: `src/Relight.Core/Reports/ReportBuilder.cs`, `src/Relight.Cli/ReportWriter.cs`; `RemovalTests.Names_are_taken_out_of_a_report` | Tested on a fake game; not on Windows |
 | `relight install` resets the crash guard; nothing else does | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
