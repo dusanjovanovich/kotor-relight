@@ -170,4 +170,94 @@ public class LoaderLogTests
         Assert.True(run.SaveFix is { Mode: "observe", Saves: 5, Hits: 99 });
         Assert.All(run.Lines, l => Assert.True(l.StartsWith("panel ", StringComparison.Ordinal) ? l.EndsWith("documented", StringComparison.Ordinal) : true, l)); // no line cut in half at the seam
     }
+
+    private static string V7(string guard, string end = "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=2 passed=1 nomem=0 missing=0\r\n\r\nexit t=95000\r\n") =>
+        "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\n" + guard + "gate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\n" + end;
+
+    private static LoaderRun Read(string log)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Add("relight/relight.log", log);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+        return rig.Inspector.Inspect(null).Relight.LastRun;
+    }
+
+    [Fact]
+    public void The_nul_guard_is_read_with_its_newest_counts()
+    {
+        // M5g: loader 7 wraps the graphics fix's GetProcAddress so Intel's OpenGL driver gets NUL-terminated shader
+        // text. It writes its counts again whenever they have grown: the last line is the newest.
+        var run = Read(V7("k1dc nul guard in\r\n", "k1dc nul guard handed=1 calls=1 terminated=1 passed=0 nomem=0 missing=0\r\nhealthy\r\nk1dc nul guard handed=2 calls=9 terminated=7 passed=1 nomem=1 missing=4294967295\r\n\r\nexit t=95000\r\n"));
+
+        Assert.Equal(7, run.Version);
+        Assert.Equal(new NulGuardRun(true, null, 2, 9, 7, 1, 1, 4294967295), run.NulGuard);
+    }
+
+    [Theory]
+    [InlineData("k1dc nul guard not in: the fix's image cannot be read", "the fix's image cannot be read")]
+    [InlineData("k1dc nul guard not in: the fix does not import GetProcAddress by name", "the fix does not import GetProcAddress by name")]
+    [InlineData("k1dc nul guard not in: its GetProcAddress slot is empty", "its GetProcAddress slot is empty")]
+    [InlineData("k1dc nul guard not in: its GetProcAddress slot could not be written", "its GetProcAddress slot could not be written")]
+    [InlineData("k1dc nul guard off (test build)", "test build")]
+    public void A_nul_guard_that_did_not_go_in_is_a_worry_with_its_reason(string line, string reason)
+    {
+        var log = V7(line + "\r\n", "healthy\r\nk1dc nul guard handed=0 calls=0 terminated=0 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
+
+        Assert.Equal(new NulGuardRun(false, reason, 0, 0, 0, 0, 0, 0), Read(log).NulGuard);
+        var check = After(log);
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("Relight's workaround for Intel's OpenGL driver is not in: " + reason + ". That matters on Intel Arc graphics, where the graphics fix then crashes the game", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_nul_guard_that_went_in_is_reported_with_the_programs_it_terminated()
+    {
+        var check = After(V7("k1dc nul guard in\r\n"));
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Equal("Graphics fix loaded; Intel driver workaround in: 2 program(s) handed over terminated; crash guards applied; the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", check.Detail);
+    }
+
+    [Fact]
+    public void A_nul_guard_before_the_fix_compiled_its_programs_says_so()
+    {
+        var check = After(V7("k1dc nul guard in\r\n", "k1dc nul guard handed=1 calls=0 terminated=0 passed=0 nomem=0 missing=0\r\nhealthy\r\n\r\nexit t=95000\r\n"));
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("Intel driver workaround in: the fix had not compiled its programs yet", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_nul_guard_that_could_not_copy_or_call_is_a_worry()
+    {
+        var check = After(V7("k1dc nul guard in\r\n", "healthy\r\nk1dc nul guard handed=1 calls=5 terminated=2 passed=0 nomem=2 missing=1\r\n\r\nexit t=95000\r\n"));
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("the Intel driver workaround passed 2 program(s) on unterminated for lack of memory and had no driver function for 1 call(s), which matters on Intel Arc graphics", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_loader_7_log_without_the_nul_guard_is_a_worry()
+    {
+        var log = V7(string.Empty, "healthy\r\n\r\nexit t=95000\r\n");
+
+        Assert.Null(Read(log).NulGuard);
+        var check = After(log);
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("the loader did not report its Intel driver workaround", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_nul_guard_means_nothing_to_older_logs_or_without_the_graphics_fix()
+    {
+        var older = After(V7(string.Empty, "healthy\r\n\r\nexit t=95000\r\n").Replace("relight-loader 7", "relight-loader 6", StringComparison.Ordinal));
+        Assert.Equal(CheckStatus.Pass, older.Status);
+        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", older.Detail);
+
+        var off = After("relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", cfg: "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n");
+        Assert.Equal(CheckStatus.Pass, off.Status);
+        Assert.DoesNotContain("Intel", off.Detail, StringComparison.Ordinal);
+    }
 }

@@ -31,7 +31,7 @@ public static partial class RelightApp
         Command Changing(Command command) => kit.Changing(command);
 
         // Every part follows one rule: named = set it; not named = keep what is set up (on for a first install).
-        var graphicsFix = new Option<string?>("--graphics-fix") { Description = "The graphics fix for current drivers: 'auto' (on, but off where Intel Arc is the only graphics: its current OpenGL driver crashes with it), 'on' (also on Intel Arc) or 'off'. Not given: keep what is set up ('auto' for a first install).", HelpName = "auto|on|off" };
+        var graphicsFix = new Option<string?>("--graphics-fix") { Description = "The graphics fix for current drivers: 'auto' (on, but off where Intel Arc is the only graphics), 'on' (also on Intel Arc, with Relight's workaround for its driver) or 'off'. Not given: keep what is set up ('auto' for a first install).", HelpName = "auto|on|off" };
         CommandKit.OneOf(graphicsFix, "auto", "on", "off");
         var crashFixes = new Option<string?>("--crash-fixes") { Description = "The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).", HelpName = "on|off" };
         CommandKit.OneOf(crashFixes, "on", "off");
