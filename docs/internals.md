@@ -346,13 +346,16 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 39 KB and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log` (version 9 in 1.0.0, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
+The log, `relight\relight.log` (version 10 now; version 9 in 1.0.0-rc.10, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
 `Payload.LoaderFormat` gives the same number as the loader's version in `relight about`), is what `StateReader`
 parses. If it cannot be created, the loader releases the gate and applies nothing. In order:
 
 ```
-relight-loader 9 strikes=N ui=on|off    (ui=off: the crash guard keeps the HUD pinning off; the word is the scaler's)
+relight-loader 10 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; the word is the scaler's)
 stopped: <why>                          (then nothing else but "done"; among the reasons:
+                                         "this is not the Steam game Relight knows (<what>)", where version 10
+                                         adds three <what>: "headers not readable", "odd optional header size",
+                                         "odd code section";
                                          "relight\relight.cfg is missing", "... cannot be read (error N)",
                                          and since version 9 "the last start's log could not be read (error N);
                                          nothing is applied this time": a previous log that exists but cannot be
