@@ -250,10 +250,11 @@ Loader 9 also writes the line with a time (`applying hud t=<ms>`), and `hud held
 A log without `hud held` after it means the game ended within five seconds of the HUD's first change. <!-- GUARD-V9 -->
 The next start then leaves the pinning off, also when this happened after the first half minute. <!-- GUARD-V9 -->
 
-What can still go wrong: the HUD's own code keeps some positions of its own once the layout is loaded (where
-the portraits sit, the minimap, the action description). Relight pins right after loading, before that code
-goes on. The PC test of 1.0.0-rc.9, which loaded saves, reported one flaw only (the empty circle). If a control
-jumps back after a load or in a new area, the log and a screenshot say which. A mod that replaces the HUD's layout files has not been tried.
+What can still go wrong: the HUD's own code keeps some positions of its own once the layout is loaded (where the
+portraits sit, the minimap, the action description). Relight pins right after loading, before that code goes on.
+The PC test of 1.0.0-rc.9, which loaded saves, reported one flaw only (the empty circle). If a control jumps
+back after a load or in a new area, the log and a screenshot say which. A mod that replaces the HUD's layout
+files has not been tried.
 
 ## How we know
 

@@ -1,7 +1,7 @@
 # 4. Getting code into the game
 
 Status: written 2026-12-12, rewritten the same day for Relight's own loader (version 0.1.0), status brought
-up to date 2026-12-14. The loader (`native/loader/`) is built and inspected, and its portable parts are
+up to date for version 1.0.0. The loader (`native/loader/`) is built and inspected, and its portable parts are
 unit-tested. It ran inside the real game for the first time in the second test on a real Windows PC (version
 1.0.0-rc.5, 2026-12-13): it reached the start gate, applied its crash guards and loaded the graphics fix, but
 every start with its changes applied crashed. The crash dumps showed two causes: the loader wrote the crash
@@ -124,9 +124,11 @@ one byte to make it happen.
 
 ## The loader chain
 
-The proxy stays tiny and does one job at a time. This is Relight's loader, `native/loader/loader.c`: about
-400 lines of C with no C runtime, whose only dependency is `kernel32.dll` (16 functions; the build checks the
-list).
+The proxy stays small and does one job at a time. This is Relight's loader, `native/loader`: plain C with no
+C runtime, whose only dependency is `kernel32.dll` (nineteen functions; the build checks the list). It began in
+0.1.0 as about 400 lines; with the start gate, the HUD pinning, the save fix and the workaround for Intel's
+driver it is about 3,900 lines in 1.0.0. The diagram shows the first version's four steps; the order of
+everything it does today is in [internals.md](../internals.md#native).
 
 ```
   Steam starts swkotor.exe
@@ -153,7 +155,7 @@ list).
 |-------|-----|--------|
 | `binkw32.dll` | Forward video calls; run the four steps above | Relight's own source, `native/loader/` (GPL-3.0) |
 | `relight_bink.dll` | The game's video library | The game's own file, renamed copy |
-| `relight\relight.cfg` | Three on/off lines. A key is on only if its value is exactly `1`; a missing file means off | Written by `relight install` |
+| `relight\relight.cfg` | A few on/off lines and numbers (`enabled`, `k1dc`, `memfix`; with widescreen `width`, `height` and `hud`; `savefix` when asked for). A switch is on only if its value is exactly `1`; a missing file means off | Written by `relight install` |
 | `relight\k1-modern-driver-compatibility.asi` | The graphics fix (chapter 6) | Synchro's 2.0.1 standalone build, unmodified, pinned by SHA-256 |
 | `relight\relight.log` | What the loader did on the last start | Written by the loader; read by `relight status` and `relight verify` |
 
@@ -180,7 +182,7 @@ Relight first planned to build KOTOR Patch Manager's runtime from source. On 202
 | If one hook site never shows its original bytes, it waits 30 seconds and then applies nothing at all | One clash with another mod silently disables every fix | Each part reports on its own; the graphics fix and the crash guards do not depend on each other |
 | It applies hooks one by one, stops at the first that fails, and keeps the ones already written | A partly patched game | The crash guards are all-or-nothing, with put-back on failure (chapter 5) |
 | It logs only to the Windows debugger channel | A player cannot see what happened | A log file the tool reads back |
-| The save-leak patch needs `sqlite3.dll` and an address database; the runtime contains a machine-code generator and a TOML parser | Much more code inside the game than our job needs | About 400 lines, one dependency |
+| The save-leak patch needs `sqlite3.dll` and an address database; the runtime contains a machine-code generator and a TOML parser | Much more code inside the game than our job needs | A few thousand lines of plain C (about 400 at first), one dependency |
 | Its `DllMain` parses the config and loads DLLs directly | Work under the loader lock | One `CreateThread` call |
 
 Synchro's graphics fix needs none of that runtime. Its standalone build is an ordinary DLL that finds and
@@ -213,7 +215,7 @@ does not pause or reach into other threads, and can load exactly one pinned file
 | Published hashes | Every release lists the SHA-256 of each file. The one third-party binary we bundle unmodified (Synchro's fix) is pinned by its SHA-256 in `third_party/k1dc/MANIFEST.json`; the tool checks it before installing and the loader checks it again before loading. | In place since 0.1.0 |
 | No network code | The tool never downloads, updates, or reports anything. There is no network code in it at all. | From the start |
 | No administrator rights | It never asks for elevation and never writes to system folders (chapter 9). | From the start |
-| Builds made by public automation, with a provenance record | Releases are to be built by GitHub's build servers from a tagged commit, with a signed statement of which commit produced which file. | The workflow is written and has never run; first use when version 1 is published |
+| Builds made by public automation, with a provenance record | Releases are to be built by GitHub's build servers from a tagged commit, with a signed statement of which commit produced which file. | The workflow is written. Version 1.0.0 was built while the repository was private, so it has checksums and no provenance record; that comes with the first release after the repository is public |
 | Code signing | Version 1 is unsigned. Planned after the first release: an application to a free signing programme for open-source projects, with a paid certificate as fallback. Not certain to succeed (ADR 0015). | After the first release |
 | Honest instructions | Relight will never tell anyone to add an antivirus exclusion. If a scanner flags a release, the right response is to report the false positive to the vendor. | always |
 
@@ -230,18 +232,18 @@ surprised by it.
 | Steam's `.rdata` import table is readable from the start | KMRP: `docs/kpm-edition.md` (section 4: only `.text` is described as encrypted; the import table differs only in letter case) | No - from upstream docs |
 | Upstream's proxy forwards every Bink export to `binkw32Hooked.dll` and loads `KotorPatcher.dll` | KPM source read on 2026-12-12: `src/KProxy/kproxy.cpp`, `bink_forwards.def` | No - code reading only |
 | The 85 names and ordinals Relight's proxy forwards | The export table of the Steam build's own `binkw32.dll`, read with `llvm-readobj` from the owner's copy on 2026-12-13 (names and ordinals only, `tests/contract/binkw32-exports.txt`; the copy was deleted). The earlier list, from KPM's `bink_forwards.def`, missed 28 names and install refused the real file | Yes - read from the real file |
-| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; ran in the real game in the second PC test (installed, loaded, its log written); every start with changes applied crashed (causes found in the crash dumps: chapters 3 and 6; fixed in 1.0.0-rc.7, not yet tried) |
-| The loader's four steps, its log lines and its rules | Our own source, `native/loader/loader.c` | Built and inspected, portable parts unit-tested; the loader ran in the real game in the second PC test (`gate reached`, `memfix applied 4/4`, the graphics fix loaded) |
+| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; ran in the real game in the second PC test (installed, loaded, its log written); every start with changes applied crashed (causes found in the crash dumps: chapters 3 and 6; fixed in 1.0.0-rc.7 and rc.8). In the third test no start crashed (seen on the real PC, 2026-12-14). The video library's 85 exports were also checked against the contract file for 1.0.0 |
+| The loader's four steps, its log lines and its rules | Our own source, `native/loader/loader.c` | Built and inspected, portable parts unit-tested; the loader ran in the real game in the second PC test (`gate reached`, `memfix applied 4/4`, the graphics fix loaded) and without a crash from the third on (seen on the real PC, 2026-12-14) |
 | Windows starts a thread created in a DLL's entry function only after the loader lock is released | Microsoft documentation (DllMain best practices) | No - public platform documentation |
 | A missing forward target stops the game from starting | Microsoft documentation (forwarded exports are resolved by the Windows loader) | No - public platform documentation |
 | ASI loader as `dinput8.dll`; loads every `.asi`; Ultimate ASI Loader by ThirteenAG | KMRP: `docs/third-party-driver-compat.md` (section 3) | No - from upstream docs |
 | Injection fails on Steam: the exe hands off to Steam and exits after about half a second | KMRP: `docs/kpm-edition.md` (sections 1a "Rejected, for the loader" and 8) | No - from upstream docs |
 | Upstream's runtime: 15 ms / 30 s wait then nothing applied, stop at first failure keeping earlier hooks, debugger-only log, work in `DllMain`, sqlite dependency of one patch | KPM source read on 2026-12-12: `src/KotorPatcher/src/core/patcher.cpp`, `dllmain.cpp`, `platform_win32.cpp` | No - code reading only |
 | Loader-lock concern in KMRP's patch module | Our bug hunt (item A5), code reading of KMRP `src/controller-native/K1KpmApplier.cpp` | No - code reading only |
-| Synchro's standalone build needs no ASI loader (no `InitializeASI` export; its entry function only starts a thread) | Its source, read on 2026-12-12; exports of the pinned file listed with `llvm-readobj` | No - code reading only; loaded by Relight in the second PC test with all 28 hooks installed, its effect not seen (the starts crashed) |
+| Synchro's standalone build needs no ASI loader (no `InitializeASI` export; its entry function only starts a thread) | Its source, read on 2026-12-12; exports of the pinned file listed with `llvm-readobj` | No - code reading only; loaded by Relight in the second PC test with all 28 hooks installed. Its effect, the lighting, was seen in the third (seen on the real PC, 2026-12-14) |
 | KMRP installer flagged by 2 of 68 engines; unsigned | Our history and licences report (from KMRP docs) | No - from upstream docs |
 | Import slot `BinkBufferSetScale` `0x0073D484` | KMRP: `docs/third-party-driver-compat.md` (section 4) | No - from upstream docs |
-| Relight's antivirus measures | Relight plan; hashes and the plain loader are in place, signing and provenance are not | Partly built; no release has been scanned yet |
+| Relight's antivirus measures | Relight plan; hashes and the plain loader are in place, signing and provenance are not | Hashes and the plain loader are in place; signing and provenance are not. On the one PC tested, Windows let the unsigned files run; no result of a scan of the release files is on record |
 
 Previous: [3. Steam's wrapper](03-steams-wrapper.md) |
 Next: [5. Hooks and byte patches](05-hooks-and-byte-patches.md)

@@ -1,11 +1,12 @@
 # 1. How an old PC game is modded
 
-Status: written 2026-12-12, brought up to date 2026-12-14. Describes how this kind of modding works in
-general. Relight's own parts are built. In the second test on a real Windows PC (version 1.0.0-rc.5) Relight's
-loader ran inside the game, but every start with its changes applied crashed. The crash dumps showed two
-causes, one Relight's own (chapter 3) and one in Intel's graphics driver (chapter 6); fixes for both are in
-1.0.0-rc.7 and 1.0.0-rc.8, and in the third test (version 1.0.0-rc.8, 2026-12-14) no start crashed (seen on the
-real PC, 2026-12-14; [known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+Status: written 2026-12-12, brought up to date for version 1.0.0. Describes how this kind of modding works in
+general. Relight's own parts are built, and have been tried on one real PC. In the second test on a real Windows
+PC (version 1.0.0-rc.5) Relight's loader ran inside the game, but every start with its changes applied crashed.
+The crash dumps showed two causes, one Relight's own (chapter 3) and one in Intel's graphics driver (chapter 6);
+fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, and in the third test (version 1.0.0-rc.8, 2026-12-14) no start
+crashed (seen on the real PC, 2026-12-14;
+[known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 Star Wars: Knights of the Old Republic (KOTOR) came out for Windows in 2003. Nobody outside the original
 studio has its source code. Every mod for it works by changing what the finished program reads or does. This
@@ -128,7 +129,8 @@ Relight is mainly kind 4, with a little of kind 1:
   to the screen's edges (since 1.0.0-rc.9). In the second test on a real PC (2026-12-13)
   the loader ran in the game, but every start with Relight's changes applied crashed, with widescreen and
   without (the causes, found in the crash dumps, are in chapters 3 and 6). With the fixes of 1.0.0-rc.7 and
-  1.0.0-rc.8, the third test (2026-12-14) ran without a crash; the HUD pinning is not yet tried.
+  1.0.0-rc.8, the third test (2026-12-14) ran without a crash, and the fourth (1.0.0-rc.9, the same day)
+  showed the HUD pinned at three sizes.
 - **Kind 1** for the few settings that go with them, such as the screen size in `swkotor.ini`.
 - **No kind 3.** Relight will never write to `swkotor.exe` on disk.
 - **Kind 2 is avoided where possible.** The upstream project KMRP showed that menus can be laid out at run
@@ -163,6 +165,6 @@ change running code without breaking it (chapter 5), and on Steam it must do so 
 | UniWS and High Resolution Menus patch the exe on disk | Research archive (finding F2; WSGF, DeadlyStream file 1159) | No - from upstream docs |
 | The Steam exe refuses to start when changed on disk | KMRP: `docs/kpm-edition.md` (section 8) | No - from upstream docs |
 | KMRP moved from on-disk patching to in-memory patching on 2026-09-28/29 | KMRP: `reverse-engineering/exe-patching.md` (note of 2026-10-08), `CHANGELOG.md` | No - from upstream docs |
-| Relight never writes the exe and uses in-memory patches | Relight source: `native/loader/` (chapters 4 and 5) | Built; the loader ran in the real game in the second PC test |
+| Relight never writes the exe and uses in-memory patches | Relight source: `native/loader/` (chapters 4 and 5) | Built; the loader ran in the real game in every PC test since the second, and its changes worked there from the third on (seen on the real PC, 2026-12-14) |
 
 Next: [2. Inside swkotor.exe](02-inside-swkotor-exe.md)

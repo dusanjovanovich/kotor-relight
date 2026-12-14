@@ -1,21 +1,20 @@
 # 7. Widescreen
 
 Status: written 2026-12-12, the engine half expanded the same day (version 0.2.0); brought up to date for
-version 1.0.0 with the PC tests of 1.0.0-rc.8 and 1.0.0-rc.9 (2026-12-14). The interface half (menus, HUD, fonts) describes what upstream worked out.
-What Relight itself does for the interface is small: since 1.0.0-rc.9 it pins the HUD to the screen's edges
-at its original size ([below](#the-hud-picked-by-width-pinned-by-relight), and
-[chapter 10](10-how-the-interface-is-drawn.md)); the interface scaler of 0.3.0 is retired for 1.0. Sharp
+version 1.0.0 with the PC tests of 1.0.0-rc.8 and 1.0.0-rc.9 (2026-12-14). The interface half (menus, HUD,
+fonts) describes what upstream worked out. What Relight itself does for the interface is small: since 1.0.0-rc.9
+it pins the HUD to the screen's edges at its original size ([below](#the-hud-picked-by-width-pinned-by-relight),
+and [chapter 10](10-how-the-interface-is-drawn.md)); the interface scaler of 0.3.0 is retired for 1.0. Sharp
 fonts, enlarged menus and full-size movies are **not in version 1**, and where this chapter talks of later
 interface work, read "not built". The engine facts are upstream's. Relight's own widescreen change is built,
-inspected and unit-tested. In the second test on a real Windows PC (version 1.0.0-rc.5, 2026-12-13) every
-start with Relight's changes applied crashed, for two causes that were not widescreen (chapters 3 and 6).
-**In the third test (version 1.0.0-rc.8, the same Intel Arc laptop, 2026-12-14) widescreen worked at
-1920x1080, 1920x1200 and 3840x2160, with the graphics fix on and no crash** (seen on the real PC,
-2026-12-14). It also showed the HUD in the top-left corner and a tiny interface at 3840x2160 (below). In
-the fourth test (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at 1920x1080, 1920x1200 and 2560x1440, the
-first time 2560x1440 ran in the game. What
-the game's own files hold for fonts, menus and movies was read on that PC too and is marked "seen in the real
-game's files, 2026-12-13".
+inspected and unit-tested. In the second test on a real Windows PC (version 1.0.0-rc.5, 2026-12-13) every start
+with Relight's changes applied crashed, for two causes that were not widescreen (chapters 3 and 6). **In the
+third test (version 1.0.0-rc.8, the same Intel Arc laptop, 2026-12-14) widescreen worked at 1920x1080, 1920x1200
+and 3840x2160, with the graphics fix on and no crash** (seen on the real PC, 2026-12-14). It also showed the HUD
+in the top-left corner and a tiny interface at 3840x2160 (below). In the fourth test (version 1.0.0-rc.9,
+2026-12-14) the HUD was pinned at 1920x1080, 1920x1200 and 2560x1440, the first time 2560x1440 ran in the game.
+What the game's own files hold for fonts, menus and movies was read on that PC too and is marked "seen in the
+real game's files, 2026-12-13".
 
 Relight has two screen shapes as equal, first-class targets: **16:9** (1920x1080 and 3840x2160) and
 **16:10** (1920x1200). Since 1.0.0-rc.7 four more common sizes are accepted: 1600x900 and 2560x1440 (16:9),
