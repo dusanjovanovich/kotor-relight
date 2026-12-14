@@ -177,7 +177,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `moved` | number | Controls moved (`moved=` in the log's `hud pinned` line); a control that loader 9 stretched is not among them |
 | `kept` | number | Controls left where they were |
 | `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of loader 9's `hud pinned` line); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
-| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, or `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong) |
+| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong), or `a HUD layout was seen; the line that says what became of it was lost` (log version 10: a HUD did load, and the log does not say what became of it; `pinned` is `false` because it is not known, and nothing is known to be wrong. Added after 1.0.0) |
 
 `relight.lastRun.interface` (the interface scaler, retired in 1.0.0-rc.9; read from logs of loader 7 and older):
 

@@ -335,7 +335,7 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
 }
 
 /// <summary>Reads what the loader said the last time the game started.</summary>
-public static class LastRun
+public static partial class LastRun
 {
     /// <summary>One check result for the last start of the game.</summary>
     public static CheckResult Check(GameState state)
@@ -454,6 +454,7 @@ public static class LastRun
         }
 
         Hud(state, parts, worries);
+        LeftWritable(run, worries);
 
         // The interface scaler (dormant since 1.0.0-rc.9, ADR 0018): only an older loader's log reports it.
         if (run.Interface is { } ui)
@@ -581,6 +582,11 @@ public static class LastRun
         {
             parts.Add("HUD pinning in, no HUD layout seen yet (the game had not shown its HUD by then)");
         }
+        else if (hud.Problem == HudRun.ResultLost)
+        {
+            // Loader 10: the HUD loaded; what became of it is not in the log. Said, and no worry: nothing is known to be wrong.
+            parts.Add("HUD pinning in; the game showed its HUD, but the log line that says what became of it was lost (the log's limits), so whether it was pinned is not known from this start");
+        }
         else if (state.Relight.Hud && hud.Problem == HudRun.OffInSettings)
         {
             parts.Add("HUD pinning was set up after that start: it goes in at the next start");     // hud=0 then, hud=1 now
@@ -591,6 +597,27 @@ public static class LastRun
             // of what that means or what to do, so it is said here.
             var skipped = run.Lines.Any(l => l.StartsWith("hud skipped:", StringComparison.Ordinal) && l.EndsWith(hud.Problem, StringComparison.Ordinal));
             worries.Add("HUD not pinned: " + hud.Problem + (skipped ? " (Relight's crash guard left the HUD pinning off; 'relight install' switches it back on, 'relight install --hud original' keeps the game's own layout)" : string.Empty));
+        }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^gate: the protection of ([0-9]{1,10}) import slot\(s\) could not be put back$")]
+    private static partial System.Text.RegularExpressions.Regex GateSlotsLeftWritable();
+
+    /// <summary>
+    /// Loader 10's two warnings about memory whose protection it could not put back after writing an import slot:
+    /// the game's (the start gate) and the graphics fix's (the workaround for Intel's driver). The change itself
+    /// worked each time; a page that should be read-only stayed writable for that session. A worry each.
+    /// </summary>
+    private static void LeftWritable(LoaderRun run, List<string> worries)
+    {
+        if (run.Lines.Select(l => GateSlotsLeftWritable().Match(l)).FirstOrDefault(m => m.Success) is { } gate)
+        {
+            worries.Add($"the start gate could not put the protection of {gate.Groups[1].Value} import slot(s) of the game back (the gate worked; that memory stayed writable)");
+        }
+
+        if (run.Lines.Contains("k1dc nul guard: the protection of the fix's import page could not be put back"))
+        {
+            worries.Add("the Intel driver workaround could not put the protection of the graphics fix's import page back (the workaround is in; that memory stayed writable)");
         }
     }
 

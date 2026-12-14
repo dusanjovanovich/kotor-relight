@@ -42,6 +42,9 @@ public sealed class LoaderLogBuilder
     private int hudResults;
     private bool ended;
     private int scaler;
+    private uint gateSlotsLeft;
+    private bool nulGuardPageLeft;
+    private bool hudResultLost;
 
     private LoaderLogBuilder(int version) => this.version = version;
 
@@ -140,6 +143,33 @@ public sealed class LoaderLogBuilder
         nulGuard = line;
         return this;
     }
+
+    /// <summary>Loader 10: the start gate worked, but the protection of this many of the game's import slots could not be put back (the line after "gate reached").</summary>
+    public LoaderLogBuilder GateSlotsLeftWritable(uint slots)
+    {
+        gateSlotsLeft = Ten(slots);
+        return this;
+    }
+
+    /// <summary>Loader 10: the workaround for Intel's driver is in, but the protection of the graphics fix's import page could not be put back (the line after "k1dc nul guard in").</summary>
+    public LoaderLogBuilder NulGuardPageLeftWritable()
+    {
+        nulGuardPageLeft = Ten(true);
+        return this;
+    }
+
+    /// <summary>
+    /// Loader 10: the game loaded a HUD, but the line that says what became of it never reached the log (its note
+    /// found the ring full, or the log had no room). <see cref="Healthy"/> then writes "hud: a HUD layout was seen; ..."
+    /// where it would have written "hud: no HUD layout seen".
+    /// </summary>
+    public LoaderLogBuilder HudResultLost()
+    {
+        hudResultLost = Ten(true);
+        return this;
+    }
+
+    private T Ten<T>(T value) => version >= 10 ? value : throw new InvalidOperationException("Only loader 10 and later write this line.");
 
     /// <summary>The game's first call did not reach the start gate in time.</summary>
     public LoaderLogBuilder GateMissed()
@@ -365,7 +395,11 @@ public sealed class LoaderLogBuilder
     {
         Before();
         session.Add("healthy");
-        if (hudIn && hudResults == 0)
+        if (hudIn && hudResultLost)
+        {
+            session.Add("hud: a HUD layout was seen; the line that says what became of it was lost");
+        }
+        else if (hudIn && hudResults == 0)
         {
             session.Add("hud: no HUD layout seen");
         }
@@ -457,11 +491,20 @@ public sealed class LoaderLogBuilder
         if (nulGuard is not null && version >= 7)
         {
             lines.Add(nulGuard);
+            if (nulGuardPageLeft && nulGuard == "k1dc nul guard in")
+            {
+                lines.Add("k1dc nul guard: the protection of the fix's import page could not be put back");
+            }
         }
 
         if (gate is not null && version >= 6)
         {
             lines.Add(gate);
+        }
+
+        if (gateSlotsLeft != 0)
+        {
+            lines.Add($"gate: the protection of {gateSlotsLeft} import slot(s) could not be put back");
         }
 
         lines.AddRange(memfix);

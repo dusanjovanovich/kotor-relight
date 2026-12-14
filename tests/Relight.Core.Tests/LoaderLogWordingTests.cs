@@ -44,7 +44,7 @@ public partial class LoaderLogWordingTests
         var run = Source("src", "Relight.Core", "Games", "GameState.cs");
         // StateReader from ReadLastRun on, verify's LastRun class, and LoaderRun: the code that reads the loader's log.
         var code = reader[reader.IndexOf("private LoaderRun ReadLastRun", StringComparison.Ordinal)..]
-            + verifier[verifier.IndexOf("public static class LastRun", StringComparison.Ordinal)..]
+            + verifier[verifier.IndexOf("public static partial class LastRun", StringComparison.Ordinal)..]
             + run[run.IndexOf("public sealed record LoaderRun", StringComparison.Ordinal)..run.IndexOf("public sealed record SaveFixRun", StringComparison.Ordinal)];
         code = string.Join('\n', code.Split('\n').Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));   // not the comments
         var compared = Compared().Matches(code)
@@ -61,7 +61,7 @@ public partial class LoaderLogWordingTests
                 "notes: limit reached", "stopped:", "did not finish", " off in relight.cfg", "strikes=", "ui=off", "relight-loader ", " disarmed=1", "ui not applied",
                 "uifonts applied", "uirows applied", "panel ", " scaled", "stopped: relight\\relight.cfg cannot be read (error "]),
             new HashSet<string>(compared));
-        var unknown = compared.Where(text => !LoaderWords.Logs(text)).ToList();
+        var unknown = compared.Where(text => !LoaderWords.LogsOrWill(text)).ToList(); // "or will": announced for the loader, not yet in this branch's source
         Assert.True(unknown.Count == 0, "The tool looks for these in the loader's log, and no log_text call in native/loader writes them: \"" + string.Join("\", \"", unknown) + "\"");
 
         // The two patterns the reader matches whole lines with, piece by piece.
@@ -73,7 +73,7 @@ public partial class LoaderLogWordingTests
 
         // Loader 10's last count: read already, and written by the loader's source or still only announced for it.
         Assert.Contains(" declined=", reader, StringComparison.Ordinal);
-        Assert.True(LoaderWords.Logs(" declined=") || LoaderWords.Announced.Contains(" declined="));
+        Assert.True(LoaderWords.LogsOrWill(" declined="));
     }
 
     [GeneratedRegex("const struct rl_group rl_(\\w+) = \\{ \"(\\w+)\"")]

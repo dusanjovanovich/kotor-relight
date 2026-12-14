@@ -338,6 +338,67 @@ public class LoaderLogTests
     }
 
     [Fact]
+    public void Loader_10s_lost_hud_line_is_said_mildly_and_is_not_no_layout_seen()
+    {
+        // Loader 10: "hud: a HUD layout was seen; the line that says what became of it was lost" (its note found the
+        // ring full, or the log had no room). The HUD did load: not "no layout seen yet", and no failure.
+        string log = LoaderLogBuilder.V10().Wide("1920x1200").HudResultLost().Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
+        Assert.Contains("healthy\r\nhud: a HUD layout was seen; the line that says what became of it was lost\r\n", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("no HUD layout seen", log, StringComparison.Ordinal);
+
+        var run = Read(log);
+        var check = After(log, new InstallOptions(Resolution: ResolutionChoice.Native));
+
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, HudRun.ResultLost), run.Hud);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("HUD pinning in; the game showed its HUD, but the log line that says what became of it was lost", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("no HUD layout seen yet", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_protection_the_loader_could_not_put_back_is_a_worry_each()
+    {
+        // Loader 10's two new warnings: the change itself worked, a page of imports stayed writable.
+        string log = LoaderLogBuilder.V10().GateSlotsLeftWritable(2).NulGuardPageLeftWritable().Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
+        Assert.Contains("k1dc nul guard in\r\nk1dc nul guard: the protection of the fix's import page could not be put back\r\ngate reached\r\ngate: the protection of 2 import slot(s) could not be put back\r\n", log, StringComparison.Ordinal);
+
+        var check = After(log);
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("the start gate could not put the protection of 2 import slot(s) of the game back (the gate worked; that memory stayed writable)", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("the Intel driver workaround could not put the protection of the graphics fix's import page back (the workaround is in; that memory stayed writable)", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("Intel driver workaround in: 67 program(s) handed over terminated", check.Detail, StringComparison.Ordinal);
+
+        var clean = After(LoaderLogBuilder.V10().Healthy().NulGuardCounts(1, 67, 67).Exit(95000));
+        Assert.Equal(CheckStatus.Pass, clean.Status);
+        Assert.DoesNotContain("protection", clean.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("headers not readable")]
+    [InlineData("odd optional header size")]
+    [InlineData("odd code section")]
+    public void A_new_reason_why_this_is_not_the_steam_game_is_shown_as_the_loader_wrote_it(string reason)
+    {
+        var check = After(LoaderLogBuilder.V10().Stopped($"this is not the Steam game Relight knows ({reason})").Exit(61000));
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Equal($"The loader stopped: this is not the Steam game Relight knows ({reason})", check.Detail);
+    }
+
+    [Fact]
+    public void Loader_10s_reason_for_a_hud_left_half_way_is_shown_as_it_is()
+    {
+        const string Reason = "stopped after some controls were moved: the panel can no longer be written";
+        string log = LoaderLogBuilder.V10().Wide("1920x1200").HudLeft(Reason).Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
+
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, Reason), Read(log).Hud);
+        var check = After(log, new InstallOptions(Resolution: ResolutionChoice.Native));
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("HUD not pinned: " + Reason, check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_loader_7_log_without_the_nul_guard_is_a_worry()
     {
         var log = V7(string.Empty, "healthy\r\n\r\nexit t=95000\r\n");

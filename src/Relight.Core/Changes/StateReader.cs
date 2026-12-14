@@ -315,7 +315,8 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     /// The loader's HUD lines (loader 8 and later): "hud pinned LAYOUT WxH to WxH: moved=N kept=M" (loader 9 adds
     /// " stretched=K"), "hud not pinned: REASON" or "hud skipped: REASON" (the crash guard switched the pinning off),
     /// the newest of them winning (the HUD is built again on area changes); "hud: no HUD layout seen" (written at
-    /// "healthy" when the pinning went in but no HUD had loaded yet); "hud off in relight.cfg" when switched off. The
+    /// "healthy" when the pinning went in but no HUD had loaded yet), or loader 10's "hud: a HUD layout was seen; the
+    /// line that says what became of it was lost" in its place; "hud off in relight.cfg" when switched off. The
     /// "hud control" and "hud stretch" lines (one per element, for a report's reader) are not read.
     /// </summary>
     private static HudRun? ReadHud(List<string> lines)
@@ -327,6 +328,12 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             if (lines[i] == "hud: no HUD layout seen")
             {
                 return new HudRun(false, null, null, null, 0, 0, HudRun.NoLayoutYet);
+            }
+
+            // Loader 10: a HUD did load, and its result line never reached the log. Not "no layout seen yet".
+            if (lines[i] == "hud: " + HudRun.ResultLost)
+            {
+                return new HudRun(false, null, null, null, 0, 0, HudRun.ResultLost);
             }
 
             if (lines[i].StartsWith(skipped, StringComparison.Ordinal) && lines[i].Length > skipped.Length)

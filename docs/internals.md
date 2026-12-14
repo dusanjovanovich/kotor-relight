@@ -377,6 +377,10 @@ k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg   (refused: path too l
                                          "its GetProcAddress slot could not be written";
                                          a test build logs "k1dc nul guard off (test build)")
 gate reached | gate missed              (on every start that changes anything)
+gate: the protection of N import slot(s) could not be put back
+                                        (version 10: the gate works all the same; a worry in verify's row. Its twin
+                                         after "k1dc nul guard in": "k1dc nul guard: the protection of the fix's
+                                         import page could not be put back")
 memfix applied 4/4 waited=N ms | memfix not applied: ... (the bytes, or "Steam was still unwrapping") | memfix off in relight.cfg
 savefix off | savefix not applied: ... | then, once:
   savefix code after the site 0x005DDE32: <160 bytes as hex>
@@ -429,6 +433,9 @@ notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 
                                          "applying hud", healthy, exit and the counts at exit never stop)
 healthy                                 (30 s after start, if the game is still running)
 hud: no HUD layout seen                 (since version 8, at healthy: the pinning went in, no HUD has loaded yet)
+hud: a HUD layout was seen; the line that says what became of it was lost
+                                        (version 10, in the same place: a HUD did load, and its result line never
+                                         reached the log; verify says so, as no failure)
 exit t=N                                (when the game closes, normally or ended by its runtime after a crash;
                                          first "applying hud" if it is still missing, the notes, and the counts)
 ```

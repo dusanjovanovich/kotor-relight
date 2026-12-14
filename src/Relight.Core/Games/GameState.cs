@@ -384,6 +384,12 @@ public sealed record HudRun(bool Pinned, string? Layout, string? Base, string? S
 
     /// <summary>The <see cref="Problem"/> of a start whose pinning went in but that loaded no HUD before "healthy": no trouble.</summary>
     public const string NoLayoutYet = "no HUD layout seen yet";
+
+    /// <summary>
+    /// The <see cref="Problem"/> of a start (loader 10) that loaded a HUD whose result line never reached the log
+    /// ("hud: a HUD layout was seen; the line that says what became of it was lost"): the HUD did load; no trouble known.
+    /// </summary>
+    public const string ResultLost = "a HUD layout was seen; the line that says what became of it was lost";
 }
 
 /// <summary>
