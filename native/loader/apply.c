@@ -78,11 +78,13 @@ int group_is_stock(const struct rl_group *group)
 /* Writes len bytes over game code and checks they arrived. Never on a page Steam is still
  * unwrapping (not executable yet): that write would be undone or, worse, the page put back
  * read-only under Steam's feet (M5f crash 1). Page by page, because VirtualProtect reports only
- * the first page's old protection (H-N4). */
-static int write_code(u32 va, const u8 *bytes, u32 len)
+ * the first page's old protection (H-N4). putting_back: the original bytes after a failed group. */
+static int write_code(u32 va, const u8 *bytes, u32 len, int putting_back)
 {
     u32 at = va, end = va + len;
-    if (!code_settled(va, len)) {
+    /* Putting the original back after a failed group is always allowed: it must not leave half a
+     * group in place because a page changed in between (M5f native review). */
+    if (!putting_back && !code_settled(va, len)) {
         return 0;
     }
     while (at < end) {
@@ -177,7 +179,7 @@ int apply_group(const struct rl_group *group, const struct rl_values *values)
         return 0;
     }
     for (i = 0; i < group->count; i++) {
-        if (!write_code(group->sites[i].va, patches[i].bytes, patches[i].len)) {
+        if (!write_code(group->sites[i].va, patches[i].bytes, patches[i].len, 0)) {
             break;
         }
         written++;
@@ -190,7 +192,7 @@ int apply_group(const struct rl_group *group, const struct rl_values *values)
         log_hex(group->sites[written].va, 8);
         for (n = written + 1; n-- > 0;) {
             const struct rl_site *site = &group->sites[n];
-            if (!site_is_stock(site) && !write_code(site->va, site->orig, site->orig_len)) {
+            if (!site_is_stock(site) && !write_code(site->va, site->orig, site->orig_len, 1)) {
                 restored = 0;
             }
         }

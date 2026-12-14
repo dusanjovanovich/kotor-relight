@@ -4,9 +4,8 @@
  *   game's own library, kept as relight_bink.dll
  *
  *   DllEntry      reads relight\relight.cfg and the previous log (two small files): the CRASH
- *                 GUARD decides whether this start does anything. Then, if anything is to be
- *                 patched in the game's code, it sets the START GATE; starts one thread and
- *                 returns.
+ *                 GUARD decides whether this start does anything. Then, if this start is to
+ *                 change anything, it sets the START GATE; starts one thread and returns.
  *
  *   the thread    1. crash guard said no?                                         yes -> stop
  *                 2. is this the Steam game we know?                              no  -> stop
@@ -328,11 +327,17 @@ static DWORD WINAPI loader_thread(void *unused)
                 if (gate_state != GATE_SET) {
                     break;
                 }
+                /* Only widescreen needs an early start, so only widescreen gives up on the gate
+                 * shortly after the code looks unwrapped. Everything else waits for the game's
+                 * own first call (or the wait limit): looking unwrapped is not proof that Steam
+                 * has finished (M5f native review). */
                 if (stock_at == 0) {
                     stock_at = waited + 1;
-                } else if (waited + 1 - stock_at >= GATE_GRACE_MS) {
+                } else if (wide_wanted && waited + 1 - stock_at >= GATE_GRACE_MS) {
                     break;
                 }
+            } else {
+                stock_at = 0;   /* readiness went away again: the grace starts over */
             }
             if (waited >= WAIT_LIMIT_MS) {
                 break;
@@ -465,12 +470,12 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
          * the gate included. (Read here, before path_buffer is used for anything else.) */
         log_path = path_to(L"relight\\relight.log");
         guard_skip = log_path != 0 && crash_guard(log_path, &guard_strikes);
-        /* The gate is set whenever this start will patch the game's code (widescreen, the crash
-         * guards or the save fix) and the crash guard allows it. Patching only when the places
-         * "look right" was too early on the real game: Steam was still writing the code (M5f,
-         * crash 1 of the rc.5 PC test). The graphics fix alone needs no gate; it waits itself. */
-        if (config_found == CONFIG_READ && config.enabled && !guard_skip
-            && (config.width != 0 || config.memfix || config.savefix != 0)) {
+        /* The gate is set on every start that changes anything, when the crash guard allows it.
+         * Patching only when the places "look right" was too early on the real game: Steam was
+         * still writing the code (M5f, crash 1 of the rc.5 PC test). And "gate reached" in the
+         * log is the proof that the game's own code ran, which the crash guard's quick-exit rule
+         * needs (a Steam relaunch exits before that and is not a crash; guard.c). */
+        if (config_found == CONFIG_READ && config.enabled && !guard_skip) {
             set_gate();
         }
         thread = CreateThread(0, 0, loader_thread, 0, 0, 0);

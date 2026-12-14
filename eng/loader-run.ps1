@@ -58,7 +58,7 @@ Scenario 'switched off in the config: game untouched' 'vanilla' { Set-Content $c
 Scenario 'no config file: game untouched' 'vanilla' { Remove-Item $cfg } @('relight.cfg is missing') $false
 Scenario 'fix file changed by one byte: not loaded, guards still in' 'patched' { Add-Content $asi 'x' -NoNewline } @('fingerprint mismatch', 'memfix applied 4/4') $false
 Scenario 'fix file missing: not loaded, guards still in' 'patched' { Remove-Item $asi } @('file missing', 'memfix applied 4/4') $false
-Scenario 'guards off: fix loaded, game code untouched' 'vanilla' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=0`r`n" -NoNewline } @('k1dc loaded', 'memfix off') $true
+Scenario 'guards off: fix loaded, game code untouched, the gate still marks the game's first call' 'vanilla' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=0`r`n" -NoNewline } @('k1dc loaded', 'gate reached', 'memfix off', 'gate released') $true
 Scenario 'one site is one byte off: none of the four guards go in' 'corrupt' { } @('memfix not applied', '0x004A8380') $true
 # M5f crash 1: Steam's last pass still writes over code that already looks right; the guards wait for the gate.
 Scenario 'crash guards without widescreen wait for Steam to finish unwrapping' 'patched steamrw' { } @('gate reached', 'memfix applied 4/4', 'gate released') $true
