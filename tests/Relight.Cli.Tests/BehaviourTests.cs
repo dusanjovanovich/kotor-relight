@@ -502,6 +502,34 @@ public class BehaviourTests
         Assert.Equal(before, game.Snapshot());
     }
 
+    private const string HudStart9 = "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1080\r\nui off\r\n";
+
+    [Theory]
+    // The start after one that died with the HUD changed: the pinning is skipped, and "ui=off" carries that on.
+    [InlineData("relight-loader 9 strikes=0 ui=off\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1080\r\nui off\r\nhud skipped: the game did not survive a start with it; off until 'relight install' is run\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", true)]
+    // The start that died itself: the next one will skip the pinning.
+    [InlineData(HudStart9 + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\napplying hud t=41250\r\n", true)]
+    [InlineData(HudStart9 + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\napplying hud\r\n\r\nexit t=3200\r\n", true)]
+    // A good start with the HUD pinned.
+    [InlineData(HudStart9 + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\napplying hud t=41250\r\nhud pinned mipc28x6 800x600 to 1920x1080: moved=75 kept=14 stretched=3\r\nhealthy\r\n\r\nexit t=95000\r\n", false)]
+    public async Task Status_says_when_the_crash_guard_has_switched_the_hud_pinning_off(string log, bool off)
+    {
+        // L5: relight.cfg still says hud=1, so the row said "pinned to the screen edges" while the loader pinned nothing.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Add("relight/relight.log", log);
+
+        // The row as one line, wherever the table broke it.
+        async Task<string> Status() => string.Join(' ', (await CliRunner.Run(game, ["status"])).Out.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains(off ? " HUD pinned to the screen edges in relight.cfg, but switched off by the crash guard until 'relight install' is run Last game start " : " HUD pinned to the screen edges Last game start ", await Status(), StringComparison.Ordinal);
+
+        // Install resets the guard: the row is plain again.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.Contains(" HUD pinned to the screen edges Last game start ", await Status(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_loader_8_log_with_the_hud_reaches_status_json_and_verify()
     {

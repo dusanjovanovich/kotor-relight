@@ -215,7 +215,9 @@ internal static class StatusView
                 2 => "observing (changes nothing)",
                 _ => "off",
             });
-            relight.AddRow(screen.Muted("HUD"), info.Wide is null ? "the game's own layout (no widescreen)" : info.Hud ? "pinned to the screen edges" : "the game's own layout (top-left at widescreen)");
+            relight.AddRow(screen.Muted("HUD"), info.Wide is null ? "the game's own layout (no widescreen)" : !info.Hud ? "the game's own layout (top-left at widescreen)"
+                : info.LastRun.HudOffByGuard(state.GameRunning) ? "pinned to the screen edges in relight.cfg, but switched off by the crash guard until 'relight install' is run"
+                : "pinned to the screen edges");
         }
 
         foreach (var problem in info.Problems)

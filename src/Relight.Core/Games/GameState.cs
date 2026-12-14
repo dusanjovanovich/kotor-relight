@@ -143,6 +143,17 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     public bool HudChanged() => Version >= 8 && (AppliedHud() || Lines.Any(l => l.StartsWith("hud pinned ", StringComparison.Ordinal)));
 
     /// <summary>
+    /// True when the crash guard keeps the HUD pinning off although relight.cfg asks for it: this start skipped it
+    /// ("ui=off" on the log's first line, or a "hud skipped:" line), or this start died after the HUD was changed, so
+    /// the next one will skip it (guard.c, rl_guard_decide). It stays off until 'relight install' removes the log.
+    /// A game still running is not judged dead. A method, so it is not part of status --json.
+    /// </summary>
+    public bool HudOffByGuard(bool gameRunning) =>
+        (Lines.Count > 0 && Lines[0].Contains(" ui=off", StringComparison.Ordinal))
+        || Lines.Any(l => l.StartsWith("hud skipped:", StringComparison.Ordinal))
+        || (!gameRunning && AppliedHud() && DiedAfterApplying());
+
+    /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
     /// turns a crash into an orderly close, and nobody quits before the opening logos are over. The loader's
     /// RL_QUICK_EXIT_MS (native/loader/rl.h).
