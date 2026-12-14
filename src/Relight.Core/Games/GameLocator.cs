@@ -59,24 +59,32 @@ public sealed class GameLocator(IFileSystem files, IRegistryStore registry, IEnv
         return new GameLocation(false, null, LocationSource.None, "Steam is installed, but the game is not in any Steam library.");
     }
 
+    /// <summary>
+    /// The Steam folders to look in: the one a developer names with <see cref="SteamRootVariable"/>, and the one the
+    /// registry names (SteamPath). The default place, %ProgramFiles(x86)%\Steam, is a fallback only: it is looked at
+    /// when the registry names no folder that exists. Looked at always, an old Steam folder left there after Steam
+    /// was moved made the game appear in two libraries, and install refused (H-C36, Steam root). Roots are told apart
+    /// by their path text; a junction that gives one folder two names is not seen through here.
+    /// </summary>
     private List<string> SteamRoots()
     {
-        var candidates = new List<string?>
+        List<string> Existing(params string?[] candidates) =>
+        [
+            .. candidates
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => files.Path.GetFullPath(c!))
+                .Where(files.Directory.Exists),
+        ];
+
+        var named = Existing(registry.ReadString(SteamKey, "SteamPath"));
+        var roots = Existing(environment.GetVariable(SteamRootVariable));
+        roots.AddRange(named);
+        if (named.Count == 0 && environment.GetVariable("ProgramFiles(x86)") is { } programFiles)
         {
-            environment.GetVariable(SteamRootVariable),
-            registry.ReadString(SteamKey, "SteamPath"),
-        };
-        var programFiles = environment.GetVariable("ProgramFiles(x86)");
-        if (programFiles is not null)
-        {
-            candidates.Add(files.Path.Combine(programFiles, "Steam"));
+            roots.AddRange(Existing(files.Path.Combine(programFiles, "Steam")));
         }
 
-        return [.. candidates
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Select(c => files.Path.GetFullPath(c!))
-            .Where(files.Directory.Exists)
-            .Distinct(StringComparer.OrdinalIgnoreCase)];
+        return [.. roots.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     private IEnumerable<string> Libraries(string steamRoot)
