@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Relight.TestKit;
@@ -14,19 +12,18 @@ namespace Relight.E2E;
 /// </summary>
 public sealed class EndToEndTests : IDisposable
 {
-    private readonly string temp = Path.Combine(Path.GetTempPath(), "relight-e2e-" + Guid.NewGuid().ToString("N"));
+    private readonly SimulatedPc pc = new("relight-e2e");
     private readonly string gameFolder;
-    private readonly string steamRoot;
 
     public EndToEndTests()
     {
-        var game = FakeGame.Create(new FakeGameOptions { AsiLoader = true });
-        gameFolder = game.WriteToDisk(Path.Combine(temp, "pc"));
-        steamRoot = Path.Combine(temp, "pc", "Steam");
-        RewriteLibraryList(game);
+        pc.Arrange(options: new FakeGameOptions { AsiLoader = true });
+        gameFolder = pc.Game;
     }
 
-    public void Dispose() => Directory.Delete(temp, recursive: true);
+    private string temp => pc.Temp;
+
+    public void Dispose() => pc.Dispose();
 
     [Fact]
     public async Task Start_screen_runs_and_exits_zero()
@@ -133,41 +130,7 @@ public sealed class EndToEndTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(temp, "home", "games")));
     }
 
-    private static string ToolPath() => Programs.PathOf("relight");
-
-    private async Task<(int Exit, string Out, string Error)> Run(params string[] args)
-    {
-        var start = new ProcessStartInfo("dotnet")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        start.ArgumentList.Add(ToolPath());
-        foreach (var arg in args)
-        {
-            start.ArgumentList.Add(arg);
-        }
-
-        start.Environment["RELIGHT_HOME"] = Path.Combine(temp, "home");
-        start.Environment["RELIGHT_STEAM_ROOT"] = steamRoot;
-        start.Environment.Remove("NO_COLOR");
-
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-        return (process.ExitCode, await output, await error);
-    }
-
-    /// <summary>The library list holds the fake disk's paths; point it at the real temporary folder.</summary>
-    private void RewriteLibraryList(FakeGame game)
-    {
-        var list = Path.Combine(steamRoot, "steamapps", "libraryfolders.vdf");
-        var escapedFake = game.Root.Replace("\\", "\\\\", StringComparison.Ordinal);
-        var escapedReal = Path.Combine(temp, "pc").Replace("\\", "\\\\", StringComparison.Ordinal);
-        File.WriteAllText(list, File.ReadAllText(list).Replace(escapedFake, escapedReal, StringComparison.Ordinal));
-    }
+    private Task<Ran> Run(params string[] args) => pc.Relight(args);
 
     private string TreeHash()
     {
