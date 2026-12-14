@@ -14,9 +14,9 @@
 - name: hardware
   color: 5319e7
   description: Depends on a graphics chip, driver or screen
-- name: interface-scaler
+- name: hud
   color: c5def5
-  description: The game's interface at widescreen (the HUD pinning, --hud; the scaler is retired)
+  description: The HUD pinning (--hud); the retired interface scaler
 - name: false-positive
   color: e99695
   description: An antivirus program or SmartScreen objects to a release file

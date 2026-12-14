@@ -12,24 +12,21 @@ the Intel/AMD graphics fix, fully reversible.**
 Relight is a small, portable command-line tool that makes the Steam version of *Star Wars: Knights
 of the Old Republic* (2003) run properly on a modern Windows PC. It installs Synchro's graphics fix
 for current Intel and AMD drivers, four crash guards and, if you ask for them, widescreen (with the
-HUD pinned to the screen's edges) and an experimental save fix. It shows a plan and asks before it changes anything, records every change,
-never edits the game's exe on disk, needs no administrator rights and no internet, and one
-command puts everything back.
+HUD pinned to the screen's edges) and an experimental save fix. It shows a plan and asks before it
+changes anything, records every change, never edits the game's exe on disk, needs no administrator
+rights and no internet, and one command puts everything back.
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Status: release candidate, not published yet.** The current build is 1.0.0-rc.9. Version 1.0.0-rc.8 has been tried on one
-> real PC, an Intel Arc laptop (2026-12-14): **no start crashed**, the graphics fix ran with its lighting,
-> widescreen worked at 1920x1080, 1920x1200 and 3840x2160, and saving and loading worked
-> ([known issues](docs/known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc); version
-> 1.0.0-rc.5 had crashed on every start there). That test also showed the HUD in the top-left corner at
-> widescreen. Version 1.0.0-rc.9 pins the HUD to the screen's edges, switches the graphics fix on by default on
-> Intel Arc, and retires the interface scaler; the HUD pinning has not been tried on a real PC yet, nor has the
-> save fix. Until version 1.0.0, Relight is for people who want to help test: run `relight doctor` first, send
-> a report, and undo everything if something looks wrong.
+> **Status: 1.0.0.** Tried on one real PC (an Intel Arc laptop, Windows 11; candidates rc.8 to rc.10, December 2026). <!-- RC10-CHECK -->
+> Not yet tried on AMD or NVIDIA graphics. On that PC no start crashed, the graphics fix ran with its
+> lighting, widescreen worked at four sizes, the HUD was pinned to the screen's edges, and combat, dialogue,
+> saving and loading worked. What exactly was tried is under [What is tested](#what-is-tested); what 1.0.0 does
+> not do is in the [known limits](docs/known-issues.md#known-limits-of-100). On any other PC, run
+> `relight doctor` first, and undo everything if something looks wrong: `relight uninstall`.
 
-**Contents:** [What it fixes](#what-it-fixes) · [Who it is for](#who-it-is-for) ·
-[Quick start](#quick-start) · [How to](#how-to) · [Safety and undo](#safety-and-undo) ·
+**Contents:** [What it fixes](#what-it-fixes) · [What is tested](#what-is-tested) ·
+[Who it is for](#who-it-is-for) · [Quick start](#quick-start) · [How to](#how-to) · [Safety and undo](#safety-and-undo) ·
 [Compatibility](#compatibility) · [Known limits](#known-limits) · [FAQ](#faq) ·
 [Credits and licence](#credits-and-licence) · [Technical details](#technical-details)
 
@@ -37,17 +34,39 @@ command puts everything back.
 
 | Problem in the original game | What Relight does | When |
 |---|---|---|
-| Dark, flat or broken lighting, fog, reflections and grass streaks on current Intel and AMD drivers | Installs Synchro's K1 Modern Driver Compatibility 2.0.1, unmodified; on Intel Arc with Relight's workaround for Intel's OpenGL driver, which crashed with it otherwise (seen working on one Arc PC, 2026-12-14) | On, unless `--graphics-fix off`; on Intel Arc too since 1.0.0-rc.9 |
+| Dark, flat or broken lighting, fog, reflections and grass streaks on current Intel and AMD drivers | Installs Synchro's K1 Modern Driver Compatibility 2.0.1, unmodified; with Relight's workaround for Intel's OpenGL driver, which crashed with it otherwise (seen working on one Intel Arc PC) | On, unless `--graphics-fix off` |
 | Known crashes in the game's memory handling (texture buckets, grass buffers) | Four crash guards by VexFlint, applied in memory, byte for byte | On, unless `--crash-fixes off` |
 | The game accepts only a few old screen sizes, none of them wide | Widescreen at 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
-| At widescreen the game puts its whole HUD in the top-left corner | The HUD pinned to the screen's edges, at its original size. New in 1.0.0-rc.9, not yet tried on a real PC | With widescreen, unless `--hud original` |
-| Menus and text are tiny at large sizes | Nothing in 1.0: interface scaling (`--ui-scale`) is retired, as its larger text emptied buttons. On a 4K screen, play at 1920x1080 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)) | Retired |
-| The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental: if it is wrong for this game it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
+| At widescreen the game puts its whole HUD in the top-left corner | The HUD pinned to the screen's edges, at its original size: the minimap top-left, the menu buttons top-right, the portraits bottom-left, the action bar bottom-right, the combat queue in the middle of the bottom row | With widescreen, unless `--hud original` |
+| Menus and text are tiny at large sizes | Nothing in 1.0: interface scaling is retired, as its larger text emptied buttons. On a 4K screen, play at 1920x1080 or 2560x1440 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)) | Not in 1.0 |
+| The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental, and never applied in the real game: if it is wrong for this game it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
 
 It also checks the PC before it touches anything (`relight doctor`: nineteen checks, from the
 game's exe to Windows' compatibility modes, VirtualStore and other mods), takes old compatibility
 modes off the game's exe, sets V-Sync and the high-DPI flag, and after each game start tells you
 what happened (`relight verify`), including what Windows recorded if the game crashed.
+
+## What is tested
+
+Relight is checked by automated tests on a simulated PC (the tool) and on made-up memory (the part that runs
+inside the game). On a real PC it has been tried on **one** machine: a laptop with Intel Arc graphics (Intel
+driver 32.0.101.8991), Windows 11, the Steam game.
+
+| Part | Seen on that PC | Not tried |
+|---|---|---|
+| Install, verify, doctor, report, restore | Yes. A byte-exact restore on a copy of the game (1.0.0-rc.5); `verify` and `doctor` fully green (1.0.0-rc.9) | Windows 10; other mods next to Relight |
+| The crash guards and the start gate | Yes: in on every start, no crash (1.0.0-rc.8) | Starting `swkotor.exe` directly, without Steam |
+| The graphics fix with the workaround for Intel's driver | Yes: its lighting back; 67 programs for each drawing context handed over with a zero byte at the end, none without (1.0.0-rc.8) | AMD and NVIDIA graphics; other Intel chips and drivers |
+| Widescreen | Yes, at 1920x1080, 1920x1200, 3840x2160 (1.0.0-rc.8) and 2560x1440 (1.0.0-rc.9) | 1600x900, 1680x1050, 2560x1600 |
+| The HUD pinned | Yes, at 1920x1080, 1920x1200 and 2560x1440 with 1.0.0-rc.9, whose rule left the combat queue's icon alone at the right edge. 1.0.0 has a three-column rule for that; its check on the PC is in the [changelog](CHANGELOG.md) | A HUD from a mod's layout files |
+| Saving and loading, combat, dialogue | Yes, also an old save from Steam Cloud | The memory check of the test walk: no result on record |
+| The save fix | No | Never applied in the real game |
+| The self-test kit (a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9) | The larger stand-in suite of 39 scenarios has not run yet (it needs Windows) |
+
+Also checked without the PC, against the real game's code as that PC's crash dumps hold it: all 33 places
+Relight can patch hold exactly the bytes Relight expects, the functions of the start gate are found (the game
+imports three of the four), and the game's video library exports exactly the 85 functions the loader forwards.
+The walk behind this table, step by step: [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
 
 ## Who it is for
 
@@ -66,8 +85,7 @@ Steam and started once. Nothing else: no .NET install, no administrator rights, 
 connection.
 
 1. **Download** `relight-<version>-win-x64.zip` and `SHA256SUMS.txt` from the
-   [releases page](https://github.com/dusanjovanovich/kotor-relight/releases) (nothing is
-   published yet).
+   [releases page](https://github.com/dusanjovanovich/kotor-relight/releases).
 2. **Verify the hash** in PowerShell, in the download folder. The number must equal the zip's line
    in `SHA256SUMS.txt`:
    ```
@@ -103,8 +121,8 @@ The common tasks:
 back). Only sizes your screen offers are accepted. Menus and text keep their original size, small and
 centred; the HUD is pinned to the screen's edges (`--hud original` leaves it as the game lays it out, in the
 top-left corner). On a 4K screen, use 1920x1080: the screen shows it at exactly twice the size, and the
-interface looks as it does on a 1080p screen. *Widescreen worked in the latest PC test at 1920x1080,
-1920x1200 and 3840x2160; the HUD pinning is new and not yet tried.*
+interface looks as it does on a 1080p screen. *Seen on the one PC tested at 1920x1080, 1920x1200, 2560x1440
+and 3840x2160; the other three sizes have not been tried.*
 
 **Switching screens.** On a laptop with a monitor, let Relight set the size for the screen you are
 on and start the game in one command: `.\relight run --resolution 1920x1080` on the monitor,
@@ -189,15 +207,22 @@ Exactly what is changed on a PC, file by file: [how it works, chapter 9](docs/ho
 
 ## Known limits
 
+The complete list for 1.0.0, with what to do about each:
+[docs/known-issues.md](docs/known-issues.md#known-limits-of-100). In short:
+
+- Tried on one PC only (Intel Arc graphics, Windows 11). Not yet tried on AMD or NVIDIA graphics.
 - Seven widescreen sizes only (1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600,
-  3840x2160), and only if your screen offers them.
+  3840x2160), and only if your screen offers them. 1600x900, 1680x1050 and 2560x1600 have not been tried.
 - Menus, the HUD and text keep their original size: small, and tiny at 3840x2160. The menus are
   centred; the HUD is pinned to the screen's edges. Interface scaling is retired for 1.0.
 - No full-size movies: the game still switches the screen to 640x480 for each movie. No sharp or
   larger fonts.
 - While widescreen is on, change the size with `relight install --resolution`, not in the game's
   own options.
-- English only.
+- The save fix is experimental and has never been applied in the real game.
+- The crash guard counts only a start that dies in its first half minute.
+- Not code-signed: SmartScreen asks on the first run, and Smart App Control may block it.
+- The Steam version only, with its English 1.03 executable. Relight's own texts are in English.
 
 Problems the game has with or without Relight (black movies, the "fullscreen bug", Alt-Tab, the
 mouse on a second monitor, NVIDIA's present method, saving in long sessions) and what to do about
@@ -271,10 +296,10 @@ of the Old Republic are trademarks of their owners.
 - **Crash guards.** Besides the four memory-safety guards, the loader remembers whether the game
   survived its first half minute: a start that died makes the next start run without Relight's
   changes, and two in a row switch them off until `relight install`.
-- **The start gate.** Widescreen must be in place before the game reads its settings. With
-  widescreen on, the loader borrows a few of the game's import slots and makes its change on the
-  first call from the game's own code; if it would be too late, it leaves the size alone and says
-  so.
+- **The start gate.** The changes must go in after Steam has unpacked the game's code and before
+  the game reads its settings. The loader borrows a few of the game's import slots (three in the
+  real game) and makes its changes on the first call from the game's own code; if it would be too
+  late for widescreen, it leaves the size alone and says so.
 - **The graphics fix** is loaded by the loader only if its SHA-256 matches the pinned file.
 - **The journal.** The tool writes a record before each change, with fingerprints of every file
   it replaces and every setting it changes, and undoes from that record in reverse.
@@ -302,15 +327,18 @@ from the same commit with the same LLVM gives the same file. Details:
 
 ### Verify a download
 
-Each release has `SHA256SUMS.txt` next to the zips, and a build-provenance attestation made by
-GitHub when the release workflow built them. In PowerShell, compare the hash with the zip's line
-in `SHA256SUMS.txt` (capital or small letters make no difference):
+A release has four files: `relight-<version>-win-x64.zip` (the tool), `relight-selftest-<version>-win-x86.zip`
+(the self-test kit: the loader in a stand-in game, no game needed), `SHA256SUMS.txt` and
+`relight-<version>.spdx.json` (the bill of materials: which packages are inside). In PowerShell, compare the
+hash with the zip's line in `SHA256SUMS.txt` (capital or small letters make no difference):
 
 ```
 Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
 ```
 
-With GitHub's command-line tool, check that the zip was built by this repository's release
+Version 1.0.0 has checksums only. The repository was private when it was built, and there are no
+build-provenance attestations while it is private; they come with the first release after it is public. From
+that release on, GitHub's command-line tool can check that a zip was built by this repository's release
 workflow from a tagged commit:
 
 ```
