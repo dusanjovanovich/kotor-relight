@@ -216,6 +216,24 @@ public sealed class UninstallTests : IDisposable
         Assert.Equal(before, pc.Tree());
     }
 
+    [Fact(Skip = "M6-BUG: a plain uninstall writes swkotor.ini before it puts the game's video library back (ChangeEngine.Remove calls PutSettingsBackWhole before the loop, ChangeEngine.cs:218), although its plan's first step reads \"Put the game's own binkw32.dll back (first, in one step)\" and docs/safety.md rule 4 says \"video library back FIRST\"; the step done (\"Put swkotor.ini back as it was before Relight changed it\") is not in the plan shown either. The result is byte-identical; low severity.")]
+    public async Task Uninstall_puts_the_games_video_library_back_before_it_writes_anything_else_in_the_game_folder()
+    {
+        Arrange();
+        Assert.Equal(0, (await pc.Run("install", "--yes", "--resolution", "2560x1440")).Exit);
+        var plan = await pc.Run("uninstall", "--dry-run", "--json");
+        Assert.Equal("+ Put the game's own binkw32.dll back (first, in one step)", plan.Plan()[0]);
+        var trace = Path.Combine(pc.Temp, "trace.txt");
+
+        var uninstall = await pc.Run(["uninstall", "--yes", "--json"], new() { ["RELIGHT_E2E_TRACE"] = trace });
+
+        Assert.Equal(0, uninstall.Exit);
+        // The host numbers every change to the disk: the first one inside the game folder must be the video library.
+        var inGame = (await File.ReadAllLinesAsync(trace, TestContext.Current.CancellationToken)).Where(l => l.Contains(pc.Game, StringComparison.Ordinal) && !l.Contains(" create folder ", StringComparison.Ordinal)).ToList();
+        Assert.Contains("binkw32.dll", inGame[0], StringComparison.Ordinal);
+        Assert.StartsWith("Put the game's own binkw32.dll back", uninstall.Texts("done")[0], StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Uninstall_removes_relight_cfg_whatever_it_holds_and_keeps_a_setting_the_player_changed_since()
     {

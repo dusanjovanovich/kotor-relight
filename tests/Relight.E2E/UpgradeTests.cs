@@ -115,6 +115,27 @@ public sealed class UpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task An_update_swaps_the_loader_in_last_so_the_game_can_start_at_every_moment()
+    {
+        Arrange();
+        await EarlierRelease.LeftByRc8(pc, "1920x1080");
+        pc.Played(LoaderLog.SwitchedOff(LoaderLog.Rc8)); // a crash-guard reset is part of this update too
+        var trace = Path.Combine(pc.Temp, "trace.txt");
+
+        var install = await pc.Run(["install", "--yes", "--json", "--resolution", "2560x1440"], new() { ["RELIGHT_E2E_TRACE"] = trace });
+
+        Assert.Equal(0, install.Exit);
+        Assert.Equal("+ Replace binkw32.dll with Relight's loader (last, in one step)", install.Plan()[^1]);
+        Assert.Equal("Replaced binkw32.dll with Relight's loader", install.Texts("done")[^1]);
+        // The host numbers every change to the disk and the registry: the last one in the game folder is the swap of the loader.
+        var inGame = (await File.ReadAllLinesAsync(trace, TestContext.Current.CancellationToken)).Where(l => l.Contains(pc.Game, StringComparison.Ordinal)).ToList();
+        Assert.Contains("binkw32.dll" + Relight.Core.Changes.AtomicFile.StagingSuffix + " -> ", inGame[^1], StringComparison.Ordinal);
+        Assert.EndsWith("binkw32.dll", inGame[^1], StringComparison.Ordinal);
+        Assert.Single(inGame, l => l.EndsWith("binkw32.dll", StringComparison.Ordinal) && l.Contains(" move ", StringComparison.Ordinal));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n", pc.Cfg());
+    }
+
+    [Fact]
     public async Task An_rc8_install_with_the_graphics_fix_off_on_intel_arc_keeps_it_off_and_says_what_switches_it_on()
     {
         // rc.8 left the graphics fix off on Intel Arc unless asked; since rc.9 'auto' is on there too. An update keeps k1dc=0.
