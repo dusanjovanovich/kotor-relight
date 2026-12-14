@@ -40,6 +40,33 @@ try {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# M5e audit L2: the work folder is deleted without following a junction or link inside it (Windows PowerShell 5.1's
+# Remove-Item -Recurse empties a junction's target), and a work folder that is itself a link is refused.
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-first-test-links-' + [Guid]::NewGuid().ToString('N'))
+try {
+    $work = Join-Path $scratch 'work'
+    $outside = Join-Path $scratch 'outside'
+    New-Item -ItemType Directory -Path (Join-Path $work 'swkotor\saves') -Force | Out-Null
+    New-Item -ItemType Directory -Path $outside | Out-Null
+    Set-Content -LiteralPath (Join-Path $outside 'precious.txt') -Value 'not the script''s'
+    Set-Content -LiteralPath (Join-Path $work 'swkotor\saves\save.txt') -Value 'copy'
+    (Get-Item -LiteralPath (Join-Path $work 'swkotor\saves\save.txt')).IsReadOnly = $true
+    New-Item -ItemType SymbolicLink -Path (Join-Path $work 'swkotor\linked') -Target $outside | Out-Null
+    New-Item -ItemType SymbolicLink -Path (Join-Path $work 'linked-file.txt') -Target (Join-Path $outside 'precious.txt') | Out-Null
+    Remove-WorkFolder $work
+    Expect (-not (Test-Path -LiteralPath $work)) 'the work folder is still there after Remove-WorkFolder'
+    Expect (Test-Path -LiteralPath (Join-Path $outside 'precious.txt')) 'Remove-WorkFolder deleted a file through a link'
+    $linkedWork = Join-Path $scratch 'linked-work'
+    New-Item -ItemType SymbolicLink -Path $linkedWork -Target $outside | Out-Null
+    $refused = try { Remove-WorkFolder $linkedWork; '' } catch { $_.Exception.Message }
+    Expect ($refused -match 'junction or link') "a work folder that is a link was not refused: '$refused'"
+    Expect (Test-Path -LiteralPath (Join-Path $outside 'precious.txt')) 'Remove-WorkFolder deleted through a work folder that is a link'
+} finally {
+    Get-ChildItem -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { $_.Attributes = 'Normal' }
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}
+Expect ((Get-Content -LiteralPath "$PSScriptRoot/first-test.ps1" -Raw) -notmatch 'Remove-Item -LiteralPath \$Work') 'first-test.ps1 still deletes the work folder with Remove-Item'
+
 # The stages: no stage waits for a start of the copy (Steam's copy protection refuses it, error 5:0000065434).
 $stages = ((Get-Command "$PSScriptRoot/first-test.ps1").Parameters['Stage'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] }).ValidValues -join ','
 Expect ($stages -eq 'Prepare,Check,Finish,None') "the stages are $stages"

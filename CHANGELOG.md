@@ -65,6 +65,9 @@ their tags are never pushed.
   elevated, and `install`, `uninstall` and `restore` refused with advice that could not be
   followed; such a run now counts as a normal one. When the token cannot be read, nothing is
   refused, as before.
+- `first-test.ps1` empties an earlier work folder without following a junction or symbolic link
+  inside it (Windows PowerShell 5.1's `Remove-Item -Recurse` deleted what a junction points to);
+  a link is removed as a link, and a work folder that is itself a link is refused.
 
 ### Fixed
 
