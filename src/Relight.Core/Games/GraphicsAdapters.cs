@@ -27,31 +27,59 @@ public sealed record GraphicsAdapter(string Name, string? Provider, string? Open
 }
 
 /// <summary>
-/// The graphics adapters of this PC, read from the machine-wide registry (read only). Windows numbers them 0000,
-/// 0001, ... under the display class; a removed adapter can leave a gap, so a few numbers past the last one are
-/// still tried.
+/// The graphics adapters of this PC, read from the machine-wide registry (read only). First the adapters Windows
+/// started this boot (HARDWARE\DEVICEMAP\VIDEO points at each one's settings key): the display class key also keeps
+/// the entries of cards that were removed, and a stale GeForce entry must not keep the graphics fix on for a new
+/// Intel Arc (M5f review). Only when that list cannot be read, the display class key: Windows numbers the adapters
+/// 0000, 0001, ... there; a removed adapter can leave a gap, so a few numbers past the last one are still tried.
 /// </summary>
 public static class GraphicsAdapters
 {
     /// <summary>The display adapter class key (GUID_DEVCLASS_DISPLAY).</summary>
     public const string ClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
+    /// <summary>The list of the video devices Windows started this boot.</summary>
+    public const string DeviceMapKey = @"HARDWARE\DEVICEMAP\VIDEO";
+
     private const int Slots = 16;
 
-    /// <summary>Every adapter with a name; empty when nothing can be read (not on Windows, not allowed).</summary>
+    private const string MachinePrefix = @"\Registry\Machine\";
+
+    /// <summary>Every adapter with a name, each once; empty when nothing can be read (not on Windows, not allowed).</summary>
     public static IReadOnlyList<GraphicsAdapter> Read(IRegistryStore registry)
     {
-        var found = new List<GraphicsAdapter>();
+        var active = new List<GraphicsAdapter>();
         for (var i = 0; i < Slots; i++)
         {
-            var key = ClassKey + @"\" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
-            if (registry.ReadMachineString(key, "DriverDesc") is { Length: > 0 } name)
+            // "\Registry\Machine\System\CurrentControlSet\Control\Video\{guid}\0000"; one adapter can have several.
+            var target = registry.ReadMachineString(DeviceMapKey, @"\Device\Video" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (target is not null && target.StartsWith(MachinePrefix, StringComparison.OrdinalIgnoreCase))
             {
-                found.Add(new GraphicsAdapter(name.Trim(), registry.ReadMachineString(key, "ProviderName"), registry.ReadMachineString(key, "OpenGLDriverNameWoW")));
+                Add(active, registry, target[MachinePrefix.Length..]);
             }
         }
 
-        return found;
+        if (active.Count > 0)
+        {
+            return active;
+        }
+
+        var listed = new List<GraphicsAdapter>();
+        for (var i = 0; i < Slots; i++)
+        {
+            Add(listed, registry, ClassKey + @"\" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return listed;
+    }
+
+    private static void Add(List<GraphicsAdapter> found, IRegistryStore registry, string key)
+    {
+        if (registry.ReadMachineString(key, "DriverDesc") is { Length: > 0 } name
+            && !found.Exists(a => a.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            found.Add(new GraphicsAdapter(name.Trim(), registry.ReadMachineString(key, "ProviderName"), registry.ReadMachineString(key, "OpenGLDriverNameWoW")));
+        }
     }
 
     /// <summary>The first Intel Arc adapter (<see cref="GraphicsAdapter.IsIntelArc"/>), or null.</summary>

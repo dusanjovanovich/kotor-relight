@@ -180,4 +180,22 @@ public class GraphicsCardTests
         Assert.Equal(CheckStatus.Pass, check.Status);
         Assert.StartsWith("AMD Radeon RX 7800 XT, with Intel Arc graphics", check.Detail, StringComparison.Ordinal);
     }
+    [Fact]
+    public void Only_the_adapters_windows_started_count_when_that_list_can_be_read()
+    {
+        var game = FakeGame.Create();
+        Adapter(game, 0, "NVIDIA GeForce GTX 1060", "NVIDIA");      // the card that was taken out; its entry stays
+        Adapter(game, 1, Arc, "Intel Corporation");
+        const string Video = @"SYSTEM\CurrentControlSet\Control\Video\{1234}\0000";
+        game.Registry.Machine[GraphicsAdapters.DeviceMapKey + @"|\Device\Video0"] = @"\Registry\Machine\" + Video;
+        game.Registry.Machine[GraphicsAdapters.DeviceMapKey + @"|\Device\Video1"] = @"\REGISTRY\MACHINE\" + Video; // the same adapter twice
+        game.Registry.Machine[Video + "|DriverDesc"] = Arc;
+        game.Registry.Machine[Video + "|ProviderName"] = "Intel Corporation";
+        var rig = game.Rig();
+
+        Assert.Equal([Arc], GraphicsAdapters.Read(game.Registry).Select(a => a.Name));
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", Config(game));
+    }
 }
