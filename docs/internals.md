@@ -6,7 +6,8 @@ true to the code; when they disagree, the code is right and this page is the bug
 State on 2026-12-14 (after version 1.0.0-rc.5): the .NET side is checked by unit tests on a simulated
 PC; the native side is built, inspected and unit-tested in its portable parts. Version 1.0.0-rc.5 was
 tried on a real PC (2026-12-13): the loader ran in the real game, and install, verify and restore worked on
-Windows; widescreen did not work in that test. The other Windows adapters (event logs, the process
+Windows; but every start with Relight's changes applied crashed, with widescreen and without (under
+investigation, [known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The other Windows adapters (event logs, the process
 token) are not yet known to have run.
 
 ## Solution layout
@@ -221,7 +222,7 @@ version and whether stdout is a terminal. `Program.cs` builds the real one; test
 |---|---|
 | `relight` | none: the start screen. Started by a double-click (its own console window), it adds how to open a terminal and waits for Enter |
 | `status`, `doctor`, `verify` | `--json` |
-| `install` | `--graphics-fix on\|off`, `--crash-fixes on\|off` (`--without-graphics-fix`, `--without-crash-fixes` as aliases), `--resolution native\|WxH\|off`, `--ui-scale auto\|off` (experimental; needs widescreen), `--save-fix observe\|on\|off` (experimental), and the options of a changing command |
+| `install` | `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` (`--without-graphics-fix`, `--without-crash-fixes` as aliases), `--resolution native\|WxH\|off`, `--ui-scale auto\|off` (experimental; needs widescreen), `--save-fix observe\|on\|off` (experimental), and the options of a changing command |
 | `uninstall`, `restore` | `--purge`, `--delete-saves-backup` (only with `--purge`), `--forget-record`, and the options of a changing command |
 | `run` | `--no-wait`, `--resolution` (install's option and parser, `ReadResolution`), `--json`, `--yes`, `--no-input`. With `--resolution` it plans the size alone and a plan with no options; the same journal signature means the size is set up already (one line). Otherwise the size change goes through `ChangeFlow` and `ChangeEngine.Install` as install's does (`InstallProposal` is shared), and only a `done` starts the game. The exe must be Steam's own build at the first look and again right before the start (`GameInspector.ReadExe`, exit 3 otherwise). Through `AppHost.Launcher` (`IGameLauncher`) and `AppHost.Delay`; waits up to 180 s for the game's exe path to appear, then until it has been gone for ten polls in a row; Ctrl+C (`AppHost.Cancel`) stops the waiting only. With `--json`, people's lines go to stderr and one `RunReport` to stdout |
 | `report` | `--output <file>`, `-o` |

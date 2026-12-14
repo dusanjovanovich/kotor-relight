@@ -3,7 +3,9 @@
 Status: written 2026-12-12, rewritten the same day for Relight's own loader (version 0.1.0), status brought
 up to date 2026-12-14. The loader (`native/loader/`) is built and inspected, and its portable parts are
 unit-tested. It ran inside the real game for the first time in the second test on a real Windows PC (version
-1.0.0-rc.5): the Steam game worked with Relight installed at its normal size. It has never been run under Wine
+1.0.0-rc.5, 2026-12-13): it reached the start gate, applied its crash guards and loaded the graphics fix, but
+every start with its changes applied crashed; the cause is being investigated
+([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). It has never been run under Wine
 (Wine could not be installed on the development Mac: Homebrew's Wine packages are disabled because they fail
 Apple's Gatekeeper check).
 
@@ -43,8 +45,9 @@ From then on, when the game calls such a function, it reads the slot and jumps t
 ```
 
 Upstream documents real slots in KOTOR's table, for example `glEnable` at address `0x0073D390`,
-`BinkCopyToBuffer` at `0x0073D46C` and `BinkBufferSetScale` at `0x0073D484`. The full list of functions the
-game imports is not in our sources; the diagram shows three known ones.
+`BinkCopyToBuffer` at `0x0073D46C` and `BinkBufferSetScale` at `0x0073D484`. The real Steam exe imports from
+11 DLLs, every function by name, 20 of them from `binkw32.dll` (seen in the real Steam file, 2026-12-13;
+chapter 2); the diagram shows three known ones.
 
 Two properties of the import table matter later:
 
@@ -218,21 +221,21 @@ surprised by it.
 
 | Fact | Source | Checked by us? |
 |------|--------|----------------|
-| The game imports `binkw32.dll` directly, so the loader loads it before the game's entry point | KMRP: `docs/kpm-edition.md` (section 1a), `src/kpm-runtime/README.md` | No - from upstream docs |
+| The game imports `binkw32.dll` directly, so the loader loads it before the game's entry point | KMRP: `docs/kpm-edition.md` (section 1a), `src/kpm-runtime/README.md` | Seen in the real Steam file (2026-12-13): 20 Bink functions imported by name |
 | Import slot addresses (`glEnable` `0x0073D390`, `SwapBuffers` `0x0073D00C`, `BinkCopyToBuffer` `0x0073D46C`) | KMRP: `docs/third-party-driver-compat.md` (section 2), citing K1DC's source | No - from upstream docs |
 | How the Windows loader fills import slots; forwarded exports; exe folder searched before system folders | Microsoft documentation (PE format, DLL search order) | No - public platform documentation |
 | Steam's `.rdata` import table is readable from the start | KMRP: `docs/kpm-edition.md` (section 4: only `.text` is described as encrypted; the import table differs only in letter case) | No - from upstream docs |
 | Upstream's proxy forwards every Bink export to `binkw32Hooked.dll` and loads `KotorPatcher.dll` | KPM source read on 2026-12-12: `src/KProxy/kproxy.cpp`, `bink_forwards.def` | No - code reading only |
 | The 85 names and ordinals Relight's proxy forwards | The export table of the Steam build's own `binkw32.dll`, read with `llvm-readobj` from the owner's copy on 2026-12-13 (names and ordinals only, `tests/contract/binkw32-exports.txt`; the copy was deleted). The earlier list, from KPM's `bink_forwards.def`, missed 28 names and install refused the real file | Yes - read from the real file |
-| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; ran in the real game in the second PC test (installed and started; the game worked) |
-| The loader's four steps, its log lines and its rules | Our own source, `native/loader/loader.c` | Built and inspected, portable parts unit-tested; the loader ran in the real game in the second PC test |
+| Relight's loader: exactly the 85 forwards of the contract file with their ordinals, the marker export, imports only `kernel32.dll`, 32-bit, links the same twice | `eng/native.ps1` and `FileFormatTests` inspect the built DLL; seen to fail on a renamed forward, an added import and the old 59-name list | Built and inspected; ran in the real game in the second PC test (installed, loaded, its log written); every start with changes applied crashed, cause under investigation |
+| The loader's four steps, its log lines and its rules | Our own source, `native/loader/loader.c` | Built and inspected, portable parts unit-tested; the loader ran in the real game in the second PC test (`gate reached`, `memfix applied 4/4`, the graphics fix loaded) |
 | Windows starts a thread created in a DLL's entry function only after the loader lock is released | Microsoft documentation (DllMain best practices) | No - public platform documentation |
 | A missing forward target stops the game from starting | Microsoft documentation (forwarded exports are resolved by the Windows loader) | No - public platform documentation |
 | ASI loader as `dinput8.dll`; loads every `.asi`; Ultimate ASI Loader by ThirteenAG | KMRP: `docs/third-party-driver-compat.md` (section 3) | No - from upstream docs |
 | Injection fails on Steam: the exe hands off to Steam and exits after about half a second | KMRP: `docs/kpm-edition.md` (sections 1a "Rejected, for the loader" and 8) | No - from upstream docs |
 | Upstream's runtime: 15 ms / 30 s wait then nothing applied, stop at first failure keeping earlier hooks, debugger-only log, work in `DllMain`, sqlite dependency of one patch | KPM source read on 2026-12-12: `src/KotorPatcher/src/core/patcher.cpp`, `dllmain.cpp`, `platform_win32.cpp` | No - code reading only |
 | Loader-lock concern in KMRP's patch module | Our bug hunt (item A5), code reading of KMRP `src/controller-native/K1KpmApplier.cpp` | No - code reading only |
-| Synchro's standalone build needs no ASI loader (no `InitializeASI` export; its entry function only starts a thread) | Its source, read on 2026-12-12; exports of the pinned file listed with `llvm-readobj` | No - code reading only; installed with Relight in the second PC test, its effect not checked |
+| Synchro's standalone build needs no ASI loader (no `InitializeASI` export; its entry function only starts a thread) | Its source, read on 2026-12-12; exports of the pinned file listed with `llvm-readobj` | No - code reading only; loaded by Relight in the second PC test with all 28 hooks installed, its effect not seen (the starts crashed) |
 | KMRP installer flagged by 2 of 68 engines; unsigned | Our history and licences report (from KMRP docs) | No - from upstream docs |
 | Import slot `BinkBufferSetScale` `0x0073D484` | KMRP: `docs/third-party-driver-compat.md` (section 4) | No - from upstream docs |
 | Relight's antivirus measures | Relight plan; hashes and the plain loader are in place, signing and provenance are not | Partly built; no release has been scanned yet |

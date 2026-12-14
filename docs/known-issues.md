@@ -7,114 +7,44 @@ from [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_W
 from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
 how Relight is built. Where an item was not tried with Relight, it says so.
 
+First, one problem that was Relight's, with fixes waiting to be tried on the PC:
+[the game crashes with Relight's changes applied](#the-game-crashes-with-relights-changes-applied-intel-arc).
+
 The game's own problems, by kind: [saving](#saving), [movies](#movies),
 [graphics drivers](#graphics-drivers), [during play](#during-play) and
 [Windows, security and Steam](#windows-security-and-steam). Then [Relight's own limits](#relights-own-limits).
 
-## Saving
+## Under investigation
 
-### Saving: memory that is never given back
+### The game crashes with Relight's changes applied (Intel Arc)
 
-Every time the game writes a save it forgets one buffer for each part of the save. Steam's
-version of the game can use at most 2 GB of memory, and cannot be given more (KMRP issue 159:
-Steam's wrapper blocks the usual "4 GB" change). In a long session with many saves, and more at
-3840x2160 than at 1080p, the game can run out of memory, and when that happens during a save it
-can crash in the middle of writing it. A report from 2018 describes exactly that at 2560x1080.
+Status, 2026-12-14: on the one PC Relight has been tried on (an Intel Arc 140V laptop, Windows 11 26H2,
+Intel graphics driver 32.0.101.8991, version 1.0.0-rc.5), **every start with Relight's changes applied
+crashed**. Crash dumps from that PC showed two separate causes:
 
-- **What helps without anything new:** quit and restart the game now and then in long sessions.
-  Each start begins with the memory empty.
-- **What Relight offers:** the save fix (`relight install --save-fix observe`, later `on`). It is
-  experimental and **can damage saves if it is wrong for this game**: read
-  [ADR 0016](adr/0016-fixes-from-kmrp-research.md) before switching it on. Observe it first; it
-  changes nothing.
-- **If saving crashed:** `relight verify` says what Windows recorded about the crash. Load the
-  newest save that still works; Relight's copies of your saves are in its data folder
-  (`relight status` shows where).
+- **About 1 second after start, without widescreen: Relight's own bug.** Steam unpacks the game's code
+  when it starts. The crash guards went in while Steam was still writing that code, and Relight set the
+  pages back to read-only under Steam's feet, so Steam's next write crashed the game. **Fixed in
+  1.0.0-rc.7:** Relight now waits for the game's own first call (the start gate) on every start, and never
+  writes to code Steam has not finished with.
+- **3-4 seconds after start, with or without widescreen: Intel's OpenGL driver.** It crashes while the
+  graphics fix (Synchro's K1 Modern Driver Compatibility) hands it its shader programs, at a different
+  program each start: a fault inside the driver, not in the programs or in widescreen. Without the graphics
+  fix the game ran, widescreen included. **Since 1.0.0-rc.7 the graphics fix is off by default on Intel Arc
+  graphics** (`--graphics-fix auto`): the game then draws with its own, plainer path (flatter lighting,
+  less shine and fewer reflections, no screen effects). `relight doctor` names the graphics card.
 
-### Steam Cloud is not a full backup
+What to do:
 
-Steam Cloud keeps the game's `saves` folder only in part: the game's cloud space is 10 MB, and
-once the saves are bigger than that, syncing stops
-([Steam community, "PSA: Steam Cloud will stop working at some point in the game"](https://steamcommunity.com/app/32370/discussions/0/4695658043402201794/),
-25 October 2024), and SteamDB lists the cloud folder as `swkotor/Saves` with a size limit
-([steamdb.info/app/32370/ufs](https://steamdb.info/app/32370/ufs/)). If a save folder in the
-game's list has no `SAVEGAME.sav`, the game may freeze when loading it; KMRP's notes trace this to
-Steam Cloud not holding that file, with no mod at all. None of this is something Relight does or
-can fix. Keep a copy of saves you care about outside the game folder. Relight's own copies of the
-saves (in its data folder) are taken before the first install and when the save fix is switched
-on; saves made after that are not in them.
+- **On Intel Arc:** install as usual; Relight leaves the graphics fix off and says so. To try it anyway,
+  for example after an Intel driver update: `.\relight install --graphics-fix on`, and back with
+  `--graphics-fix auto` if the game closes a few seconds after start.
+- **After a crash, run `.\relight report` before starting the game again**, and send the report. Since
+  1.0.0-rc.7 the report keeps one more log, Windows' own crash reports and the game's graphics settings,
+  and `relight verify` checks Windows' crash record against the last start.
 
-## Movies
-
-### Movies are black with widescreen
-
-With a widescreen size some players see the movies black, often with their sound playing. The
-game switches the screen to 640x480 for every movie and back afterwards, and that switch is where
-it goes wrong. It is reported without Relight too (PCGamingWiki; KMRP
-[issue 48](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch/issues/48), black
-movies with sound on an AMD card). Not tried with Relight. What players report helps:
-
-- Alt-Tab out of the game and back once while the movie is black.
-- On a laptop with two graphics chips, run the game on the dedicated one (Windows Settings >
-  System > Display > Graphics, or the graphics driver's own settings).
-- If it keeps happening, play at the original size (`relight install --resolution off`) or skip
-  the intro movies (below).
-
-Relight does not change how movies are played; full-size movies are not part of version 1.
-
-### Skipping the intro movies
-
-The three logo movies at start can be skipped by renaming them, which players have used for years
-and which takes out the first movie switches, where the "fullscreen bug" (below) most often bites:
-in the game's `movies` folder, rename `leclogo.bik`, `biologo.bik` and `legal.bik` (for example to
-`leclogo.bik.off`). Rename them back to have them again. Relight does not touch the `movies`
-folder; Steam's "Verify integrity of game files" puts the files back under their own names.
-
-### The movie "fullscreen bug"
-
-The game can crash or minimise itself at start, or between two movies played one after the other,
-with no mod at all. The KOTOR FAQ calls this the "fullscreen bug"; a widescreen size makes it more
-likely ([kotor.neocities.org/faq/k1](https://kotor.neocities.org/faq/k1);
-[appuals.com](https://appuals.com/fix-kotor-crashing-on-windows-10/)). The start-up movies play in
-the first half minute, so with Relight installed such a crash counts against Relight in its crash
-guard (below), and two in a row switch Relight off.
-
-- **How to tell:** first rename the three logo movies (above); if the starts that died stop, the
-  movies were the cause. The FAQ's own advice is to turn the movies off in `swkotor.ini`, under
-  `[Game Options]`, with `Disable Movies=1`. The key is real (it is in the `swkotor.ini` files
-  players post, as `Disable Movies=0` under `[Game Options]`, and KMRP's notes on the game's
-  start-up code name it), but that `=1` skips the movies in KOTOR 1 is not confirmed by any other
-  source; a KOTOR 2 player reported that it did not. If the movies still play, it proves nothing.
-  "If you disable movies and you're still crashing, the fullscreen bug isn't the problem" (FAQ).
-  Set it back to `0` afterwards. Relight keeps a key you set by hand, through install and
-  uninstall.
-- A screen that offers no 640x480 mode can crash the game when a movie starts, since the game
-  switches the screen to 640x480 for each one. `relight doctor` warns about it (check `screen`):
-  in the graphics driver's settings, let the graphics card do the scaling, or add 640x480 as a
-  custom resolution.
-- When you report a start that died, say whether a movie was playing.
-
-### No keyboard or mouse after the intro movies
-
-Sometimes, after the startup movies, the game does not react to the keyboard or mouse. Minimise
-the game (Windows key) and bring it back; it then reacts. Relight does not fix this, for the same
-reason as above.
-
-## Graphics drivers
-
-### NVIDIA: white flashes or half-drawn menus
-
-NVIDIA's driver can show an OpenGL game such as KOTOR through a Direct3D swap chain instead of
-natively: NVIDIA Control Panel > Manage 3D settings > "Vulkan/OpenGL present method" > "Prefer
-layered on DXGI Swapchain". On that path the game can show frames it has not finished drawing: a
-white flash in the menus, a menu's backdrop alone, or a half-drawn scene when a menu closes. The
-driver's default, Auto, showed the game natively in KMRP's tests; the layered path is reached
-when the global setting was changed to prefer it, by hand or for a feature that needs it such as
-RTX HDR or Windows' Auto HDR
-([KMRP, "NVIDIA present method"](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch/blob/main/docs/nvidia-present-method.md)).
-If you see this: Program Settings > `swkotor.exe` > "Vulkan/OpenGL present method" > "Prefer
-native". The cost is that HDR features that need the layered path do not work for the game.
-Relight does not change driver settings. Not tried with Relight.
+Both fixes still need the PC test of 1.0.0-rc.7; this page will say how it went. Nothing has been tried on
+other graphics chips yet. Relight does not change driver settings. Not tried with Relight.
 
 ### The game crashes at start in the graphics driver
 
@@ -125,6 +55,8 @@ graphics driver or, if it began with a driver update, go back to the previous on
 game without Relight's graphics fix (`relight install --graphics-fix off`) to see whether it is
 involved, and send a report. An `atioglxx.dll` in the game folder itself is an old fix for ATI
 cards, not the driver: `relight doctor` names it (check `other-files`).
+On Intel Arc graphics, Intel's current OpenGL driver crashes with Relight's graphics fix, so Relight
+leaves it off there: [see above](#the-game-crashes-with-relights-changes-applied-intel-arc).
 
 ### AMD: switching off `Frame Buffer`
 

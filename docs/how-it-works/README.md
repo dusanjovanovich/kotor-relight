@@ -6,10 +6,11 @@ Intel graphics fix and four crash guards, can make the engine run at one of thre
 (`--resolution`), and has an experimental scaler for the game's full-screen menus (`--ui-scale`).
 Everything else in this series is "how this kind of modding works". The installer is tested against a fake
 game. In the second test on a real Windows PC with the Steam game, install, verify and a byte-exact restore
-were proven on a copy of the game, and Relight's loader ran inside the real game for the first time: the
-game worked with Relight installed at its normal size. Widescreen (a custom resolution) did not work in that
-test; the cause is being investigated. The interface scaler and the save fix have not been tried in the
-game yet.
+were proven on a copy of the game, and Relight's loader ran inside the real game for the first time: it
+reached the start gate, its crash guards went in, and the graphics fix loaded. But every start with Relight's
+changes applied crashed, with widescreen and without; the cause is being investigated ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+The exe's headers and the game's interface files were read on that PC too (chapters 2, 7, 10). The interface
+scaler and the save fix have not been tried in the game yet.
 
 This series is for a software developer who has never modded a game. After reading it you should understand
 how an old Windows game is changed without its source code, how this particular game (Star Wars: Knights of
@@ -54,8 +55,8 @@ in [CHANGELOG.md](../../CHANGELOG.md)). Nothing has been published yet.
 | Version | What it added | State on 2026-12-14 |
 |---------|---------------|---------------------|
 | before 0.1.0 | Read-only `relight status` / `relight doctor` / `relight about` | done |
-| 0.1.0 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | installed and started in the second PC test; the game worked |
-| 0.2.0 | Widescreen for the engine: the size check, the start gate, the crash guard, `--resolution` | widescreen did not work in the second PC test; cause being investigated |
+| 0.1.0 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | loaded in the second PC test (crash guards 4/4, graphics fix 28/28); every start with changes applied crashed, under investigation |
+| 0.2.0 | Widescreen for the engine: the size check, the start gate, the crash guard, `--resolution` | start gate reached in the second PC test; the widescreen starts crashed in Intel's OpenGL driver, under investigation |
 | 0.3.0 | The interface scaler for full-screen menus, `--ui-scale` (experimental). HUD, main menu, popups, dialogue and sharp fonts are not built | not yet tried in the game |
 | 1.0.0-rc.1 | `relight report`, `--purge`, the release files | built |
 | 1.0.0-rc.2 | A way out of every state, the experimental save fix (observe, then on), the line-breaker guard, `relight run`, Windows' crash record | the save fix not yet tried in the game |
@@ -102,14 +103,18 @@ Sources are named in one of three ways:
 | Tested on a fake game | Our installer run by automated tests against a made-up game folder (in memory, or a real folder on macOS). Where it also ran on Windows or on the real game, the row says so. |
 | Unit-tested | A small piece of our code checked on the build machine. |
 | Built and inspected; not yet run inside a game | Our native code: compiled for 32-bit Windows and its file examined (imports, exports), but never started. |
-| Ran in the real game in the second PC test | Our native code was installed and the Steam game started and worked with it, on a Windows PC, at the game's normal size. This does not confirm any single patch site. |
+| Seen in the real Steam file (2026-12-13) | Read from the owner's real Steam `swkotor.exe` on the PC (headers, sections, import table). A description only; nothing from the file is in this repository. |
+| Seen in the real game's files (2026-12-13) | Read from the owner's real Steam game folder (fonts, interface layouts, movies). A description only; nothing from the files is in this repository. |
+| Ran in the real game in the second PC test | Our native code was installed and loaded in the Steam game on a Windows PC and wrote its log (2026-12-13). Every start with Relight's changes applied then crashed, so nothing it changes has been seen working. Where a row names a log line (`memfix applied 4/4`, `gate reached`), that much was seen. |
 | No - code reading only | We read upstream's source code ourselves and did not run it. |
 
 As of 2026-12-14 the only rows that say "Yes" are about files we inspected without running them (the pinned
-graphics fix's fingerprint and export list, the game's own video library's exports). The second PC test ran
-the real game with Relight installed at its normal size, and it worked, but it checked no single address,
-and we have not opened a real `swkotor.exe` in any tool. When a later test verifies a fact, its row is
-updated in the same commit.
+graphics fix's fingerprint and export list, the game's own video library's exports). The second PC test
+(2026-12-13) added what the real Steam exe and game files hold (rows marked "Seen in the real ...") and a
+few log lines from the real game: the start gate was reached, the four crash guards' bytes matched
+(`memfix applied 4/4`) and the graphics fix installed its 28 hooks. Every start with Relight's changes
+applied crashed, so no change has been seen working. When a later test verifies a fact, its row is updated
+in the same commit.
 
 ### How much weight to give upstream
 

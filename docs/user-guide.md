@@ -93,7 +93,7 @@ button; Relight then cannot be used on that PC and offers no workaround.
 .\relight doctor
 ```
 
-It changes nothing. It runs eighteen checks and prints one line each:
+It changes nothing. It runs nineteen checks and prints one line each:
 
 | Mark | Means |
 |---|---|
@@ -106,7 +106,7 @@ administrator, this copy of Relight (is the download whole), the game folder, th
 it exactly Steam's build), the game is closed, other mods, other mods' files (plugins, OpenGL
 wrappers, leftovers of an on-disk widescreen patch), Flawless Widescreen running, the video
 library, Windows compatibility mode, Windows' Fault Tolerant Heap, the settings file, the folder
-location, Windows' VirtualStore, the screen, Relight's own state, and the last game start.
+location, Windows' VirtualStore, the screen, the graphics card (Intel Arc and the graphics fix), Relight's own state, and the last game start.
 
 "Fault Tolerant Heap" warns when Windows has switched its Fault Tolerant Heap on for the game,
 which it does by itself after the game has crashed a few times. The game runs with it, but it
@@ -169,10 +169,13 @@ it is set up unless you name it.
 ### Choosing the parts
 
 Every part follows one rule: **named = set it; not named = keep what is set up** (for a first
-install: graphics fix and crash guards on, everything else off).
+install: graphics fix and crash guards on, everything else off; on Intel Arc graphics the graphics fix
+starts off, because Intel's current OpenGL driver crashes with it, see
+[known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 ```
 .\relight install --graphics-fix off      Synchro's graphics fix off (on switches it back)
+.\relight install --graphics-fix auto     on, but off on Intel Arc graphics (the first-install choice)
 .\relight install --crash-fixes off       the four crash guards off
 ```
 
@@ -349,7 +352,7 @@ log's start and its `exit` (the loader writes the times since version 6), "Last 
 | `--no-input` | install, uninstall, restore, run | Never ask; refuse instead |
 | `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d`, `m` and `diag` and the names `minimal` and `diagnostic` are understood too |
 | `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
-| `--graphics-fix on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off; not given = keep what is set up |
+| `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, but off on Intel Arc graphics); not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
 | `--resolution`, `--ui-scale`, `--save-fix` | install (`--resolution` also run) | See above |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
