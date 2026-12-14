@@ -592,6 +592,29 @@ public class RemovalTests
     }
 
     [Fact]
+    public void The_reports_windows_record_keeps_where_in_the_module_which_process_and_when_it_started()
+    {
+        // IMP-06: in M5f it was the offset and the lifetime that told two different crashes apart; the zip kept
+        // neither ("crash in MODULE, code CODE").
+        var game = FakeGame.Create();
+        var now = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(now.AddMinutes(-3), false, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed", ProcessId = 4242, ProcessStarted = now.AddMinutes(-3).AddSeconds(-3.4) });
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(now.AddMinutes(-9), false, "swkotor.exe", "c0000005"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(now.AddMinutes(-20), true, "binkw32.dll", string.Empty));
+        var rig = game.Rig();
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, new FixedClock(now), game.Crashes, game.Profiles);
+
+        var record = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []).Single(e => e.Name == "windows-record.txt").Text.ReplaceLineEndings("\n");
+
+        Assert.Equal(
+            "What Windows recorded about the game in the last seven days (Application log event 1000; code-integrity events 3033/3077):\n"
+            + "2026-12-13 11:57 UTC  crash in igxe2lpgicd32.dll (the graphics driver) at 0x000e10ed, code c0000005, process 4242, started 11:56:56 UTC (3.4 s before the record)\n"
+            + "2026-12-13 11:51 UTC  crash in swkotor.exe (the game's own code), code c0000005\n"
+            + "2026-12-13 11:40 UTC  Windows refused to load binkw32.dll\n",
+            record);
+    }
+
+    [Fact]
     public void A_report_holds_the_newest_three_crash_files_with_names_taken_out()
     {
         var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
@@ -702,7 +725,7 @@ public class RemovalTests
         Assert.Equal(RelightStatus.NotInstalled, rig.Inspector.Inspect(null).Relight.Status);
 
         // A copy left by a process that was killed outright is cleared by the next install and never listed.
-        var left = rig.Journals.BackupPath(game.GameFolder, ChangeEngine.UnfinishedPrefix + "20200101-000000");
+        var left = rig.Journals.BackupPath(game.GameFolder, SavesCopies.UnfinishedPrefix + "20200101-000000");
         game.Files.Directory.CreateDirectory(left);
         game.Files.File.WriteAllText(game.Files.Path.Combine(left, "half.res"), "half");
         Assert.Empty(rig.Removal.SavesBackups(game.GameFolder));

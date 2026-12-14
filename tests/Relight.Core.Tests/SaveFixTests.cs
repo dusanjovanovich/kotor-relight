@@ -300,6 +300,43 @@ public class SaveFixTests
         Assert.Single(rig.Removal.SavesBackups(game.GameFolder)); // no copy was made for it: the note is all the warning there is
     }
 
+    [Fact]
+    public void Status_says_install_keeps_a_hand_edit_only_where_install_keeps_it()
+    {
+        // IMP-03: for a hand-edited relight.cfg the note ended "'relight install' keeps that." also for enabled=0 and
+        // for another size, where the very next note says what install does instead.
+        const string Edited = "relight\\relight.cfg was edited by hand. In effect: ";
+        var off = FakeGame.Create();
+        off.Rig().Install();
+        off.Files.File.WriteAllText(off.InGame("relight/relight.cfg"), "enabled=0\r\nk1dc=1\r\nmemfix=1\r\n");
+        var notes = off.Rig().Inspector.Inspect(null).Relight.Notes;
+        Assert.Contains(Edited + "switched off (enabled is not 1).", notes);
+        Assert.Contains(notes, n => n.EndsWith("'relight install' switches it back on.", StringComparison.Ordinal));
+        Assert.DoesNotContain(notes, n => n.Contains("keeps that", StringComparison.Ordinal));
+
+        var size = FakeGame.Create();
+        size.Display.Connect(new Relight.Core.Ports.DisplayMode(1920, 1200, 32, 60), new Relight.Core.Ports.DisplayMode(1920, 1080, 32, 60));
+        size.Rig().Install(new InstallOptions(Resolution: ResolutionChoice.Native));
+        size.Files.File.WriteAllText(size.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1080\r\nhud=1\r\n");
+        notes = size.Rig().Inspector.Inspect(null).Relight.Notes;
+        Assert.Contains(Edited + "graphics fix on, crash fixes on, widescreen 1920x1080, HUD pinned to the screen edges.", notes);
+        Assert.Contains(notes, n => n.EndsWith("'relight install --resolution 1920x1200' puts the two in step.", StringComparison.Ordinal));
+        Assert.DoesNotContain(notes, n => n.Contains("keeps that", StringComparison.Ordinal));
+
+        var noSize = FakeGame.Create();
+        noSize.Rig().Install(new InstallOptions(Resolution: ResolutionChoice.Native));
+        noSize.Files.File.WriteAllText(noSize.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\n");
+        Assert.DoesNotContain(noSize.Rig().Inspector.Inspect(null).Relight.Notes, n => n.Contains("keeps that", StringComparison.Ordinal));
+
+        // A switch set by hand is kept by install, and the note still says so.
+        var kept = FakeGame.Create();
+        kept.Rig().Install();
+        kept.Files.File.WriteAllText(kept.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n");
+        Assert.Contains(Edited + "graphics fix off, crash fixes on, widescreen off. 'relight install' keeps that.", kept.Rig().Inspector.Inspect(null).Relight.Notes);
+        Assert.Equal(ChangeOutcome.Done, kept.Rig().Install().Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", kept.Files.File.ReadAllText(kept.InGame("relight/relight.cfg")));
+    }
+
     [Theory]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "42 save buffer(s) looked at over 2 saves; no free was seen (none handed out again, none changed)")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=1 hits=21 distinct=21 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "not enough to judge")]

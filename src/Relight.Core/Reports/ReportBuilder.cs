@@ -176,7 +176,11 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
             text.AppendLine("What Windows recorded about the game in the last seven days (Application log event 1000; code-integrity events 3033/3077):");
             foreach (var record in records)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"{record.When:yyyy-MM-dd HH:mm} UTC  {(record.Blocked ? "Windows refused to load " + record.Module : "crash in " + record.Module + ", code " + record.Code)}");
+                // A crash with where in the module, which process and when that started (IMP-06): what told two
+                // different crashes apart in M5f. The record's texts are cleaned where they are read (WindowsEventMapping).
+                var process = record.ProcessId is { } id ? string.Create(CultureInfo.InvariantCulture, $", process {id}") : string.Empty;
+                var started = record.ProcessStarted is { } start ? string.Create(CultureInfo.InvariantCulture, $", started {start.UtcDateTime:HH:mm:ss} UTC ({(record.When - start).TotalSeconds:0.0} s before the record)") : string.Empty;
+                text.AppendLine(CultureInfo.InvariantCulture, $"{record.When.UtcDateTime:yyyy-MM-dd HH:mm} UTC  {(record.Blocked ? "Windows refused to load " + record.Module : "crash in " + Verifier.Place(record, profiles.Profile.ExeName) + ", code " + record.Code + process + started)}");
             }
 
             if (records.Count == 0)

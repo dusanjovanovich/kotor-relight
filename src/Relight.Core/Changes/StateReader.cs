@@ -150,7 +150,10 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
                 // The settings file is meant to be edited. What matters is what the loader makes of it.
                 if (config.Sound)
                 {
-                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}. 'relight install' keeps that.");
+                    // "Keeps that" only where install keeps it: a switch set by hand, yes; enabled=0 and another size,
+                    // no (install writes enabled=1 and the recorded size back; the notes below say so). IMP-03.
+                    var kept = config.Enabled && config.Wide == WideOf(journal);
+                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}.{(kept ? " 'relight install' keeps that." : string.Empty)}");
                 }
                 else
                 {
