@@ -1428,6 +1428,36 @@ public class BehaviourTests
         Assert.True(process.Disposed);
     }
 
+    [Theory]
+    [InlineData("odd[1].dll", "0x10")]              // an unknown style: Spectre threw, exit 70
+    [InlineData("x[red]y[/].dll", "0x10")]          // a style that exists: it was obeyed, the brackets gone
+    [InlineData("plain.dll", "[bold]0x10[/]")]
+    public async Task Run_prints_windows_crash_place_as_text_not_as_markup(string module, string offset)
+    {
+        // F1 / IMP-05: the module and offset come from Windows' event log, and a file name may hold square brackets.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var started = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var process = new FakeWatchedProcess(4242, started);
+        game.Processes.Game = process;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        game.OnWait = () =>
+        {
+            process.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(2), 0xC0000005);
+            game.Processes.Running.Clear();
+            if (game.Crashes.Records.Count == 0)
+            {
+                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), false, module, "c0000005") { ProcessId = 4242, Offset = offset });
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("did not expect", result.Error, StringComparison.Ordinal);
+        Assert.Contains($"Windows recorded a crash of this start: in {module} (a file that is neither Relight's nor the game's) at {offset}, code c0000005.", Flat(result.Out), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Run_waits_for_the_game_when_steams_stub_hands_a_direct_start_on_to_a_cold_steam()
     {

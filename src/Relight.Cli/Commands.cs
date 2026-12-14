@@ -529,13 +529,15 @@ public static partial class RelightApp
             var closed = lifetime is null ? "The game has been closed." : early
                 ? $"The game ended after {lifetime.LivedText}{(lifetime.ExitCodeText is { } shown ? $" (exit code {shown})" : string.Empty)}: {(crashed ? "a failed start." : $"an early end, within {GameLifetime.EarlyEnd.TotalSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} s of its start.")}"
                 : $"The game has been closed (it ran {lifetime.LivedText}).";
-            screen.Line(closed);
+            screen.Line(Spectre.Console.Markup.Escape(closed));    // text from the PC (the exit code's form), never markup
             if (early)
             {
                 // The game's C runtime turns a crash into an orderly close, so the log's "exit" alone proves little.
-                screen.Line(lifetime!.Crash is { } crash
+                // The module and the offset are Windows' event text: escaped, or a file name with square brackets
+                // would be read as markup (F1: "odd[1].dll" threw, "x[red]y[/]" was obeyed).
+                screen.Line(Spectre.Console.Markup.Escape(lifetime!.Crash is { } crash
                     ? $"Windows recorded a crash of this start: in {GameLifetime.Describe(crash, exe)}."
-                    : "Windows has no crash record of it (yet, or none it lets Relight read).");
+                    : "Windows has no crash record of it (yet, or none it lets Relight read)."));
                 var ownLog = lifetime.OwnLog(logWritten);
                 if (ownLog && after.Relight.LastRun.Stopped() is { } stopped)
                 {
