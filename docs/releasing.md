@@ -35,6 +35,7 @@ Inside `relight-<version>-win-x64.zip`:
 | `relight.exe` | One self-contained exe. It carries the loader and Synchro's graphics fix inside itself |
 | `LICENSE`, `NOTICE.md`, `THIRD_PARTY_NOTICES.md`, `CREDITS.md`, `README.md` | As in the repository |
 | `SOURCE.txt` | Which commit this exact build was made from, and where the source is |
+| `guides/intel.html`, `guides/amd.html`, `guides/nvidia.html` | The guides for each graphics card, as self-contained pages for offline use ([docs/guides](guides/README.md); built by `eng/guides.ps1`) |
 | `licenses/K1-Modern-Driver-Compatibility-MPL-2.0.txt`, `licenses/K1-Modern-Driver-Compatibility-THIRD-PARTY-NOTICES.txt` | The graphics fix's licence and its own notices |
 | `licenses/KotOR-Patch-Manager-MIT.txt` | The licence of the crash guards' source |
 | `licenses/dotnet-runtime-LICENSE.txt`, `licenses/dotnet-runtime-THIRD-PARTY-NOTICES.txt` | From the .NET runtime pack that is inside the exe |

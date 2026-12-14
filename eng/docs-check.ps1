@@ -60,6 +60,9 @@ foreach ($chapter in Get-ChildItem docs/how-it-works -Filter '[0-9]*.md' -ErrorA
     if ($text -notmatch '```') { $problems += "$($chapter.Name): no diagram" }
     if ($text -notmatch '(?m)^#+ How we know') { $problems += "$($chapter.Name): no 'How we know' section" }
 }
+# The guide pages in docs/guides are built files: one not built again after its source changed is a problem.
+$guides = @(pwsh -NoProfile -File "$PSScriptRoot/guides.ps1" -Check)
+if ($LASTEXITCODE -ne 0) { $problems += $guides }
 if ($problems) { $problems | ForEach-Object { Write-Output $_ }; throw "$($problems.Count) documentation problem(s)." }
 Write-Output "$($files.Count) markdown files checked."
 exit 0

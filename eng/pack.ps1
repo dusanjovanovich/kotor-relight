@@ -87,6 +87,9 @@ Step 'licence texts' {
     foreach ($doc in 'LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md', 'CREDITS.md', 'README.md') { Copy-Item $doc $stage }
     # The script for a first run against a copy of the game (docs/testing.md).
     Copy-Item eng/first-test.ps1 $stage
+    # The per-graphics-card guides, as pages for offline use (built by eng/guides.ps1; docs/guides).
+    New-Item -ItemType Directory -Force (Join-Path $stage 'guides') | Out-Null
+    Copy-Item docs/guides/*.html (Join-Path $stage 'guides')
     Copy-Item third_party/k1dc/LICENSE (Join-Path $licences 'K1-Modern-Driver-Compatibility-MPL-2.0.txt')
     Copy-Item third_party/k1dc/THIRD-PARTY-NOTICES (Join-Path $licences 'K1-Modern-Driver-Compatibility-THIRD-PARTY-NOTICES.txt')
     Copy-Item third_party/kpm-patches/LICENSE (Join-Path $licences 'KotOR-Patch-Manager-MIT.txt')
