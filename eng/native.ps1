@@ -3,7 +3,7 @@
 #   1. unit tests of the loader's portable parts, on this machine;
 #   2. the loader (binkw32.dll) for 32-bit Windows with clang + lld-link, no Windows SDK, no C runtime;
 #   3. a stand-in game, video library and graphics fix for testing the loader (eng/loader-run.ps1);
-#   4. inspection: exactly the exports and imports we wrote, and nothing else.
+#   4. inspection: exactly the exports and imports we wrote, its version information, and nothing else.
 # The finished loader is copied to artifacts/payload/, where the .NET build picks it up.
 # On a machine without LLVM steps 2-4 are skipped with a message, and the tool is then a
 # developer build that cannot install anything.
@@ -52,7 +52,7 @@ if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
     Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run on the macOS job)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
 }
 
-$tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump'
+$tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump', 'llvm-rc'
 $missing = $tools | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
 if ($missing) {
     Write-Output "native: cross-build SKIPPED (not installed: $($missing -join ', ')). Install with: brew install llvm lld"
@@ -70,12 +70,16 @@ $dll = '/nologo', '/machine:x86', '/dll', '/nodefaultlib', '/entry:DllEntry', '/
 function Compile { param([string]$Source, [string]$Object, [string[]]$Extra = @()) Run clang ($cflags + $Extra + @($Source, '-o', "$out/$Object")) }
 function LinkLoader { param([string]$Name, [string]$LoaderObject, [string[]]$More = @(), [string]$K1dcObject = 'k1dc.obj')
     New-Item -ItemType Directory -Force (Split-Path "$out/$Name") | Out-Null
-    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/log.obj", "$out/gate.obj", "$out/apply.obj", "$out/interface.obj", "$out/save.obj", "$out/savefix.obj", "$out/glwrap.obj", "$out/$K1dcObject", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/ui.obj", "$out/crt.obj", "$out/kernel32.lib") + $More)
+    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/log.obj", "$out/gate.obj", "$out/apply.obj", "$out/interface.obj", "$out/save.obj", "$out/savefix.obj", "$out/glwrap.obj", "$out/$K1dcObject", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/ui.obj", "$out/crt.obj", "$out/kernel32.lib", "$out/version.res") + $More)
 }
 
 # 2. The loader.
 Run llvm-dlltool @('-m', 'i386', '-k', '-d', "$loader/kernel32.def", '-l', "$out/kernel32.lib")
 foreach ($unit in $units) { Compile "$loader/$unit.c" "$unit.obj" }
+# The version information Windows shows for the file (native/loader/version.rc): fixed text, no date,
+# so the loader still links the same twice. Linked into every loader built here. ("--": llvm-rc
+# would read a path that starts with a slash as an option.)
+Run llvm-rc @('-no-preprocess', '-fo', "$out/version.res", '--', "$loader/version.rc")
 Compile "$loader/loader.c" 'loader.obj'
 LinkLoader 'binkw32.dll' 'loader.obj'
 $first = Sha "$out/binkw32.dll"
@@ -111,6 +115,13 @@ $headers = (llvm-readobj --file-headers "$out/binkw32.dll") -join "`n"
 $imports = (llvm-readobj --coff-imports "$out/binkw32.dll") -join "`n"
 $exports = (llvm-readobj --coff-exports "$out/binkw32.dll") -join "`n"
 $game = (llvm-readobj --file-headers --sections --coff-imports "$out/fakegame.exe") -join "`n"
+# The version resource: one RT_VERSION (type 16) entry, US English, in the shipped loader and in the
+# test and diagnostic loaders; its numbers are the loader's format number (loader.h), nothing else.
+function HasVersion { param([string]$File) $r = (llvm-readobj --coff-resources $File) -join "`n"; $LASTEXITCODE -eq 0 -and $r -match 'Total Number of Resources: 1\b' -and $r -match 'Type: VERSIONINFO \(ID 16\)' -and $r -match 'Language: \(ID 1033\)' }
+$format = if ((Get-Content "$loader/loader.h" -Raw) -match '#define RELIGHT_LOADER_VERSION "(\d+)"') { $Matches[1] } else { '?' }
+$rc = Get-Content "$loader/version.rc" -Raw
+$rcNumbers = $rc -match "(?m)^FILEVERSION $format, 0, 0, 0\r?$" -and $rc -match "(?m)^PRODUCTVERSION $format, 0, 0, 0\r?$" -and $rc.Contains("VALUE `"FileVersion`", `"$format.0.0.0`"") -and $rc.Contains("VALUE `"ProductVersion`", `"$format.0.0.0`"")
+function Wide { param([string]$Text) [BitConverter]::ToString([Text.Encoding]::Unicode.GetBytes($Text)) }
 
 $allowed = 'CloseHandle', 'CreateFileW', 'CreateThread', 'FlushInstructionCache', 'GetCurrentProcess', 'GetLastError',
     'GetCurrentThreadId', 'GetModuleFileNameW', 'GetModuleHandleW', 'GetTickCount', 'LoadLibraryW', 'ReadFile', 'SetLastError', 'Sleep', 'VirtualAlloc', 'VirtualFree',
@@ -149,6 +160,10 @@ $checks = [ordered]@{
     'loader links the same twice (reproducible)'         = $first -eq (Sha "$out/again/binkw32.dll")
     'loader imports kernel32.dll and nothing else'       = $importedDlls.Count -eq 1 -and $importedDlls[0] -eq 'kernel32.dll'
     'loader imports only the listed functions'           = $importedSymbols.Count -gt 0 -and -not ($importedSymbols | Where-Object { $_ -notin $allowed })
+    'loader has a version resource (RT_VERSION, US English)' = (HasVersion "$out/binkw32.dll")
+    'the version resource says what the file is, in Unicode' = $dllText.Contains((Wide 'Relight loader for Star Wars: Knights of the Old Republic')) -and $dllText.Contains((Wide 'OriginalFilename')) -and $dllText.Contains((Wide 'binkw32.dll')) -and $dllText.Contains((Wide "$format.0.0.0"))
+    'the version resource carries the loader''s format number' = $format -ne '?' -and $rcNumbers
+    'the test and diagnostic loaders have the version resource too' = (HasVersion "$out/binkw32-test.dll") -and (HasVersion "$out/binkw32-test-nowrap.dll") -and (HasVersion "$out/diag/binkw32.dll")
     'loader forwards the 85 exports of the game library, same ordinals' = $wanted.Count -eq 85 -and $got.Count -eq 85 -and -not (Compare-Object $wanted $got -SyncWindow 0)
     'loader exports nothing else but RelightLoader (ordinal 86)' = $exportNames.Count -eq 86 -and $exportOrdinals.Count -eq 86 -and $marker.Success -and $marker.Groups[1].Value -eq '86'
     'stand-in video library exports the same 85 names and ordinals' = $fakeNames.Count -eq 85 -and $fakeOrdinals.Count -eq 85 -and -not (Compare-Object @($contract) $fakeGot -SyncWindow 0)

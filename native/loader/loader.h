@@ -18,7 +18,7 @@
 
 /* The loader's own version. It changes only when the loader's behaviour or log format does, so
  * that the DLL's fingerprint stays the same from one release of the tool to the next. */
-#define RELIGHT_LOADER_VERSION "9"
+#define RELIGHT_LOADER_VERSION "10"
 #define PATH_MAX_CHARS 600
 #define POLL_MS 5
 #define WAIT_LIMIT_MS 10000

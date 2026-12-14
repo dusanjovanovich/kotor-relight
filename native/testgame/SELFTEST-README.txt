@@ -49,7 +49,7 @@ What a pass looks like inside the result files
 Each ends with "fakegame: PASS" and "fakegame exit code: 0", followed by the loader's log.
 
 Test 1, the log:
-  relight-loader 9 strikes=0 ui=on
+  relight-loader 10 strikes=0 ui=on
   applying t=...
   k1dc loaded
   k1dc nul guard in

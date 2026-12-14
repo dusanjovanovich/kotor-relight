@@ -77,7 +77,7 @@ jobs:
             if ($text -notmatch $wanted) { throw "$tool is not version $env:LLVM_VERSION." }
             if ((Get-Command $tool).Source -ne $path) { throw "$tool on PATH is $((Get-Command $tool).Source), not the pinned one." }
           }
-          foreach ($tool in 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump') {
+          foreach ($tool in 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump', 'llvm-rc') {
             if (-not (Test-Path (Join-Path $env:RELIGHT_LLVM_BIN "$tool.exe"))) { throw "No $tool in $env:RELIGHT_LLVM_BIN." }
           }
       - name: Restore (locked)
