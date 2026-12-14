@@ -22,8 +22,10 @@ command puts everything back.
 > (2026-12-13): install, verify and a byte-exact restore worked on a copy of the game, and Relight's loader
 > ran inside the game. But **every start with Relight's changes applied crashed** on that PC (Intel Arc), with
 > widescreen and without. Its crash dumps showed two causes: Relight's own bug (the crash guards went in while
-> Steam was still unpacking the game's code) and Intel's OpenGL driver crashing inside the graphics fix. Fixes
-> for both are in this build, waiting for the PC test ([known issues](docs/known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+> Steam was still unpacking the game's code) and Intel's OpenGL driver crashing inside the graphics fix (it reads
+> each shader program past its end). The first cause is fixed. For the second the graphics fix is off by default
+> on Intel Arc, and a workaround in Relight's loader (new in 1.0.0-rc.8) lets `--graphics-fix on` bring it back
+> there. All of it is waiting for the PC test ([known issues](docs/known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 > The interface scaler and the save fix have not been tried in the game yet. Until version
 > 1.0.0, Relight is for people who want to help test: run `relight doctor` first, send a report,
 > and undo everything if something looks wrong.
@@ -37,7 +39,7 @@ command puts everything back.
 
 | Problem in the original game | What Relight does | When |
 |---|---|---|
-| Dark, flat or broken lighting, fog, reflections and grass streaks on current Intel and AMD drivers | Installs Synchro's K1 Modern Driver Compatibility 2.0.1, unmodified | On, unless `--graphics-fix off`; off by default on Intel Arc graphics, whose current OpenGL driver crashes with it |
+| Dark, flat or broken lighting, fog, reflections and grass streaks on current Intel and AMD drivers | Installs Synchro's K1 Modern Driver Compatibility 2.0.1, unmodified | On, unless `--graphics-fix off`; off by default on Intel Arc graphics, whose current OpenGL driver crashed with it. `--graphics-fix on` there brings it with Relight's workaround for that driver (new in 1.0.0-rc.8, not yet tried on a real PC) |
 | Known crashes in the game's memory handling (texture buckets, grass buffers) | Four crash guards by VexFlint, applied in memory, byte for byte | On, unless `--crash-fixes off` |
 | The game accepts only a few old screen sizes, none of them wide | Widescreen at 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
 | Menus and text are tiny at large sizes | The full-screen menus and their text enlarged by two (1920 wide) or four (3840x2160); at the other sizes they keep their original size. **Experimental** | Only with `--ui-scale auto` |

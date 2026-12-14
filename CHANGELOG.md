@@ -9,6 +9,33 @@ steps; their tags are never pushed.
 
 ## [Unreleased]
 
+### Added
+
+- Loader log version 7: after `k1dc loaded`, `k1dc nul guard in` or `k1dc nul guard not in: <why>`, and the
+  counts `k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N` (when they change and at
+  exit). `verify`'s "Last game start" says "Intel driver workaround in: N program(s) handed over terminated",
+  or why it is not in. `doctor`'s "Graphics card" check still warns when the graphics fix is on with Intel Arc
+  graphics, until a start shows the workaround in and a good end; then it passes.
+- Self-test 5 (`run-selftest-gl.cmd`, in `run-all.cmd`): a stand-in graphics fix hands its fragment programs
+  without a zero byte to a stand-in OpenGL library with two drawing contexts, which checks that each arrives
+  with one. New stand-in scenarios in `eng/loader-run.ps1`, among them a test build without the workaround
+  against a stand-in driver that ignores the length. On the development Mac, a simulated end-to-end host test
+  of the workaround against a fake driver that ignores the length. ADR 0017.
+
+### Fixed
+
+- A workaround for the crash of Intel's 32-bit OpenGL driver with the graphics fix (crash 2 of the second PC
+  test). The cause, found in the crash dumps: the fix passes each fragment program with a length and no zero
+  byte at the end, which the OpenGL specification allows; Intel's driver ignores the length and reads to the
+  first zero byte, so it reads past the end, the compile fails, and the driver crashes in its error handling.
+  Right after loading the fix, Relight's loader points the fix's own import slot for `GetProcAddress` at a
+  small function of Relight's, which hands the fix wrappers for `wglGetProcAddress` and `glProgramStringARB`;
+  each fragment program then reaches the driver as a copy with a zero byte added, at the same length. Every
+  other name passes through unchanged. The fix's file is not changed. It applies on every graphics card (a
+  driver that follows the specification never reads the added byte), needs no new setting and no new import
+  (still nineteen). The graphics fix stays off by default on Intel Arc; `--graphics-fix on` brings it with the
+  workaround. `native/LOADER.lock` is updated. Not yet tried on a real PC.
+
 ## [1.0.0-rc.7] - 2026-12-14
 
 The crash round: the PC test of rc.5 crashed on every start with Relight's changes applied, and full

@@ -7,14 +7,14 @@ from [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_W
 from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
 how Relight is built. Where an item was not tried with Relight, it says so.
 
-First, one problem that was Relight's, with fixes waiting to be tried on the PC:
+First, the crashes of the first real PC test, with a fix and a workaround waiting to be tried on the PC:
 [the game crashes with Relight's changes applied](#the-game-crashes-with-relights-changes-applied-intel-arc).
 
 The game's own problems, by kind: [saving](#saving), [movies](#movies),
 [graphics drivers](#graphics-drivers), [during play](#during-play) and
 [Windows, security and Steam](#windows-security-and-steam). Then [Relight's own limits](#relights-own-limits).
 
-## Under investigation
+## Waiting for the PC test
 
 ### The game crashes with Relight's changes applied (Intel Arc)
 
@@ -29,22 +29,41 @@ crashed**. Crash dumps from that PC showed two separate causes:
   writes to code Steam has not finished with.
 - **3-4 seconds after start, with or without widescreen: Intel's OpenGL driver.** It crashes while the
   graphics fix (Synchro's K1 Modern Driver Compatibility) hands it its shader programs, at a different
-  program each start: a fault inside the driver, not in the programs or in widescreen. Without the graphics
-  fix the game ran, widescreen included. **Since 1.0.0-rc.7 the graphics fix is off by default on Intel Arc
-  graphics** (`--graphics-fix auto`): the game then draws with its own, plainer path (flatter lighting,
-  less shine and fewer reflections, no screen effects). `relight doctor` names the graphics card.
+  program each start. It is not widescreen. Without the graphics fix the game ran, widescreen included.
+  **Since 1.0.0-rc.7 the graphics fix is off by default on Intel Arc graphics** (`--graphics-fix auto`):
+  the game then draws with its own, plainer path (flatter lighting, less shine and fewer reflections, no
+  screen effects). `relight doctor` names the graphics card.
+
+**The cause of the driver crash**, found later in the same dumps. The graphics fix passes each of its
+fragment programs to the driver as text with its exact length and no zero byte at the end. The OpenGL
+specification allows that. Intel's 32-bit OpenGL driver ignores the length and reads on to the first zero
+byte, so it reads past the end of the program into whatever lies behind it in memory. The compile then
+fails, and the driver crashes in its own error handling. Whether a zero byte happened to follow a program
+decided which program failed, so it was a different one each start. The programs themselves are fine.
+
+**Relight's workaround, new in 1.0.0-rc.8, not yet tried on a real PC.** Relight's loader gives the driver
+a copy of each fragment program with a zero byte added after it; the length it passes stays the same. The
+graphics fix file stays as released, unmodified. The workaround is in on every graphics card: a driver that
+follows the specification never reads the added byte. How it works:
+[chapter 6](how-it-works/06-why-it-looks-wrong-on-intel.md#relights-workaround-for-intels-driver). The
+graphics fix stays off by default on Intel Arc until the workaround has been seen to work on a real PC.
 
 What to do:
 
-- **On Intel Arc:** install as usual; Relight leaves the graphics fix off and says so. To try it anyway,
-  for example after an Intel driver update: `.\relight install --graphics-fix on`, and back with
-  `--graphics-fix auto` if the game closes a few seconds after start.
+- **On Intel Arc:** install as usual; Relight leaves the graphics fix off and says so. To try the fix with
+  the workaround: `.\relight install --graphics-fix on`, start the game, play a little, close it, then
+  `.\relight verify`. The line "Last game start" should say "Intel driver workaround in: N program(s)
+  handed over terminated", with N above 0. If it says the workaround is not in, it gives the reason: go back
+  with `.\relight install --graphics-fix auto` and send a report. `relight doctor`'s "Graphics card" check
+  warns while the fix is on with Intel Arc graphics, until a start shows the workaround in and a good end.
+- **If the game closes a few seconds after start** with the fix on: run `.\relight report`, then
+  `.\relight install --graphics-fix auto` turns the fix off again.
 - **After a crash, run `.\relight report` before starting the game again**, and send the report. Since
   1.0.0-rc.7 the report keeps one more log, Windows' own crash reports and the game's graphics settings,
   and `relight verify` checks Windows' crash record against the last start.
 
-Both fixes still need the PC test of 1.0.0-rc.7; this page will say how it went. Nothing has been tried on
-other graphics chips yet. Relight does not change driver settings. Not tried with Relight.
+The fix for the first crash (1.0.0-rc.7) and the workaround for the second (1.0.0-rc.8) still need the PC
+test; this page will say how it went. Nothing has been tried on other graphics chips yet. Relight does not change driver settings. Not tried with Relight.
 
 ## Saving
 
@@ -160,8 +179,10 @@ graphics driver or, if it began with a driver update, go back to the previous on
 game without Relight's graphics fix (`relight install --graphics-fix off`) to see whether it is
 involved, and send a report. An `atioglxx.dll` in the game folder itself is an old fix for ATI
 cards, not the driver: `relight doctor` names it (check `other-files`).
-On Intel Arc graphics, Intel's current OpenGL driver crashes with Relight's graphics fix, so Relight
-leaves it off there: [see above](#the-game-crashes-with-relights-changes-applied-intel-arc).
+On Intel Arc graphics, Intel's current OpenGL driver crashed with Relight's graphics fix, because it reads
+each shader program past its end. Relight leaves the fix off there by default; since 1.0.0-rc.8
+`--graphics-fix on` brings it with a workaround, not yet tried on a real PC:
+[see above](#the-game-crashes-with-relights-changes-applied-intel-arc).
 
 ### AMD: switching off `Frame Buffer`
 
@@ -180,7 +201,9 @@ Radeon card:
 - The graphics fix stays on for AMD: `--graphics-fix auto` switches it off only when Intel Arc is the
   only graphics. If the processor also has Intel Arc graphics built in, the fix stays on for the
   Radeon, and install and `relight doctor`'s "Graphics card" check say so; if the game should run on
-  the Intel Arc instead and close a few seconds after start, `--graphics-fix off`.
+  the Intel Arc instead and close a few seconds after start, `--graphics-fix off`. Relight's workaround
+  for Intel's driver ([above](#the-game-crashes-with-relights-changes-applied-intel-arc)) is in on AMD too;
+  a driver that follows the OpenGL specification never reads the byte it adds.
 - If the game crashes or looks broken, try `Frame Buffer=0` first (above), then
   `.\relight install --graphics-fix off`. After a crash, run `.\relight report` before the next
   start.

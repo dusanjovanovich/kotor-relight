@@ -12,7 +12,8 @@ Relight's changes applied crashed**: with widescreen (3840x2160, 1920x1200, and 
 The crash dumps showed two causes: the 3-4 s crashes were Intel's driver crashing inside the graphics fix
 (chapter 6), and with the graphics fix off the game ran at 1920x1200; the 1 s crashes were Relight's own bug,
 the crash guards written while Steam was still unpacking the code (chapter 3). Neither was widescreen. Fixes
-for both are in 1.0.0-rc.7, waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). What the game's own files hold for fonts, menus and movies was read
+for both are in 1.0.0-rc.7 (for the driver crash: the graphics fix off by default on Intel Arc), and
+1.0.0-rc.8 adds a workaround for the driver crash's cause, so the fix can be switched on there; all waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). What the game's own files hold for fonts, menus and movies was read
 on that PC too and is marked "seen in the real game's files, 2026-12-13".
 
 Relight has two screen shapes as equal, first-class targets: **16:9** (1920x1080 and 3840x2160) and

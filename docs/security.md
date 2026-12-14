@@ -85,14 +85,18 @@ goes public.
   who can log in as the user; they are treated as input, not as truth.
 - **The third-party `.asi`.** Synchro's graphics fix is not built from source here. It ships
   exactly as released upstream and is trusted only because its SHA-256 matches the pin
-  (`third_party/k1dc/MANIFEST.json`, compiled into the loader).
+  (`third_party/k1dc/MANIFEST.json`, compiled into the loader). Since 1.0.0-rc.8 the loader reads the
+  loaded fix's headers and import table in memory to find one slot; every offset is checked against
+  the image's size first (`rl_image_size`, `rl_find_import`).
 
 ### Out of scope
 
 - The game itself, its bugs and its own handling of files.
 - Steam, its client, its network use and its copy protection.
 - The internals of Synchro's graphics fix: Relight pins and loads it, and reports what it logs,
-  but does not review or control what it does inside the game.
+  but does not review or control what it does inside the game. One exception since 1.0.0-rc.8: the
+  loader sees the names the fix looks up through `GetProcAddress` and changes the answer for two of
+  them ([safety.md, rule 7a](safety.md#7a-one-import-slot-of-the-graphics-fix-changed-in-memory)).
 - A compromised Windows account. Anyone who can run code as the user can already change the
   game, the saves and Relight's files; Relight does not try to defend against that.
 
@@ -132,6 +136,10 @@ each group only if every byte it replaces is the one expected:
 - with the experimental interface scaler on: hooks in three of the game's functions, the numbers
   it uses to lay out its menus, and a guard in its line-breaker
   ([ADR 0014](adr/0014-interface-first-wave.md));
+- with the graphics fix on: one import slot of the fix itself (Windows' `GetProcAddress`) points at
+  Relight's code, so that the fix's fragment programs reach the graphics driver with a zero byte at
+  the end; the fix's file is not changed (the workaround for Intel's driver, new in 1.0.0-rc.8, not
+  yet tried on a real PC, [ADR 0017](adr/0017-wrapping-one-call-of-the-graphics-fix.md));
 - with the experimental save fix on: a call to Relight's code at one place in the game's save
   routine. It is off by default and can damage saves if it is wrong for this game
   ([ADR 0016](adr/0016-fixes-from-kmrp-research.md), [safety.md](safety.md)).
@@ -256,6 +264,7 @@ For reviewers who want to read the real code rather than this page:
 | Redaction in reports | `Redactor` in `src/Relight.Core/Reports/ReportBuilder.cs`, `ReportWriter` | `RemovalTests.Names_are_taken_out_of_a_report` |
 | No network | `eng/banned/BannedSymbols.Network.txt` (a build error) | `ArchitectureTests.No_shipped_assembly_references_networking` |
 | Graphics fix pinned | `Payload` (`src/Relight.Infrastructure`), `native/loader/k1dc_pin.h`, `load_graphics_fix` in `native/loader/loader.c` | `FileFormatTests.The_pin_compiled_into_the_loader_is_the_manifest_fingerprint_of_the_bundled_file` |
+| Workaround for Intel's driver: one slot of the fix, written once and read back; every other name unchanged | `native/loader/glwrap.c`, `wrap_graphics_fix` in `native/loader/k1dc.c` | the simulated end-to-end in `native/tests/host_tests.c`; scenarios in `eng/loader-run.ps1` |
 | Patches all or none, after original-byte checks | `group_is_stock` and `apply_group` in `native/loader/apply.c` | `native/tests/host_tests.c` |
 | Start gate (widescreen only if the loader got in first) | `native/loader/gate.c` | scenarios in `eng/loader-run.ps1` |
 | Crash guard (a start that died switches Relight off) | `rl_guard` in `native/loader/guard.c` | `test_guard*` in `native/tests/host_tests.c`, `native/fuzz/fuzz_guard.c` |

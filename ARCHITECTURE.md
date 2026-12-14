@@ -15,7 +15,7 @@ Two things that ship together:
    installs, verifies and removes the mod.
 2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
    small loader, `native/loader`, built as `binkw32.dll` (about 39 KB). It forwards the game's
-   video calls, loads the pinned graphics fix, and applies the crash guards, widescreen, the
+   video calls, loads the pinned graphics fix (with a workaround for Intel's OpenGL driver), and applies the crash guards, widescreen, the
    experimental interface scaler (with its line-breaker guard) and the experimental save fix.
 
 The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
@@ -118,6 +118,8 @@ then, each time the game starts:
         │            (a few of the game's Windows import slots point at our wrappers)
         └─ one thread: open the log (none: release the gate, apply nothing)
                        ──► crash guard ──► check the game ──► load the pinned fix
+                           ──► point the fix's GetProcAddress slot at ours (its fragment
+                               programs then reach the driver with a zero byte at the end)
                        ──► wait: the game's first own call is held at the gate
                            (or, without a gate, until Steam has unwrapped the code)
                        ──► patch groups, each all or none: crash guards, widescreen,
@@ -139,8 +141,9 @@ then, each time the game starts:
 | `apply.c` | Checking and writing a patch group, all or none |
 | `interface.c` | Switching the interface scaler on (the line-breaker guard first, then the enlarged text); writing its notes to the log |
 | `save.c` | Switching the save fix on; the evidence it logs once; the call into the game's `free`; flushing its counts |
+| `k1dc.c` | The workaround for Intel's OpenGL driver, Windows side: writing the graphics fix's `GetProcAddress` slot after loading it; flushing the counts |
 | `diag.c` | Only in the separate diagnostic build |
-| `patches.c`, `ui.c`, `savefix.c`, `cfg.c`, `guard.c`, `imports.c`, `sha256.c`, `crt.c` | The portable parts: the patch groups as data (the crash guards, `uiwrap` and `savefix` among them), what the game calls, the save fix's decisions, the settings file and the ini size, the crash guard's rule, import lookup, fingerprinting, two compiler helpers. Unit-tested on the build machine |
+| `patches.c`, `ui.c`, `savefix.c`, `glwrap.c`, `cfg.c`, `guard.c`, `imports.c`, `sha256.c`, `crt.c` | The portable parts: the patch groups as data (the crash guards, `uiwrap` and `savefix` among them), what the game calls, the save fix's decisions, the wrappers of the workaround for Intel's driver, the settings file and the ini size, the crash guard's rule, import lookup and image size, fingerprinting, two compiler helpers. Unit-tested on the build machine (`glwrap.c` also in a simulated end-to-end run against a fake driver) |
 
 The loader that ships is the one recorded in `native/LOADER.lock` (its SHA-256 and the LLVM
 version that produces it). A loader change needs `pwsh eng/native.ps1 -UpdateLock` and a reason

@@ -110,6 +110,10 @@ wrappers, leftovers of an on-disk widescreen patch), Flawless Widescreen running
 library, Windows compatibility mode, Windows' Fault Tolerant Heap, the settings file, the folder
 location, Windows' VirtualStore, the screen, the graphics card (Intel Arc and the graphics fix), Relight's own state, and the last game start.
 
+"Graphics card" names the graphics adapters and warns while the graphics fix is on with Intel Arc
+graphics. Since 1.0.0-rc.8 it passes once a start has shown Relight's workaround for Intel's driver
+in and ended well ([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+
 "Fault Tolerant Heap" warns when Windows has switched its Fault Tolerant Heap on for the game,
 which it does by itself after the game has crashed a few times. The game runs with it, but it
 quietly works around some memory faults, so the save fix's observe run cannot be judged while
@@ -172,11 +176,14 @@ it is set up unless you name it.
 
 Every part follows one rule: **named = set it; not named = keep what is set up** (for a first
 install: graphics fix and crash guards on, everything else off; on Intel Arc graphics the graphics fix
-starts off, because Intel's current OpenGL driver crashes with it, see
+starts off, because Intel's current OpenGL driver crashed with it on the one PC tried. Since
+1.0.0-rc.8, `--graphics-fix on` there brings the fix with Relight's workaround for that driver, not
+yet tried on a real PC, see
 [known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 ```
 .\relight install --graphics-fix off      Synchro's graphics fix off (on switches it back)
+.\relight install --graphics-fix on       on, also on Intel Arc (with the workaround for Intel's driver)
 .\relight install --graphics-fix auto     on, but off where Intel Arc is the only graphics (first install)
 .\relight install --crash-fixes off       the four crash guards off
 ```
@@ -286,7 +293,10 @@ Start the game from Steam as always. Afterwards:
 ```
 
 "The install is whole." is the good ending. The line "Last game start" says what the loader
-reported: graphics fix loaded, crash guards applied, and what the fix itself logged.
+reported: graphics fix loaded, crash guards applied, and what the fix itself logged. With the
+graphics fix on it also says "Intel driver workaround in: N program(s) handed over terminated"
+(since 1.0.0-rc.8), or why the workaround is not in; on Intel Arc that line matters
+([known issues](known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 Or let Relight start the game and check afterwards:
 
@@ -367,7 +377,7 @@ log's start and its `exit` (the loader writes the times since version 6), "Last 
 | `--no-input` | install, uninstall, restore, run | Never ask; refuse instead |
 | `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d`, `m` and `diag` and the names `minimal` and `diagnostic` are understood too |
 | `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
-| `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, but off where Intel Arc is the only graphics); not given = keep what is set up |
+| `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, but off where Intel Arc is the only graphics; `on` there: with Relight's workaround for Intel's driver, new in 1.0.0-rc.8, not yet tried on a real PC); not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
 | `--resolution`, `--ui-scale`, `--save-fix` | install (`--resolution` also run) | See above |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
