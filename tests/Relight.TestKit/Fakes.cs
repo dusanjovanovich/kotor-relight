@@ -304,6 +304,23 @@ public sealed class Rig
     public ChangeResult Install(InstallOptions? options = null, string? gameDir = null) =>
         Engine.Install(Planner.Plan(Inspector.Inspect(gameDir), options ?? new InstallOptions(), "0.0.0-test"));
 
+    /// <summary>
+    /// An install as 1.0.0-rc.8 made it with '--ui-scale auto' (interface scaling, retired since 1.0.0-rc.9): widescreen,
+    /// with the scaler's ui, uifonts and uirows in relight.cfg and no hud line, recorded as Relight's own file. For the
+    /// tests of the dormant scaler code, and of an install over such an earlier one.
+    /// </summary>
+    public ChangeResult InstallWithRetiredScaling(InstallOptions? options = null)
+    {
+        var plan = Planner.Plan(Inspector.Inspect(null), options ?? new InstallOptions(Resolution: ResolutionChoice.Native), "0.0.0-test");
+        var text = System.Text.Encoding.ASCII.GetString(plan.Content[GameFiles.Config]).Replace("hud=1\r\n", string.Empty, StringComparison.Ordinal).Replace("hud=0\r\n", string.Empty, StringComparison.Ordinal);
+        var size = LoaderConfig.Parse(text).Wide ?? throw new InvalidOperationException("Interface scaling needs widescreen.");
+        var at = text.IndexOf("height=", StringComparison.Ordinal);
+        at = text.IndexOf('\n', at) + 1;
+        var bytes = System.Text.Encoding.ASCII.GetBytes(text[..at] + $"ui={size.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n" + text[at..]);
+        var journal = plan.Journal! with { Ops = [.. plan.Journal!.Ops.Select(o => o.Kind == OpKind.File && o.Target == GameFiles.Config ? o with { After = GameFiles.Fingerprint(bytes) } : o)] };
+        return Engine.Install(plan with { Journal = journal, Content = new Dictionary<string, byte[]>(plan.Content) { [GameFiles.Config] = bytes } });
+    }
+
     /// <summary>Uninstalls from the journal.</summary>
     public ChangeResult Uninstall(bool restoreSettingsFile = false, string? gameDir = null) =>
         Engine.Remove(Journals.Read(Inspector.Inspect(gameDir).Location.Path!)!, restoreSettingsFile);

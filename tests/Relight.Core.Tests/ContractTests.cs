@@ -257,14 +257,25 @@ public class ContractTests
         {
             foreach (var size in ScreenSize.Allowed.Cast<ScreenSize?>().Prepend(null))
             {
-                foreach (var scaled in new[] { false, true })
+                foreach (var hud in new[] { false, true })
                 {
-                    var read = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, scaled));
+                    var read = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, hud: hud));
 
                     Assert.True(read.Sound);
                     Assert.True(read.Enabled);
                     Assert.Equal((graphics, crash, size), (read.GraphicsFix, read.CrashFixes, read.Wide));
-                    Assert.Equal(size is not null && scaled ? size.InterfaceScale : 0, read.InterfaceScale);
+                    Assert.Equal(size is not null && hud, read.Hud);  // no hud line without widescreen
+                    Assert.Equal(0, read.InterfaceScale);
+                }
+
+                // The scaler's settings (dormant: install no longer writes them) are read as the contract says, and
+                // reported as ignored: the loader does nothing with them since 1.0.0-rc.9.
+                var scaled = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, scaleInterface: true));
+                Assert.Equal(size?.InterfaceScale ?? 0, scaled.InterfaceScale);
+                Assert.Equal(size is null || size.InterfaceScale == 0, scaled.Sound);
+                if (!scaled.Sound)
+                {
+                    Assert.Equal([$"ui={size!.InterfaceScale}: interface scaling is retired in 1.0; the loader ignores it"], scaled.Ignored);
                 }
             }
         }

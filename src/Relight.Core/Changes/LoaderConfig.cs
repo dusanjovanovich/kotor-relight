@@ -14,7 +14,8 @@ namespace Relight.Core.Changes;
 /// <param name="GraphicsFix">Load the graphics fix.</param>
 /// <param name="CrashFixes">Apply the crash guards.</param>
 /// <param name="Wide">The widescreen size in effect, or null.</param>
-/// <param name="InterfaceScale">The interface scale in effect (2 or 4), or 0.</param>
+/// <param name="InterfaceScale">The interface scale the file asks for and the contract reads (2 or 4), or 0. Dormant: the loader
+/// ignores it since interface scaling was retired (<see cref="GameFiles.InterfaceScalingRetired"/>).</param>
 /// <param name="Ignored">What the file asks for and the loader will not do, in words.</param>
 /// <param name="Unknown">Lines that are not settings the loader knows.</param>
 public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixes, ScreenSize? Wide, int InterfaceScale, IReadOnlyList<string> Ignored, IReadOnlyList<string> Unknown)
@@ -28,16 +29,19 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     /// <summary>The save fix: 0 off, 1 frees the forgotten buffer, 2 only observes (docs/adr/0016).</summary>
     public int SaveFix { get; init; }
 
+    /// <summary>Pin the game's HUD to the screen's edges (hud=1, exactly "1"); the loader does so only with widescreen in.</summary>
+    public bool Hud { get; init; }
+
     /// <summary>
     /// The settings the file gives a value for (a known key followed by '='), whatever the value. A setting it
     /// does not mention takes the loader's default; `install` repairs only those (finding H-C5).
     /// </summary>
     public IReadOnlySet<string> Present { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
-    /// <summary>The effective values in the form the contract files use (tests/contract/cfg/*.expect).</summary>
-    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} ui={InterfaceScale} uifonts={(Fonts ? 1 : 0)} uirows={(Rows ? 1 : 0)} savefix={SaveFix}");
+    /// <summary>The effective values in the form the contract files use (tests/contract/cfg/*.expect); hud is last (loader 8).</summary>
+    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} ui={InterfaceScale} uifonts={(Fonts ? 1 : 0)} uirows={(Rows ? 1 : 0)} savefix={SaveFix} hud={(Hud ? 1 : 0)}");
 
-    private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "uifonts", "uirows"];
+    private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "uifonts", "uirows", "hud"];
     private static readonly string[] Numbers = ["width", "height", "ui", "savefix"];
 
     /// <summary>How much of the file the loader reads.</summary>
@@ -49,7 +53,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     /// <summary>What the loader will do, as the plan and status word it.</summary>
     public string Describe() =>
         !Enabled ? "switched off (enabled is not 1)"
-        : $"graphics fix {(GraphicsFix ? "on" : "off")}, crash fixes {(CrashFixes ? "on" : "off")}, widescreen {Wide?.ToString() ?? "off"}, interface {(InterfaceScale == 0 ? "original size" : "x" + InterfaceScale.ToString(CultureInfo.InvariantCulture))}{SaveFix switch { 1 => ", save fix ON", 2 => ", save fix observing", _ => string.Empty }}";
+        : $"graphics fix {(GraphicsFix ? "on" : "off")}, crash fixes {(CrashFixes ? "on" : "off")}, widescreen {Wide?.ToString() ?? "off"}{(Wide is null ? string.Empty : Hud ? ", HUD pinned to the screen edges" : ", HUD original layout")}{SaveFix switch { 1 => ", save fix ON", 2 => ", save fix observing", _ => string.Empty }}";
 
     /// <summary>
     /// A line of the file as the user is shown it: printable ASCII only (anything else, an escape character
@@ -136,14 +140,21 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             wide = null;
         }
 
-        var scale = number.GetValueOrDefault("ui");
-        if (scale != 0 && (wide is null || scale != wide.InterfaceScale))
+        var asked = number.GetValueOrDefault("ui");
+        var scale = asked;
+        var fits = scale == 0 || (wide is not null && scale == wide.InterfaceScale);
+        if (asked != 0 && GameFiles.InterfaceScalingRetired)
+        {
+            // Read as the contract reads it, but the loader does nothing with it since 1.0.0-rc.9 (ADR 0018).
+            ignored.Add($"ui={asked}: interface scaling is retired in 1.0; the loader ignores it");
+        }
+        else if (!fits)
         {
             ignored.Add(wide is null ? $"ui={scale} needs a widescreen size: the interface keeps its original size" : wide.InterfaceScale == 0 ? $"ui={scale} does not go with {wide} (no interface scale fits that size): the interface keeps its original size" : $"ui={scale} does not go with {wide} (that size takes ui={wide.InterfaceScale}): the interface keeps its original size");
-            scale = 0;
         }
 
-        if (scale == 0 && (On("uifonts") || On("uirows")))
+        scale = fits ? scale : 0;
+        if ((GameFiles.InterfaceScalingRetired ? asked : scale) == 0 && (On("uifonts") || On("uirows")))
         {
             ignored.Add("uifonts and uirows do nothing without ui");
         }
@@ -156,6 +167,6 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         }
 
         var present = new HashSet<string>(on.Keys.Concat(number.Keys), StringComparer.Ordinal);
-        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown) { Fonts = scale != 0 && On("uifonts"), Rows = scale != 0 && On("uirows"), SaveFix = saveFix, Present = present };
+        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown) { Fonts = scale != 0 && On("uifonts"), Rows = scale != 0 && On("uirows"), SaveFix = saveFix, Hud = On("hud"), Present = present };
     }
 }

@@ -138,9 +138,10 @@ public sealed class LifecycleTests : IDisposable
         // Change options in two steps, as a user would.
         Assert.Equal(0, (await Run("install", "--yes", "--resolution", "1920x1200", "--crash-fixes", "off")).Exit);
         Assert.Equal(FakeGame.Ini.Replace("Width=1280", "Width=1920", StringComparison.Ordinal).Replace("Height=960", "Height=1200", StringComparison.Ordinal), await File.ReadAllTextAsync(Path.Combine(game, "swkotor.ini"), TestContext.Current.CancellationToken));
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken));
-        Assert.Equal(0, (await Run("install", "--yes", "--ui-scale", "auto")).Exit);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal(2, (await Run("install", "--yes", "--ui-scale", "auto")).Exit);   // retired in 1.0 (M5h)
+        Assert.Equal(0, (await Run("install", "--yes", "--hud", "original")).Exit);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken));
 
         // The game is started (the loader would write its log), then Steam's file check puts its own file back.
         await File.WriteAllTextAsync(Path.Combine(game, "relight", "relight.log"), "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix off\r\nwide applied 1920x1200\r\ndone\r\nhealthy\r\n\r\nexit\r\n", TestContext.Current.CancellationToken);
@@ -149,7 +150,7 @@ public sealed class LifecycleTests : IDisposable
         Assert.Equal(1, (await Run("verify")).Exit);
         Assert.Equal(0, (await Run("install", "--yes")).Exit);              // repair
         Assert.Equal("Installed", await Status());
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken)); // the repair kept the choices
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken)); // the repair kept the choices
 
         // A report on the way: it changes nothing in the game folder.
         var installed = Tree();

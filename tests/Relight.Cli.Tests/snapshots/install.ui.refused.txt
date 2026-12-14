@@ -1,6 +1,0 @@
-REFUSED
-  [FAIL] Enlarging the interface needs widescreen: add --resolution native (or a size).
-
-Nothing was changed.
-
---- exit 3

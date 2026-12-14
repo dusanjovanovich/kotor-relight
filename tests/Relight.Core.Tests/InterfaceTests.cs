@@ -6,7 +6,11 @@ using Relight.TestKit;
 
 namespace Relight.Core.Tests;
 
-/// <summary>Milestone M4, first wave: the --ui-scale option and what the loader reports about it.</summary>
+/// <summary>
+/// Milestone M4, first wave: the --ui-scale option and what the loader reports about it. Interface scaling is retired
+/// for 1.0 (1.0.0-rc.9, ADR 0018): '--ui-scale auto' is refused and install removes the scaler's settings. The scaler's
+/// log lines are still read (dormant code, kept for a later interface-scaling milestone), so their tests stay.
+/// </summary>
 public class InterfaceTests
 {
     private static InstallOptions Scaled => new(Resolution: ResolutionChoice.Native, Interface: InterfaceChoice.Auto);
@@ -20,88 +24,93 @@ public class InterfaceTests
     }
 
     [Fact]
-    public void Scaling_is_written_for_the_loader_with_the_whole_number_that_goes_with_the_size()
+    public void Ui_scale_auto_is_refused_as_retired_and_install_never_writes_the_scalers_settings()
     {
         var laptop = FakeGame.Create();
         var before = laptop.Snapshot();
         var rig = laptop.Rig();
 
-        Assert.Equal(ChangeOutcome.Done, rig.Install(Scaled).Outcome);
+        Assert.Equal([GameFiles.UiScaleRetired], Plan(laptop, Scaled).Refusals);
+        Assert.Equal([GameFiles.UiScaleRetired], Plan(laptop, new InstallOptions(Interface: InterfaceChoice.Auto)).Refusals);
+        Assert.Equal(laptop.Snapshot(), before);
 
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", Cfg(laptop));
-        Assert.Equal(2, rig.Inspector.Inspect(null).Relight.InterfaceScale);
-        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
-        Assert.Equal(before, laptop.Snapshot());
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native, Interface: InterfaceChoice.Off)).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", Cfg(laptop));
+        Assert.Equal(0, rig.Inspector.Inspect(null).Relight.InterfaceScale);
 
         var monitor = FakeGame.Create();
         monitor.Display.Connect(new DisplayMode(3840, 2160, 32, 60));
-        monitor.Rig().Install(Scaled);
-        Assert.Contains("ui=4\r\n", Cfg(monitor), StringComparison.Ordinal);
-        Assert.Equal(4, new ScreenSize(3840, 2160).InterfaceScale);
+        Assert.Equal(ChangeOutcome.Done, monitor.Rig().Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);
+        Assert.DoesNotContain("ui", Cfg(monitor), StringComparison.Ordinal);
+        Assert.Equal(4, new ScreenSize(3840, 2160).InterfaceScale);   // dormant: what a later scaler would use
         Assert.Equal(2, new ScreenSize(1920, 1080).InterfaceScale);
     }
 
     [Fact]
-    public void Scaling_needs_widescreen_and_goes_when_widescreen_goes()
-    {
-        var game = FakeGame.Create();
-        Assert.Contains(Plan(game, new InstallOptions(Interface: InterfaceChoice.Auto)).Refusals, r => r.Contains("needs widescreen", StringComparison.Ordinal));
-
-        var rig = game.Rig();
-        rig.Install(Scaled);
-        var off = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Off), "t");
-        Assert.Empty(off.Refusals);
-        Assert.Contains(off.Notes, n => n.Contains("original size too", StringComparison.Ordinal));
-        rig.Engine.Install(off);
-        Assert.DoesNotContain("ui=", Cfg(game), StringComparison.Ordinal);
-        Assert.Equal(0, rig.Inspector.Inspect(null).Relight.InterfaceScale);
-    }
-
-    [Fact]
-    public void A_repair_keeps_the_choice_and_off_removes_only_the_scaling()
+    public void A_plain_install_over_an_install_with_the_scaler_removes_it_with_a_note()
     {
         var game = FakeGame.Create();
         var rig = game.Rig();
-        rig.Install(Scaled);
-        var installed = game.Snapshot();
+        Assert.Equal(ChangeOutcome.Done, rig.InstallWithRetiredScaling().Outcome);
+        Assert.Contains("ui=2\r\nuifonts=1\r\nuirows=1\r\n", Cfg(game), StringComparison.Ordinal);
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.Equal(0, state.Relight.InterfaceScale);
+        Assert.Contains(state.Relight.Notes, n => n == "relight\\relight.cfg still has the interface scaler's settings (ui, uifonts, uirows). Interface scaling is retired in 1.0 and the loader ignores them; 'relight install' removes them.");
 
-        game.SteamVerify();
-        rig.Install();                              // nothing said: keep
-        Assert.Equal(installed, game.Snapshot());
+        var plan = rig.Planner.Plan(state, new InstallOptions(), "t");
+
+        Assert.False(plan.NothingToDo);
+        Assert.Contains(plan.Notes, n => n == "Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels vanished): this install removes ui, uifonts, uirows from relight\\relight.cfg.");
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", Cfg(game));
+        Assert.DoesNotContain(rig.Inspector.Inspect(null).Relight.Notes, n => n.Contains("interface scaler", StringComparison.Ordinal));
         Assert.True(Plan(game, new InstallOptions()).NothingToDo);
-
-        rig.Install(new InstallOptions(Interface: InterfaceChoice.Off));
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", Cfg(game));
-        Assert.Equal("1920x1200", rig.Inspector.Inspect(null).Relight.Wide);
     }
 
     [Fact]
-    public void The_plan_says_plainly_what_the_first_version_does_not_cover()
+    public void Ui_scale_off_and_widescreen_off_remove_the_scalers_settings_too()
     {
-        var plan = Plan(FakeGame.Create(), Scaled);
+        var off = FakeGame.Create();
+        off.Rig().InstallWithRetiredScaling();
+        Assert.Equal(ChangeOutcome.Done, off.Rig().Install(new InstallOptions(Interface: InterfaceChoice.Off)).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", Cfg(off));
+        Assert.Equal("1920x1200", off.Rig().Inspector.Inspect(null).Relight.Wide);
 
-        Assert.Contains(plan.Notes, n => n.Contains("EXPERIMENTAL", StringComparison.Ordinal) && n.Contains("HUD", StringComparison.Ordinal) && n.Contains("--ui-scale off", StringComparison.Ordinal));
-        Assert.DoesNotContain(plan.Notes, n => n.Contains("small and centred", StringComparison.Ordinal));
-        Assert.Contains(plan.Steps, s => s.Text.Contains("interface x2", StringComparison.Ordinal));
+        var narrow = FakeGame.Create();
+        narrow.Rig().InstallWithRetiredScaling();
+        Assert.Equal(ChangeOutcome.Done, narrow.Rig().Install(new InstallOptions(Resolution: ResolutionChoice.Off)).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Cfg(narrow));
     }
 
     [Fact]
-    public void A_crash_at_any_moment_of_switching_the_scaling_on_or_off_can_still_be_undone_exactly()
+    public void The_plan_no_longer_offers_interface_scaling()
     {
-        foreach (var (first, second) in new[] { (new InstallOptions(Resolution: ResolutionChoice.Native), Scaled), (Scaled, new InstallOptions(Interface: InterfaceChoice.Off)), (Scaled, new InstallOptions(Resolution: ResolutionChoice.Off)) })
+        var plan = Plan(FakeGame.Create(), new InstallOptions(Resolution: ResolutionChoice.Native));
+
+        Assert.DoesNotContain(plan.Notes, n => n.Contains("--ui-scale", StringComparison.Ordinal) || n.Contains("EXPERIMENTAL", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n == "The game's menus keep their original pixel size: at 1920x1200 they are small and centred.");
+        Assert.DoesNotContain(plan.Steps, s => s.Text.Contains("interface", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_crash_at_any_moment_of_removing_the_scalers_settings_can_still_be_undone_exactly()
+    {
+        foreach (var second in new[] { new InstallOptions(), new InstallOptions(Interface: InterfaceChoice.Off), new InstallOptions(Resolution: ResolutionChoice.Off) })
         {
             var count = 0;
             var probe = FakeGame.Create().Rig();
-            probe.Install(first);
+            probe.InstallWithRetiredScaling();
             probe.Engine.Checkpoint = _ => count++;
             probe.Install(second);
+            Assert.True(count > 0);
 
             for (var crashAt = 0; crashAt < count; crashAt++)
             {
                 var game = FakeGame.Create();
                 var before = game.Snapshot();
                 var rig = game.Rig();
-                rig.Install(first);
+                rig.InstallWithRetiredScaling();
                 var seen = 0;
                 rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
                 var crash = Assert.Throws<SimulatedCrash>(() => rig.Install(second));
@@ -126,7 +135,7 @@ public class InterfaceTests
     {
         var game = FakeGame.Create();
         var rig = game.Rig();
-        rig.Install(Scaled);
+        rig.InstallWithRetiredScaling();
         game.Add("relight/relight.log", GoodLog);
         game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
 
@@ -144,12 +153,11 @@ public class InterfaceTests
     [Theory]
     [InlineData("relight-loader 3 strikes=0 ui=off\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\nui skipped: the game did not survive a start with it; off until 'relight install' is run\r\ndone\r\nhealthy\r\n", "switched off because the game did not survive")]
     [InlineData("relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\nui not applied: widescreen is not in\r\ndone\r\nexit\r\n", "ui not applied: widescreen is not in")]
-    [InlineData("relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\ndone\r\nexit\r\n", "was set up but the loader did not report it")]
     public void Trouble_with_the_scaler_is_reported(string log, string says)
     {
         var game = FakeGame.Create();
         var rig = game.Rig();
-        rig.Install(Scaled);
+        rig.InstallWithRetiredScaling();
         game.Add("relight/relight.log", log);
         game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
 
@@ -160,11 +168,26 @@ public class InterfaceTests
     }
 
     [Fact]
-    public void Install_switches_a_scaler_the_crash_guard_turned_off_back_on()
+    public void A_scaler_set_up_but_not_reported_is_no_worry_now_that_it_is_retired()
     {
         var game = FakeGame.Create();
         var rig = game.Rig();
-        rig.Install(Scaled);
+        rig.InstallWithRetiredScaling();
+        game.Add("relight/relight.log", "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\ndone\r\nexit\r\n");
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+
+        var check = LastRun.Check(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.DoesNotContain("interface", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Install_resets_the_crash_guard_that_switched_the_scaler_off_and_removes_the_scaler()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.InstallWithRetiredScaling();
         game.Add("relight/relight.log", "relight-loader 3 strikes=0 ui=off\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nui skipped: x\r\ndone\r\nhealthy\r\n");
 
         var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
@@ -172,6 +195,7 @@ public class InterfaceTests
         Assert.True(plan.ClearGuard);
         rig.Engine.Install(plan);
         Assert.False(game.Files.File.Exists(game.InGame("relight/relight.log")));
+        Assert.DoesNotContain("ui", Cfg(game), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -179,7 +203,7 @@ public class InterfaceTests
     {
         var game = FakeGame.Create();
         var rig = game.Rig();
-        rig.Install(Scaled);
+        rig.InstallWithRetiredScaling();
         var log = new System.Text.StringBuilder("relight-loader 3 strikes=0 ui=on\r\napplying\r\napplying ui\r\nui applied s=2\r\n");
         for (var i = 0; i < 500; i++)
         {
@@ -210,11 +234,12 @@ public class InterfaceTests
         game.Display.Connect(new Relight.Core.Ports.DisplayMode(width, height, 32, 60));
         var rig = game.Rig();
 
-        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Native, Interface: InterfaceChoice.Auto), "t");
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Native), "t");
 
         Assert.Empty(plan.Refusals);
-        Assert.Contains(plan.Notes, n => n.StartsWith($"At {width}x{height} the interface keeps its original size", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n == $"The game's menus keep their original pixel size: at {width}x{height} they are small and centred.");
+        Assert.DoesNotContain(plan.Notes, n => n.StartsWith("At 3840x2160", StringComparison.Ordinal));
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
-        Assert.Equal($"enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth={width}\r\nheight={height}\r\n", game.Files.File.ReadAllText(game.InGame("relight/relight.cfg")));
+        Assert.Equal($"enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth={width}\r\nheight={height}\r\nhud=1\r\n", game.Files.File.ReadAllText(game.InGame("relight/relight.cfg")));
     }
 }

@@ -6,7 +6,8 @@ PLAN
    1 Back up binkw32.dll, swkotor.ini and your saves to Relight's data folder
    2 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,
      unmodified)
-   3 Add relight\relight.cfg  (graphics fix on, crash fixes on, widescreen 1920x1200, interface x2)
+   3 Add relight\relight.cfg  (graphics fix on, crash fixes on, widescreen 1920x1200, HUD original
+     layout)
    4 Add relight\LICENSES.txt
    5 Keep the game's own video library as relight_bink.dll
    6 Set V-Sync=1 in swkotor.ini  (already so)
@@ -17,10 +18,9 @@ PLAN
   11 Replace binkw32.dll with Relight's loader (last, in one step)
 
 GOOD TO KNOW
-  - Interface x2 is EXPERIMENTAL. The game's full-screen menus are enlarged; the main menu, the
-    in-game HUD, popups, tooltips and dialogue are not and will look mismatched (large text in small
-    boxes). Do not change the screen size in the game's own options while it is on. 'relight install
-    --ui-scale off' switches it back.
+  - The game's menus keep their original pixel size: at 1920x1200 they are small and centred.
+  - The game's HUD keeps its own layout: at 1920x1200 it sits in the top-left corner. '--hud pinned'
+    pins it to the screen's edges.
 
 The game's exe is not touched. 'relight uninstall' undoes every step.
 

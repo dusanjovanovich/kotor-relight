@@ -11,7 +11,7 @@ RELIGHT
   State                [ok] Installed.
   Widescreen           1920x1200
   Save fix             off
-  Interface            original size
+  HUD                  pinned to the screen edges
   Last game start      [ok] Graphics fix loaded; crash guards applied; widescreen 1920x1200 in
                        place; the fix reports: hooks installed=28/28 waited=0.345, accepted by the
                        game.

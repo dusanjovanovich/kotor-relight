@@ -215,7 +215,7 @@ internal static class StatusView
                 2 => "observing (changes nothing)",
                 _ => "off",
             });
-            relight.AddRow(screen.Muted("Interface"), info.InterfaceScale == 0 ? "original size" : Markup.Escape($"x{info.InterfaceScale} (experimental: full-screen menus only)"));
+            relight.AddRow(screen.Muted("HUD"), info.Wide is null ? "the game's own layout (no widescreen)" : info.Hud ? "pinned to the screen edges" : "the game's own layout (top-left at widescreen)");
         }
 
         foreach (var problem in info.Problems)

@@ -403,7 +403,7 @@ public class BehaviourTests
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--yes"])).ExitCode);
         Assert.Equal(Wide(1920, 1200), await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken));
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);                               // keeps it
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920X1080", "--yes"])).ExitCode);   // another size
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "OFF", "--yes"])).ExitCode);
         Assert.Equal(FakeGame.Ini, await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken));
@@ -428,26 +428,126 @@ public class BehaviourTests
     }
 
     [Fact]
-    public async Task Ui_scale_option_is_checked_and_round_trips()
+    public async Task Ui_scale_auto_is_refused_as_retired_and_off_is_accepted()
     {
+        // M5h: interface scaling is retired for 1.0. The option stays: 'auto' is a usage error with the 4K advice.
         var game = FakeGame.Create();
         var before = game.Snapshot();
 
         Assert.Equal(2, (await CliRunner.Run(game, ["install", "--ui-scale", "3", "--yes"])).ExitCode);
-        Assert.Equal(3, (await CliRunner.Run(game, ["install", "--ui-scale", "auto", "--yes"])).ExitCode);   // no widescreen
-        Assert.Equal(before, game.Snapshot());
-
-        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "AUTO", "--yes"])).ExitCode);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
-        using (var json = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        foreach (var args in new[] { new[] { "install", "--ui-scale", "auto", "--yes" }, ["install", "--resolution", "native", "--ui-scale", "AUTO", "--yes"] })
         {
-            Assert.Equal(2, json.RootElement.GetProperty("result").GetProperty("relight").GetProperty("interfaceScale").GetInt32());
+            var refused = await CliRunner.Run(game, args);
+            Assert.Equal(2, refused.ExitCode);
+            Assert.Equal("--ui-scale is retired in 1.0: it enlarged the text but not every screen, so labels vanished. On a 4K screen, 1920x1080 gives the interface the size it has on a 1080p screen (the screen enlarges it 2x).", refused.Error.Trim());
         }
 
-        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--ui-scale", "off", "--yes"])).ExitCode);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal(before, game.Snapshot());
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "off", "--yes"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        using (var json = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            var relight = json.RootElement.GetProperty("result").GetProperty("relight");
+            Assert.Equal(0, relight.GetProperty("interfaceScale").GetInt32());
+            Assert.True(relight.GetProperty("hud").GetBoolean());
+        }
+
         Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
         Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public async Task A_plain_install_over_an_install_with_the_scaler_removes_its_settings_with_a_note()
+    {
+        var game = FakeGame.Create();
+        Assert.Equal(Relight.Core.Changes.ChangeOutcome.Done, game.Rig().InstallWithRetiredScaling().Outcome);
+
+        var install = await CliRunner.Run(game, ["install", "--yes", "--json"]);
+
+        Assert.Equal(0, install.ExitCode);
+        using (var json = JsonDocument.Parse(install.Out))
+        {
+            Assert.Contains(json.RootElement.GetProperty("result").GetProperty("notes").EnumerateArray().Select(n => n.GetString()), n => n == "Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels vanished): this install removes ui, uifonts, uirows from relight\\relight.cfg.");
+        }
+
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Hud_pinned_and_original_are_written_with_widescreen_only()
+    {
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+        var cfg = () => game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, (await CliRunner.Run(game, ["install", "--hud", "edges", "--yes"])).ExitCode);
+        Assert.Equal(3, (await CliRunner.Run(game, ["install", "--hud", "pinned", "--yes"])).ExitCode);   // no widescreen
+        Assert.Equal(before, game.Snapshot());
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", await cfg());
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--hud", "ORIGINAL", "--yes"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n", await cfg());
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);                           // keeps it
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n", await cfg());
+        using (var json = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            Assert.False(json.RootElement.GetProperty("result").GetProperty("relight").GetProperty("hud").GetBoolean());
+        }
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--hud", "pinned", "--yes"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await cfg());
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
+    public async Task A_loader_8_log_with_the_hud_reaches_status_json_and_verify()
+    {
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        const string Head = "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1080\r\nsavefix off\r\ndone\r\n";
+        game.Add("relight/relight.log", Head + "hud pinned mipc28x6 800x600 to 1920x1080: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\nhealthy\r\n\r\nexit t=95000\r\n");
+
+        using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            var hud = status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("hud");
+            Assert.True(hud.GetProperty("pinned").GetBoolean());
+            Assert.Equal(("mipc28x6", "800x600", "1920x1080"), (hud.GetProperty("layout").GetString(), hud.GetProperty("base").GetString(), hud.GetProperty("screen").GetString()));
+            Assert.Equal((9, 14), (hud.GetProperty("moved").GetInt32(), hud.GetProperty("kept").GetInt32()));
+            Assert.Equal(JsonValueKind.Null, hud.GetProperty("problem").ValueKind);
+            Assert.Equal(["pinned", "layout", "base", "screen", "moved", "kept", "problem"], hud.EnumerateObject().Select(p => p.Name));
+        }
+
+        var lastRun = await Check(game, "verify", "last-run");
+        Assert.Equal("Pass", lastRun.GetProperty("status").GetString());
+        Assert.Contains("HUD pinned to 1920x1080 (9 element(s) moved)", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
+
+        game.Add("relight/relight.log", Head + "hud not pinned: a control refused its new place\r\nhealthy\r\n\r\nexit t=95000\r\n");
+        lastRun = await Check(game, "verify", "last-run");
+        Assert.Equal("Warn", lastRun.GetProperty("status").GetString());
+        Assert.Contains("HUD not pinned: a control refused its new place", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
+
+        game.Add("relight/relight.log", Head.Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal) + "healthy\r\n\r\nexit t=95000\r\n");
+        using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            Assert.Equal(JsonValueKind.Null, status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("hud").ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task Install_at_4k_advises_1920x1080()
+    {
+        var game = FakeGame.Create();
+        game.Display.Connect(new Relight.Core.Ports.DisplayMode(3840, 2160, 32, 60), new Relight.Core.Ports.DisplayMode(1920, 1080, 32, 60));
+
+        var plan = await CliRunner.Run(game, ["install", "--resolution", "native", "--dry-run", "--json"]);
+
+        Assert.Equal(0, plan.ExitCode);
+        using var json = JsonDocument.Parse(plan.Out);
+        Assert.Contains(json.RootElement.GetProperty("result").GetProperty("notes").EnumerateArray().Select(n => n.GetString()), n => n == "At 3840x2160 the game's interface keeps its original pixel size and is small. For the size it has on a 1080p screen, use --resolution 1920x1080: a 4K screen enlarges it exactly 2x (switch on integer scaling in Intel's or AMD's graphics settings for a sharp picture).");
     }
 
     [Fact]
@@ -866,7 +966,7 @@ public class BehaviourTests
 
         Assert.Equal(1, verify.ExitCode);
         Assert.Contains("width=2560 and height=1080 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
-        Assert.Contains("ui=4 needs a widescreen size", verify.Out, StringComparison.Ordinal);
+        Assert.Contains("ui=4: interface scaling is retired in 1.0; the loader ignores it", verify.Out, StringComparison.Ordinal);
         Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
         using (var json = JsonDocument.Parse(verify.Out))
         {
@@ -875,7 +975,7 @@ public class BehaviourTests
         }
 
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode); // repair
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -1074,18 +1174,23 @@ public class BehaviourTests
     }
 
     [Fact]
-    public async Task Graphics_fix_on_installs_on_intel_arc_and_status_verify_and_doctor_show_the_nul_guard()
+    public async Task Graphics_fix_auto_installs_on_intel_arc_and_status_verify_and_doctor_show_the_nul_guard()
     {
-        // M5g: loader 7 hands Intel's OpenGL driver NUL-terminated shader text from the graphics fix (the nul guard),
-        // so '--graphics-fix on' is meant to work on Intel Arc; the default there stays off.
+        // M5g: loader 7 hands Intel's OpenGL driver NUL-terminated shader text from the graphics fix (the nul guard).
+        // M5h: that worked on a real Arc PC, so the default ('auto', a first install) is on there too.
         var game = FakeGame.Create();
         const string Adapter = Relight.Core.Games.GraphicsAdapters.ClassKey + @"\0000";
         game.Registry.Machine[Adapter + "|DriverDesc"] = "Intel(R) Arc(TM) 140V GPU (16GB)";
         game.Registry.Machine[Adapter + "|ProviderName"] = "Intel Corporation";
 
-        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "on"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "off"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Contains("'--graphics-fix auto' switches it on", (await Check(game, "doctor", "graphics-card")).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "auto"])).ExitCode);
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
-        Assert.Equal("Warn", (await Check(game, "doctor", "graphics-card")).GetProperty("status").GetString()); // not started yet
+        var notYet = await Check(game, "doctor", "graphics-card");
+        Assert.Equal("Pass", notYet.GetProperty("status").GetString()); // not started yet: a mild note
+        Assert.Contains("does not show it at work yet", notYet.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
         const string Head = "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\n";
         const string Rest = "gate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n";
@@ -1138,7 +1243,7 @@ public class BehaviourTests
         lastRun = await Check(game, "verify", "last-run");
         Assert.Equal("Warn", lastRun.GetProperty("status").GetString());
         Assert.Contains("the loader did not report its Intel driver workaround", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
-        Assert.Equal("Warn", (await Check(game, "doctor", "graphics-card")).GetProperty("status").GetString());
+        Assert.Equal("Pass", (await Check(game, "doctor", "graphics-card")).GetProperty("status").GetString()); // verify's row has the worry
     }
 
     private const string TimedLog = "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n";

@@ -11,13 +11,14 @@ public class LoaderLogTests
 {
     private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
 
-    private static InstallOptions Scaled => new(Resolution: ResolutionChoice.Native, Interface: InterfaceChoice.Auto);
+    /// <summary>The log of a start after an install that had the interface scaler set up (rc.8, retired since rc.9: dormant).</summary>
+    private static CheckResult AfterScaled(string log) => After(log, scaled: true);
 
-    private static CheckResult After(string log, InstallOptions? options = null, string? cfg = null)
+    private static CheckResult After(string log, InstallOptions? options = null, string? cfg = null, bool scaled = false)
     {
         var game = FakeGame.Create();
         var rig = game.Rig();
-        rig.Install(options);
+        Assert.Equal(ChangeOutcome.Done, (scaled ? rig.InstallWithRetiredScaling() : rig.Install(options)).Outcome);
         if (cfg is not null)
         {
             game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), cfg);
@@ -87,11 +88,11 @@ public class LoaderLogTests
     [InlineData(1)]
     public void A_start_that_died_after_the_scaler_went_in_switches_only_the_scaler_off(int strikes)
     {
-        var check = After($"relight-loader 5 strikes={strikes} ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\napplying ui\r\nui applied s=2\r\ndone\r\n", Scaled);
+        var check = AfterScaled($"relight-loader 5 strikes={strikes} ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\napplying ui\r\nui applied s=2\r\ndone\r\n");
 
         Assert.Equal(CheckStatus.Warn, check.Status);
         Assert.Equal("The last start did not finish after the interface scaler went in. Relight's crash guard has switched the interface scaler off; everything else stays on.", check.Detail);
-        Assert.Equal("The scaler stays off until you run 'relight install', which tries it again. To keep it off for good: 'relight install --ui-scale off'. 'relight report' collects the log.", check.Advice);
+        Assert.Equal("Interface scaling is retired in 1.0: 'relight install' removes it from relight\\relight.cfg. 'relight report' collects the log.", check.Advice);
     }
 
     [Theory]
@@ -137,7 +138,7 @@ public class LoaderLogTests
     [Fact]
     public void The_panel_count_says_when_the_log_stopped_listing_panels()
     {
-        var check = After("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\napplying ui\r\nui applied s=2\r\nuifonts applied\r\npanel 0x1 0,0,640,480 controls=3 scaled\r\nnotes: limit reached, no more panel lines in this log\r\ndone\r\nhealthy\r\nexit\r\n", Scaled);
+        var check = AfterScaled("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\napplying ui\r\nui applied s=2\r\nuifonts applied\r\npanel 0x1 0,0,640,480 controls=3 scaled\r\nnotes: limit reached, no more panel lines in this log\r\ndone\r\nhealthy\r\nexit\r\n");
 
         Assert.Contains("interface x2 with text: 1 menu(s) enlarged, 0 panel(s) left at original size (the log stopped listing panels at its size limit, so there were more)", check.Detail, StringComparison.Ordinal);
     }

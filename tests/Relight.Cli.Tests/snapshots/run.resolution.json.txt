@@ -22,7 +22,7 @@
           "alreadyDone": true
         },
         {
-          "text": "Add relight\\relight.cfg  (graphics fix on, crash fixes on, widescreen off, interface original size)",
+          "text": "Add relight\\relight.cfg  (graphics fix on, crash fixes on, widescreen off)",
           "alreadyDone": false
         },
         {

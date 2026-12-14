@@ -126,13 +126,21 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         var installed = game is null ? null : LastWrite(files.Path.Combine(journals.FolderFor(game), "journal.json"));
         bool Loader(CrashRecord r) => string.Equals(r.Module, GameFiles.Proxy, StringComparison.OrdinalIgnoreCase);
         var over = all.Where(r => r.Blocked && logTime > r.When && (Loader(r) || state.Relight.LastRun.Lines.Contains("k1dc loaded"))).ToList();
-        var recent = all.Except(over).ToList();
+        // A crash from before the last start that ended well is past (M5h): that start ran past half a minute
+        // ("healthy") and did not die, so an older record says nothing about the install as it is now.
+        var goodStart = GoodStartAt(state, logTime);
+        var past = all.Except(over).Where(r => !r.Blocked && goodStart is { } at && r.When < at).ToList();
+        var recent = all.Except(over).Except(past).ToList();
         static string When(CrashRecord record) => record.When.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var earlier = past.Count == 0 ? string.Empty : $" {past.Count} older crash record(s) from before the last good start (the newest on {When(past[0])}, in {Place(past[0], exe)}).";
         if (recent.Count == 0)
         {
-            return new CheckResult(id, title, CheckStatus.Pass, over.Count == 0
+            return new CheckResult(id, title, CheckStatus.Pass, (past.Count > 0
+                ? "Windows has recorded no crash of the game since the last good start." + earlier
+                : over.Count == 0
                 ? "Windows has recorded no crash of the game in the last seven days (as far as its log can be read)."
-                : $"Windows has recorded no crash of the game in the last seven days. On {When(over[0])} it refused to load {over[0].Module}, but {(Loader(over[0]) ? "the loader has started" : "the graphics fix has loaded")} since then, so that is over.");
+                : "Windows has recorded no crash of the game in the last seven days.")
+                + (over.Count == 0 ? string.Empty : $" On {When(over[0])} it refused to load {over[0].Module}, but {(Loader(over[0]) ? "the loader has started" : "the graphics fix has loaded")} since then, so that is over."));
         }
 
         var last = recent[0];
@@ -153,6 +161,25 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
             ? "The save fix is ON and this is the kind of damage a wrong save fix would do. Switch it off now ('relight install --save-fix off'), check your newest saves, and send 'relight report'."
             : "Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; " + (module == GameFiles.Proxy ? "this one is in Relight's loader." : "to compare, 'relight uninstall' and try the same place again.");
         return new CheckResult(id, title, CheckStatus.Warn, detail, advice);
+    }
+
+    /// <summary>
+    /// When the last start that ended well began: its log has "healthy" (it ran past half a minute) and that start did
+    /// not die. The start is the log's last write minus the time on its "exit" line (loader 6 and later), or the log's
+    /// last write when it has no exit yet: a crash during that very start is then never taken for an older one. Null
+    /// when the last start did not end well, or there is no log.
+    /// </summary>
+    private static DateTimeOffset? GoodStartAt(GameState state, DateTimeOffset? logTime)
+    {
+        var run = state.Relight.LastRun;
+        if (logTime is not { } written || !run.Lines.Contains("healthy") || run.DiedAfterApplying())
+        {
+            return null;
+        }
+
+        return run.ExitTime() is { } lived ? written - TimeSpan.FromMilliseconds(lived)
+            : run.Has("exit") ? null // an older loader's exit without its time: when that start began is not known
+            : written;
     }
 
     /// <summary>
@@ -332,13 +359,21 @@ public static class LastRun
         var began = run.Has("applying");
         if (run.DiedAfterApplying() && !state.GameRunning)
         {
-            // The loader judges the scaler on its own (guard.c, rl_guard_decide): a start that died after
-            // "applying ui" switches only the scaler off and is not counted against the rest.
+            // The loader judges its interface step on its own (guard.c, rl_guard_decide): a start that died after
+            // "applying hud" (loader 8) or "applying ui" (the scaler, dormant since 1.0.0-rc.9) switches only that step
+            // off and is not counted against the rest.
+            if (run.Lines.Contains("applying hud"))
+            {
+                return new CheckResult(id, title, CheckStatus.Warn,
+                    "The last start did not finish after the HUD was pinned. Relight's crash guard has switched the HUD pinning off; everything else stays on.",
+                    "It stays off until you run 'relight install', which tries it again. To keep the game's own HUD layout: 'relight install --hud original'. 'relight report' collects the log.");
+            }
+
             if (run.Lines.Contains("applying ui"))
             {
                 return new CheckResult(id, title, CheckStatus.Warn,
                     "The last start did not finish after the interface scaler went in. Relight's crash guard has switched the interface scaler off; everything else stays on.",
-                    "The scaler stays off until you run 'relight install', which tries it again. To keep it off for good: 'relight install --ui-scale off'. 'relight report' collects the log.");
+                    "Interface scaling is retired in 1.0: 'relight install' removes it from relight\\relight.cfg. 'relight report' collects the log.");
             }
 
             var next = run.Strikes + 1;
@@ -379,6 +414,9 @@ public static class LastRun
             worries.Add($"widescreen {state.Relight.Wide} was set up but the loader did not report it");
         }
 
+        Hud(state, parts, worries);
+
+        // The interface scaler (dormant since 1.0.0-rc.9, ADR 0018): only an older loader's log reports it.
         if (run.Interface is { } ui)
         {
             if (ui.Scale != 0)
@@ -387,8 +425,9 @@ public static class LastRun
                 var cut = run.Lines.Any(l => l.StartsWith("notes: limit reached", StringComparison.Ordinal)) ? " (the log stopped listing panels at its size limit, so there were more)" : string.Empty;
                 parts.Add($"interface x{ui.Scale}{(ui.Fonts ? " with text" : ", text NOT scaled")}: {ui.PanelsScaled} menu(s) enlarged, {left} panel(s) left at original size{cut}");
             }
-            else if (ui.SwitchedOff)
+            else if (ui.SwitchedOff && run.Version < 8)
             {
+                // Loader 8 switches its HUD pinning off with the same mark ("hud skipped", read with the HUD).
                 worries.Add("the interface scaler is switched off because the game did not survive a start with it; 'relight install' switches it back on, 'relight install --ui-scale off' removes it");
             }
             else if (ui.Problem is not null)
@@ -475,6 +514,32 @@ public static class LastRun
         return worries.Count == 0
             ? new CheckResult(id, title, CheckStatus.Pass, Sentence(parts))
             : new CheckResult(id, title, CheckStatus.Warn, Sentence([.. parts, .. worries]), "See relight\\relight.log and logs\\K1DriverCompat.log in the game folder.");
+    }
+
+    /// <summary>
+    /// Loader 8's HUD pinning (1.0.0-rc.9): said when it was pinned; a worry when it was not although relight.cfg asks
+    /// for it (hud=1) and widescreen went in on that start. An older loader cannot pin it, so its log is not judged.
+    /// </summary>
+    private static void Hud(GameState state, List<string> parts, List<string> worries)
+    {
+        var run = state.Relight.LastRun;
+        if (run.Version < 8 || run.Hud is not { } hud)
+        {
+            return;
+        }
+
+        if (hud.Pinned)
+        {
+            parts.Add($"HUD pinned to {hud.Screen} ({hud.Moved} element(s) moved)");
+        }
+        else if (hud.Problem == HudRun.NoLayoutYet)
+        {
+            parts.Add("HUD pinning in, no HUD layout seen yet (the game had not shown its HUD by then)");
+        }
+        else if (state.Relight.Hud && run.Wide is not null && hud.Problem is not null)
+        {
+            worries.Add("HUD not pinned: " + hud.Problem);
+        }
     }
 
     /// <summary>

@@ -21,7 +21,11 @@ public enum ResolutionChoice
     Exact,
 }
 
-/// <summary>What to do about the size of the game's menus and text.</summary>
+/// <summary>
+/// What to do about the size of the game's menus and text. Interface scaling is retired for 1.0 (ADR 0018,
+/// <see cref="GameFiles.InterfaceScalingRetired"/>): <see cref="Auto"/> is refused, and install never writes the scaler's
+/// settings. Dormant, kept for a later interface-scaling milestone.
+/// </summary>
 public enum InterfaceChoice
 {
     /// <summary>Not said: keep what an earlier install set up.</summary>
@@ -32,6 +36,19 @@ public enum InterfaceChoice
 
     /// <summary>Enlarged by the whole number that goes with the screen size.</summary>
     Auto,
+}
+
+/// <summary>What to do about the game's HUD at widescreen (1.0.0-rc.9).</summary>
+public enum HudChoice
+{
+    /// <summary>Not said: keep what is set up; pinned for a first install with widescreen, or a settings file without hud.</summary>
+    Keep,
+
+    /// <summary>Pinned to the screen's edges at its original size (hud=1).</summary>
+    Pinned,
+
+    /// <summary>The game's own layout (no hud line).</summary>
+    Original,
 }
 
 /// <summary>What to do about the save fix (docs/adr/0016).</summary>
@@ -51,16 +68,17 @@ public enum SaveFixChoice
 }
 
 /// <summary>Which parts to switch on.</summary>
-/// <param name="GraphicsFix">Synchro's graphics fix. Null: keep what is set up now (for a first install: on, except off on
-/// Intel Arc graphics, where its shader programs crash Intel's current OpenGL driver).</param>
+/// <param name="GraphicsFix">Synchro's graphics fix. Null: keep what is set up now (on for a first install, Intel Arc graphics
+/// included, where Relight works around Intel's OpenGL driver since 1.0.0-rc.8).</param>
 /// <param name="CrashFixes">The four crash guards. Null: keep what is set up now (on for a first install).</param>
 /// <param name="Resolution">What to do about the screen size.</param>
 /// <param name="Size">The size, for <see cref="ResolutionChoice.Exact"/>.</param>
-/// <param name="Interface">What to do about the size of menus and text.</param>
+/// <param name="Interface">What to do about the size of menus and text (retired: <see cref="InterfaceChoice.Auto"/> is refused).</param>
 /// <param name="SaveFix">What to do about the save fix.</param>
-/// <param name="GraphicsFixAuto">'--graphics-fix auto': decide from the graphics hardware now (on, off on Intel Arc), whatever is
-/// set up. Ignored when <paramref name="GraphicsFix"/> is given.</param>
-public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep, SaveFixChoice SaveFix = SaveFixChoice.Keep, bool GraphicsFixAuto = false);
+/// <param name="GraphicsFixAuto">'--graphics-fix auto': the default now, whatever is set up: on, on every graphics card
+/// (Intel Arc too, since 1.0.0-rc.9). Ignored when <paramref name="GraphicsFix"/> is given.</param>
+/// <param name="Hud">What to do about the game's HUD at widescreen.</param>
+public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep, SaveFixChoice SaveFix = SaveFixChoice.Keep, bool GraphicsFixAuto = false, HudChoice Hud = HudChoice.Keep);
 
 /// <summary>One line of a plan, as shown to the user.</summary>
 /// <param name="Text">What will be done.</param>
@@ -186,7 +204,13 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return Refused(refusals);
         }
 
-        var scaled = ScaleInterface(state, options, wide, refusals, notes);
+        // Interface scaling is retired for 1.0 (ADR 0018): never written; a request for it is refused. Dormant code below.
+        if (options.Interface == InterfaceChoice.Auto && GameFiles.InterfaceScalingRetired)
+        {
+            return Refused([GameFiles.UiScaleRetired]);
+        }
+
+        var scaled = !GameFiles.InterfaceScalingRetired && ScaleInterface(state, options, wide, refusals, notes);
         if (refusals.Count > 0)
         {
             return Refused(refusals);
@@ -194,33 +218,43 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         if (scaled)
         {
-            notes.RemoveAll(n => n.Contains("small and centred", StringComparison.Ordinal)); // said better by the interface note
+            notes.RemoveAll(n => n.Contains("original pixel size", StringComparison.Ordinal)); // said better by the interface note
         }
 
         // A switch that was not named keeps its present value, hand-set or not: running a plain
         // 'relight install' (the advice after a crash-guard stop) must not switch a part back on.
         var present = existing is null ? null : reader.ReadConfig(game);
+        if (GameFiles.InterfaceScalingRetired && present is not null && StateReader.RetiredKeys.Where(present.Present.Contains).ToList() is { Count: > 0 } retiredKeys)
+        {
+            notes.Add($"Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels vanished): this install removes {string.Join(", ", retiredKeys)} from {GameFiles.Config.Replace('/', '\\')}.");
+        }
+
+        var hud = Hud(options, wide, existing, present, refusals, notes);
+        if (refusals.Count > 0)
+        {
+            return Refused(refusals);
+        }
+
         // A switch the file does not mention (an empty or unreadable file) is repaired to its default, on;
         // one it mentions keeps its value, a deliberate k1dc=0 included (H-C5).
-        // The graphics fix by default: on, except on Intel Arc graphics (M5f: its shader programs crashed Intel's OpenGL
-        // driver a few seconds after start; docs/known-issues.md). Loader 7 works around that driver bug (the nul guard,
-        // M5g), but the default there stays off until it is tried on a real PC (the owner's decision). Named on or off
-        // always wins.
+        // The graphics fix by default: on, on every graphics card. On Intel Arc its shader programs crashed Intel's OpenGL
+        // driver a few seconds after start (M5f); loader 7 works around that driver bug (the nul guard, M5g), which worked
+        // on the owner's Arc PC (the rc.8 test), so since 1.0.0-rc.9 the default is on there too (the owner's decision).
+        // Named on or off always wins.
         var (arc, other) = GraphicsAdapters.ArcAndOther(registry);
-        var byHardware = arc is null || other is not null;
         var keepPresent = options.GraphicsFix is null && !options.GraphicsFixAuto && present?.Present.Contains("k1dc") == true;
-        var graphicsFix = options.GraphicsFix ?? (keepPresent ? present!.GraphicsFix : byHardware);
-        if (arc is not null && !graphicsFix && options.GraphicsFix is null)
+        var graphicsFix = options.GraphicsFix ?? (!keepPresent || present!.GraphicsFix);
+        if (arc is not null && !graphicsFix && keepPresent)
         {
-            notes.Add($"Intel Arc graphics found ({arc.Name}): the graphics fix is left off by default. Intel's OpenGL driver crashes with it unless Relight's new workaround is in; '--graphics-fix on' switches it on with the workaround (new, not yet tried on a real PC).");
+            notes.Add($"Intel Arc graphics found ({arc.Name}): the graphics fix stays off, as set up. '--graphics-fix auto' now switches it on, with Relight's workaround for Intel's OpenGL driver (it worked on a real Arc PC).");
         }
         else if (arc is not null && other is not null && graphicsFix)
         {
-            notes.Add($"Intel Arc graphics ({arc.Name}) and {other.Name} found: the graphics fix stays on for {other.Name}. Should the game run on the Intel Arc instead, Relight works around Intel's OpenGL driver bug (new, not yet tried on a real PC); if it still closes a few seconds after start: 'relight install --graphics-fix off'.");
+            notes.Add($"Intel Arc graphics ({arc.Name}) and {other.Name} found: the graphics fix is on. Should the game run on the Intel Arc, Relight works around Intel's OpenGL driver bug (it worked on a real Arc PC); if it still closes a few seconds after start: 'relight install --graphics-fix off'.");
         }
         else if (arc is not null && graphicsFix)
         {
-            notes.Add($"Intel Arc graphics found ({arc.Name}): with the graphics fix on, Relight works around Intel's OpenGL driver bug (new, not yet tried on a real PC). If the game still closes a few seconds after start: 'relight install --graphics-fix auto'.");
+            notes.Add($"Intel Arc graphics found ({arc.Name}): with the graphics fix on, Relight works around Intel's OpenGL driver bug (it worked on a real Arc PC). If the game still closes a few seconds after start: 'relight install --graphics-fix off'.");
         }
 
         var crashFixes = options.CrashFixes ?? (present?.Present.Contains("memfix") == true ? present.CrashFixes : true);
@@ -270,7 +304,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             notes.Add("The save fix only observes: it changes nothing about saving. Play, save a few times, quit, then run 'relight verify' (and 'relight report'): the log says what the game does with the buffer.");
         }
 
-        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(graphicsFix, crashFixes, wide, scaled, saveFix));
+        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(graphicsFix, crashFixes, wide, scaled, saveFix, hud));
         var licences = Encoding.UTF8.GetBytes(payload.Licences);
         var content = new Dictionary<string, byte[]> { [GameFiles.Config] = config, [GameFiles.Licences] = licences };
         var loader = payload.Items.Single(i => i.Id == "loader");
@@ -294,7 +328,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         AddFile(GameFiles.Fix, fix.Sha256, $"Add {GameFiles.Fix.Replace('/', '\\')}  ({fix.Name} {fix.Version}, unmodified)");
-        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(graphicsFix)}, crash fixes {OnOff(crashFixes)}, widescreen {wide?.ToString() ?? "off"}, interface {(scaled ? "x" + wide!.InterfaceScale : "original size")}{saveFix switch { 1 => ", save fix ON (experimental)", 2 => ", save fix observing", _ => string.Empty }})");
+        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(graphicsFix)}, crash fixes {OnOff(crashFixes)}, widescreen {wide?.ToString() ?? "off"}{(wide is null ? string.Empty : hud ? ", HUD pinned to the screen edges" : ", HUD original layout")}{(scaled ? ", interface x" + wide!.InterfaceScale : string.Empty)}{saveFix switch { 1 => ", save fix ON (experimental)", 2 => ", save fix observing", _ => string.Empty }})");
         AddFile(GameFiles.Licences, GameFiles.Fingerprint(licences), $"Add {GameFiles.Licences.Replace('/', '\\')}");
         AddFile(GameFiles.Original, original, $"Keep the game's own video library as {GameFiles.Original}");
         var kept = new HashSet<JournalOp>(ReferenceEqualityComparer.Instance);
@@ -542,8 +576,43 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             notes.Add("This exe's import table shows none of the Windows calls the loader waits for at start. Widescreen may arrive too late; 'relight verify' will say after the first start.");
         }
 
-        notes.Add($"The game's own menus and HUD keep their size for now: at {size} they are small and centred. '--ui-scale auto' enlarges the full-screen menus (experimental).");
+        notes.Add($"The game's menus keep their original pixel size: at {size} they are small and centred.");
+        if (size is { Width: 3840, Height: 2160 })
+        {
+            notes.Add("At 3840x2160 the game's interface keeps its original pixel size and is small. For the size it has on a 1080p screen, use --resolution 1920x1080: a 4K screen enlarges it exactly 2x (switch on integer scaling in Intel's or AMD's graphics settings for a sharp picture).");
+        }
+
         return size;
+    }
+
+    /// <summary>
+    /// Decides whether the game's HUD is pinned to the screen's edges (hud=1, 1.0.0-rc.9; the original layout is written
+    /// as hud=0, so a plain install keeps it). Only with widescreen: without it the game's own layout fits its 4:3 sizes,
+    /// and no hud line is written. Not said: keep what is set up; pinned for a first install with widescreen, or a
+    /// settings file that does not mention hud (one from before rc.9).
+    /// </summary>
+    private static bool Hud(InstallOptions options, ScreenSize? wide, Journal? existing, LoaderConfig? present, List<string> refusals, List<string> notes)
+    {
+        if (wide is null)
+        {
+            if (options.Hud == HudChoice.Pinned)
+            {
+                refusals.Add("Pinning the HUD needs widescreen: add --resolution native (or a size).");
+            }
+
+            return false;
+        }
+
+        var pinned = options.Hud switch
+        {
+            HudChoice.Pinned => true,
+            HudChoice.Original => false,
+            _ => existing is null || present?.Present.Contains("hud") != true || present.Hud,
+        };
+        notes.Add(pinned
+            ? "The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried on a real PC). '--hud original' keeps the game's own layout."
+            : $"The game's HUD keeps its own layout: at {wide} it sits in the top-left corner. '--hud pinned' pins it to the screen's edges.");
+        return pinned;
     }
 
     /// <summary>Decides whether the interface is enlarged. It only can be with widescreen on.</summary>

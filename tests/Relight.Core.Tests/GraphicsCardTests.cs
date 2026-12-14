@@ -7,10 +7,11 @@ namespace Relight.Core.Tests;
 
 /// <summary>
 /// M5f: on Intel Arc graphics, Intel's current OpenGL driver crashes inside the graphics fix's shader programs a few
-/// seconds after start (the owner's crash dumps). So the graphics fix is off by default there ('auto'), on everywhere
-/// else; '--graphics-fix on' still forces it, and doctor and verify warn when it is on there. M5g: loader 7 hands
-/// Intel's driver NUL-terminated shader text (the nul guard), so '--graphics-fix on' is meant to work there; the
-/// default stays off (the owner's decision) and doctor passes once a start shows the guard at work.
+/// seconds after start (the owner's crash dumps), so the fix was off by default there. M5g: loader 7 hands Intel's
+/// driver NUL-terminated shader text (the nul guard). M5h: that worked on the owner's Arc PC (the rc.8 test), so
+/// '--graphics-fix auto' is on everywhere, Arc included; a plain install keeps a k1dc=0 that is set up, and says that
+/// auto now switches it on. Doctor passes, with a mild note until a start shows the guard at work, and warns only when
+/// the guard was not in or a start died.
 /// </summary>
 public class GraphicsCardTests
 {
@@ -64,17 +65,20 @@ public class GraphicsCardTests
         Assert.Equal(Arc, GraphicsAdapters.IntelArc(game.Registry)?.Name);
     }
 
+    private const string OnNote = "Intel Arc graphics found (" + Arc + "): with the graphics fix on, Relight works around Intel's OpenGL driver bug (it worked on a real Arc PC). If the game still closes a few seconds after start: 'relight install --graphics-fix off'.";
+
     [Fact]
-    public void A_first_install_on_intel_arc_leaves_the_graphics_fix_off_and_says_why()
+    public void A_first_install_on_intel_arc_switches_the_graphics_fix_on_with_the_workaround()
     {
         var game = ArcPc();
         var rig = game.Rig();
 
         var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
 
-        Assert.Contains(plan.Notes, n => n == "Intel Arc graphics found (" + Arc + "): the graphics fix is left off by default. Intel's OpenGL driver crashes with it unless Relight's new workaround is in; '--graphics-fix on' switches it on with the workaround (new, not yet tried on a real PC).");
+        Assert.Contains(plan.Notes, n => n == OnNote);
+        Assert.DoesNotContain(plan.Notes, n => n.Contains("off by default", StringComparison.Ordinal) || n.Contains("not yet tried", StringComparison.Ordinal));
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
-        Assert.Equal("enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", Config(game));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
     }
 
     [Fact]
@@ -91,34 +95,41 @@ public class GraphicsCardTests
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
     }
 
-    [Fact]
-    public void Graphics_fix_on_forces_it_on_intel_arc_with_a_warning()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(null, true)]
+    public void Graphics_fix_on_and_auto_on_intel_arc_both_switch_it_on_with_the_same_note(bool? on, bool auto)
     {
         var game = ArcPc();
         var rig = game.Rig();
 
-        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFix: true), "t");
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFix: on, GraphicsFixAuto: auto), "t");
 
-        Assert.Contains(plan.Notes, n => n == "Intel Arc graphics found (" + Arc + "): with the graphics fix on, Relight works around Intel's OpenGL driver bug (new, not yet tried on a real PC). If the game still closes a few seconds after start: 'relight install --graphics-fix auto'.");
+        Assert.Contains(plan.Notes, n => n == OnNote);
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
     }
 
     [Fact]
-    public void A_plain_install_keeps_a_graphics_fix_that_is_on_and_warns_auto_switches_it_off()
+    public void A_plain_install_on_intel_arc_keeps_a_graphics_fix_that_is_off_and_says_auto_now_switches_it_on()
     {
         var game = ArcPc();
         var rig = game.Rig();
-        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFix: true), "t")).Outcome);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFix: false), "t")).Outcome);
 
         var plain = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
-        Assert.Contains(plain.Notes, n => n.Contains("Relight works around Intel's OpenGL driver bug", StringComparison.Ordinal));
+        Assert.Contains(plain.Notes, n => n == "Intel Arc graphics found (" + Arc + "): the graphics fix stays off, as set up. '--graphics-fix auto' now switches it on, with Relight's workaround for Intel's OpenGL driver (it worked on a real Arc PC).");
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plain).Outcome);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
+        Assert.Equal("enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", Config(game));
 
         var auto = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFixAuto: true), "t");
+        Assert.Contains(auto.Notes, n => n == OnNote);
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(auto).Outcome);
-        Assert.Equal("enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", Config(game));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
+
+        // A plain install keeps it on from then on.
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
     }
 
     [Fact]
@@ -133,26 +144,27 @@ public class GraphicsCardTests
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
     }
 
+    private const string NotYetSeen = "Intel Arc graphics (" + Arc + ") with the graphics fix on, with Relight's workaround for Intel's OpenGL driver (it worked on a real Arc PC). The last start does not show it at work yet: play past the first half minute, then run 'relight doctor' again.";
+
     [Fact]
-    public void Doctor_and_verify_warn_only_when_the_graphics_fix_is_on_on_intel_arc()
+    public void Doctor_on_intel_arc_passes_with_the_fix_off_or_not_yet_seen_at_work_and_verify_stays_quiet()
     {
         var game = ArcPc();
         var rig = game.Rig();
         var verifier = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, TimeProvider.System, game.Registry);
+        Assert.Equal("Intel Arc graphics (" + Arc + "): the graphics fix goes on with Relight's workaround for Intel's OpenGL driver (worked on a real Arc PC).", new GraphicsCardCheck(game.Registry).Run(rig.Inspector.Inspect(null)).Detail);
 
-        rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t"));
+        rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFix: false), "t"));
         var off = new GraphicsCardCheck(game.Registry).Run(rig.Inspector.Inspect(null));
         Assert.Equal(CheckStatus.Pass, off.Status);
-        Assert.Equal("Intel Arc graphics (" + Arc + "): the graphics fix is off here by default, as Intel's OpenGL driver crashes the game with it on its own. '--graphics-fix on' now switches it on with Relight's workaround for that driver (new, not yet tried on a real PC).", off.Detail);
+        Assert.Equal("Intel Arc graphics (" + Arc + ") with the graphics fix off. '--graphics-fix auto' switches it on with Relight's workaround (worked on a real Arc PC).", off.Detail);
         Assert.DoesNotContain(verifier.Verify(rig.Inspector.Inspect(null)).Checks, c => c.Id == GraphicsCardCheck.CheckId);
 
-        rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFix: true), "t"));
+        rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFixAuto: true), "t"));
         var on = new GraphicsCardCheck(game.Registry).Run(rig.Inspector.Inspect(null));
-        Assert.Equal(CheckStatus.Warn, on.Status);
-        Assert.Equal("Intel Arc graphics (" + Arc + ") with the graphics fix on: Relight works around Intel's OpenGL driver bug since 1.0.0-rc.8 (new, not yet tried on a real PC).", on.Detail);
-        Assert.Contains("If the game still closes within seconds of starting, 'relight install --graphics-fix auto'", on.Advice, StringComparison.Ordinal);
-        var row = Assert.Single(verifier.Verify(rig.Inspector.Inspect(null)).Checks, c => c.Id == GraphicsCardCheck.CheckId);
-        Assert.Equal(CheckStatus.Warn, row.Status);
+        Assert.Equal(CheckStatus.Pass, on.Status);
+        Assert.Equal(NotYetSeen, on.Detail);
+        Assert.DoesNotContain(verifier.Verify(rig.Inspector.Inspect(null)).Checks, c => c.Id == GraphicsCardCheck.CheckId);
     }
 
     [Fact]
@@ -178,7 +190,7 @@ public class GraphicsCardTests
 
         var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
 
-        Assert.Contains(plan.Notes, n => n.Contains("the graphics fix stays on for AMD Radeon RX 7800 XT", StringComparison.Ordinal) && n.Contains("Relight works around Intel's OpenGL driver bug", StringComparison.Ordinal) && n.Contains("'relight install --graphics-fix off'", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n == "Intel Arc graphics (Intel(R) Arc(TM) Graphics) and AMD Radeon RX 7800 XT found: the graphics fix is on. Should the game run on the Intel Arc, Relight works around Intel's OpenGL driver bug (it worked on a real Arc PC); if it still closes a few seconds after start: 'relight install --graphics-fix off'.");
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
         var check = new GraphicsCardCheck(game.Registry).Run(rig.Inspector.Inspect(null));
@@ -202,8 +214,9 @@ public class GraphicsCardTests
 
         Assert.Equal([Arc], GraphicsAdapters.Read(game.Registry).Select(a => a.Name));
         var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Contains(plan.Notes, n => n == OnNote);       // the Arc on its own: no word of the NVIDIA card taken out
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
-        Assert.Equal("enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", Config(game));
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
     }
 
     private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
@@ -211,30 +224,31 @@ public class GraphicsCardTests
     private const string Guarded = "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\n";
 
     [Theory]
-    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Pass)]
-    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\nhealthy\r\n", CheckStatus.Pass)]          // still running past half a minute
-    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=3412\r\n", CheckStatus.Warn)]  // died within seconds
-    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n", CheckStatus.Warn)]                         // no good end
-    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=0 terminated=0 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Warn)] // nothing terminated yet
-    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=15000\r\n", CheckStatus.Warn)]  // closed after 15 s, never healthy: may be a crash
-    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=5 terminated=3 passed=0 nomem=2 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Warn)] // two went over unterminated
-    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=4 terminated=3 passed=0 nomem=0 missing=1\r\n\r\nexit t=95000\r\n", CheckStatus.Warn)] // one had no driver function
-    [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", CheckStatus.Warn)]
-    public void Doctor_passes_on_intel_arc_with_the_fix_on_once_a_start_shows_the_nul_guard_at_work(string log, CheckStatus status)
+    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, true)]
+    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\nhealthy\r\n", CheckStatus.Pass, true)]          // still running past half a minute
+    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=3412\r\n", CheckStatus.Warn, false)]  // died within seconds
+    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n", CheckStatus.Warn, false)]                         // no good end: died
+    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=0 terminated=0 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, false)] // nothing terminated yet: a mild note
+    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=15000\r\n", CheckStatus.Pass, false)]  // closed after 15 s, never healthy: not seen at work
+    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=5 terminated=3 passed=0 nomem=2 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, false)] // two went over unterminated (verify's row says so)
+    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=4 terminated=3 passed=0 nomem=0 missing=1\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, false)] // one had no driver function (verify's row says so)
+    [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, false)] // an older loader: nothing to see
+    public void Doctor_on_intel_arc_with_the_fix_on_passes_and_warns_only_when_a_start_died(string log, CheckStatus status, bool atWork)
     {
         var game = ArcPc();
         var rig = game.Rig();
-        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(GraphicsFix: true), "t")).Outcome);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t")).Outcome);
         game.Add("relight/relight.log", log);
         game.Add("logs/K1DriverCompat.log", FixLog);
 
         var check = new GraphicsCardCheck(game.Registry).Run(rig.Inspector.Inspect(null));
 
         Assert.Equal(status, check.Status);
-        if (status == CheckStatus.Pass)
-        {
-            Assert.Equal("Intel Arc graphics (" + Arc + ") with the graphics fix on: Relight's workaround for Intel's OpenGL driver was in at the last start (3 program(s) handed over terminated) and the game ran on normally.", check.Detail);
-        }
+        Assert.Equal(
+            status == CheckStatus.Warn ? "Intel Arc graphics (" + Arc + ") with the graphics fix on, with Relight's workaround for Intel's OpenGL driver. The last start did not finish."
+            : atWork ? "Intel Arc graphics (" + Arc + ") with the graphics fix on: Relight's workaround for Intel's OpenGL driver was in at the last start (3 program(s) handed over terminated) and the game ran on normally."
+            : NotYetSeen,
+            check.Detail);
     }
 
     [Fact]
@@ -250,6 +264,6 @@ public class GraphicsCardTests
 
         Assert.Equal(CheckStatus.Warn, check.Status);
         Assert.EndsWith(" At the last start the workaround was not in: its GetProcAddress slot is empty.", check.Detail, StringComparison.Ordinal);
-        Assert.Contains("'relight install --graphics-fix auto'", check.Advice, StringComparison.Ordinal);
+        Assert.Contains("'relight install --graphics-fix off'", check.Advice, StringComparison.Ordinal);
     }
 }

@@ -1,0 +1,6 @@
+REFUSED
+  [FAIL] Pinning the HUD needs widescreen: add --resolution native (or a size).
+
+Nothing was changed.
+
+--- exit 3
