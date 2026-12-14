@@ -47,7 +47,14 @@ if (int.TryParse(Environment.GetEnvironmentVariable("RELIGHT_E2E_LOADER"), out v
 var screen = Path.Combine(pc, "screen.txt");
 if (File.Exists(screen))
 {
-    var modes = (await File.ReadAllLinesAsync(screen)).Where(l => l.Trim().Length > 0).Select(ScriptedGame.Mode).ToList();
+    // "2560x1440@60": the size and the refresh rate, at 32-bit colour (the only depth the game uses).
+    static DisplayMode Mode(string line)
+    {
+        var parts = line.Trim().Split('x', '@').Select(p => int.Parse(p, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        return new DisplayMode(parts[0], parts[1], 32, parts[2]);
+    }
+
+    var modes = (await File.ReadAllLinesAsync(screen)).Where(l => l.Trim().Length > 0).Select(Mode).ToList();
     template.Display.Connect(modes[0], [.. modes.Skip(1)]);
 }
 
@@ -186,12 +193,6 @@ internal sealed class ScriptedGame(string folder, string marker) : IGameLauncher
 
     /// <summary>The game's process when the script gives it a lifetime; null: it cannot be held.</summary>
     public ScriptedProcess? Process { get; private set; }
-
-    public static DisplayMode Mode(string text)
-    {
-        var parts = text.Trim().Split('x', '@');
-        return new DisplayMode(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), 32, int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture));
-    }
 
     public void Start(string gamePath, string exeName, string? steamAppId)
     {
