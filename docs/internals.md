@@ -384,11 +384,11 @@ gate released held=N ms                 (only after "gate reached")
 done
 
                                         from here on, as the game runs:
-applying hud t=N                        (once per start, when a HUD is first changed; N = ms since load. Version 9. <!-- GUARD-V9 -->
+applying hud t=N                        (once per start, when a HUD is first changed; N = ms since load. Version 9.
                                          Written within a quarter of a second of that change, and at exit if it is
                                          still missing. Version 8: a bare "applying hud", written with the notes,
                                          up to five seconds late)
-hud held                                (version 9: five seconds after that change, if the game is still running) <!-- GUARD-V9 -->
+hud held                                (version 9: five seconds after that change, if the game is still running)
 layout 0xPANEL <name>                   (the notes: every five seconds, as the game loads panels)
   hud control <l>,<t> -> <l>,<t>        (one per moved control, at most 64 in a run)
   hud stretch <l>,<t> -> <l>,<t> <W>x<H>   (version 9: one per stretched control with its new size, at most 8)
@@ -423,10 +423,10 @@ scaler writes it, although the HUD pinning uses the same call site (group `uinam
 The crash guard reads the HUD lines in two ways (`guard.c`; [safety.md](safety.md#9-kill-switch-and-crash-guard)).
 The older rule: a start that died before `healthy` with `applying hud` in its log counts against the HUD pinning
 alone.
-The rule new in version 9: `applying hud t=` with no `hud held` after it means the game ended within five seconds of the HUD's first change. <!-- GUARD-V9 -->
-That holds whatever came before, also after `healthy`. <!-- GUARD-V9 -->
-The next start then writes `ui=off` in its first line and `hud skipped: ...`, until `relight install` is run. <!-- GUARD-V9 -->
-Nothing else is switched off and no strike is counted. <!-- GUARD-V9 -->
+The rule new in version 9: `applying hud t=` with no `hud held` after it means the game ended within five seconds of the HUD's first change.
+That holds whatever came before, also after `healthy`.
+The next start then writes `ui=off` in its first line and `hud skipped: ...`, until `relight install` is run.
+Nothing else is switched off and no strike is counted.
 
 `StateReader` reads a log of up to 2 MB whole; a longer one (an older loader, or something else
 at that path) as its first and last megabyte, leaving out the line cut at each seam, so the

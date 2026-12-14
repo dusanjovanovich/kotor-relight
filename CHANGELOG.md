@@ -63,7 +63,7 @@ exports exactly the 85 functions Relight's loader forwards.
 
 Not tried: AMD and NVIDIA graphics; Intel graphics other than that one Arc chip and driver; Windows 10; the
 sizes 1600x900, 1680x1050 and 2560x1600; the save fix in the real game; a direct start of `swkotor.exe` without
-Steam; other mods next to Relight. The Windows stand-in suite (`eng/loader-run.ps1`, 39 scenarios) has not run
+Steam; other mods next to Relight. The Windows stand-in suite (`eng/loader-run.ps1`, 41 scenarios) has not run
 yet; the self-test kit, which uses the same stand-in programs, has.
 
 ### Known limits
@@ -77,7 +77,7 @@ The main ones:
   (`--ui-scale`) is retired for 1.0. On a 4K screen, play at 1920x1080 (the screen enlarges it exactly twice) or
   at 2560x1440.
 - The crash guard counts only a start that dies in its first half minute. For the HUD pinning alone it also
-  sees a game that ends within five seconds of the HUD's first change. <!-- GUARD-V9 -->
+  sees a game that ends within five seconds of the HUD's first change.
 - Relight is not code-signed. SmartScreen asks on the first run, and Smart App Control may block it.
 - The release files are two zips (`relight-1.0.0-win-x64.zip`, the tool; `relight-selftest-1.0.0-win-x86.zip`,
   the self-test kit), `SHA256SUMS.txt` and a bill of materials. This release has checksums and no build
@@ -112,18 +112,18 @@ For those who followed the candidates. The loader's log is now version 9.
   quarter of a second of its first change to the HUD, and at exit if it is still missing. Before, the line came
   up to five seconds late, and not at all when the game died first, so a start that died right after the HUD was
   pinned was not blamed on the HUD.
-- A second HUD rule for the crash guard, for a crash after the first half minute. <!-- GUARD-V9 -->
-  The line is now `applying hud t=<ms>`, with the time of the HUD's first change. <!-- GUARD-V9 -->
-  Five seconds later, if the game is still running, the loader writes `hud held`. <!-- GUARD-V9 -->
-  A log with `applying hud t=` and no `hud held` after it: the game ended within those five seconds. <!-- GUARD-V9 -->
-  The next start then leaves the HUD pinning off until `relight install` is run. <!-- GUARD-V9 -->
-  Nothing else is switched off, and no strike is counted. <!-- GUARD-V9 -->
+- A second HUD rule for the crash guard, for a crash after the first half minute.
+  The line is now `applying hud t=<ms>`, with the time of the HUD's first change.
+  Five seconds later, if the game is still running, the loader writes `hud held`.
+  A log with `applying hud t=` and no `hud held` after it: the game ended within those five seconds.
+  The next start then leaves the HUD pinning off until `relight install` is run.
+  Nothing else is switched off, and no strike is counted.
 - A new log line, `hud not pinned: the panel-loaded call did not go in`, so that `relight status` and
   `relight verify` can name that failure.
 - `relight verify` advises `relight install --hud original` after a crash with the HUD pinned that the crash
   guard does not count.
 - `eng/loader-run.ps1`: an apostrophe in a scenario's name had joined two scenarios into one, and the HUD
-  scenario contradicted the loader. The suite has 39 scenarios. A new step of `eng/check.ps1`, `eng scripts`
+  scenario contradicted the loader. The suite has 41 scenarios. A new step of `eng/check.ps1`, `eng scripts`
   (`eng/scripts-check.ps1`), checks the shape of every scenario on any machine.
 - Small hardening changes in the loader, and fixes from the final audit of the tool and the documentation.
 

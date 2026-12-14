@@ -14,7 +14,7 @@
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, its three-column rule against sixteen controls of the game's own 1600x1200 layout, and the dormant scaler) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, and the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does. Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 39 scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output. It has not run anywhere yet | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 41 scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output. It has not run anywhere yet | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -101,7 +101,7 @@ arrives with a zero byte after its end.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in 39 scenarios, among them:
+ eng/loader-run.ps1 runs it in 41 scenarios, among them:
    everything on                 -> fix loaded, the workaround for Intel's driver in, four guards in
    the fix compiling programs    -> contexts A, B, A: each program arrives with its zero byte
    the fix taking its fallback   -> glProgramStringARB looked up through GetProcAddress: the same
@@ -151,7 +151,7 @@ resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with 
 `run-all.cmd` (five tests, one PASS or FAIL line each; test 3, `run-selftest-hud.cmd`, is the HUD pinning
 since 1.0.0-rc.9, in place of the interface scaler; test 5, `run-selftest-gl.cmd`, is the workaround for
 Intel's driver, new in 1.0.0-rc.8). It touches nothing outside its own folder. This kit has run: on the one
-real PC, last with 1.0.0-rc.9, five PASS. The five tests are a small part of what the 39 scenarios cover.
+real PC, last with 1.0.0-rc.9, five PASS. The five tests are a small part of what the 41 scenarios cover.
 
 ## Snapshots
 

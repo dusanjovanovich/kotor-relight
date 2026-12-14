@@ -45,7 +45,7 @@ further down only say more about the same points.
   a crash), but it was not seen on the PC. Start the game from Steam or with `.\relight run`.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
 - **The Windows stand-in suite has not run yet.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
-  in 39 scenarios, on Windows only; a Windows virtual machine for it is planned. The self-test kit, which uses
+  in 41 scenarios, on Windows only; a Windows virtual machine for it is planned. The self-test kit, which uses
   the same stand-in programs in five tests, passed on the PC.
 
 **What 1.0.0 does not do**
@@ -72,10 +72,10 @@ further down only say more about the same points.
 - **The crash guard sees early deaths only.** It counts a start that dies in its first half minute with
   Relight's changes in. A crash after the first half minute is not counted. Neither is a crash that the game's
   own C runtime turns into an orderly close after the first ten seconds.
-  For the HUD pinning alone there is a second rule, which also works after the first half minute. <!-- GUARD-V9 -->
-  A game that ends within five seconds of the HUD's first change has the pinning off at the next start. <!-- GUARD-V9 -->
+  For the HUD pinning alone there is a second rule, which also works after the first half minute.
+  A game that ends within five seconds of the HUD's first change has the pinning off at the next start.
   So a crash more than five seconds after the HUD first appeared, and after the first 30 seconds of the start,
-  is not counted by the guard. <!-- GUARD-V9 -->
+  is not counted by the guard.
   `.\relight verify` reads Windows' own crash record for those cases, and with the HUD pinned it advises
   `.\relight install --hud original`
   ([below](#the-crash-guard-can-switch-relight-off-after-two-quick-kills)).
@@ -451,9 +451,9 @@ Closing the game from Task Manager or with Steam's Stop button within half a min
 well. `relight verify` says when this has happened; `relight install` switches Relight back on.
 A crash later than half a minute (while saving, for example) is not caught by it; `relight
 verify` reads Windows' record of such a crash instead. For the HUD pinning alone the guard has a second rule:
-a game that ends within five seconds of the HUD's first change has the pinning off at the next start. <!-- GUARD-V9 -->
-That rule also works after the first half minute, counts no strike and switches nothing else off. <!-- GUARD-V9 -->
-`relight install` switches the pinning back on; `relight install --hud original` keeps it off. <!-- GUARD-V9 -->
+a game that ends within five seconds of the HUD's first change has the pinning off at the next start.
+That rule also works after the first half minute, counts no strike and switches nothing else off.
+`relight install` switches the pinning back on; `relight install --hud original` keeps it off.
 The game's own runtime turns a crash into
 a normal close (sometimes with a message box such as "R6025" or "abnormal program termination"),
 so the loader cannot see a crash as such; it counts a close less than ten seconds after it began

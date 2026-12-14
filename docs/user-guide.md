@@ -622,8 +622,8 @@ one kept at the reset before as `relight\relight.previous2.log`, so the evidence
 repair; `relight report` includes both. Limits: a crash after the first half
 minute (while saving, for example) is not noticed by the guard; verify's Windows crash record
 covers that case.
-One exception: a game that ends within five seconds of the HUD's first change, at any time. <!-- GUARD-V9 -->
-The guard then keeps only the HUD pinning off at the next start, until `relight install`. <!-- GUARD-V9 -->
+One exception: a game that ends within five seconds of the HUD's first change, at any time.
+The guard then keeps only the HUD pinning off at the next start, until `relight install`.
 
 ### The game's own driver switches in `swkotor.ini`
 

@@ -402,9 +402,9 @@ quick close before the gate is Steam handing a direct start on to itself (chapte
 
 The HUD pinning is judged on its own: a start that died before `healthy`, after the loader's `applying hud`
 line, switches only the pinning off until `relight install`.
-Loader 9 adds a rule for later crashes: it writes `applying hud t=<ms>`, and `hud held` five seconds after. <!-- GUARD-V9 -->
-Without `hud held`, the game ended within five seconds of the HUD's first change, at whatever time. <!-- GUARD-V9 -->
-The next start then leaves only the HUD pinning off, and no strike is counted. <!-- GUARD-V9 -->
+Loader 9 adds a rule for later crashes: it writes `applying hud t=<ms>`, and `hud held` five seconds after.
+Without `hud held`, the game ended within five seconds of the HUD's first change, at whatever time.
+The next start then leaves only the HUD pinning off, and no strike is counted.
 
 The guard does not catch any other crash after the first half minute, and ending the game from Task Manager
 in its first half minute counts as a strike (the next start runs without Relight once; harmless).

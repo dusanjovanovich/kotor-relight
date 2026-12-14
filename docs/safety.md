@@ -441,13 +441,13 @@ loader's thread writes it within a quarter of a second of the first change, and 
 game ends if it is still missing. In loader 8 it came with the panel notes, up to five seconds late, and not
 at all when the game died first, so the rule almost never applied.
 
-The second is new in loader 9, for a crash that the first rule cannot see. <!-- GUARD-V9 -->
-Loader 9 writes the line as `applying hud t=<ms>`, at the moment the HUD is first changed. <!-- GUARD-V9 -->
-Five seconds later, if the game is still running, it writes `hud held`. <!-- GUARD-V9 -->
-A log with `applying hud t=` and no `hud held` after it: the game ended within those five seconds. <!-- GUARD-V9 -->
-That counts whatever came before it in the log, also after `healthy`. <!-- GUARD-V9 -->
-The next start then leaves the HUD pinning off (`ui=off`, `hud skipped: ...`) until `relight install`. <!-- GUARD-V9 -->
-Nothing else is switched off, and no strike is counted. <!-- GUARD-V9 -->
+The second is new in loader 9, for a crash that the first rule cannot see.
+Loader 9 writes the line as `applying hud t=<ms>`, at the moment the HUD is first changed.
+Five seconds later, if the game is still running, it writes `hud held`.
+A log with `applying hud t=` and no `hud held` after it: the game ended within those five seconds.
+That counts whatever came before it in the log, also after `healthy`.
+The next start then leaves the HUD pinning off (`ui=off`, `hud skipped: ...`) until `relight install`.
+Nothing else is switched off, and no strike is counted.
 
 Up to 1.0.0-rc.8 the first rule applied to the interface scaler (`applying ui`), which is retired since
 1.0.0-rc.9; an older log with `applying ui` is still read that way.
@@ -460,8 +460,8 @@ old log as `relight\relight.previous.log`, and moves the one kept before to
 `relight\relight.previous2.log` (two generations; the loader reads neither), so the evidence
 survives the repair and the next one; `report` includes both and uninstall removes them. Limits, said
 plainly: a crash after the first half minute is not noticed by the guard, with one exception for the HUD.
-A crash within five seconds of the HUD's first change is noticed at any time, for the HUD pinning alone. <!-- GUARD-V9 -->
-So a crash more than five seconds after the HUD first appeared, and after the first 30 seconds, is not counted. <!-- GUARD-V9 -->
+A crash within five seconds of the HUD's first change is noticed at any time, for the HUD pinning alone.
+So a crash more than five seconds after the HUD first appeared, and after the first 30 seconds, is not counted.
 `verify` then reads Windows' crash record, and with the HUD pinned it advises `relight install --hud original`.
 Ending the game
 from Task Manager or with Steam's Stop button in its first half minute counts as a strike. A

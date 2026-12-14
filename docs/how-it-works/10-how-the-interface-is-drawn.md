@@ -246,9 +246,9 @@ The crash guard (chapter 5) reads `applying hud`. A start that dies before its f
 that line, switches only the HUD pinning off until `relight install`. Since loader 9 the line is written within
 a quarter of a second of the first change to the HUD, and when the game ends; in loader 8 it came up to five
 seconds late, which was too late for a crash.
-Loader 9 also writes the line with a time (`applying hud t=<ms>`), and `hud held` five seconds later. <!-- GUARD-V9 -->
-A log without `hud held` after it means the game ended within five seconds of the HUD's first change. <!-- GUARD-V9 -->
-The next start then leaves the pinning off, also when this happened after the first half minute. <!-- GUARD-V9 -->
+Loader 9 also writes the line with a time (`applying hud t=<ms>`), and `hud held` five seconds later.
+A log without `hud held` after it means the game ended within five seconds of the HUD's first change.
+The next start then leaves the pinning off, also when this happened after the first half minute.
 
 What can still go wrong: the HUD's own code keeps some positions of its own once the layout is loaded (where the
 portraits sit, the minimap, the action description). Relight pins right after loading, before that code goes on.
