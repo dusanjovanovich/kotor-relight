@@ -20,7 +20,8 @@ Run `pwsh eng/install-hooks.ps1` once in each clone, before your first push. It 
 - a path on the internal list (`eng/internal-paths.txt`, plus a minimum list kept in the hook),
 - an author, committer or tagger address that is not a GitHub noreply one (set
   `git config user.email <id>+<login>@users.noreply.github.com` first),
-- a tag other than a release tag `vX.Y.Z` (X from 1, no suffix).
+- a tag other than a release tag `vX.Y.Z` or a release-candidate tag `vX.Y.Z-rc.N` (X and N from
+  1, no other suffix).
 
 `git push --no-verify` skips the guard: do not. Its tests: `pwsh eng/pre-push-test.ps1` (part of `check`).
 

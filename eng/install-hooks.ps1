@@ -2,7 +2,7 @@
 # Turns on the repository's tracked git hooks: sets core.hooksPath to eng/hooks in this clone's
 # local git config. Today that is one hook, eng/hooks/pre-push (M5e audit M4): it refuses a push
 # that would send a path on the internal list (eng/internal-paths.txt), an address that is not a
-# GitHub noreply one, or a tag that is not a release tag vX.Y.Z. Run it once per clone, before the
+# GitHub noreply one, or a tag that is not a release tag vX.Y.Z or vX.Y.Z-rc.N. Run it once per clone, before the
 # first push. It changes nothing else; `git config --unset core.hooksPath` turns it off again.
 #   pwsh eng/install-hooks.ps1
 #   pwsh eng/pre-push-test.ps1     the hook's tests (temporary repositories; nothing kept)

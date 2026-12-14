@@ -295,7 +295,7 @@ For reviewers who want to read the real code rather than this page:
   The steps are in [releasing.md](releasing.md).
 - **The pre-push guard.** `eng/hooks/pre-push`, turned on per clone with
   `pwsh eng/install-hooks.ps1`, refuses a push that would send a path on the internal list, an
-  address that is not a GitHub noreply one, or a tag other than `vX.Y.Z`
+  address that is not a GitHub noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N`
   (tests: `eng/pre-push-test.ps1`, in `check`). It is local, so a contributor can skip it; GitHub's
   rulesets remain the server-side guard for `main` and the version tags.
 - **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file

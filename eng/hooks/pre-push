@@ -8,7 +8,8 @@
 #     working tree and in the commit pushed) plus a minimum list kept here, so a shortened list file
 #     cannot let internal notes through;
 #   - has an author, committer or tagger address that is not a GitHub noreply one;
-#   - is a tag other than a release tag vX.Y.Z (X from 1; no suffix such as -rc.1).
+#   - is a tag other than a release tag vX.Y.Z or a release-candidate tag vX.Y.Z-rc.N (X and N from 1; the
+#     release rehearsal in docs/releasing.md pushes one, and release.yml makes it a pre-release).
 # Deleting a remote ref sends nothing and passes (the rulesets on GitHub guard main and the tags).
 # A ref whose remote object is not here (not fetched yet) is refused: fetch first.
 # Plain POSIX sh and git only, so it runs in Git for Windows' sh as well.
@@ -17,7 +18,7 @@ set -u
 zero=0000000000000000000000000000000000000000
 remote="${1:-origin}"
 noreply='@users\.noreply\.github\.com$'
-release_tag='^v[1-9][0-9]*\.[0-9]+\.[0-9]+$'
+release_tag='^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$'
 top="$(git rev-parse --show-toplevel)" || exit 1
 work="$(mktemp -d "${TMPDIR:-/tmp}/relight-pre-push.XXXXXX")" || exit 1
 trap 'rm -rf "$work"' EXIT HUP INT TERM
@@ -55,7 +56,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         refs/tags/*)
             tag="${remote_ref#refs/tags/}"
             if ! printf '%s\n' "$tag" | grep -Eq "$release_tag"; then
-                refuse "tag $tag is not a release tag vX.Y.Z (no -rc, no v0): local tags stay local"
+                refuse "tag $tag is not a release tag vX.Y.Z or vX.Y.Z-rc.N (no v0, no other suffix): local tags stay local"
             fi
             if [ "$(git cat-file -t "$local_sha")" = tag ]; then
                 tagger="$(git for-each-ref --format='%(taggeremail)' "$local_ref" | tr -d '<>')"

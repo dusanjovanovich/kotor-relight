@@ -81,7 +81,8 @@ steps; their tags are never pushed.
 - A tracked pre-push guard for contributors' clones, `eng/hooks/pre-push`, turned on with
   `pwsh eng/install-hooks.ps1`: it refuses a push that would send a path on the internal list, an
   author, committer or tagger address that is not a GitHub noreply one, or a tag other than a
-  release tag `vX.Y.Z`.
+  release tag `vX.Y.Z` or a release-candidate tag `vX.Y.Z-rc.N` (pushed only for the release
+  rehearsal).
 - `eng/pack.ps1` restores the release build in locked mode for `win-x64` and then publishes
   without a restore: every package in the exe, the SDK's ILLink tasks included, is held to the
   content hash in the committed lock files (before, the publish restored with the lock off). The

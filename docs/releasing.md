@@ -61,10 +61,11 @@ tags only.
 
 The pre-push guard (`eng/hooks/pre-push`, turned on once per clone with `pwsh eng/install-hooks.ps1`,
 see [CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) holds every push to that: a tag passes it only
-when it is a release tag `vX.Y.Z` (X from 1, no suffix), so a release tag push goes through the same
-guard as any other push, and release-candidate tags (`vX.Y.Z-rc.N`) stay local. The guard is local
-and can be skipped (`--no-verify`, never for a release); GitHub's rulesets guard `main` and the tags
-on the server.
+when it is a release tag `vX.Y.Z` or a release-candidate tag `vX.Y.Z-rc.N` (X and N from 1, no
+other suffix), so a tag push goes through the same guard as any other push. A candidate tag is
+pushed only for the release rehearsal below; the candidates made for tests on a PC stay local. The
+guard is local and can be skipped (`--no-verify`, never for a release); GitHub's rulesets guard
+`main` and the tags on the server.
 
 On GitHub a pushed `v*` tag can never be moved or deleted (the "version tags" ruleset), and with
 immutable releases a published release and its files cannot be changed. A mistake in a release is
@@ -149,9 +150,15 @@ Done once, by the owner, when the repository goes on GitHub:
       the labels from `.github/labels.yml`. It lists whatever GitHub refuses.
 - [ ] The first `ci` run is green from top to bottom (fixes go through pull requests; a failing
       check is never weakened to pass).
-- [ ] A rehearsal: a dry run of the release workflow started by hand from `main` (Actions > release
-      > Run workflow); its artifact is checked as in "Checking a draft" below, as far as it applies.
-      Release-candidate tags are not pushed for this: the pre-push guard refuses them.
+- [ ] Optional, first: a dry run of the release workflow started by hand from `main` (Actions >
+      release > Run workflow); only `build` runs, and its artifact is checked as in "Checking a
+      draft" below, as far as it applies. It finds a broken build before any tag exists.
+- [ ] A rehearsal with a release-candidate tag (`vX.Y.Z-rc.N`) on `main`, with a number no local
+      tag has used (the candidates made for PC tests stay local) and its own CHANGELOG section
+      (the workflow refuses a tag without one): push only that tag (`git push origin vX.Y.Z-rc.N`).
+      The draft pre-release it makes is checked as below, then deleted or published as a
+      pre-release. Unlike the dry run it also runs `publish`: the approval, the attestations and
+      the draft. The tag stays on GitHub for good (the version tags ruleset).
 - [ ] `v1.0.0`, as in the next section.
 
 ## A patch release (and every release after the first)
@@ -173,7 +180,8 @@ git push origin vX.Y.Z
 ```
 
   Never `git push --tags`, `--all` or `--mirror`: they would send the old local tags (the pre-push
-  guard refuses every tag but `vX.Y.Z`, so such a push fails as a whole).
+  guard refuses the `v0.x` ones, so such a push fails as a whole, but it lets local release
+  candidates `vX.Y.Z-rc.N` through).
 - [ ] **Approve:** Actions > the `release` run > "Review deployments" > approve, once `build` is green.
 - [ ] **Review the draft** (next section). If anything is wrong: delete the draft
       (`gh release delete vX.Y.Z -R dusanjovanovich/kotor-relight`), fix through a pull request,

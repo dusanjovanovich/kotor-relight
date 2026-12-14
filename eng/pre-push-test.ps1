@@ -104,7 +104,7 @@ try {
     Expect ($code -ne 0 -and $said -match 'noreply') "a committer address that is not noreply was not refused: $said"
 
     $w = New-Case 'tags'
-    foreach ($tag in 'v1.0.0-rc.1', 'v0.3.0', 'release', 'v1.0') {
+    foreach ($tag in 'v0.3.0', 'release', 'v1.0', 'v1.0.0-rc', 'v1.0.0-rc.0', 'v1.0.0-beta.1', 'v1.0.0-rc.1x', 'v0.1.0-rc.1') {
         git -C $w tag $tag
         $code, $said = Push $w "refs/tags/$tag"
         Expect ($code -ne 0 -and $said -match 'not a release tag' -and -not (RemoteHas $w "refs/tags/$tag")) "the tag $tag was not refused: $said"
@@ -112,6 +112,10 @@ try {
     git -C $w tag v1.0.0
     $code, $said = Push $w 'refs/tags/v1.0.0'
     Expect ($code -eq 0 -and (RemoteHas $w 'refs/tags/v1.0.0')) "the release tag v1.0.0 was refused: $said"
+    # The release rehearsal (docs/releasing.md) pushes a release-candidate tag; release.yml makes it a pre-release.
+    git -C $w tag v1.0.1-rc.1
+    $code, $said = Push $w 'refs/tags/v1.0.1-rc.1'
+    Expect ($code -eq 0 -and (RemoteHas $w 'refs/tags/v1.0.1-rc.1')) "the release-candidate tag v1.0.1-rc.1 was refused: $said"
     Use-Identity -Committer $private
     git -C $w tag -a v1.0.1 -m 'release'
     Use-Identity
