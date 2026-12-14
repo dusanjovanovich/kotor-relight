@@ -5,7 +5,9 @@ namespace Relight.Core.Changes;
 /// <summary>
 /// Writes a file so that it is either the old content or the complete new content, never half of
 /// one. The new bytes go to a temporary file beside the target, are pushed to the disk, read back
-/// and compared, and only then swapped in with a rename.
+/// and compared, and only then swapped in with a rename. The rename itself is not forced to the disk
+/// (no write-through: .NET has none without calling Windows directly); docs/safety.md, "A power cut",
+/// says what follows from that (M5e/write-through).
 /// </summary>
 public static class AtomicFile
 {

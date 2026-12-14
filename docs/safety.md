@@ -100,7 +100,22 @@ if it has the recorded fingerprint and is a library with its own code, never Rel
 backup of `swkotor.ini` is put back by `restore` only if it has the fingerprint recorded with it,
 and a read-only flag the user set on the file stays set.
 
-*Enforced by:* `ChangeTests.A_crash_at_any_moment_of_install_can_be_undone_exactly_and_the_game_can_always_start`
+**A power cut.** Every file Relight writes is staged under a temporary name, its content is pushed to the disk
+(`FileStream.Flush(true)`: `FlushFileBuffers` on Windows) and read back, and only then is it renamed into place.
+So a file under its real name never holds half of what was written. What is not guaranteed: the rename itself
+is not forced to the disk (Windows can do that with `MoveFileEx` and `MOVEFILE_WRITE_THROUGH`; .NET offers no
+way to ask for it without calling Windows directly, and Relight does not, by choice). If the power goes within
+moments of a change, a file may still be the old one, or a `.relight-new` file may be left beside it, although
+the output said "done"; the journal's own last write ("installed") can be lost the same way. The journal was
+written, and flushed, in full before the first change, so what such a PC shows is an interrupted install:
+`relight install` finishes it and `relight uninstall` undoes it, from what is on the disk. Two things are written
+without the flush: the copy of the saves (a backup, copied file by file and renamed when complete: after a power
+cut in that moment, compare it with the saves before relying on it) and the loader's own log when install moves
+it aside. This has not been tested with a real power cut.
+
+*Enforced by:* `AtomicFileTests.The_new_content_is_pushed_to_the_disk_before_it_is_renamed_into_place`,
+`A_flush_that_fails_leaves_the_old_content_in_place` (the flush is asked for, and a failed one changes nothing);
+`ChangeTests.A_crash_at_any_moment_of_install_can_be_undone_exactly_and_the_game_can_always_start`
 (and the two tests beside it), `Install_then_uninstall_leaves_the_pc_byte_identical`,
 `A_setting_the_user_changed_after_install_is_left_alone`,
 `A_crash_at_any_moment_of_an_update_can_still_be_undone_exactly`,
