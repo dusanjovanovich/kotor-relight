@@ -3,16 +3,16 @@ using Relight.Core.Ports;
 namespace Relight.Core.Games;
 
 /// <summary>One graphics adapter as Windows lists it under the display class key.</summary>
-/// <param name="Name">What Windows calls it (DriverDesc), e.g. "Intel(R) Arc(TM) 140V GPU (16GB)".</param>
+/// <param name="Name">What Windows calls it (DriverDesc), e.g. "Intel(R) Arc(TM) A770 Graphics".</param>
 /// <param name="Provider">Who made the driver (ProviderName), e.g. "Intel Corporation"; null if not given.</param>
 /// <param name="OpenGlDriver">The 32-bit OpenGL driver the game loads (OpenGLDriverNameWoW); null if not given.</param>
 public sealed record GraphicsAdapter(string Name, string? Provider, string? OpenGlDriver)
 {
     /// <summary>
     /// Intel Arc graphics, or another adapter on Intel's Xe2 OpenGL driver. With its 32-bit OpenGL driver the graphics
-    /// fix's shader programs crash the game about four seconds after start (M5f: full crash dumps of the owner's
-    /// Arc 140V, driver 32.0.101.8991: inside glProgramStringARB, at a different program each start). No other
-    /// GPU is affected; the full graphics fix stays the default everywhere else.
+    /// fix's shader programs crash the game about four seconds after start (M5f: full crash dumps from an Intel Arc
+    /// laptop, driver 32.0.101.8991: inside glProgramStringARB, at a different program each start), unless the
+    /// loader's nul guard is in. No other GPU is known to be affected.
     /// </summary>
     public bool IsIntelArc =>
         (Contains(Provider, "Intel") || Contains(Name, "Intel"))

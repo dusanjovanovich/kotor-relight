@@ -15,7 +15,7 @@ namespace Relight.Core.Tests;
 /// </summary>
 public class GraphicsCardTests
 {
-    private const string Arc = "Intel(R) Arc(TM) 140V GPU (16GB)";
+    private const string Arc = "Intel(R) Arc(TM) A770 Graphics";
 
     private static string Config(FakeGame game) => game.Files.File.ReadAllText(game.InGame("relight/relight.cfg"));
 
@@ -43,7 +43,7 @@ public class GraphicsCardTests
 
     [Theory]
     [InlineData(Arc, "Intel Corporation", null, true)]
-    [InlineData("Intel(R) Arc(TM) A770 Graphics", "Intel Corporation", null, true)]
+    [InlineData("Intel(R) Arc(TM) B580 Graphics", "Intel Corporation", null, true)]
     [InlineData("Intel(R) Graphics", "Intel Corporation", "igxe2lpgicd32.dll", true)]   // Xe2 without the Arc name
     [InlineData("Intel(R) Iris(R) Xe Graphics", "Intel Corporation", "ig9icd32.dll", false)]
     [InlineData("AMD Radeon RX 7800 XT", "Advanced Micro Devices, Inc.", "atiglpxx.dll", false)]
