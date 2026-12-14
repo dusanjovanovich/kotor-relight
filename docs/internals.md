@@ -126,7 +126,10 @@ ask for. When widescreen is switched off, the earlier install's `Width`/`Height`
 "retired": `ChangeEngine.Install` undoes them first, while the earlier journal still describes
 them, and only then writes the new journal. A step whose value an earlier install wrote
 differently carries that value as `Prior`, for files and for settings, so a crash between two
-versions leaves nothing unowned. If the loader's crash guard has a strike, the plan gains a step
+versions leaves nothing unowned. One such value is kept, and it is the one on the PC when the plan is made
+(`InstallPlanner.PriorOf`): when the record before already calls what is there Relight's, that is remembered,
+whatever that record's newest value was. So changes that stop half-way, however many in a row, leave a record
+that still owns what the PC holds. If the loader's crash guard has a strike, the plan gains a step
 and install renames the loader's log to `relight.previous.log`.
 
 **Parts.** `InstallOptions.GraphicsFix` and `CrashFixes` are `bool?`: null keeps what the

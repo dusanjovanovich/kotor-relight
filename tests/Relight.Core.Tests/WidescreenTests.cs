@@ -341,6 +341,34 @@ public class WidescreenTests
         Assert.DoesNotContain(game.Files.AllFiles, f => f.EndsWith(AtomicFile.StagingSuffix, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Two_changes_of_size_in_a_row_that_stop_half_way_can_still_be_undone()
+    {
+        // M5c/C7: the record keeps one earlier value per file and setting ("Prior"), and took it from the record
+        // before it, not from the disk. A change of size that stopped before it wrote anything, followed by another
+        // that stopped the same way, left a record that knew the second and the third size while the ini still held
+        // the first: Relight's own value, which no command would put back any more.
+        var game = FakeGame.Create();
+        game.Display.Connect(new DisplayMode(1920, 1200, 32, 60), new DisplayMode(1920, 1080, 32, 60), new DisplayMode(1600, 900, 32, 60), new DisplayMode(640, 480, 32, 60));
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(Exact(1920, 1200)).Outcome);
+
+        foreach (var (w, h) in new[] { (1920, 1080), (1600, 900) })
+        {
+            rig.Engine.Checkpoint = name => { if (name == "journal") { throw new SimulatedCrash("the PC went off after the record was written"); } };
+            Assert.Throws<SimulatedCrash>(() => rig.Install(Exact(w, h)));
+            rig.Engine.Checkpoint = null;
+        }
+
+        Assert.Contains("Height=1200", game.Files.File.ReadAllText(game.InGame("swkotor.ini")), StringComparison.Ordinal); // still the first size
+        var height = rig.Journals.Read(game.GameFolder)!.Ops.Single(o => o.Key == "Height");
+        Assert.Equal(("960", "900", "1200"), (height.Before, height.After, height.Prior)); // what is on the disk is what is remembered
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(before, game.Snapshot());
+    }
+
     [Theory]
     [InlineData("{ not json", "Run 'relight uninstall --forget-record' first (install refuses while Relight's record cannot be read), then run 'relight install --resolution 1920x1200' if that is the size you want.")]
     [InlineData(null, "Use that newer version of Relight to change or remove this install.")]
