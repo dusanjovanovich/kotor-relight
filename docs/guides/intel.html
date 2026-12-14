@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relight 1.0.0: guide for Intel graphics</title>
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #111827; --line: #1f2a3d; --text: #d7dce5; --dim: #8a8f98;
+    --blue: #4fa8f5; --navy: #1b3556; --amber: #f2c14e; --red: #e5484d; --green: #4ade80; --code: #0d1520;
+    --brand: #3d9be9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 24px 96px; }
+  header { border-bottom: 2px solid var(--brand); padding-bottom: 20px; margin-bottom: 8px; }
+  .title { font: 700 30px/1.2 "Cascadia Mono", Consolas, "SF Mono", monospace; letter-spacing: .35em; color: var(--blue); margin: 0; }
+  .titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+  .badge { font: 600 11px/1 -apple-system, "Segoe UI", system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--brand); border: 1px solid var(--brand); border-radius: 999px; padding: 5px 11px; white-space: nowrap; }
+  .tagline { margin: 6px 0 0; }
+  .sub { color: var(--dim); margin: 2px 0 0; font-size: 14px; }
+  nav { position: sticky; top: 0; background: rgba(11,15,23,.96); border-bottom: 1px solid var(--line); padding: 10px 0; margin: 0 0 24px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+  nav a { color: var(--dim); text-decoration: none; } nav a:hover { color: var(--blue); }
+  h2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #fff; margin: 44px 0 4px; display: flex; align-items: center; gap: 12px; }
+  h2 .num { color: var(--brand); font: 700 15px/1 "Cascadia Mono", Consolas, "SF Mono", monospace; letter-spacing: 0; min-width: 1.2em; }
+  h2::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; color: var(--blue); margin: 26px 0 6px; }
+  p, li { max-width: 78ch; }
+  a { color: var(--blue); }
+  code, .cmd { font-family: "Cascadia Mono", Consolas, "SF Mono", monospace; font-size: 14px; }
+  code { background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+  .cmd { display: flex; align-items: flex-start; gap: 10px; background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; margin: 8px 0; white-space: pre-wrap; word-break: break-all; }
+  .cmd::before { content: "$"; color: #5c6370; }
+  .cmd span { flex: 1; }
+  .cmd button { flex: none; background: var(--navy); color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: 12px system-ui, sans-serif; padding: 3px 9px; cursor: pointer; }
+  .cmd button:hover { color: #fff; border-color: var(--blue); }
+  .note, .warn, .stop { border-left: 3px solid var(--blue); background: var(--panel); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 14px 0; }
+  .warn { border-color: var(--amber); } .stop { border-color: var(--red); }
+  .note b, .warn b, .stop b { color: #fff; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 6px; font-size: 14.5px; }
+  th { text-align: left; color: var(--dim); font-weight: 600; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid var(--line); padding: 6px 8px; }
+  td { vertical-align: top; border-bottom: 1px solid var(--line); padding: 9px 8px; }
+  td:first-child { width: 34px; }
+  td.n { color: var(--dim); font-family: Consolas, monospace; width: 36px; }
+  input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--brand); cursor: pointer; margin-top: 3px; }
+  tr.done td:not(:first-child) { opacity: .45; }
+  .progress { color: var(--dim); font-size: 13px; margin-top: 10px; }
+  .progress b { color: var(--brand); }
+  .pill { display: inline-block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--line); color: var(--dim); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 2px; }
+  .pill.opt { color: var(--amber); border-color: #5a4a1e; } .pill.exp { color: var(--red); border-color: #5a2326; }
+  ol li, ul li { margin: 4px 0; }
+  blockquote { margin: 14px 0; padding: 2px 16px; border-left: 3px solid var(--line); color: var(--text); font-style: italic; max-width: 78ch; }
+  table.ref td:first-child { width: 34%; }
+  table.ref td:first-child code { white-space: nowrap; }
+  table.ref td { font-size: 14px; }
+  table.steps td:nth-child(3) { width: 52%; }
+  .foot { color: var(--dim); font-size: 13px; margin-top: 48px; border-top: 1px solid var(--line); padding-top: 14px; max-width: none; }
+  @media (max-width: 760px) { main { padding: 20px 14px 72px; } table.ref td:first-child code { white-space: normal; } .title { font-size: 24px; } }
+  .reset { background: none; border: 1px solid var(--line); color: var(--dim); border-radius: 4px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+  @media print { nav, .cmd button, .reset { display: none; } body { background: #fff; color: #000; } .cmd, code { background: #f4f4f4; color: #000; } h2, .note b, .warn b, .stop b { color: #000; } .note, .warn, .stop { background: #f4f4f4; } blockquote { color: #000; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="titlerow"><p class="title">RELIGHT</p><span class="badge">Intel graphics</span></div>
+  <p class="tagline">Relight 1.0.0 with Intel graphics: set up, check, troubleshoot, undo</p>
+  <p class="sub">For Star Wars: Knights of the Old Republic (Steam) on Windows 10 or 11. About 30 minutes. This page works offline and loads nothing from the internet. Tick boxes are remembered in this browser.</p>
+  <p class="progress">Progress: <b id="count">0</b> of <b id="total">0</b> steps ticked · <button class="reset" id="reset" type="button">Clear ticks</button></p>
+</header>
+<nav><a href="#does">What it does</a><a href="#files">1 Files</a><a href="#selftest">2 Self-test</a><a href="#install">3 Install</a><a href="#play">4 Play and verify</a><a href="#change">5 Change a setting</a><a href="#card">6 Your card</a><a href="#trouble">7 If it goes wrong</a><a href="#log">8 The log</a><a href="#report">9 Report a bug</a><a href="#undo">10 Undo</a></nav>
+
+<h2 id="does">What Relight does, and what has been tested</h2>
+<p>Relight is a small Windows tool for the Steam version of Star Wars: Knights of the Old Republic (the first game, 2003). It makes the game run properly on a modern PC. This guide goes from the download to a checked install, and says what to do if something goes wrong.</p>
+<ul>
+<li><b>A graphics fix.</b> Synchro's "K1 Modern Driver Compatibility", bundled unchanged. Relight loads that file only when its fingerprint is the expected one. With it comes Relight's own workaround for a bug in Intel's driver: the fix handed the driver its shader text without a terminating zero, and without the workaround that crashed the game on Intel Arc.</li>
+<li><b>Four crash guards</b> for known crashes of the game itself (from the KotOR Patch Manager project).</li>
+<li><b>Widescreen</b> at seven sizes: 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160.</li>
+<li><b>The HUD pinned</b> to the screen's edges at its original size: minimap top-left, menu buttons top-right, portraits bottom-left, action bar bottom-right, combat queue bottom centre.</li>
+<li><b>Its own crash guard.</b> If a start dies with Relight's changes in, the next start runs without them. After two such starts in a row Relight stays off until you run <code>relight install</code>. If the game ends within five seconds of the HUD first appearing, only the HUD pinning is left off at the next start.</li>
+<li><b>Exact undo.</b> <code>relight uninstall</code> and <code>relight restore</code> put back everything Relight changed.</li>
+</ul>
+<p>There is no installer. Relight needs no administrator rights and never uses the network. It does not change the game's exe, and it never touches your saves (it only copies them to its own data folder before the first install).</p>
+<p>One limit to know before you start: menus and text keep their size in pixels, so they look small at high resolutions. Interface scaling is not in 1.0. Section 3 says which size to choose.</p>
+<div class="note"><b>Tested by the project on one real PC:</b> a laptop with Intel Arc graphics (Intel driver 32.0.101.8991), Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. Seen there: no crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned by its rule with three columns (the combat queue stays at the bottom centre, target arrows reach the screen's edges); saving and loading, also an old Steam Cloud save; combat; dialogue. <code>verify</code> and <code>doctor</code> were green, and the five self-tests passed.</div>
+<div class="warn"><b>Not yet tried by the project:</b> AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the sizes 1600x900, 1680x1050 and 2560x1600; the experimental save fix in the real game; starting <code>swkotor.exe</code> without Steam; other mods next to Relight. If your Intel graphics are not Arc, this guide still applies, but your PC is the first of its kind: section 6 says what to watch, and a report from you is how it gets tested.</div>
+<p><b>You need:</b> Windows 10 or 11 (64-bit); the game installed from Steam, started once and then closed; a normal terminal, not one opened as administrator. Relight supports the Steam version only.</p>
+
+<h2 id="files"><span class="num">1</span>Get the files and check them</h2>
+<p>The files are on the project's Releases page: <a href="https://github.com/dusanjovanovich/kotor-relight/releases">https://github.com/dusanjovanovich/kotor-relight/releases</a>. Download <code>relight-1.0.0-win-x64.zip</code> (the tool: <code>relight.exe</code>, the licences and these guides in <code>guides/</code>), <code>relight-selftest-1.0.0-win-x86.zip</code> (the self-test) and <code>SHA256SUMS.txt</code>.</p>
+<table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What you should see</th></tr></thead><tbody>
+<tr><td><input type="checkbox" aria-label="Step 1.1 done"></td><td class="n">1.1</td><td>Put the three files in a folder that stays, for example <code>Documents\relight</code> (not Downloads: you need <code>relight.exe</code> again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run:<div class="cmd"><span>Get-FileHash .\relight-1.0.0-win-x64.zip -Algorithm SHA256</span></div><div class="cmd"><span>Get-FileHash .\relight-selftest-1.0.0-win-x86.zip -Algorithm SHA256</span></div></td><td>Each long number equals the line for that file in <code>SHA256SUMS.txt</code> (open it with Notepad; capital or small letters do not matter). If one differs: download again, and do not run it.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 1.2 done"></td><td class="n">1.2</td><td>Right-click each zip, "Properties", tick "Unblock" if it is there, OK. Then right-click each zip and choose "Extract All".</td><td>Two new folders: <code>relight-1.0.0-win-x64</code> and <code>relight-selftest-1.0.0-win-x86</code>.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 1.3 done"></td><td class="n">1.3</td><td>Open the folder <code>relight-1.0.0-win-x64</code>, open a terminal in it as in 1.1, and run:<div class="cmd"><span>.\relight --version</span></div></td><td>A version that starts with <code>1.0.0</code>. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 7 (Smart App Control).</td></tr>
+</tbody></table>
+<div class="note">Every command in this guide is typed in that terminal, in the folder with <code>relight.exe</code>, in the form <code>.\relight ...</code>. <code>.\relight --help</code> lists the commands, and <code>.\relight install --help</code> lists the options of one command.</div>
+
+<h2 id="selftest"><span class="num">2</span>The self-test</h2>
+<p>The self-test runs Relight's loader in a small stand-in game. It takes about half a minute. It does not need the real game and does not touch it; nothing outside its folder is read or written.</p>
+<table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What you should see</th></tr></thead><tbody>
+<tr><td><input type="checkbox" aria-label="Step 2.1 done"></td><td class="n">2.1</td><td>Open the folder <code>relight-selftest-1.0.0-win-x86</code> and double-click <code>run-all.cmd</code>. ("More info", "Run anyway" if Windows asks.)</td><td>A window with five lines, each ending in <b>PASS</b>: crash guards and graphics fix; widescreen and the start gate; HUD pinned to the screen's edges; save fix; Intel driver workaround. Press a key to close it.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 2.2 done"></td><td class="n">2.2</td><td>If a line says FAIL, Windows shows an error, or an antivirus removes a file: <b>stop here</b>. The game has not been touched.</td><td>Keep the five <code>result-*.txt</code> files from that folder, note what Windows or the antivirus said and which product it was, and report it (section 9).</td></tr>
+</tbody></table>
+
+<h2 id="install"><span class="num">3</span>Install</h2>
+<p>Close the game and its launcher window first. Use a normal terminal: Relight refuses to change the game from a terminal opened as administrator.</p>
+<table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What you should see</th></tr></thead><tbody>
+<tr><td><input type="checkbox" aria-label="Step 3.1 done"></td><td class="n">3.1</td><td>Look first. This changes nothing:<div class="cmd"><span>.\relight doctor</span></div></td><td>A list of health checks, then <b>Everything looks good.</b> On Intel Arc, <b>Graphics card</b> names the Arc and says that the graphics fix goes on with Relight's workaround for Intel's OpenGL driver. Other Intel graphics: it names the chip and says "nothing known against the graphics fix". A line marked <code>[warn]</code> is advice: read it. A line marked <code>[FAIL]</code> means Relight would refuse to change the game; the line says what to do. If the game is not found: start it once from Steam, close it, try again, or name the folder: <code>.\relight doctor --game-dir "D:\Games\swkotor"</code>.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 3.2 done"></td><td class="n">3.2</td><td>Install with a size from the table below, for example:<div class="cmd"><span>.\relight install --resolution 1920x1080</span></div>Read the plan it shows, then answer <code>y</code>.</td><td>The plan says: graphics fix on, crash fixes on, widescreen at your size, HUD pinned to the screen edges. It ends with <b>Relight is installed.</b> Nothing is changed before you answer.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 3.3 done"></td><td class="n">3.3</td><td>Run:<div class="cmd"><span>.\relight status</span></div></td><td>The game and its folder; under RELIGHT: "Installed.", "Widescreen" with your size, and "HUD" with "pinned to the screen edges".</td></tr>
+</tbody></table>
+<h3>Which size</h3>
+<p>The game draws its menus and text at a fixed size in pixels. The higher the resolution, the smaller they look. Relight does not enlarge them in 1.0.</p>
+<table class="ref"><thead><tr><th>Your screen</th><th>Size</th><th>How it looks</th></tr></thead><tbody>
+<tr><td>1920x1080 or 1920x1200</td><td><code>1920x1080</code> or <code>1920x1200</code></td><td>The screen's own size. The interface is small but readable.</td></tr>
+<tr><td>2560x1440</td><td><code>2560x1440</code></td><td>The screen's own size. The interface is smaller.</td></tr>
+<tr><td>4K (3840x2160)</td><td><code>1920x1080</code></td><td><b>The advice for 4K.</b> Exactly two screen pixels for each game pixel, so the interface is as large as on a 1080p screen. For a sharp picture, switch on integer scaling in Intel Graphics Software, if it offers it.</td></tr>
+<tr><td>4K (3840x2160)</td><td><code>2560x1440</code></td><td>A middle way: more detail in the scene, a smaller interface, and a slightly soft picture (1440 does not divide 2160 evenly).</td></tr>
+<tr><td>4K (3840x2160)</td><td><code>3840x2160</code></td><td>The sharpest picture. Menus, HUD and text are tiny.</td></tr>
+<tr><td>Any of the seven sizes</td><td><code>native</code></td><td>Takes the size the main screen runs at now. It is refused if that size is not one of the seven (2880x1800 on a laptop, for example); the refusal names the sizes your screen does offer.</td></tr>
+</tbody></table>
+<p>The sizes 1600x900, 1680x1050 and 2560x1600 are accepted but have not been tried by the project. Change the size by running <code>install</code> again with another <code>--resolution</code>. While widescreen is on, do not change the size in the game's own options: its list does not show these sizes.</p>
+
+<h2 id="play"><span class="num">4</span>Play and verify</h2>
+<table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What you should see</th></tr></thead><tbody>
+<tr><td><input type="checkbox" aria-label="Step 4.1 done"></td><td class="n">4.1</td><td>Start the game from Steam as always. Or run<div class="cmd"><span>.\relight run</span></div> which starts the game, waits until you close it, and then shows what <code>verify</code> shows.</td><td>The picture fills the screen at your size. The intro movies and the main menu stay small and centred: that is expected.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 4.2 done"></td><td class="n">4.2</td><td>Load a save or start a new game. Look at the HUD and the lighting.</td><td>Minimap top-left, menu buttons top-right, portraits bottom-left, action bar bottom-right. No black or flickering surfaces, no missing characters, no wrong colours.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 4.3 done"></td><td class="n">4.3</td><td>If you can: start a fight, go through a door into another area, save, and load that save.</td><td>The combat queue at the bottom centre. Everything works as usual and the HUD stays in place.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 4.4 done"></td><td class="n">4.4</td><td>Quit from the game's menu after five to ten minutes. Then run:<div class="cmd"><span>.\relight verify</span></div></td><td><b>The install is whole.</b> The line "Last game start" says: "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 1920x1080 in place; HUD pinned to 1920x1080 (9 element(s) moved)", with your size and your numbers, and then what the fix itself reports. On Intel Arc the workaround part matters most: section 6.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 4.5 done"></td><td class="n">4.5</td><td>Run:<div class="cmd"><span>.\relight doctor</span></div></td><td><b>Everything looks good.</b> This is the state to come back to after any change.</td></tr>
+</tbody></table>
+<div class="note">"HUD pinned" appears only after a HUD has loaded, so only after you were in the game itself, not just in the main menu. A line marked <code>[warn]</code> in <code>verify</code> is something to look at; the text under it says what it means and which command to try.</div>
+
+<h2 id="change"><span class="num">5</span>Change a setting</h2>
+<p>Every setting is changed by running <code>install</code> again with the option. What you do not name stays as it is. Each time Relight shows the plan and asks first; <code>--dry-run</code> shows the plan and stops.</p>
+<table class="ref"><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>.\relight install --hud original</code></td><td>The game's own HUD layout (in the top-left corner). <code>--hud pinned</code> pins it again.</td></tr>
+<tr><td><code>.\relight install --resolution off</code></td><td>No widescreen: back to the size the game had. Also forgets the HUD choice.</td></tr>
+<tr><td><code>.\relight install --resolution native</code></td><td>The size the main screen runs at now, if it is one of the seven.</td></tr>
+<tr><td><code>.\relight install --graphics-fix off</code></td><td>Without the graphics fix. Some lighting effects are then wrong on current drivers, but it is the first thing to rule out when the picture is wrong. <code>--graphics-fix auto</code> switches it on again.</td></tr>
+<tr><td><code>.\relight install --crash-fixes off</code></td><td>Without the four crash guards. <code>--crash-fixes on</code> switches them on again.</td></tr>
+<tr><td><code>.\relight install --save-fix observe</code></td><td><b>Experimental.</b> Only watches what the game does with a buffer when it saves, and counts. It changes nothing in the game. The next step, <code>--save-fix on</code>, frees that buffer and <b>can damage saves if it is wrong for this game</b>. It has never been used in the real game. Leave the save fix off unless you want to help test it, and read the user guide first.</td></tr>
+<tr><td><code>.\relight install</code></td><td>Repair: puts Relight's files back as they should be, and resets Relight's crash guard. Use it after Steam's "Verify integrity of game files" or after a game update.</td></tr>
+</tbody></table>
+
+<h2 id="card"><span class="num">6</span>Your card: Intel</h2>
+<h3>Intel Arc</h3>
+<p>Intel's OpenGL driver has a bug that the graphics fix runs into: the fix hands the driver each shader program as text with its exact length and no zero at the end, which the OpenGL specification allows, but the driver reads on past the end. On Intel Arc that crashed the game a few seconds after start. Relight's workaround hands the driver a copy of each program with a zero added. The workaround is what makes the fix usable on Arc, and it is on by default.</p>
+<table class="ref"><thead><tr><th>Where</th><th>What a good result says</th></tr></thead><tbody>
+<tr><td><code>.\relight verify</code>, "Last game start"</td><td>"Intel driver workaround in: N program(s) handed over terminated", with N above 0. N is 67 for each time the game sets up its graphics, so 67, 134, 201 and so on.</td></tr>
+<tr><td><code>relight\relight.log</code> in the game folder</td><td><code>k1dc nul guard in</code> near the top, and later a line <code>k1dc nul guard handed=N calls=N terminated=N passed=0 nomem=0 missing=0</code>. <b><code>passed</code> must be 0.</b></td></tr>
+<tr><td><code>.\relight doctor</code>, "Graphics card"</td><td>After a start that ran past half a minute: the workaround "was in at the last start" and "the game ran on normally". Before that it says the last start does not show it at work yet.</td></tr>
+</tbody></table>
+<ul>
+<li><b>After a driver update</b> (Windows Update can bring one): run <code>.\relight doctor</code>, play once, then run <code>.\relight verify</code>. The project tried one driver, 32.0.101.8991.</li>
+<li><b>If <code>verify</code> says the workaround "is not in"</b>, or that programs were passed on: it gives the reason. Run <code>.\relight report</code>, then <code>.\relight install --graphics-fix off</code>, and report it (section 9).</li>
+<li><b>If the picture is wrong, or the game closes when the 3D picture starts:</b> run <code>.\relight report</code>, then <code>.\relight install --graphics-fix off</code> and start again, to compare. Say in your report whether that helped.</li>
+<li><b>On a 4K screen at 1920x1080:</b> integer scaling in Intel Graphics Software gives a sharp picture, if your version offers it. Relight does not change driver settings.</li>
+</ul>
+<h3>Older Intel graphics (not Arc)</h3>
+<p>Iris Xe, UHD Graphics and older Intel chips are <b>untested by the project</b>. The steps are the same. The workaround is in on every graphics chip, and <code>verify</code> shows the same line. <code>doctor</code> says "nothing known against the graphics fix", which means only that: nothing is known. If something is wrong, section 7 applies as written. Please report your result, also when everything works.</p>
+<h3>A laptop with Intel and a second graphics chip</h3>
+<p><code>.\relight doctor</code> names every card the PC has. Follow the guide of the card the game runs on. If Windows runs the game on the NVIDIA or AMD chip, use that guide for section 6; all the other sections are the same.</p>
+
+<h2 id="trouble"><span class="num">7</span>If something goes wrong</h2>
+<div class="stop"><b>First, always:</b> run <code>.\relight report</code> right after the problem and <b>before you start the game again</b>. The next start replaces the log. Rename the zip it makes (for example <code>problem-1.zip</code>) and keep it.</div>
+<p>Then run <code>.\relight verify</code>: it usually names the cause and the command to try. If it does not, go down this ladder. Start the game after each step, stop at the first step that helps, and note which one it was.</p>
+<table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What it tells you</th></tr></thead><tbody>
+<tr><td><input type="checkbox" aria-label="Step 7.1 done"></td><td class="n">7.1</td><td><b>Start the game again.</b> If it closed during its first seconds, Relight has noticed: this start runs without Relight's changes, and the start after it tries again.</td><td>A later start that works: a one-off. Two failed starts in a row: Relight switches itself off until you run <code>.\relight install</code>; go on with the next step.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 7.2 done"></td><td class="n">7.2</td><td><b>The picture is wrong (black, flickering, garbled), or the game closes when the 3D picture appears:</b><div class="cmd"><span>.\relight install --graphics-fix off</span></div>Start the game.</td><td>If this helps, the bundled graphics fix is involved on your card. The crash guards, widescreen and the HUD pinning still work.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 7.3 done"></td><td class="n">7.3</td><td><b>The HUD is in the wrong place, or the game closes when a save loads:</b><div class="cmd"><span>.\relight install --hud original</span></div></td><td>The game's own HUD layout (top-left corner) is back. Everything else stays.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 7.4 done"></td><td class="n">7.4</td><td><b>Nothing helps:</b><div class="cmd"><span>.\relight uninstall</span></div></td><td>The game is as it was before Relight (section 10).</td></tr>
+</tbody></table>
+<div class="note">After each step that did not help: <code>.\relight report</code> again, before the next start, and rename that zip too (<code>problem-2.zip</code>, ...). The reports of each step are what makes a bug findable.</div>
+<h3>What you see, and what to do</h3>
+<table class="ref"><thead><tr><th>What you see</th><th>What it means, what to do</th></tr></thead><tbody>
+<tr><td>The game closes during its first seconds</td><td>Start it again. After one failed start Relight applies nothing for one start, then tries again. After two in a row <code>verify</code> says "two starts in a row did not finish; switched off until 'relight install' is run". Run <code>.\relight install</code> to try again.</td></tr>
+<tr><td>The game closes when a save loads, or the HUD looks broken</td><td>Start again. If the game ended within five seconds of the HUD appearing, the HUD pinning is now off by itself; <code>status</code> and <code>verify</code> say so, and <code>.\relight install</code> switches it back on. Otherwise <code>.\relight install --hud original</code>. Report it with a photo of the whole screen.</td></tr>
+<tr><td>Wrong lighting, a black or garbled picture</td><td>Run <code>.\relight doctor</code>: did a driver update change the Intel driver? Then <code>.\relight install --graphics-fix off</code> to see whether the fix is the cause (section 6).</td></tr>
+<tr><td><code>verify</code> says the Intel driver workaround "is not in", or that programs were passed on</td><td>The workaround did not go in at that start, and on Intel Arc the graphics fix may crash the game without it. Run <code>.\relight report</code>, then <code>.\relight install --graphics-fix off</code>, and report it.</td></tr>
+<tr><td><code>verify</code> says "the game's own video library is back"</td><td>Steam's file check or a game update put the game's file back, so Relight does not load. <code>.\relight install</code> repairs it.</td></tr>
+<tr><td><code>verify</code> says "wide not applied: too late, the game had already started"</td><td>Relight could not act before the game read its settings at that start. Start again. If it repeats, report it.</td></tr>
+<tr><td><code>verify</code> says "HUD not pinned:" and a reason</td><td>Relight left the HUD alone and says why. If you changed the size in the game's options, set it again with <code>.\relight install --resolution</code>. Otherwise report it.</td></tr>
+<tr><td>Menus and text are tiny</td><td>Expected at high resolutions. On a 4K screen use <code>.\relight install --resolution 1920x1080</code> (section 3).</td></tr>
+<tr><td>"Windows protected your PC"</td><td>SmartScreen, because Relight is not code-signed. Check the download (section 1), then "More info" and "Run anyway".</td></tr>
+<tr><td>Windows blocks <code>relight.exe</code> or the game's <code>binkw32.dll</code>, and there is no "Run anyway"</td><td>Smart App Control is on. It may block the loader outright, and Relight offers no way around it. <code>.\relight uninstall</code> puts the game back.</td></tr>
+<tr><td>An antivirus removes or quarantines <code>binkw32.dll</code></td><td>Note the product and the name it gave the detection. Restore the file from the quarantine, then run <code>.\relight install</code>. Report it to the project, and as a false positive to the vendor. Relight never asks you to switch protection off or to add an exclusion.</td></tr>
+<tr><td>A crash later in a long session</td><td>The game itself also crashes now and then on modern PCs, and Relight's crash guard only sees early crashes. <code>.\relight verify</code> reads Windows' crash record and names the file the crash was in. If it names an <code>ig...icd32.dll</code>, the crash was inside the graphics driver: update the driver, try <code>--graphics-fix off</code>, and report it.</td></tr>
+<tr><td><code>doctor</code> shows <code>[FAIL]</code> for the game exe or for other mods</td><td>Relight refuses to change a game it cannot identify, or one with a mod that changes the same parts. The line says what to do first.</td></tr>
+<tr><td>The game does not start at all</td><td><code>.\relight uninstall</code>. If even that is not possible: Steam, the game, Properties, Installed Files, "Verify integrity of game files"; then delete <code>relight_bink.dll</code> and the <code>relight</code> folder from the game folder.</td></tr>
+</tbody></table>
+
+<h2 id="log"><span class="num">8</span>Reading the log</h2>
+<p>The loader writes one log for each start of the game: <code>relight\relight.log</code> in the game folder (<code>.\relight status</code> shows the folder). The next start replaces it. <code>verify</code> reads it for you; this table is for reading it yourself. Loader version 9 is the one in Relight 1.0.0.</p>
+<table class="ref"><thead><tr><th>Line</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>relight-loader 9 strikes=0 ui=on</code></td><td>Loader version 9. No failed start is counted. The HUD pinning is allowed (<code>ui=off</code>: the crash guard keeps it off).</td></tr>
+<tr><td><code>applying t=N</code></td><td>From here Relight changes things. A start that dies after this line counts as a failed start. N is milliseconds since the game's process started.</td></tr>
+<tr><td><code>k1dc loaded</code></td><td>The graphics fix is loaded.</td></tr>
+<tr><td><code>k1dc nul guard in</code></td><td>The workaround for Intel's driver is in.</td></tr>
+<tr><td><code>gate reached</code> ... <code>gate released held=N ms</code></td><td>The game was held for a moment at its first step while Relight made its changes.</td></tr>
+<tr><td><code>memfix applied 4/4</code></td><td>The four crash guards are in.</td></tr>
+<tr><td><code>wide applied WxH</code></td><td>The game accepts that widescreen size.</td></tr>
+<tr><td><code>hud hooks in</code>, <code>hud applied</code></td><td>The HUD pinning is ready. Nothing of the HUD is changed until a HUD loads.</td></tr>
+<tr><td><code>applying hud t=N</code></td><td>A HUD loaded and was changed for the first time in this start.</td></tr>
+<tr><td><code>hud control ...</code>, <code>hud stretch ...</code></td><td>One line for each HUD part that was moved or made wider: from where to where.</td></tr>
+<tr><td><code>hud pinned ... moved=N kept=M stretched=K</code></td><td>One line for each HUD load: N parts moved, M left in place, K made wider.</td></tr>
+<tr><td><code>hud held</code></td><td>Five seconds after the HUD was first changed the game was still running: the pinning is fine.</td></tr>
+<tr><td><code>k1dc nul guard ... terminated=N passed=0</code></td><td>The workaround at work: N shader programs were handed to the driver with a terminating zero. <code>passed</code> should be 0.</td></tr>
+<tr><td><code>healthy</code></td><td>Half a minute after the start the game was still running: the start counts as good.</td></tr>
+<tr><td><code>exit t=N</code></td><td>The game closed in an orderly way.</td></tr>
+<tr><td><code>stopped: ...</code></td><td>Relight applied nothing at this start, and says why (for example the crash guard after two failed starts).</td></tr>
+<tr><td><code>... not applied: ...</code></td><td>One part did not go in (<code>memfix</code>, <code>wide</code>), and why. The other parts are not affected.</td></tr>
+<tr><td><code>hud skipped: ...</code></td><td>The crash guard keeps the HUD pinning off until <code>relight install</code>.</td></tr>
+<tr><td><code>hud not pinned: ...</code></td><td>Relight left the HUD as the game laid it out, and why.</td></tr>
+</tbody></table>
+<p>You will also see <code>ui off</code> (interface scaling, which is not in 1.0), <code>savefix off</code> and <code>done</code> (the end of the start-up part). The graphics fix writes its own log, <code>logs\K1DriverCompat.log</code> in the game folder.</p>
+
+<h2 id="report"><span class="num">9</span>Report a bug</h2>
+<p>Relight is a free tool made in spare time. A clear report usually gets an answer, and on Intel graphics other than the one tested PC it is also how Relight gets tested.</p>
+<table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What to include</th></tr></thead><tbody>
+<tr><td><input type="checkbox" aria-label="Step 9.1 done"></td><td class="n">9.1</td><td>Right after the problem, before the next start of the game:<div class="cmd"><span>.\relight report</span></div></td><td>One zip, <code>relight-report-...zip</code>, on your Desktop (or in the current folder if there is no Desktop); it prints where. The zip holds the logs and a description of the game's files and the PC's graphics. Your Windows user name and the PC's name are replaced in it. The tool sends nothing anywhere.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 9.2 done"></td><td class="n">9.2</td><td>Open the zip and look inside before you attach it: you decide what leaves your PC.</td><td>Logs, settings and what <code>status</code>, <code>doctor</code> and <code>verify</code> print, as text. Never add game files or the game's exe.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 9.3 done"></td><td class="n">9.3</td><td>Open an issue, "Something does not work": <a href="https://github.com/dusanjovanovich/kotor-relight/issues/new/choose">https://github.com/dusanjovanovich/kotor-relight/issues/new/choose</a>. Drag the zip into it.</td><td>Say: what <code>.\relight --version</code> prints; your graphics card and its driver version; your Windows version (Win+R, <code>winver</code>); the size you used and Windows' display scaling; what you did, step by step; what you expected and what you saw. Add a photo or screenshot of the whole screen if the problem is visual, and say which step of section 7 helped.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 9.4 done"></td><td class="n">9.4</td><td><b>Everything works?</b> Say so in Discussions: <a href="https://github.com/dusanjovanovich/kotor-relight/discussions">https://github.com/dusanjovanovich/kotor-relight/discussions</a>, with your graphics card and driver version.</td><td>That is a test result too.</td></tr>
+</tbody></table>
+<div class="note">The driver version is in Device Manager: Display adapters, your card, Properties, Driver. Something that could harm other players' PCs does not belong in a public issue: use "Report a vulnerability" on the project's Security tab.</div>
+<h3>Optional: a full Windows crash dump</h3>
+<p>Only for a crash that nobody can explain from the report. Windows can keep a full copy of the game's memory at the moment of a crash. It is off by default and needs administrator rights to switch on.</p>
+<div class="stop"><b>A dump is large (hundreds of MB), holds the game's memory, and may hold your Windows user name. Never attach it to a public issue.</b> Keep it, say in the issue that you have one, and send it only when a maintainer asks, privately.</div>
+<p><b>1.</b> In your normal terminal, make the folder for the dumps:</p>
+<div class="cmd"><span>New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\RelightDumps"</span></div>
+<p><b>2.</b> Open a second terminal as administrator (right-click Start, "Terminal (Admin)") and run these four commands. Use this terminal only for them, then close it: Relight itself must not run as administrator.</p>
+<div class="cmd"><span>New-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\swkotor.exe' -Force</span></div>
+<div class="cmd"><span>New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\swkotor.exe' -Name DumpFolder -PropertyType ExpandString -Value '%LOCALAPPDATA%\RelightDumps' -Force</span></div>
+<div class="cmd"><span>New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\swkotor.exe' -Name DumpType -PropertyType DWord -Value 2 -Force</span></div>
+<div class="cmd"><span>New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\swkotor.exe' -Name DumpCount -PropertyType DWord -Value 3 -Force</span></div>
+<p><code>DumpType</code> 2 means a full dump; <code>DumpCount</code> 3 keeps the newest three.</p>
+<p><b>3.</b> Make the crash happen again. Then run <code>.\relight report</code> as always, and look in the folder (paste <code>%LOCALAPPDATA%\RelightDumps</code> into File Explorer's address bar) for a file named <code>swkotor.exe.&lt;number&gt;.dmp</code>.</p>
+<p><b>4.</b> Switch it off again, in a terminal opened as administrator:</p>
+<div class="cmd"><span>Remove-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\swkotor.exe'</span></div>
+<p>Delete the dumps you no longer need; they are not removed by <code>relight uninstall</code>.</p>
+
+<h2 id="undo"><span class="num">10</span>Undo</h2>
+<table class="ref"><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>.\relight uninstall</code></td><td>Removes Relight from the game and puts back the files it changed. Settings you changed yourself since install are left as they are.</td></tr>
+<tr><td><code>.\relight restore</code></td><td>The same, and also puts the game's settings file (<code>swkotor.ini</code>) back exactly as it was before the first install.</td></tr>
+<tr><td><code>.\relight restore --purge --delete-saves-backup</code></td><td>The same, and also removes Relight's own record and logs and the copy of your saves it made. Nothing of Relight is left for this game.</td></tr>
+</tbody></table>
+<p>Each shows its plan and asks first. Your saves in the game folder are never touched. Afterwards <code>.\relight status</code> says "Not installed." and the game is as it was before.</p>
+<p>If it works well: keep it installed, and keep the folder with <code>relight.exe</code>. It is what repairs Relight (<code>.\relight install</code>, for example after Steam checked the game's files) and what removes it.</p>
+
+<p class="foot">Relight 1.0.0 · <a href="https://github.com/dusanjovanovich/kotor-relight">https://github.com/dusanjovanovich/kotor-relight</a> · This guide is part of the release zip (folder <code>guides</code>) and of the repository (<code>docs/guides</code>).</p>
+</main>
+
+<script>
+(function () {
+  var key = "relight-guide-1.0.0-intel";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("table.steps input[type=checkbox]"));
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { saved = {}; }
+  function update() {
+    var n = 0;
+    boxes.forEach(function (b, i) {
+      var row = b.closest("tr");
+      if (b.checked) { n++; row.classList.add("done"); } else { row.classList.remove("done"); }
+    });
+    document.getElementById("count").textContent = n;
+    document.getElementById("total").textContent = boxes.length;
+  }
+  boxes.forEach(function (b, i) {
+    b.checked = !!saved[i];
+    b.addEventListener("change", function () {
+      saved[i] = b.checked;
+      try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) {}
+      update();
+    });
+  });
+  document.getElementById("reset").addEventListener("click", function () {
+    if (!confirm("Clear all ticks?")) return;
+    saved = {}; try { localStorage.removeItem(key); } catch (e) {}
+    boxes.forEach(function (b) { b.checked = false; }); update();
+  });
+  document.querySelectorAll(".cmd").forEach(function (el) {
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.textContent = "Copy";
+    btn.addEventListener("click", function () {
+      var text = el.querySelector("span").textContent;
+      function done() { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1200); }
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, fallback); } else { fallback(); }
+      function fallback() {
+        var t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+        try { document.execCommand("copy"); done(); } catch (e) { btn.textContent = "Select & copy"; }
+        document.body.removeChild(t);
+      }
+    });
+    el.appendChild(btn);
+  });
+  update();
+})();
+</script>
+</body>
+</html>
