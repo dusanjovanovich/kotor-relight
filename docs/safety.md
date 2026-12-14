@@ -118,7 +118,7 @@ backup are deleted only after that holds.
 | Another mod's `binkw32.dll` (one that passes calls on to another file, or any library while Relight's loader sits in the game folder under another name) | Left alone, with `relight_bink.dll` and the backup; uninstall ends "incomplete" (exit 4) and names the way on: remove that mod, or Steam's "Verify integrity of game files" |
 | An emptied or cut-short `binkw32.dll` | Replaced by the game's own |
 | Relight's loader, and no copy of the game's file anywhere | Not reported as done: "incomplete", with Steam's file check named |
-| Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`: it removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder (never deleted). `restore` refuses with it: without the record the settings file cannot be restored |
+| Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`: it removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder (never deleted; a second one set aside in the same second is named `journal.set-aside-<time>-2.json`, then `-3`, and none is overwritten). `restore` refuses with it: without the record the settings file cannot be restored |
 | The game in two Steam libraries and no `--game-dir` | Refused; neither copy is touched |
 
 `install` repairs a missing `relight_bink.dll` from the backup taken at install; if that repair
@@ -165,20 +165,28 @@ where the game is looked for. A game found through it passes every check a game 
 Steam passes (fingerprint, video library, refusals), and nothing is written because of it.
 
 A junction or symbolic link where one of Relight's own folders should be (`relight` in the game
-folder, or `games\<id>` in the data folder) is refused by `install`, `uninstall` and `restore`:
+folder; `games\<id>`, its `backups` folder, or the `logs` folder in the data folder) is refused by `install`, `uninstall` and `restore`:
 writes and deletes there would land in the folder it points to. Where Relight deletes a folder of
 its own (a copy of the saves, its data for a game), a link inside it is deleted as a link: nothing
 it points to is looked into, changed or deleted, and the tidy of the data folder never looks into one.
+Purge and the tidy remove a linked `backups` or `logs` folder as a link; uninstall and the clean-up
+of a cut-short saves copy delete nothing through one; the daily log writes nothing into a linked
+`logs` folder.
 *Enforced by:* `ReparsePointTests` (a link marked in the TestKit's `Faults.Links`, which records any
 change made through it; real junctions exist only on NTFS and have not been tried).
 
-Relight refuses to change anything when it runs elevated ("Run as administrator", an elevated
-terminal): `install`, `uninstall`, `restore` and `run --resolution` stop with exit code 3 and the
+Relight refuses to change anything when it runs elevated ("Run as administrator" with User Account
+Control on, which gives a full administrator token): `install`, `uninstall`, `restore` and `run --resolution` stop with exit code 3 and the
 advice to run it from a normal terminal, and `doctor` fails its `not-elevated` check. An elevated
 run may belong to another profile (Windows 11's Administrator protection gives elevated programs
 an account of their own), so its record and backups would land in another `%LOCALAPPDATA%`, where
 a later normal `uninstall` cannot find them. Whether the run is elevated is read from the process
-token (on Windows only; elsewhere it is never elevated).
+token's elevation type (on Windows only; elsewhere it is never elevated): only a full token counts.
+With User Account Control off, or as the built-in Administrator account, the token type is the
+default one and nothing is refused; a token that cannot be read counts as not elevated. A plain
+`run` (without `--resolution`) changes nothing and is not refused, but warns on stderr that a game
+it starts directly runs as administrator too, and advises starting it from Steam or a normal
+terminal.
 
 *Enforced by:* `ElevationTests` and `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice`
 (against a stand-in; the reading of the real token has not run on Windows).
@@ -331,7 +339,7 @@ and before it loads Synchro's graphics fix (which applies its own changes as it 
 game runs with them while the loader waits for its code), it writes `applying` to its log; after
 half a minute `healthy`; on a normal close `exit`. If the previous log has `applying` and neither
 of the others, that start died early. (Up to loader 4, `applying` came only after the graphics fix
-and the wait, so a crash in between was no strike: finding H-N1, fixed in loader 5.) Then:
+and the wait, so a crash in between was no strike; fixed in loader 5.) Then:
 
 ```
  one such start        -> this start applies nothing; the game runs as if Relight were not there
@@ -354,9 +362,9 @@ start that the game's own C runtime ends (a message box such as "R6025 pure virt
 call" or "abnormal program termination", then the game closes) is an orderly close to Windows:
 the loader writes `exit`, and it counts as a good start, not a strike. The loader cannot tell the
 two apart: Windows sets the process's exit code only after every DLL has been told the process is
-ending, so at that moment it still reads "still running" (finding H-N11, recorded as a limit). The
+ending, so at that moment it still reads "still running" (a known limit). The
 next start replaces the log, so the lines of a start that died are lost unless `relight report`
-is run first (finding H-N2): the advice after a crash says so.
+is run first: the advice after a crash says so.
 
 *Enforced by:* `rl_guard` (`native/loader/guard.c`) with its cases in `native/tests/host_tests.c`
 (`test_guard`, `test_guard_ui`, `test_guard_long_log`, `test_guard_pieces`: the log read in pieces

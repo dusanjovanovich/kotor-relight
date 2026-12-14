@@ -49,7 +49,8 @@ Start the game once from Steam before using Relight, so that its settings file e
 close it. You do not need administrator rights, .NET or an internet connection. Run Relight
 from a normal terminal, not one opened as administrator: an elevated run keeps its record in
 another profile, where a later uninstall cannot find it, so Relight refuses to change anything
-that way.
+that way. ("Elevated" here means "Run as administrator" with User Account Control on; with it
+switched off, or as the built-in Administrator account, nothing is refused.)
 
 What Relight will and will not do is on one page: [safety.md](safety.md). The short version:
 it never edits the game's exe, never uses the network, shows a plan and asks before every
@@ -149,8 +150,12 @@ What a plain install does: copies the game's `binkw32.dll`, `swkotor.ini` and yo
 Relight's data folder; adds a `relight` folder with the graphics fix, a settings file and
 licence texts; keeps the game's own video library as `relight_bink.dll`; sets V-Sync and a
 refresh rate your screen offers; adds one per-user compatibility flag (unless you already chose
-a high-DPI setting of your own for the game: that is left alone); and last, replaces
-`binkw32.dll` with Relight's loader. The complete list is
+a high-DPI setting of your own for the game: that is left alone); takes an old compatibility
+mode off the game's exe if one is set for you (an older Windows such as `WINXPSP3`, or
+`640X480`, `256COLOR`, `16BITCOLOR`: they break Relight's in-memory changes and can give black
+screens; each word is its own step of the plan, recorded, and put back by `uninstall` and
+`restore`; a mode set for all users is only warned about); and last, replaces `binkw32.dll`
+with Relight's loader. The complete list is
 [chapter 9](how-it-works/09-what-relight-changes-on-your-pc.md).
 
 A large saves folder takes a moment to copy; the tool prints how far it has come. Ctrl+C during
@@ -293,6 +298,10 @@ of the game that happens to run does not count. It refuses (exit code 3) when Re
 installed or not in order, when the game is already running, and on anything but Windows. If
 Windows cannot start the game, it says so (exit code 1). After the game has closed, its exit
 code is verify's.
+
+Run from an elevated terminal ("Run as administrator"), `run --resolution` is refused like
+`install`; a plain `run` changes nothing and goes ahead, but warns that a game it starts directly
+runs as administrator too. Start the game from Steam or from a normal terminal instead.
 
 ### What Windows recorded
 
@@ -546,7 +555,7 @@ at all. Under `[Graphics Options]` in `swkotor.ini`:
 
 | Line | What it does | Source |
 |---|---|---|
-| `Disable Vertex Buffer Objects=1` | The game stops using a newer OpenGL way of sending models to the driver | [VOGONS](https://www.vogons.org/viewtopic.php?p=769103) (not re-read in M5c: the page refused an automated read); [GOG forum, "Crash on loading"](https://www.gog.com/forum/star_wars_knights_of_the_old_republic_series/crash_on_loading), 30 January 2015, which says only "try disabling Vertex Buffer in swkotor.ini" (no exact key, no game named) |
+| `Disable Vertex Buffer Objects=1` | The game stops using a newer OpenGL way of sending models to the driver | [VOGONS](https://www.vogons.org/viewtopic.php?p=769103) (not re-read since: the page refused an automated read); [GOG forum, "Crash on loading"](https://www.gog.com/forum/star_wars_knights_of_the_old_republic_series/crash_on_loading), 30 January 2015, which says only "try disabling Vertex Buffer in swkotor.ini" (no exact key, no game named) |
 | `Frame Buffer=0` | Frame buffer effects off (also Options > Graphics in the game) | the KOTOR FAQ, as a fix for lag ([kotor.neocities.org/faq/k1](https://kotor.neocities.org/faq/k1)) |
 
 Relight never writes these lines, and keeps a line you added by hand through install and

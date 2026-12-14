@@ -1,12 +1,17 @@
 # Known issues
 
-Problems a player may meet with Relight installed. Some belong to the game itself and are there
-without Relight too; some are limits of Relight. Each says what to do. As of 2026-12-13 none of
-this has been seen on a real PC with Relight: the list comes from the game's history, from the
-issues reported to KMRP (a much larger mod that Relight's research builds on) and from how
-Relight is built.
+Problems a player may meet with Relight installed. Most belong to the game itself and are there
+without Relight too; the last group is Relight's own limits. Each says what to do. Relight has been tried
+on one real PC so far (2026-12-13), so most of this list comes from the game's history,
+from [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic),
+from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
+how Relight is built. Where an item was not tried with Relight, it says so.
 
-## The game's own
+The game's own problems, by kind: [saving](#saving), [movies](#movies),
+[graphics drivers](#graphics-drivers), [during play](#during-play) and
+[Windows, security and Steam](#windows-security-and-steam). Then [Relight's own limits](#relights-own-limits).
+
+## Saving
 
 ### Saving: memory that is never given back
 
@@ -39,6 +44,32 @@ can fix. Keep a copy of saves you care about outside the game folder. Relight's 
 saves (in its data folder) are taken before the first install and when the save fix is switched
 on; saves made after that are not in them.
 
+## Movies
+
+### Movies are black with widescreen
+
+With a widescreen size some players see the movies black, often with their sound playing. The
+game switches the screen to 640x480 for every movie and back afterwards, and that switch is where
+it goes wrong. It is reported without Relight too (PCGamingWiki; KMRP
+[issue 48](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch/issues/48), black
+movies with sound on an AMD card). Not tried with Relight. What players report helps:
+
+- Alt-Tab out of the game and back once while the movie is black.
+- On a laptop with two graphics chips, run the game on the dedicated one (Windows Settings >
+  System > Display > Graphics, or the graphics driver's own settings).
+- If it keeps happening, play at the original size (`relight install --resolution off`) or skip
+  the intro movies (below).
+
+Relight does not change how movies are played; full-size movies are not part of version 1.
+
+### Skipping the intro movies
+
+The three logo movies at start can be skipped by renaming them, which players have used for years
+and which takes out the first movie switches, where the "fullscreen bug" (below) most often bites:
+in the game's `movies` folder, rename `leclogo.bik`, `biologo.bik` and `legal.bik` (for example to
+`leclogo.bik.off`). Rename them back to have them again. Relight does not touch the `movies`
+folder; Steam's "Verify integrity of game files" puts the files back under their own names.
+
 ### The movie "fullscreen bug"
 
 The game can crash or minimise itself at start, or between two movies played one after the other,
@@ -48,18 +79,117 @@ likely ([kotor.neocities.org/faq/k1](https://kotor.neocities.org/faq/k1);
 the first half minute, so with Relight installed such a crash counts against Relight in its crash
 guard (below), and two in a row switch Relight off.
 
-- **How to tell:** turn the movies off once, as the FAQ advises: in `swkotor.ini`, under
-  `[Game Options]`, set `Disable Movies=1`. The key is real (it is in the `swkotor.ini` files
+- **How to tell:** first rename the three logo movies (above); if the starts that died stop, the
+  movies were the cause. The FAQ's own advice is to turn the movies off in `swkotor.ini`, under
+  `[Game Options]`, with `Disable Movies=1`. The key is real (it is in the `swkotor.ini` files
   players post, as `Disable Movies=0` under `[Game Options]`, and KMRP's notes on the game's
   start-up code name it), but that `=1` skips the movies in KOTOR 1 is not confirmed by any other
-  source; a KOTOR 2 player reported that it did not. If the movies still play, it proves nothing. "If you disable movies and you're still crashing, the fullscreen
-  bug isn't the problem" (FAQ). Set it back to `0` afterwards. Relight keeps a key you set by
-  hand, through install and uninstall.
+  source; a KOTOR 2 player reported that it did not. If the movies still play, it proves nothing.
+  "If you disable movies and you're still crashing, the fullscreen bug isn't the problem" (FAQ).
+  Set it back to `0` afterwards. Relight keeps a key you set by hand, through install and
+  uninstall.
 - A screen that offers no 640x480 mode can crash the game when a movie starts, since the game
   switches the screen to 640x480 for each one. `relight doctor` warns about it (check `screen`):
   in the graphics driver's settings, let the graphics card do the scaling, or add 640x480 as a
   custom resolution.
 - When you report a start that died, say whether a movie was playing.
+
+### No keyboard or mouse after the intro movies
+
+Sometimes, after the startup movies, the game does not react to the keyboard or mouse. Minimise
+the game (Windows key) and bring it back; it then reacts. Relight does not fix this, for the same
+reason as above.
+
+## Graphics drivers
+
+### NVIDIA: white flashes or half-drawn menus
+
+NVIDIA's driver can show an OpenGL game such as KOTOR through a Direct3D swap chain instead of
+natively: NVIDIA Control Panel > Manage 3D settings > "Vulkan/OpenGL present method" > "Prefer
+layered on DXGI Swapchain". On that path the game can show frames it has not finished drawing: a
+white flash in the menus, a menu's backdrop alone, or a half-drawn scene when a menu closes. The
+driver's default, Auto, showed the game natively in KMRP's tests; the layered path is reached
+when the global setting was changed to prefer it, by hand or for a feature that needs it such as
+RTX HDR or Windows' Auto HDR
+([KMRP, "NVIDIA present method"](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch/blob/main/docs/nvidia-present-method.md)).
+If you see this: Program Settings > `swkotor.exe` > "Vulkan/OpenGL present method" > "Prefer
+native". The cost is that HDR features that need the layered path do not work for the game.
+Relight does not change driver settings. Not tried with Relight.
+
+### The game crashes at start in the graphics driver
+
+When Windows' record of a crash at start names `nvoglv32.dll` (NVIDIA), `atioglxx.dll` (AMD) or
+an `ig...icd32.dll` (Intel), the crash happened inside the graphics driver's OpenGL part.
+`relight verify` shows the file Windows named (check "Windows crash record"). Update the
+graphics driver or, if it began with a driver update, go back to the previous one; then try the
+game without Relight's graphics fix (`relight install --graphics-fix off`) to see whether it is
+involved, and send a report. An `atioglxx.dll` in the game folder itself is an old fix for ATI
+cards, not the driver: `relight doctor` names it (check `other-files`).
+
+### AMD: switching off `Frame Buffer`
+
+On AMD cards some players report crashes or broken graphics that stop with `Frame Buffer=0` in
+`swkotor.ini`, under `[Graphics Options]` (the in-game option "Frame Buffer Effects"; PCGamingWiki).
+It switches off some effects. Relight's graphics fix is meant to make those effects work on
+current drivers, so try it with the fix first; the switch is the game's own and Relight leaves it
+as you set it ([user guide, section 9](user-guide.md#the-games-own-driver-switches-in-swkotorini)).
+
+## During play
+
+### The game minimises itself after Taris
+
+Some players report that, after leaving Taris, the game keeps minimising itself, often at a
+movie. The workaround reported on PCGamingWiki: play in a window for that stretch (`FullScreen=0`
+in `swkotor.ini`, under `[Graphics Options]`) until Dantooine, then set it back to `1`. Not tried
+with Relight; with widescreen on, a window at that size may not fit a laptop screen.
+
+### No mouse pointer in the menus
+
+If the mouse pointer is missing in the menus, the game's configuration program (`swconfig.exe`
+in the game folder) has a switch for the hardware mouse: change it, and try again (PCGamingWiki).
+Relight does not change it.
+
+### Dialogue skips after hours of play
+
+After many hours in one session, spoken lines can be cut short or skipped. Save, quit and start
+the game again; each start begins fresh (PCGamingWiki). Restarting now and then also helps with
+the memory problem under [saving](#saving).
+
+### Alt-Tab rebuilds everything
+
+Coming back to the game with Alt-Tab in full screen makes the game rebuild its picture and
+reload every texture. That is slow, it uses memory, and players have reported freezes at that
+moment (KMRP issue 96). Avoid Alt-Tab during long sessions, especially at 3840x2160, and save
+before you switch away.
+
+### The mouse can leave the game on a second monitor
+
+With two monitors the mouse can move onto the other screen while the game is in full screen.
+Relight does not fix this: the fix needs Windows functions that Relight's loader, by design, does
+not use ([ADR 0016](adr/0016-fixes-from-kmrp-research.md)). Play on one screen, or disconnect the
+other monitor while you play.
+
+## Windows, security and Steam
+
+### Antivirus programs and Smart App Control
+
+Relight puts a small DLL into the game folder that loads one more file into the game. Antivirus
+programs sometimes question that shape, for any game mod built that way; vendors that have
+flagged such files in public reports include McAfee, Trapmine and Arctic Wolf. If yours removes
+or blocks a Relight file:
+
+- Check that your download is genuine (its SHA-256 against `SHA256SUMS.txt`, see the
+  [README](../README.md#verify-a-download)).
+- Report the false positive to the antivirus vendor (each has a form for it) and to Relight
+  (label "false-positive", with the vendor, the product and the file's name). Relight never asks
+  you to switch protection off or to add an exclusion.
+- `relight install` puts a removed file back from its backup; `relight uninstall` puts the game
+  back as it was.
+
+Smart App Control is a Windows 11 protection that blocks programs Windows does not know. Newer
+Windows 11 updates let it be switched on or off in Windows Security without resetting Windows.
+Where it is on, Windows may block `relight.exe` or Relight's loader (below). Relight works within
+whatever protection you chose and offers no way around it.
 
 ### Windows' Fault Tolerant Heap outlives an uninstall
 
@@ -90,26 +220,6 @@ virtualized per-user location first" ([Microsoft Learn, "User Account Control ar
 small 4:3 picture back, or hide saves. `relight doctor` warns, naming the folder (check
 "VirtualStore"). Move what you want to keep out of that folder, delete the rest, and start the
 game again.
-
-### Alt-Tab rebuilds everything
-
-Coming back to the game with Alt-Tab in full screen makes the game rebuild its picture and
-reload every texture. That is slow, it uses memory, and players have reported freezes at that
-moment (KMRP issue 96). Avoid Alt-Tab during long sessions, especially at 3840x2160, and save
-before you switch away.
-
-### The mouse can leave the game on a second monitor
-
-With two monitors the mouse can move onto the other screen while the game is in full screen.
-Relight does not fix this: the fix needs Windows functions that Relight's loader, by design, does
-not use ([ADR 0016](adr/0016-fixes-from-kmrp-research.md)). Play on one screen, or disconnect the
-other monitor while you play.
-
-### No keyboard or mouse after the intro movies
-
-Sometimes, after the startup movies, the game does not react to the keyboard or mouse. Minimise
-the game (Windows key) and bring it back; it then reacts. Relight does not fix this, for the same
-reason as above.
 
 ### Steam's "Application load error 5:0000065434"
 
@@ -157,12 +267,16 @@ uninstall` puts the game back as it was. Why Relight is unsigned:
 ### Run as administrator: refused
 
 Relight never needs administrator rights, and it refuses to install, uninstall, restore or change
-the size with `run --resolution` when it runs elevated (a terminal opened with "Run as
-administrator"). On Windows 11 with Administrator protection switched on (Microsoft's 2026 security
-baselines switch it on), an elevated program runs under a separate hidden account
-with its own profile, so `%LOCALAPPDATA%\Relight`, where Relight keeps its record and backups,
-would be that account's folder. A later normal `relight uninstall` would not find the record.
-Close the elevated terminal and open a normal one. `relight doctor` says when it runs elevated.
+the size with `run --resolution` when it runs elevated: started with "Run as administrator" while
+User Account Control is on (a full administrator token). With User Account Control switched off,
+or as the built-in Administrator account, it is not refused. On Windows 11 with Administrator
+protection switched on (Microsoft's 2026 security baselines switch it on), an elevated program
+runs under a separate hidden account with its own profile, so `%LOCALAPPDATA%\Relight`, where
+Relight keeps its record and backups, would be that account's folder, and a later normal
+`relight uninstall` would not find the record. Close the elevated terminal and open a normal one.
+`relight doctor` says when it runs elevated (check `not-elevated`). A plain `relight run`
+changes nothing and is not refused, but warns that a game it starts directly runs as
+administrator too: start the game from Steam or from a normal terminal instead.
 
 ### The interface scaler is experimental
 

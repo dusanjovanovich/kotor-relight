@@ -3,9 +3,11 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State on 2026-12-14 (M5e, after version 1.0.0-rc.5): the .NET side is checked by unit tests on a simulated
-PC; the native side is built, inspected and unit-tested in its portable parts, and has never
-been run. The Windows adapters (event logs, starting the game) have never run on Windows.
+State on 2026-12-14 (after version 1.0.0-rc.5): the .NET side is checked by unit tests on a simulated
+PC; the native side is built, inspected and unit-tested in its portable parts. Version 1.0.0-rc.5 was
+tried on a real PC (2026-12-13): the loader ran in the real game, and install, verify and restore worked on
+Windows; widescreen did not work in that test. The other Windows adapters (event logs, the process
+token) are not yet known to have run.
 
 ## Solution layout
 
@@ -92,7 +94,7 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `GameFiles` | The names of everything Relight puts in the game folder, in one place |
 | `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game path |
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
-| `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `ui` must go with the size, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest. Both readers are driven by `tests/contract/cfg` |
+| `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `ui` must go with the size, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
 | `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number and the save fix's counts |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. Takes each old compatibility mode off the exe's per-user flags as its own `RegistryTokenRemoved` step (before the `HIGHDPIAWARE` step, which is worked out from the value without them); a record with such a step is written as format 2 (`Journal.SchemaFor`) |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
@@ -158,7 +160,7 @@ Eighteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | Id | Fails when | Warns when |
 |---|---|---|
 | `platform` | - | not on Windows (simulation) |
-| `not-elevated` | Relight runs elevated (as administrator); the changing commands then refuse (`IProcessToken`) | - |
+| `not-elevated` | Relight runs elevated: a full administrator token (`TokenElevationTypeFull`: User Account Control on and "Run as administrator"); the changing commands then refuse (`IProcessToken`, read with `GetTokenInformation(TokenElevationType)` in `WindowsProcessToken`; a token that cannot be read counts as not elevated) | - |
 | `this-copy` | this is a developer build without the loader, or a bundled file does not match its fingerprint | - |
 | `game-found` | the game was not found | - |
 | `exe-build` | exe unknown or missing | a known build that is not Steam's |
@@ -197,7 +199,11 @@ list.
 `Redactor` replaces the user name, the home folder and the PC name (from the environment) by
 `<user>`, `<home>` and `<pc>`, any other folder under `Users` or `home` by `<user>` (which also
 covers a user name of one or two letters, looked for only there), and the organisation in a work
-OneDrive folder (`OneDrive - <org>`), in every entry. Each name is also looked for in the
+OneDrive folder (`OneDrive - <org>`), in every entry. A user name of one or two letters is looked for only inside `Users` or `home`
+folders; a PC name of one or two letters is not looked for at all (it would match ordinary
+words), and the home folder only when longer than three characters. If one search takes more
+than five seconds, the whole text is replaced by `[left out: Relight could not take the names
+out of this text in time]`; the report is still written. Each name is also looked for in the
 spelling JSON gives it (`JsonEncodedText.Encode`: `'`, `&`, `+`, letters outside ASCII as
 `\uXXXX`). A file over a million characters keeps its end, from the start of a line; of a file over 4 MB only the last 4 MB are read. The zip is written to a new
 `<name>.<random>.partial` beside the target and then moved to its name, never over a file. A file that cannot be read becomes
@@ -268,7 +274,7 @@ Only `src/Relight.Cli/Terminal/` references Spectre.Console.
   characters (`--ascii 44 21 --shape forge|eclipse` -> `Terminal/emblem-forge.txt`, `emblem-eclipse.txt`,
   both embedded). The Star Forge is the default and the program icon (`assets/relight.ico`) is drawn
   from the same function; the Eclipse (a dark disc with a blazing rim reaching `@`, a corona and eight
-  soft rays; it replaced the sun in M5e, the owner's pick) is kept as a backup. `Emblem.Shown` in
+  soft rays; it replaced an earlier sun shape) is kept as a backup. `Emblem.Shown` in
   `Views.cs` picks the one the start screen shows: to switch, change `Shown` and run
   `pwsh eng/screens.ps1` (and re-accept the `home.colour` snapshot). A test pins both files: 20-22
   rows, 44-48 columns, ramp characters only, mirror symmetric; the Star Forge with a hot core of a
