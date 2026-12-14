@@ -37,7 +37,7 @@ public class ContractTests
         var folder = Path.Combine(RepoPaths.Root, "tests", "contract", "cfg");
         var cases = Directory.EnumerateFiles(folder, "*.cfg").ToList();
 
-        Assert.True(cases.Count >= 15);
+        Assert.True(cases.Count >= 32, $"{cases.Count} cases");   // the count when the NUL and lone-CR cases came (M6): none may get lost
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 
