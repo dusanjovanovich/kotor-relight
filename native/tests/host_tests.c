@@ -759,8 +759,15 @@ static int misbehave_at = -1;
 static int panel_gone_at = -1;  /* at this call the game's function takes the panel's memory away (C review F-1) */
 static int swap_table_at = -1;  /* at this call the game's function gives the NEXT control another function table */
 static u32 grow_next;   /* the game's function changes the next control to this width (0: no) */
+static int writable_asks_left = -1;     /* after this many more questions the panel can no longer be written (-1: never) */
 int rl_ui_writable(u32 address, u32 len)
 {
+    if (writable_asks_left == 0) {
+        unwritable_from = PANEL;
+        unwritable_to = PANEL + 0x100;
+    } else if (writable_asks_left > 0) {
+        writable_asks_left--;
+    }
     return rl_ui_readable(address, len) && !(address < unwritable_to && address + len > unwritable_from);
 }
 
@@ -805,6 +812,7 @@ static void fake_panel(u32 controls)
     reenter = 0;
     misbehave_at = -1;
     panel_gone_at = -1;
+    writable_asks_left = -1;
     swap_table_at = -1;
     grow_next = 0;
     unwritable_from = unwritable_to = 0;
@@ -2522,7 +2530,78 @@ static void test_hud(void)
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
     CHECK("a panel that is no longer writable after the game's calls is not written to",
-        r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_MEMORY && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600);
+        r != 0 && r->kind == RL_NOTE_HUD_LEFT && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600);
+    /* M6/RV-WORD: a control was moved by then, so the reason must not read as if nothing had changed. */
+    CHECK("... and the reason says that controls were already moved", r != 0 && r->why == RL_WHY_HUD_PART && at_xy(1, 1820, 10));
+    CHECK("... in words of its own", strcmp(rl_ui_why(RL_WHY_HUD_PART, 1), "stopped after some controls were moved: the panel can no longer be written") == 0);
+    /* The same loss of the panel when no control had to move (a screen of the layout's own size:
+     * nothing was changed): the plain reason stands. */
+    hud_world(800, 600, 800, 600);
+    writable_asks_left = 1;     /* writable at the first look, gone at the second */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a panel lost with nothing moved: the plain memory reason", r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_MEMORY && calls == 0);
+    writable_asks_left = -1;
+    unwritable_from = unwritable_to = 0;
+
+    /* The words for each reason (interface.c writes "hud not pinned: " and these). */
+    CHECK("why: the call case keeps its HUD wording", strcmp(rl_ui_why(RL_WHY_CALL, 1), "the set-rectangle function is not as documented; HUD pinning stopped") == 0);
+    CHECK("why: the scaler's call wording is its own", strcmp(rl_ui_why(RL_WHY_CALL, 0), "the set-rectangle function is not as documented; scaler stopped") == 0);
+    CHECK("why: memory", strcmp(rl_ui_why(RL_WHY_MEMORY, 1), "memory not readable or writable") == 0 && strcmp(rl_ui_why(RL_WHY_MEMORY, 0), "memory not readable or writable") == 0);
+    CHECK("why: the other HUD reasons as before", strcmp(rl_ui_why(RL_WHY_SCREEN, 1), "the game is not at the configured size") == 0
+        && strcmp(rl_ui_why(RL_WHY_COUNT, 1), "implausible number of controls") == 0 && strcmp(rl_ui_why(RL_WHY_CONTROL, 1), "a control is not as documented") == 0
+        && strcmp(rl_ui_why(RL_WHY_HUD_RECT, 1), "the HUD panel is not at 0,0 or has an implausible size") == 0 && strcmp(rl_ui_why(RL_WHY_NOT_640, 0), "not 640x480") == 0);
+    CHECK("why: a code nobody knows is a question mark, never past the table", strcmp(rl_ui_why(9, 1), "?") == 0 && strcmp(rl_ui_why(255, 1), "?") == 0
+        && strcmp(rl_ui_why(7, 0), "?") == 0 && strcmp(rl_ui_why(8, 0), "?") == 0 && strcmp(rl_ui_why(9, 0), "?") == 0 && strcmp(rl_ui_why(255, 0), "?") == 0);
+
+    /* M6/L6: what the loader says at "healthy" about a HUD it has no result line for. Its two
+     * numbers: HUD result lines written to the log, HUD result notes taken from the ring. */
+    hud_world(800, 600, 1920, 1080);
+    CHECK("no HUD has loaded: 'no HUD layout seen'", rl_ui_hud_report(0, 0) == RL_HUD_SAY_UNSEEN);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    CHECK("a HUD pinned and its line written: nothing more to say", hud_result(notes, n) != 0 && rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING);
+    CHECK("... its note taken but the log had no room for the line: said as lost, not as unseen", rl_ui_hud_report(0, 1) == RL_HUD_SAY_LOST);
+    hud_world(800, 600, 1920, 1080);
+    {
+        struct { struct rl_frame f; u32 stack[2]; } s;
+        struct rl_frame f;
+        memset(&s, 0, sizeof s);
+        memcpy(mem + 0x9000, "mipc28x6", 9);
+        s.f.ecx = PANEL;
+        s.stack[1] = MEM_BASE + 0x9000;
+        rl_ui_layout_started(&s.f);
+        memset(&f, 0, sizeof f);
+        f.ecx = PANEL;
+        rl_ui_panel_loaded(&f);
+        CHECK("a HUD pinned, its note still waiting in the ring: nothing said yet (the next flush writes it)", rl_ui_hud_report(0, 0) == RL_HUD_SAY_NOTHING);
+        CHECK("... and the note is there", (n = rl_ui_take(notes, RL_RING, 0)) != 0 && hud_result(notes, n) != 0);
+    }
+    hud_world(800, 600, 1920, 1080);
+    {
+        /* The ring is full of other notes when the HUD loads (a loading screen: 256 layouts within
+         * the five seconds between two flushes): the HUD is pinned, its result note is dropped. */
+        struct { struct rl_frame f; u32 stack[2]; } s;
+        u32 k, dropped = 0;
+        memset(&s, 0, sizeof s);
+        memcpy(mem + 0x9000, "inventory", 10);
+        s.f.ecx = PANEL + 0x800;
+        s.stack[1] = MEM_BASE + 0x9000;
+        for (k = 0; k < RL_RING; k++) {
+            rl_ui_layout_started(&s.f);
+        }
+        n = hud_load("mipc28x6", notes, RL_RING);
+        CHECK("the ring was full: the HUD was pinned all the same, and no result note came", n == RL_RING && hud_result(notes, n) == 0 && at_xy(1, 1820, 10)
+            && rl_ui_hud_touched() == 1);
+        CHECK("... which is not 'no HUD layout seen' but a lost line", rl_ui_hud_report(0, 0) == RL_HUD_SAY_LOST);
+        CHECK("... once a later HUD line is in the log there is nothing to say", rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING);
+        (void)rl_ui_take(notes, RL_RING, &dropped);
+        CHECK("... and the drop was counted", dropped != 0);
+    }
+    hud_world(800, 600, 1920, 1080);
+    CHECK("a new start: nothing seen again", rl_ui_hud_report(0, 0) == RL_HUD_SAY_UNSEEN);
+    w32(PANEL + 0x04, 5);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    CHECK("a HUD that was refused counts as seen too", hud_result(notes, n) != 0 && rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING && rl_ui_hud_report(0, 1) == RL_HUD_SAY_LOST);
 
     /* The game's function replaces the next control's function table while the controls are moved
      * (formal C review): the function saved in the first pass is not called for that control. */

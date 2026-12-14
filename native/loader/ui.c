@@ -36,6 +36,8 @@ static char hud_name[17];
 static u32 hud_told;            /* HUD control notes written this run: at most 64 in all (the log's budget) */
 static u32 hud_stretch_told;    /* ... and at most 8 stretch notes */
 static volatile u32 hud_touched; /* the HUD pinning has started to change the game's HUD (rl_ui_hud_touched) */
+static volatile u32 hud_seen;   /* HUD loads that ended in a result, pinned or left (rl_ui_hud_report) */
+static volatile u32 hud_lost;   /* ... whose result note found the ring full */
 
 static struct rl_note ring[RL_RING];
 static volatile u32 ring_written, ring_taken, ring_dropped;
@@ -57,11 +59,11 @@ static void set32(u32 address, u32 value)
     p[0] = (u8)value; p[1] = (u8)(value >> 8); p[2] = (u8)(value >> 16); p[3] = (u8)(value >> 24);
 }
 
-static void note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, u32 more, const char *name);
+static int note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, u32 more, const char *name);
 
 static void note(u8 kind, u8 why, u32 object, const int *rect, u32 count, const char *name)
 {
-    note_more(kind, why, object, rect, count, 0, 0, name);
+    (void)note_more(kind, why, object, rect, count, 0, 0, name);
 }
 
 static u16 small(u32 value)
@@ -71,14 +73,15 @@ static u16 small(u32 value)
 
 /* Every field is filled before the note is published (ring_written++), so the loader's thread
  * never copies a half-written note (M5h review). The processor keeps the order of the stores;
- * RL_BARRIER keeps the compiler from moving them past the count (finding H-N5). */
-static void note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, u32 more, const char *name)
+ * RL_BARRIER keeps the compiler from moving them past the count (finding H-N5). Returns 0 when
+ * the ring was full and the note was dropped. */
+static int note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, u32 more, const char *name)
 {
     struct rl_note *n;
     u32 i;
     if (ring_written - ring_taken >= RL_RING) {
         ring_dropped++;
-        return;
+        return 0;
     }
     n = &ring[ring_written % RL_RING];
     n->kind = kind;
@@ -96,6 +99,7 @@ static void note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u
     n->name[i] = 0;
     RL_BARRIER();
     ring_written++;     /* last: the reader only looks at notes below this count */
+    return 1;
 }
 
 u32 rl_ui_take(struct rl_note *out, u32 max, u32 *dropped)
@@ -122,6 +126,8 @@ void rl_ui_start(const struct rl_ui_config *config)
     hud_told = 0;
     hud_stretch_told = 0;
     hud_touched = 0;
+    hud_seen = 0;
+    hud_lost = 0;
     ready = cfg.scale == 2 || cfg.scale == 4 || cfg.hud;
 }
 
@@ -186,9 +192,51 @@ static int plausible(int l, int t, int w, int h)
     return l >= -8192 && l <= 8192 && t >= -8192 && t <= 8192 && w >= 0 && w <= 8192 && h >= 0 && h <= 8192;
 }
 
+/* What became of one HUD load: one note, RL_NOTE_HUD or RL_NOTE_HUD_LEFT. Counted here, and
+ * counted again when the ring had no room for it, so that the loader never takes a HUD whose
+ * note was dropped for a HUD that never loaded (rl_ui_hud_report; M6/L6). Only the owner thread
+ * comes here. */
+static void hud_result(u8 kind, u8 why, u32 panel, const int *rect, u32 count, u32 kept, u32 more)
+{
+    hud_seen++;
+    if (!note_more(kind, why, panel, rect, count, kept, more, hud_name)) {
+        hud_lost++;
+    }
+}
+
 static void hud_left(u32 panel, u8 why, const int *rect, u32 count)
 {
-    note(RL_NOTE_HUD_LEFT, why, panel, rect, count, hud_name);
+    hud_result(RL_NOTE_HUD_LEFT, why, panel, rect, count, 0, 0);
+}
+
+int rl_ui_hud_report(u32 lines, u32 taken)
+{
+    u32 seen = hud_seen, lost = hud_lost;
+    if (seen == 0) {
+        return RL_HUD_SAY_UNSEEN;
+    }
+    if (lines != 0) {
+        return RL_HUD_SAY_NOTHING;      /* the log has a line about the HUD */
+    }
+    /* No line yet. Lost for good when a note was dropped at the ring or taken without room in
+     * the log; otherwise the note is still in the ring and the next flush writes it. */
+    return lost != 0 || taken != 0 ? RL_HUD_SAY_LOST : RL_HUD_SAY_NOTHING;
+}
+
+/* The words for a why code (ui.h). One table, so that the HUD's reasons and the scaler's cannot
+ * drift apart; the last entry is the HUD's wording of RL_WHY_CALL. */
+#define WHY_HUD_CALL 9
+const char *rl_ui_why(u8 code, int hud)
+{
+    static const char *const why[] = { "", "not 640x480", "the game is not at the configured size", "implausible number of controls",
+        "a control is not as documented", "memory not readable or writable", "the set-rectangle function is not as documented; scaler stopped",
+        "the HUD panel is not at 0,0 or has an implausible size",
+        "stopped after some controls were moved: the panel can no longer be written",
+        "the set-rectangle function is not as documented; HUD pinning stopped" };
+    if (hud && code == RL_WHY_CALL) {
+        return why[WHY_HUD_CALL];
+    }
+    return code <= (hud ? RL_WHY_HUD_PART : RL_WHY_CALL) ? why[code] : "?";
 }
 
 /* Where one HUD control goes (rule v2, M6). The layout is w by h, the screen wider by dx and
@@ -341,7 +389,7 @@ static void pin_hud(u32 panel)
             if (at[2] != now[2] || at[3] != now[3]) {
                 stretched++;
                 if (hud_stretch_told < 8) {
-                    note_more(RL_NOTE_HUD_STRETCH, 0, control, where, (u32)at[2], (u32)at[3], 0, 0);
+                    (void)note_more(RL_NOTE_HUD_STRETCH, 0, control, where, (u32)at[2], (u32)at[3], 0, 0);
                     hud_stretch_told++;
                 }
             } else {
@@ -357,7 +405,9 @@ static void pin_hud(u32 panel)
      * The game's own function ran for each control since the panel was last looked at: look again
      * before writing to it (C review F-1). */
     if (!rl_ui_writable(panel + 0x0C, 8)) {
-        hud_left(panel, RL_WHY_MEMORY, rect, count);
+        /* Controls moved by now stay moved: the reason says so, where "memory not readable or
+         * writable" read as if nothing had been changed (M6/RV-WORD). */
+        hud_left(panel, moved + stretched != 0 ? RL_WHY_HUD_PART : RL_WHY_MEMORY, rect, count);
         return;
     }
     set32(panel + 0x0C, cfg.width);
@@ -366,7 +416,7 @@ static void pin_hud(u32 panel)
     sizes[1] = rect[3];
     sizes[2] = (int)cfg.width;
     sizes[3] = (int)cfg.height;
-    note_more(RL_NOTE_HUD, 0, panel, sizes, moved, kept, stretched, hud_name);
+    hud_result(RL_NOTE_HUD, 0, panel, sizes, moved, kept, stretched);
 }
 
 /* ------------------------------------------------------------------ a panel has loaded */

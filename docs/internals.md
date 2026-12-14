@@ -406,7 +406,11 @@ hud pinned <layout> <w>x<h> to <W>x<H>: moved=N kept=M stretched=K
 hud not pinned: <reason>                (when a HUD loads: "the game is not at the configured size", "a control is
                                          not as documented", "implausible number of controls", "memory not readable
                                          or writable", "the HUD panel is not at 0,0 or has an implausible size",
-                                         "the set-rectangle function is not as documented; HUD pinning stopped")
+                                         "the set-rectangle function is not as documented; HUD pinning stopped",
+                                         and new in version 10 "stopped after some controls were moved: the panel
+                                         can no longer be written". The last two are written after part of the
+                                         HUD was already changed: "not pinned" then means "not finished".
+                                         Up to version 9 the last case read "memory not readable or writable")
 panel 0xPANEL l,t,w,h controls=N scaled | left: <why>   (scaler, up to version 7)
 font <name> scaled                                      (scaler, up to version 7)
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
@@ -423,6 +427,12 @@ notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 
                                          "applying hud", healthy, exit and the counts at exit never stop)
 healthy                                 (30 s after start, if the game is still running)
 hud: no HUD layout seen                 (since version 8, at healthy: the pinning went in, no HUD has loaded yet)
+hud: a HUD layout was seen; the line that says what became of it was lost
+                                        (version 10, at healthy, instead of the line above: a HUD loaded and was
+                                         pinned or left, but its "hud pinned" / "hud not pinned:" line will not
+                                         come: its note found the note ring full, or the log had no room.
+                                         Version 9 wrote "no HUD layout seen" in the first case and nothing in
+                                         the second)
 exit t=N                                (when the game closes, normally or ended by its runtime after a crash;
                                          first "applying hud" if it is still missing, the notes, and the counts)
 ```

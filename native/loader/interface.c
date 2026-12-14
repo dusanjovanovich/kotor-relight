@@ -79,7 +79,8 @@ static int settings_match(void)
     return width == config.width && height == config.height;
 }
 
-static u32 hud_results;     /* HUD loads that were pinned or refused, as written to the log */
+static u32 hud_results;     /* HUD result notes (pinned or refused) taken from the ring */
+static u32 hud_lines;       /* ... of which written to the log: the log had room */
 static int hud_applied;
 
 /* "applying hud t=<ms>": from this line on the game runs with a changed HUD, and a death is the
@@ -116,11 +117,17 @@ void hud_tick(void)
     }
 }
 
-/* At "healthy": the HUD pinning went in but no HUD layout has loaded yet (say so once). */
+/* At "healthy", once, when the HUD pinning went in: no HUD layout has loaded yet; or one has, and
+ * the line that says what became of it will never come (its note found the ring full, or the log
+ * had no room): before loader 10 that case was written as "no HUD layout seen" too, or not at all
+ * (M6/L6). ui.c decides (rl_ui_hud_report), from its own count of HUD loads. */
 void report_hud_unseen(void)
 {
-    if (hud_applied && hud_results == 0) {
+    int say = hud_applied ? rl_ui_hud_report(hud_lines, hud_results) : RL_HUD_SAY_NOTHING;
+    if (say == RL_HUD_SAY_UNSEEN) {
         log_text("hud: no HUD layout seen\r\n");
+    } else if (say == RL_HUD_SAY_LOST) {
+        log_text("hud: a HUD layout was seen; the line that says what became of it was lost\r\n");
     }
 }
 
@@ -138,9 +145,6 @@ static void log_signed(int value)
 void flush_notes(void)
 {
     static struct rl_note notes[32];
-    static const char *const why[] = { "", "not 640x480", "the game is not at the configured size", "implausible number of controls",
-        "a control is not as documented", "memory not readable or writable", "the set-rectangle function is not as documented; scaler stopped",
-        "the HUD panel is not at 0,0 or has an implausible size" };
     static u32 written;
     u32 n, i, dropped = 0;
     say_applying_hud();     /* before any line that tells of a change to the HUD */
@@ -155,6 +159,7 @@ void flush_notes(void)
                 if (!log_has_room()) {
                     continue;
                 }
+                hud_lines++;
             } else if (written >= 3000 || !log_has_room()) {
                 if (written < 3001) {
                     written = 3001;
@@ -194,9 +199,8 @@ void flush_notes(void)
                 }
                 log_text("\r\n");
             } else if (note->kind == RL_NOTE_HUD_LEFT) {
-                log_text("hud not pinned: ");
-                log_text(note->why == RL_WHY_CALL ? "the set-rectangle function is not as documented; HUD pinning stopped"
-                    : note->why < 8 ? why[note->why] : "?");
+                log_text("hud not pinned: ");      /* the tool reads this start of the line */
+                log_text(rl_ui_why(note->why, 1));
                 log_text("\r\n");
             } else if (note->kind == RL_NOTE_LAYOUT) {
                 log_text("layout 0x");
@@ -216,7 +220,7 @@ void flush_notes(void)
                     log_text(" scaled\r\n");
                 } else {
                     log_text(" left: ");
-                    log_text(note->why < 7 ? why[note->why] : "?");
+                    log_text(rl_ui_why(note->why, 0));
                     log_text("\r\n");
                 }
             }

@@ -50,6 +50,11 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame);
 #define RL_WHY_CALL 6           /* the game's set-rectangle function did not behave as documented:
                                    the scaler has switched itself off for this run */
 #define RL_WHY_HUD_RECT 7       /* the HUD panel is not at 0,0 or has an implausible size */
+#define RL_WHY_HUD_PART 8       /* the HUD: stopped after controls were already moved, because the panel
+                                   could no longer be written (loader 10, M6/RV-WORD) */
+/* The words the log has for a why code: what follows "hud not pinned: " (hud = 1) or a scaler
+ * panel's "left: " (hud = 0). "?" for a code that has no words there. */
+const char *rl_ui_why(u8 code, int hud);
 
 struct rl_note {
     u8 kind;
@@ -70,6 +75,14 @@ u32 rl_ui_take(struct rl_note *out, u32 max, u32 *dropped);
  * The loader's thread turns it into the log's "applying hud" within a moment, and DllEntry does
  * at exit, so the crash guard can tell a death after the HUD was changed (M6). */
 u32 rl_ui_hud_touched(void);
+/* What the loader says at "healthy" about the HUD when the pinning is in (M6/L6). lines = HUD
+ * result lines ("hud pinned ...", "hud not pinned: ...") it has written to the log so far, taken =
+ * HUD result notes it has taken from the ring (a note taken with the log full is not a line). */
+#define RL_HUD_SAY_NOTHING 0    /* a result line is in the log, or its note is still waiting in the ring */
+#define RL_HUD_SAY_UNSEEN 1     /* no HUD layout has loaded yet: "hud: no HUD layout seen" */
+#define RL_HUD_SAY_LOST 2       /* a HUD layout loaded and was pinned or left, but no line says so: its note
+                                   found the ring full, or the log had no room */
+int rl_ui_hud_report(u32 lines, u32 taken);
 
 /* ---- What ui.c needs from its surroundings. The loader provides these for the game; the unit
  * tests provide their own over a pretend memory. */
