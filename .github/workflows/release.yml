@@ -127,7 +127,7 @@ jobs:
         run: ./eng/pack.ps1
       - name: Collect exactly the files to publish
         run: |
-          $names = "relight-$env:VERSION-win-x64.zip", "relight-selftest-$env:VERSION-win-x86.zip", 'SHA256SUMS.txt'
+          $names = "relight-$env:VERSION-win-x64.zip", 'SHA256SUMS.txt'
           New-Item -ItemType Directory -Force artifacts/publish/files | Out-Null
           foreach ($name in $names) {
             if (-not (Test-Path "artifacts/release/$name")) { throw "Missing: artifacts/release/$name" }
@@ -220,10 +220,10 @@ jobs:
         with:
           name: release-files
           path: publish
-      - name: Exactly the four files, each matching SHA256SUMS.txt
+      - name: Exactly the three files, each matching SHA256SUMS.txt
         run: |
           if ("v$env:VERSION" -cne $env:TAG) { throw "The build made $env:VERSION, the tag is $env:TAG." }
-          $expected = @("relight-$env:VERSION-win-x64.zip", "relight-selftest-$env:VERSION-win-x86.zip", "relight-$env:VERSION.spdx.json", 'SHA256SUMS.txt') | Sort-Object
+          $expected = @("relight-$env:VERSION-win-x64.zip", "relight-$env:VERSION.spdx.json", 'SHA256SUMS.txt') | Sort-Object
           $present = @(Get-ChildItem publish/files -File | ForEach-Object Name | Sort-Object)
           if (Compare-Object $expected $present) { throw "Files: $($present -join ', '); expected: $($expected -join ', ')." }
           $listed = @{}
@@ -235,7 +235,7 @@ jobs:
             $hash = (Get-FileHash "publish/files/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($listed[$name] -cne $hash) { throw "$name does not match SHA256SUMS.txt." }
           }
-          Write-Output 'Four files, every checksum matches.'
+          Write-Output 'Three files, every checksum matches.'
       - name: Build provenance for every file
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -276,10 +276,10 @@ jobs:
         with:
           name: release-files
           path: publish
-      - name: Exactly the four files, each matching SHA256SUMS.txt
+      - name: Exactly the three files, each matching SHA256SUMS.txt
         run: |
           if ("v$env:VERSION" -cne $env:TAG) { throw "The build made $env:VERSION, the tag is $env:TAG." }
-          $expected = @("relight-$env:VERSION-win-x64.zip", "relight-selftest-$env:VERSION-win-x86.zip", "relight-$env:VERSION.spdx.json", 'SHA256SUMS.txt') | Sort-Object
+          $expected = @("relight-$env:VERSION-win-x64.zip", "relight-$env:VERSION.spdx.json", 'SHA256SUMS.txt') | Sort-Object
           $present = @(Get-ChildItem publish/files -File | ForEach-Object Name | Sort-Object)
           if (Compare-Object $expected $present) { throw "Files: $($present -join ', '); expected: $($expected -join ', ')." }
           $listed = @{}
@@ -291,7 +291,7 @@ jobs:
             $hash = (Get-FileHash "publish/files/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($listed[$name] -cne $hash) { throw "$name does not match SHA256SUMS.txt." }
           }
-          Write-Output 'Four files, every checksum matches.'
+          Write-Output 'Three files, every checksum matches.'
       - name: Draft release (never published from here)
         env:
           GH_TOKEN: ${{ github.token }}

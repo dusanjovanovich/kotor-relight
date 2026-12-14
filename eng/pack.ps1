@@ -1,14 +1,13 @@
 #!/usr/bin/env pwsh
 # Builds what a release consists of, into artifacts/release/:
 #   relight-<version>-win-x64.zip             the tool: one self-contained exe plus licence files
-#   relight-selftest-<version>-win-x86.zip    the loader self-test (a stand-in game; no game needed)
 #   SHA256SUMS.txt                            the fingerprint of each zip
 # The exe carries the loader built by eng/native.ps1. If the loader cannot be built and checked,
 # nothing is packed: a release never falls back to an older loader.
 # No trimming, no compression, no self-extraction, no packer: the plainest possible exe gives
 # antivirus heuristics the least to object to (docs/adr/0005).
 # Signing is one switch (docs/adr/0015): see eng/sign.ps1.
-param([string]$Runtime = 'win-x64', [string]$Output = 'artifacts/release')
+param([string]$Runtime = 'win-x64', [string]$Output = 'artifacts/release', [switch]$SelfTest)
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 # The output folder is deleted and made again: it must be a folder inside artifacts/, never any path.
@@ -167,12 +166,22 @@ Third-party parts and their licences: THIRD_PARTY_NOTICES.md and the licenses fo
     $zip = Join-Path $Output "relight-$version-$Runtime.zip"
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 
+    # The loader self-test kit (native/build/selftest: a stand-in game and stand-in libraries) is built and run by
+    # the gates, and no longer zipped into a release (M8): antivirus heuristics take the stand-in game, which
+    # imitates the Steam game's layout, for a packed program (16 of 69 engines on VirusTotal, 2026-12-15).
     if (-not (Test-Path 'native/build/selftest/fakegame.exe')) { throw 'The self-test folder was not built.' }
-    $self = Join-Path $Output 'selftest'
-    Copy-Item -Recurse native/build/selftest $self
-    Copy-Item native/testgame/run-all.cmd, native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-hud.cmd, native/testgame/run-selftest-save.cmd, native/testgame/run-selftest-gl.cmd, native/testgame/SELFTEST-README.txt $self
-    Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $Output "relight-selftest-$version-win-x86.zip")
-    Remove-Item -Recurse -Force $self
+    if ($SelfTest) {
+        # For a developer's own test on a Windows PC: pwsh eng/pack.ps1 -SelfTest writes the kit beside the release
+        # folder, never into it (nothing in artifacts/selftest is published).
+        $kit = Join-Path $RepoRoot 'artifacts/selftest'
+        Remove-Item -Recurse -Force $kit -ErrorAction SilentlyContinue
+        $self = Join-Path $kit 'kit'
+        New-Item -ItemType Directory -Force $kit | Out-Null
+        Copy-Item -Recurse native/build/selftest $self
+        Copy-Item native/testgame/run-all.cmd, native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-hud.cmd, native/testgame/run-selftest-save.cmd, native/testgame/run-selftest-gl.cmd, native/testgame/SELFTEST-README.txt $self
+        Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $kit "relight-selftest-$version-win-x86.zip")
+        Remove-Item -Recurse -Force $self
+    }
 
     # The diagnostic loader (native/diag) is built and checked by eng/native.ps1 but no longer
     # shipped (M6): the save fix's "observe" mode answers what it was made for.
