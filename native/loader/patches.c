@@ -433,3 +433,23 @@ u32 rl_build_group(const struct rl_group *group, const struct rl_values *values,
     }
     return used;
 }
+
+/* Writing one import slot (rl.h). */
+u32 rl_protect_to_write(u32 now)
+{
+    u32 kind = now & 0xFF;
+    if (kind == RL_PAGE_EXECUTE || kind == RL_PAGE_EXECUTE_READ || kind == RL_PAGE_EXECUTE_READWRITE || kind == RL_PAGE_EXECUTE_WRITECOPY) {
+        return RL_PAGE_EXECUTE_READWRITE;
+    }
+    return RL_PAGE_READWRITE;
+}
+
+int rl_write_slot(volatile u32 *slot, u32 value, u32 now, rl_protect_fn protect)
+{
+    u32 old = 0, ignored = 0;
+    if (slot == 0 || protect == 0 || !protect((void *)slot, rl_protect_to_write(now), &old)) {
+        return RL_SLOT_NOT_WRITTEN;
+    }
+    *slot = value;      /* one aligned 4-byte write: never half written */
+    return protect((void *)slot, old, &ignored) ? RL_SLOT_WRITTEN : RL_SLOT_LEFT_WRITABLE;
+}

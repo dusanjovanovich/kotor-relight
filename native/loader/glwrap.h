@@ -61,6 +61,8 @@ struct rl_glwrap_counts {
     u32 passed;         /* passed on unchanged: another target or format, a negative length, no text, too long */
     u32 nomem;          /* no memory for a copy: passed on unchanged */
     u32 missing;        /* no driver function to call: nothing done (no context is current) */
+    u32 declined;       /* lookups of the two names answered with another address than the first seen: not
+                           wrapped, the fix got the driver's own function (M5g/R5; loader 10) */
 };
 
 /* Loader's thread, once, right after the fix is loaded: image = the fix in memory, image_size =

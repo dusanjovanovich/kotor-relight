@@ -24,11 +24,18 @@ static u32 free_thunk;
 
 int rl_save_free(u32 function, u32 pointer)
 {
-    /* The handler runs in the middle of the game's code: leave its "last error" as it was. */
-    DWORD error = GetLastError();
-    int left = ((int (__cdecl *)(u32, u32))free_thunk)(function, pointer);
+    /* The game's "last error" is kept by the caller (savefix.c), through the two functions below. */
+    return ((int (__cdecl *)(u32, u32))free_thunk)(function, pointer);
+}
+
+u32 rl_save_error(void)
+{
+    return GetLastError();
+}
+
+void rl_save_set_error(u32 error)
+{
     SetLastError(error);
-    return left;
 }
 
 u32 rl_save_now(void)
@@ -38,38 +45,30 @@ u32 rl_save_now(void)
 
 static int make_free_thunk(void)
 {
-    u8 *page = (u8 *)VirtualAlloc(0, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    DWORD old;
+    u32 page = make_thunk(rl_build_cdecl_thunk, RL_CDECL_THUNK_BYTES);     /* apply.c (M6/IMP-08) */
     if (page == 0) {
         return 0;
     }
-    rl_build_cdecl_thunk(page);
-    if (!VirtualProtect(page, 4096, PAGE_EXECUTE_READ, &old)) {
-        VirtualFree(page, 0, MEM_RELEASE);
-        return 0;
-    }
-    FlushInstructionCache(GetCurrentProcess(), page, RL_CDECL_THUNK_BYTES);
-    free_thunk = (u32)page;
+    free_thunk = page;
     return 1;
 }
 
 /* ------------------------------------------------------------------ evidence for the log */
 
+static int code_page_readable(u32 address)
+{
+    return readable(address, 1);
+}
+
 /* How many "call" instructions in the game's code go to this address. A function that really is
- * the game's free() is called from very many places. */
+ * the game's free() is called from very many places. The count is rl_save_callers' (savefix.c):
+ * every page is asked about before it is read (H-C36). */
 static u32 callers_of(u32 target)
 {
-    u32 at, count = 0;
     if (scan_end < scan_start + 5) {
         return 0;
     }
-    for (at = scan_start; at + 5 <= scan_end; at++) {
-        const u8 *p = (const u8 *)at;
-        if (p[0] == 0xE8 && at + 5 + read32(p + 1) == target) {
-            count++;
-        }
-    }
-    return count;
+    return rl_save_callers((const u8 *)scan_start, scan_start, scan_end - scan_start, target, code_page_readable);
 }
 
 static void log_code(const char *what, u32 address, u32 len)
@@ -138,7 +137,7 @@ void apply_savefix(void)
 
     log_evidence();
     /* The function to call must at least lie in the game's code and be called from many places. */
-    if (config.savefix == RL_SAVE_ON && (SAVE_FREE < scan_start || SAVE_FREE >= scan_end || callers_of(SAVE_FREE) < 50)) {
+    if (config.savefix == RL_SAVE_ON && !rl_save_looks_like_free(SAVE_FREE, scan_start, scan_end, callers_of(SAVE_FREE))) {
         log_text("savefix not applied: 0x");
         log_hex(SAVE_FREE, 8);
         log_text(" does not look like the game's free()\r\n");

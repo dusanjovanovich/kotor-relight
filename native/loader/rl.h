@@ -19,6 +19,23 @@ void _ReadWriteBarrier(void);
 #define RL_BARRIER() __asm__ __volatile__("" : : : "memory")
 #endif
 
+/* Two steps that are one processor instruction each, so that two threads can never both win the
+ * first or lose a count in the second (the start gate, the hooks' owner thread in ui.c, the
+ * workaround's copy buffer and counts in glwrap.c). For both compilers; plain C on the build machine.
+ *   RL_SWAP(place, from, to)  puts `to` in *place only if it still holds `from`; 1 when it did
+ *   RL_COUNT(place)           adds one to *place */
+#if defined(_MSC_VER) && !defined(__clang__)
+long _InterlockedCompareExchange(long volatile *, long, long);
+long _InterlockedIncrement(long volatile *);
+#pragma intrinsic(_InterlockedCompareExchange)
+#pragma intrinsic(_InterlockedIncrement)
+#define RL_SWAP(place, from, to) (_InterlockedCompareExchange((long volatile *)(place), (long)(to), (long)(from)) == (long)(from))
+#define RL_COUNT(place) ((void)_InterlockedIncrement((long volatile *)(place)))
+#else
+#define RL_SWAP(place, from, to) __sync_bool_compare_and_swap((place), (from), (to))
+#define RL_COUNT(place) ((void)__sync_fetch_and_add((place), 1u))
+#endif
+
 /* ---- SHA-256 (FIPS 180-4). Lengths are 32-bit: no file Relight reads is near 4 GB, and 64-bit
  * arithmetic on 32-bit x86 would need helper routines from the C runtime, which is not linked. */
 struct rl_sha256 {
@@ -150,6 +167,20 @@ void rl_build_cdecl_thunk(u8 *buf);
  * Finds where the program keeps its pointer to dll!name. Returns the offset of that slot from
  * the start of the image, or 0 if the program does not import it by name. */
 u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char *name);
+/* A question about memory that may not all be readable: can the page that holds this place be
+ * read? (An offset into the image for rl_find_import_checked, an address for rl_save_callers.) */
+typedef int (*rl_page_fn)(u32 at);
+/* The same search in an image of which not every page may be readable (the game's own, walked
+ * under the loader lock: H-N16). readable is asked about the page of everything that is read,
+ * before it is read, once per page; a page that cannot be read gives 0, "not found". With no
+ * question (0) it is rl_find_import. */
+u32 rl_find_import_checked(const u8 *image, u32 image_size, const char *dll, const char *name, rl_page_fn readable);
+/* The headers of the game as loaded: page = the first len bytes of the image (the loader gives
+ * one readable page). 0 when they are the known game's (five sections, one called ".bind", an
+ * image of size_of_image bytes), with the first section's place in *code_rva and *code_size,
+ * both inside the image (M6/FR INT-001); otherwise why not, and the two are left alone. Reads
+ * nothing past len, wherever the file says its section table is. */
+const char *rl_game_headers(const u8 *page, u32 len, u32 size_of_image, u32 *code_rva, u32 *code_size);
 /* The SizeOfImage a 32-bit image's own headers give, from its first len bytes; 0 if they are not
  * those of a 32-bit image (M5g: the graphics fix's size in memory, before its imports are read). */
 u32 rl_image_size(const u8 *image, u32 len);
@@ -185,7 +216,16 @@ struct rl_guard_seen {
 };
 void rl_guard_begin(struct rl_guard_seen *seen);
 void rl_guard_feed(struct rl_guard_seen *seen, const char *text, u32 len);
-u32 rl_guard_whole_lines(const char *text, u32 len);
+u32 rl_guard_whole_lines(const char *text, u32 len);    /* no longer used by the loader (M6/IMP-04); kept, tested */
+/* The read loop, the same one for the loader, the unit tests and the fuzzer (M6/IMP-04). next
+ * reads the next piece of the log into buffer (room bytes at most), says in *got how many bytes
+ * came (0: the end of the log) and returns 0 when the read failed. rl_guard_read begins seen
+ * afresh, feeds every piece as it comes and returns 1 when the log was read to its end (or given
+ * up on after RL_GUARD_PIECES pieces: not a log of ours), 0 when a read failed: then the log is
+ * there but what it says is unknown, and the loader applies nothing on this start. */
+#define RL_GUARD_PIECES 4096u
+typedef int (*rl_guard_next_fn)(void *from, u8 *buffer, u32 room, u32 *got);
+int rl_guard_read(struct rl_guard_seen *seen, rl_guard_next_fn next, void *from, u8 *buffer, u32 cap);
 /* 1 when the log describes a start that died with Relight's changes in (the rule above). */
 int rl_guard_died(const struct rl_guard_seen *seen);
 int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off);
@@ -216,6 +256,20 @@ int rl_equal(const u8 *a, const u8 *b, u32 len);
 #define RL_PAGE_GUARD 0x100
 int rl_code_settled(u32 protect);   /* 1: an executable, accessible page (Steam has finished) */
 u32 rl_protect_after(u32 old);      /* the protection to put back after a patch was written */
+/* One import slot (four aligned bytes) written through a page that may not be writable: the
+ * gate's slots in the game (gate.c) and the graphics fix's GetProcAddress slot (k1dc.c).
+ * rl_protect_to_write: the protection to write under, given the page's protection now. A page
+ * that runs code keeps running it ("execute, read and write": H-N3; plain "read and write" took
+ * execute off it for an instant); any other page becomes "read and write", as before.
+ * rl_write_slot: makes the page writable through protect (which gives the protection it
+ * replaced), writes, puts back exactly what was there, and says what happened: a protection that
+ * could not be put back leaves the value in and is reported (M6/FR ERR-001, LOGIC-003). */
+#define RL_SLOT_NOT_WRITTEN 0       /* the page could not be made writable; nothing was changed */
+#define RL_SLOT_WRITTEN 1
+#define RL_SLOT_LEFT_WRITABLE 2     /* written, but the page's protection could not be put back */
+typedef int (*rl_protect_fn)(void *at, u32 protect, u32 *old);     /* 0: the protection was not changed */
+u32 rl_protect_to_write(u32 now);
+int rl_write_slot(volatile u32 *slot, u32 value, u32 now, rl_protect_fn protect);
 void rl_copy(u8 *to, const u8 *from, u32 len);
 
 #endif

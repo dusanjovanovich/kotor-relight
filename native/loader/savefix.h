@@ -48,5 +48,17 @@ int rl_save_readable(u32 address, u32 len);     /* may that memory be read? */
  * stack: 4 for a function that behaves like free(). */
 int rl_save_free(u32 function, u32 pointer);
 u32 rl_save_now(void);                          /* a millisecond clock */
+u32 rl_save_error(void);                        /* the calling thread's last error */
+void rl_save_set_error(u32 error);
+
+/* ---- The evidence behind "this is the game's free()" (save.c asks before the fix goes in).
+ * How many "call" instructions in len bytes of code, which lie at address va, go to target. A
+ * function that really is the game's free() is called from very many places. readable is asked
+ * about each page before it is read (0: all of it can be read); what lies on a page that cannot
+ * be read, or reaches into one, is not counted (H-C36). */
+u32 rl_save_callers(const u8 *code, u32 va, u32 len, u32 target, rl_page_fn readable);
+/* The gate: the function lies in the code that was searched and has at least fifty callers. */
+#define RL_SAVE_MIN_CALLERS 50u
+int rl_save_looks_like_free(u32 function, u32 scan_start, u32 scan_end, u32 callers);
 
 #endif

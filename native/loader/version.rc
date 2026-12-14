@@ -1,0 +1,35 @@
+// The loader's version information, as Windows shows it in a file's properties. Numbers only, no
+// header file: the same text is compiled by llvm-rc (eng/native.ps1) and by Microsoft's rc (CI).
+// The version is the loader's format number (RELIGHT_LOADER_VERSION in loader.h), not the tool's:
+// the DLL's fingerprint must stay the same from one release of the tool to the next. Nothing here
+// carries a date or a time. eng/native.ps1 checks that the number equals the one in loader.h.
+LANGUAGE 0x09, 0x01
+
+1 VERSIONINFO
+FILEVERSION 10, 0, 0, 0
+PRODUCTVERSION 10, 0, 0, 0
+FILEFLAGSMASK 0x3FL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x2L
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Relight contributors"
+            VALUE "FileDescription", "Relight loader for Star Wars: Knights of the Old Republic"
+            VALUE "FileVersion", "10.0.0.0"
+            VALUE "InternalName", "relight-loader"
+            VALUE "LegalCopyright", "Copyright (C) Relight contributors. GPL-3.0-only."
+            VALUE "OriginalFilename", "binkw32.dll"
+            VALUE "ProductName", "Relight"
+            VALUE "ProductVersion", "10.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

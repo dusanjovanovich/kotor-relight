@@ -20,13 +20,25 @@ struct gate_hook {
 };
 static struct gate_hook hooks[4];
 
-static void set_slot(u32 *slot, u32 value)
+/* Slots written whose page could not be given its protection back: the game's import page stays
+ * writable there. Counted (by either thread), and said in the log by the loader's thread. */
+static volatile u32 left_writable;
+
+u32 gate_pages_left_writable(void)
 {
-    DWORD old, ignored;
-    if (VirtualProtect(slot, 4, PAGE_READWRITE, &old)) {
-        *slot = value;
-        VirtualProtect(slot, 4, old, &ignored);
+    return left_writable;
+}
+
+/* Writes one of the game's import slots (write_slot in apply.c: the page keeps execute if it had
+ * it, H-N3). 1 when the value is in and the page is as it was; 0 when the slot could not be
+ * written, or was written but its page could not be put back (M6/FR ERR-001): that one is counted. */
+static int set_slot(u32 *slot, u32 value)
+{
+    int result = write_slot(slot, value);
+    if (result == RL_SLOT_LEFT_WRITABLE) {
+        RL_COUNT(&left_writable);
     }
+    return result == RL_SLOT_WRITTEN;
 }
 
 /* Puts back every slot that still points at us. Called by exactly one thread: whichever moved
@@ -36,7 +48,7 @@ void restore_slots(void)
     int i;
     for (i = 0; i < 4; i++) {
         if (hooks[i].slot != 0 && *hooks[i].slot == hooks[i].wrapper) {
-            set_slot(hooks[i].slot, hooks[i].real);
+            (void)set_slot(hooks[i].slot, hooks[i].real);   /* a failure is counted there; nothing more can be done here */
         }
     }
 }
@@ -99,6 +111,13 @@ static char *WINAPI wrap_GetCommandLineA(void)
     return ((char *(WINAPI *)(void))hooks[3].real)();
 }
 
+/* For rl_find_import_checked: may this page of the game's image be read? (H-N16: the import
+ * table is walked under the loader lock, where a fault would end the game's start.) */
+static int game_page_readable(u32 offset)
+{
+    return readable(GAME_BASE + offset, 1);
+}
+
 /* Runs in DllEntry. A few pointer reads and writes; nothing that can wait. */
 int set_gate(void)
 {
@@ -112,7 +131,7 @@ int set_gate(void)
         return 0;
     }
     for (i = 0; i < 4; i++) {
-        u32 at = rl_find_import(base, GAME_SIZE_OF_IMAGE, "kernel32.dll", hooks[i].name);
+        u32 at = rl_find_import_checked(base, GAME_SIZE_OF_IMAGE, "kernel32.dll", hooks[i].name, game_page_readable);
         if (at != 0 && readable(GAME_BASE + at, 4)) {
             hooks[i].slot = (u32 *)(GAME_BASE + at);
             hooks[i].real = *hooks[i].slot;
@@ -121,7 +140,9 @@ int set_gate(void)
     gate_state = GATE_SET; /* before the first slot changes: a wrapper may be called at once */
     for (i = 0; i < 4; i++) {
         if (hooks[i].slot != 0 && hooks[i].real != 0) {
-            set_slot(hooks[i].slot, hooks[i].wrapper);
+            /* Counted by what the slot holds: a wrapper that is in works, also when its page
+             * could not be put back (that is counted by set_slot and said in the log). */
+            (void)set_slot(hooks[i].slot, hooks[i].wrapper);
             set += *hooks[i].slot == hooks[i].wrapper;
         } else {
             hooks[i].slot = 0;

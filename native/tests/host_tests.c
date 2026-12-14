@@ -1,6 +1,7 @@
 /* Unit tests for the loader's portable parts, compiled and run on the build machine by
  * eng/native.ps1. The Windows-only part (loader.c) is not included here. */
 #include <dirent.h>
+#include <pthread.h>
 #include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -321,6 +322,211 @@ static void test_guard(void)
     CHECK("the count does not run away", guard("relight-loader 2 strikes=9\r\napplying\r\n", &strikes) == 1 && strikes == 9);
 }
 
+/* ---- Memory that is only partly readable, for the code that reads the game's own image (H-N16,
+ * H-C36): a few pages, any of them "unreadable" for the question the loader asks and poisoned
+ * for the address checker, so a read that was not asked about first stops the run. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#define PAGE_POISON(p, n) ASAN_POISON_MEMORY_REGION((p), (n))
+#define PAGE_UNPOISON(p, n) ASAN_UNPOISON_MEMORY_REGION((p), (n))
+#endif
+#endif
+#ifndef PAGE_POISON
+#define PAGE_POISON(p, n) ((void)(p), (void)(n))
+#define PAGE_UNPOISON(p, n) ((void)(p), (void)(n))
+#endif
+#define PAGES 3u
+static _Alignas(4096) u8 paged[PAGES * 4096];
+static u32 paged_base;      /* the address (or 0 for an offset) the questions are asked in */
+static u32 paged_bad;       /* bit n: page n cannot be read */
+static u32 paged_asks;
+
+static int paged_readable(u32 at)
+{
+    paged_asks++;
+    at -= paged_base;
+    return at < sizeof paged && (paged_bad & (1u << (at >> 12))) == 0;
+}
+
+static void paged_set(u32 bad)
+{
+    u32 i;
+    PAGE_UNPOISON(paged, sizeof paged);
+    paged_bad = bad;
+    paged_asks = 0;
+    for (i = 0; i < PAGES; i++) {
+        if (bad & (1u << i)) {
+            PAGE_POISON(paged + i * 4096, 4096);
+        }
+    }
+}
+
+static void put32(u8 *p, u32 v)
+{
+    p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24);
+}
+
+/* An image of three pages: the headers in the first, the import table, its lists and the DLL's
+ * name in the second, the function names in the third; one name starts at the end of the second
+ * page and runs into the third. */
+static void build_paged_image_at(u32 pe, u32 table, u32 list, u32 dll, u32 names)
+{
+    u32 opt = pe + 24;
+    paged_set(0);
+    paged_base = 0;
+    memset(paged, 0, sizeof paged);
+    paged[0] = 'M'; paged[1] = 'Z';
+    put32(paged + 0x3C, pe);
+    memcpy(paged + pe, "PE\0\0", 4);
+    paged[opt] = 0x0B; paged[opt + 1] = 0x01;
+    put32(paged + opt + 0x68, table);
+    put32(paged + table, list); put32(paged + table + 12, dll); put32(paged + table + 16, table + 0x300);
+    strcpy((char *)paged + dll, "KERNEL32.dll");
+    put32(paged + list, names); put32(paged + list + 4, names + 0x20); put32(paged + list + 8, 0x1FF6);
+    strcpy((char *)paged + names + 2, "GetVersion");
+    strcpy((char *)paged + names + 0x22, "GetCommandLineA");
+    strcpy((char *)paged + 0x1FF8, "GetStartupInfoA");     /* eight characters in page 1, the rest in page 2 */
+}
+
+static void build_paged_image(void)
+{
+    build_paged_image_at(0x80, 0x1400, 0x1500, 0x1600, 0x2800);
+}
+
+/* H-N16: the game's import table is walked under the loader lock; a page of it that cannot be
+ * read must give "not found", not a fault. */
+static void test_imports_unreadable(void)
+{
+    static const char *const names[] = { "GetVersion", "GetCommandLineA", "GetStartupInfoA", "GetVersionExA" };
+    u32 i, bad;
+    build_paged_image();
+    CHECK("three pages, all readable: found as without the question", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetVersion", paged_readable) == 0x1700
+        && rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetCommandLineA", paged_readable) == 0x1704
+        && rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetStartupInfoA", paged_readable) == 0x1708);
+    CHECK("... and the question was asked", paged_asks != 0);
+    for (i = 0; i < 4; i++) {
+        CHECK("no question, or every page readable: the same answer", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", names[i], 0) == rl_find_import(paged, sizeof paged, "kernel32.dll", names[i])
+            && rl_find_import_checked(paged, sizeof paged, "kernel32.dll", names[i], paged_readable) == rl_find_import(paged, sizeof paged, "kernel32.dll", names[i]));
+    }
+    /* Every set of unreadable pages: nothing in them is read (the address checker watches), and a
+     * name is found only when every page on the way to it can be read. */
+    for (bad = 1; bad < (1u << PAGES); bad++) {
+        paged_set(bad);
+        for (i = 0; i < 3; i++) {
+            u32 got = rl_find_import_checked(paged, sizeof paged, "kernel32.dll", names[i], paged_readable);
+            /* page 0 holds the headers, page 1 the table; page 2 the names (GetStartupInfoA is looked at
+             * last, after the two names of page 2 were compared and found different) */
+            CHECK("an unreadable page on the way: not found", got == 0);
+        }
+    }
+    paged_set(4);
+    CHECK("the headers and the table readable, the names not: the walk stops at the first name", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetVersion", paged_readable) == 0);
+    /* The name that crosses into the unreadable page, as the first entry of the list. */
+    put32(paged + 0x1500, 0x1FF6);
+    CHECK("a name that runs into an unreadable page is no match, and is read no further", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetStartupInfoA", paged_readable) == 0);
+    paged_set(0);
+    CHECK("... and is found when that page can be read", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetStartupInfoA", paged_readable) == 0x1700);
+    /* Each part on a page of its own, that page unreadable: the list of names ... */
+    build_paged_image_at(0x80, 0x1400, 0x2900, 0x1600, 0x1800);
+    CHECK("the list of names on the third page: found", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetCommandLineA", paged_readable) == 0x1704);
+    paged_set(4);
+    CHECK("... and not read when that page is unreadable", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetCommandLineA", paged_readable) == 0);
+    /* ... the PE header ... */
+    build_paged_image_at(0x1080, 0x2400, 0x2500, 0x2600, 0x2800);
+    CHECK("the PE header on the second page: found", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetCommandLineA", paged_readable) == 0x2704);
+    paged_set(2);
+    CHECK("... and not read when that page is unreadable", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetCommandLineA", paged_readable) == 0);
+    /* ... and the DLL's name. */
+    build_paged_image_at(0x80, 0x1400, 0x1500, 0x2600, 0x1800);
+    CHECK("the DLL's name on the third page: found", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetCommandLineA", paged_readable) == 0x1704);
+    paged_set(4);
+    CHECK("... and not read when that page is unreadable", rl_find_import_checked(paged, sizeof paged, "kernel32.dll", "GetCommandLineA", paged_readable) == 0);
+    paged_set(0);
+}
+
+/* The game's headers (rl_game_headers: what check_game in loader.c reads from the first page of
+ * the exe). One page as the Steam build has it, with knobs for what an odd file could say. */
+#define GAME_IMAGE 0x004C3000u
+static void game_page(u8 *page, u32 pe, u32 optional_size, u32 code_rva, u32 code_size)
+{
+    u32 section = pe + 24 + optional_size;
+    memset(page, 0, 4096);
+    page[0] = 'M'; page[1] = 'Z';
+    put32(page + 0x3C, pe);
+    if (pe > 4096 - 24 - 60) {
+        return;
+    }
+    memcpy(page + pe, "PE\0\0", 4);
+    page[pe + 6] = 5;
+    page[pe + 20] = (u8)optional_size; page[pe + 21] = (u8)(optional_size >> 8);
+    put32(page + pe + 24 + 56, GAME_IMAGE);
+    if (section > 4096 - 5 * 40) {
+        return;
+    }
+    memcpy(page + section, ".text", 5);
+    put32(page + section + 8, code_size);
+    put32(page + section + 12, code_rva);
+    memcpy(page + section + 3 * 40, ".bind", 5);
+}
+
+static void test_game_headers(void)
+{
+    u8 *page = (u8 *)malloc(4096);      /* exactly a page: a read past it stops the run */
+    u32 rva = 1, size = 1, cut, at;
+    const char *why;
+    game_page(page, 0x108, 0xE0, 0x1000, 0x334000);
+    CHECK("the game's headers: known, and the code section's place", rl_game_headers(page, 4096, GAME_IMAGE, &rva, &size) == 0 && rva == 0x1000 && size == 0x334000);
+    #define REFUSED(what, change, text) do { game_page(page, 0x108, 0xE0, 0x1000, 0x334000); rva = size = 7; change; why = rl_game_headers(page, 4096, GAME_IMAGE, &rva, &size); \
+        CHECK(what, why != 0 && strcmp(why, text) == 0 && rva == 7 && size == 7); } while (0)
+    REFUSED("no MZ", page[0] = 'X', "no MZ header");
+    REFUSED("a PE offset past 0x800", put32(page + 0x3C, 0x801), "odd PE offset");
+    REFUSED("a huge PE offset", put32(page + 0x3C, 0xFFFFFFF0u), "odd PE offset");
+    REFUSED("no PE", page[0x108] = 'Q', "no PE header");
+    REFUSED("six sections", page[0x108 + 6] = 6, "not five sections");
+    REFUSED("another image size", put32(page + 0x108 + 24 + 56, GAME_IMAGE + 0x1000), "unexpected image size");
+    REFUSED("no .bind", page[0x108 + 24 + 0xE0 + 3 * 40 + 1] = 'x', "no .bind section");
+    /* M6/FR INT-001: SizeOfOptionalHeader is the file's word for where the section table is. */
+    REFUSED("an optional header size that puts the section table past the page", (page[0x108 + 20] = 0xFF, page[0x108 + 21] = 0xFF), "odd optional header size");
+    REFUSED("... by one byte", (page[0x108 + 20] = (u8)(4096 - 0x108 - 24 - 200 + 1), page[0x108 + 21] = (u8)((4096 - 0x108 - 24 - 200 + 1) >> 8)), "odd optional header size");
+    game_page(page, 0x108, 4096 - 0x108 - 24 - 200, 0x1000, 0x334000);
+    CHECK("a section table that ends exactly with the page is read", rl_game_headers(page, 4096, GAME_IMAGE, &rva, &size) == 0 && rva == 0x1000);
+    game_page(page, 0x800, 0xE0, 0x1000, 0x334000);
+    CHECK("the largest PE offset still fits", rl_game_headers(page, 4096, GAME_IMAGE, &rva, &size) == 0);
+    /* ... and the code section it describes must lie inside the image. */
+    REFUSED("a code section at 0", put32(page + 0x108 + 24 + 0xE0 + 12, 0), "odd code section");
+    REFUSED("a code section that starts past the image", put32(page + 0x108 + 24 + 0xE0 + 12, GAME_IMAGE), "odd code section");
+    REFUSED("an empty code section", put32(page + 0x108 + 24 + 0xE0 + 8, 0), "odd code section");
+    REFUSED("a code section that reaches past the image", put32(page + 0x108 + 24 + 0xE0 + 8, GAME_IMAGE - 0x1000 + 1), "odd code section");
+    REFUSED("a code section whose end wraps round", put32(page + 0x108 + 24 + 0xE0 + 8, 0xFFFFF000u), "odd code section");
+    #undef REFUSED
+    game_page(page, 0x108, 0xE0, 0x1000, GAME_IMAGE - 0x1000);
+    CHECK("a code section up to the image's last byte is taken", rl_game_headers(page, 4096, GAME_IMAGE, &rva, &size) == 0 && size == GAME_IMAGE - 0x1000);
+    /* Fewer bytes than a page, and every byte damaged: never a read outside what it was given. */
+    game_page(page, 0x108, 0xE0, 0x1000, 0x334000);
+    for (cut = 0; cut < 4096; cut++) {
+        u8 *copy = (u8 *)malloc(cut == 0 ? 1 : cut);
+        memcpy(copy, page, cut);
+        if (rl_game_headers(copy, cut, GAME_IMAGE, &rva, &size) == 0 && cut < 0x108 + 24 + 0xE0 + 200) {
+            CHECK("headers cut short are not the game's", 0);
+        }
+        free(copy);
+    }
+    for (at = 0; at < 0x108 + 24 + 0xE0 + 200; at++) {
+        u32 value;
+        for (value = 0; value < 0x100; value += 0x55) {
+            u8 was = page[at];
+            page[at] = (u8)value;
+            if (rl_game_headers(page, 4096, GAME_IMAGE, &rva, &size) == 0 && (rva == 0 || rva >= GAME_IMAGE || size == 0 || size > GAME_IMAGE - rva)) {
+                CHECK("a damaged header never gives a code section outside the image", 0);
+            }
+            page[at] = was;
+        }
+    }
+    CHECK("no page, no outputs: refused", rl_game_headers(0, 4096, GAME_IMAGE, &rva, &size) != 0 && rl_game_headers(page, 4096, GAME_IMAGE, 0, &size) != 0);
+    free(page);
+}
+
 /* Synchro's 28 sites (third_party/k1dc/MANIFEST.json). Ours must not share a byte or a 4 KB page
  * with any of them: both patchers change page protection while they write. */
 static const u32 k1dc_sites[28][2] = {
@@ -372,13 +578,62 @@ static void test_guard_ui(void)
     CHECK("two earlier strikes still stay off", guard("relight-loader 3 strikes=2 ui=on\r\napplying\r\napplying ui\r\n", &strikes) == 1);
 }
 
+/* A pretend ReadFile over a log in memory, for the loader's own read loop (rl_guard_read in
+ * guard.c, which crash_guard in loader.c calls with the real ReadFile): at most `most` bytes per
+ * read; the read number fail_at (1 = the first) fails. */
+struct log_reader {
+    const char *log;
+    u32 len, at, most, fail_at, calls, most_room;
+};
+
+static int read_log(void *from, u8 *buffer, u32 room, u32 *got)
+{
+    struct log_reader *r = (struct log_reader *)from;
+    u32 n = r->len - r->at;
+    r->calls++;
+    if (room > r->most_room) {
+        r->most_room = room;
+    }
+    if (r->calls == r->fail_at) {
+        return 0;
+    }
+    if (n > room) {
+        n = room;
+    }
+    if (n > r->most) {
+        n = r->most;
+    }
+    memcpy(buffer, r->log + r->at, n);
+    r->at += n;
+    *got = n;
+    return 1;
+}
+
+/* A log that never ends, and a ReadFile that claims more bytes than there was room for. */
+static int read_endless(void *from, u8 *buffer, u32 room, u32 *got)
+{
+    ++*(u32 *)from;
+    memset(buffer, 'x', room);
+    buffer[room - 1] = '\n';
+    *got = room;
+    return 1;
+}
+
+static int read_lying(void *from, u8 *buffer, u32 room, u32 *got)
+{
+    u32 *calls = (u32 *)from;
+    memset(buffer, 'y', room);
+    *got = ++*calls == 1 ? room + 4096 : 0;
+    return 1;
+}
+
 static void test_guard_long_log(void)
 {
     /* A healthy session with the scaler on writes far more than four thousand characters before
      * "healthy". Read in pieces, as the loader does, it must still be seen as healthy. */
     static char log[60000];
     struct rl_guard_seen seen;
-    u32 len = 0, at = 0, strikes = 9, carried = 0, i;
+    u32 len = 0, strikes = 9, i;
     int ui_off = 1;
     char piece[512];
     len += (u32)snprintf(log + len, sizeof log - len, "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\napplying ui\r\nui applied s=2\r\n");
@@ -388,19 +643,9 @@ static void test_guard_long_log(void)
     CHECK("the test log is long", len > 20000);
     len += (u32)snprintf(log + len, sizeof log - len, "healthy\r\n");
 
-    rl_guard_begin(&seen);
-    while (at < len || carried != 0) {
-        u32 take = len - at < sizeof piece - carried ? len - at : (u32)sizeof piece - carried;
-        u32 whole;
-        memcpy(piece + carried, log + at, take);
-        at += take;
-        whole = at == len ? carried + take : rl_guard_whole_lines(piece, carried + take);
-        rl_guard_feed(&seen, piece, whole);
-        carried = carried + take - whole;
-        memmove(piece, piece + whole, carried);
-        if (at == len && carried == 0) {
-            break;
-        }
+    {
+        struct log_reader from = { log, len, 0, 512, 0, 0, 0 };
+        CHECK("a long log is read to its end", rl_guard_read(&seen, read_log, &from, (u8 *)piece, sizeof piece) == 1 && from.at == len);
     }
     CHECK("a long healthy log read in pieces is healthy", rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0 && ui_off == 0);
 
@@ -410,42 +655,60 @@ static void test_guard_long_log(void)
     CHECK("whole lines", rl_guard_whole_lines("ab\ncd", 5) == 3 && rl_guard_whole_lines("abcd", 4) == 0 && rl_guard_whole_lines("ab\n", 3) == 3);
 }
 
-/* The loader reads the log as it comes from ReadFile (crash_guard in loader.c): whole lines are
- * fed, the rest carried over, and a buffer with no line end in it is fed as it is. ReadFile may
- * return fewer bytes than asked, and a line may be longer than the buffer: the answer must still
- * be the one the whole log gives (finding H-N20, found by fuzzing). */
+/* The loader reads the log as it comes from ReadFile (crash_guard in loader.c, through
+ * rl_guard_read): every piece is fed as it is. ReadFile may return fewer bytes than asked, and a
+ * line may be longer than the buffer: the answer must still be the one the whole log gives
+ * (finding H-N20, found by fuzzing). This runs the loader's own loop, not a copy of it (M6/IMP-04). */
 static int guard_in_reads(const char *log, u32 len, u32 cap, u32 most, u32 *strikes, int *ui_off)
 {
     struct rl_guard_seen seen;
-    char buffer[256];
-    u32 at = 0, carried = 0;
-    rl_guard_begin(&seen);
-    for (;;) {
-        u32 got = cap - carried, have, whole;
-        if (got > most) {
-            got = most;
-        }
-        if (got > len - at) {
-            got = len - at;
-        }
-        if (got == 0) {
-            break;
-        }
-        memcpy(buffer + carried, log + at, got);
-        at += got;
-        have = carried + got;
-        whole = rl_guard_whole_lines(buffer, have);
-        if (whole == 0) {
-            whole = have;
-        }
-        rl_guard_feed(&seen, buffer, whole);
-        carried = have - whole;
-        memmove(buffer, buffer + whole, carried);
-    }
-    if (carried != 0) {
-        rl_guard_feed(&seen, buffer, carried);
-    }
+    struct log_reader from = { log, len, 0, most, 0, 0, 0 };
+    u8 *buffer = (u8 *)malloc(cap);     /* exactly cap bytes: one byte more read or written stops the run */
+    int read = rl_guard_read(&seen, read_log, &from, buffer, cap);
+    free(buffer);
+    CHECK("the read loop reads to the end and never asks for more than the buffer holds", read == 1 && from.at == len && from.most_room <= cap);
     return rl_guard_decide(&seen, strikes, ui_off);
+}
+
+/* The loop itself: a read that fails is told apart from the end of the log (the loader then
+ * applies nothing: "exists but unreadable"), and a log without end is given up on. */
+static void test_guard_read(void)
+{
+    static const char log[] = "relight-loader 9 strikes=1 ui=on\r\napplying t=40\r\ngate reached\r\nhealthy\r\n\r\nexit t=90000\r\n";
+    struct rl_guard_seen seen;
+    u8 buffer[16];
+    u32 strikes = 9, calls = 0;
+    int ui_off = 1;
+    {
+        struct log_reader from = { log, (u32)strlen(log), 0, 16, 0, 0, 0 };
+        CHECK("read to the end: 1", rl_guard_read(&seen, read_log, &from, buffer, sizeof buffer) == 1);
+        CHECK("... and the log says what it says", rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0 && ui_off == 0);
+        CHECK("... one read past the last byte, which says the end", from.calls == ((u32)strlen(log) + 15) / 16 + 1);
+    }
+    {
+        struct log_reader from = { log, (u32)strlen(log), 0, 16, 1, 0, 0 };
+        CHECK("the first read fails: 0", rl_guard_read(&seen, read_log, &from, buffer, sizeof buffer) == 0 && from.calls == 1);
+    }
+    {
+        struct log_reader from = { log, (u32)strlen(log), 0, 16, 3, 0, 0 };
+        CHECK("a later read fails: 0, and no read after it", rl_guard_read(&seen, read_log, &from, buffer, sizeof buffer) == 0 && from.calls == 3);
+    }
+    {
+        struct log_reader from = { "", 0, 0, 16, 0, 0, 0 };
+        CHECK("an empty log: read, nothing seen", rl_guard_read(&seen, read_log, &from, buffer, sizeof buffer) == 1
+            && rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0);
+    }
+    {
+        /* Begun afresh on every call: what an earlier log said is not carried into this one. */
+        struct log_reader died = { "relight-loader 9 strikes=0 ui=on\r\napplying\r\n", 44, 0, 5, 0, 0, 0 };
+        struct log_reader none = { "", 0, 0, 5, 0, 0, 0 };
+        CHECK("a died log", rl_guard_read(&seen, read_log, &died, buffer, sizeof buffer) == 1 && rl_guard_decide(&seen, &strikes, &ui_off) == 1 && strikes == 1);
+        CHECK("... leaves nothing behind for the next", rl_guard_read(&seen, read_log, &none, buffer, sizeof buffer) == 1 && rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0);
+    }
+    CHECK("a log without end is given up on after 4096 pieces and one", rl_guard_read(&seen, read_endless, &calls, buffer, sizeof buffer) == 1 && calls == RL_GUARD_PIECES + 1);
+    calls = 0;
+    CHECK("a read that claims more than the room it was given is cut to the room", rl_guard_read(&seen, read_lying, &calls, buffer, sizeof buffer) == 1 && calls == 2);
+    CHECK("no reader or no buffer: not read", rl_guard_read(&seen, 0, &calls, buffer, sizeof buffer) == 0 && rl_guard_read(&seen, read_lying, &calls, buffer, 0) == 0);
 }
 
 static void test_guard_pieces(void)
@@ -658,13 +921,30 @@ static int last_rect[4];
 static u32 thread_now = 7;
 static int reenter;
 
+/* Two threads at once (test_ui_two_threads): each worker thread has its own number; the main
+ * thread is thread_now. With race_meet on, a worker waits inside rl_ui_thread until the other one
+ * is there too, so that both go on to claim the hooks in the same instant. A hook asks whether
+ * memory is readable only after it got in: that is where a worker is seen to be inside. */
+static _Thread_local u32 thread_self;
+static volatile u32 race_meet, race_met, race_inside[2];
+
 u8 *rl_ui_at(u32 address) { return mem + (address - MEM_BASE); }
 int rl_ui_readable(u32 address, u32 len)
 {
+    if (thread_self != 0) { race_inside[thread_self - 1] = 1; }
     if (address < MEM_BASE || address + len > MEM_BASE + MEM_SIZE || address + len < address) { return 0; }
     return !(address < unreadable_to && address + len > unreadable_from);
 }
-u32 rl_ui_thread(void) { return thread_now; }
+u32 rl_ui_thread(void)
+{
+    u32 spins = 0;
+    if (thread_self == 0) { return thread_now; }
+    if (race_meet) {
+        (void)__sync_fetch_and_add(&race_met, 1);
+        while (race_met < 2 && ++spins < 2000000u) { }    /* never for ever: the other thread may not come */
+    }
+    return thread_self;
+}
 static void w32(u32 a, u32 v) { memcpy(mem + (a - MEM_BASE), &v, 4); }
 static u32 r32(u32 a) { u32 v; memcpy(&v, mem + (a - MEM_BASE), 4); return v; }
 static void wf(u32 a, float f) { memcpy(mem + (a - MEM_BASE), &f, 4); }
@@ -684,8 +964,15 @@ static int misbehave_at = -1;
 static int panel_gone_at = -1;  /* at this call the game's function takes the panel's memory away (C review F-1) */
 static int swap_table_at = -1;  /* at this call the game's function gives the NEXT control another function table */
 static u32 grow_next;   /* the game's function changes the next control to this width (0: no) */
+static int writable_asks_left = -1;     /* after this many more questions the panel can no longer be written (-1: never) */
 int rl_ui_writable(u32 address, u32 len)
 {
+    if (writable_asks_left == 0) {
+        unwritable_from = PANEL;
+        unwritable_to = PANEL + 0x100;
+    } else if (writable_asks_left > 0) {
+        writable_asks_left--;
+    }
     return rl_ui_readable(address, len) && !(address < unwritable_to && address + len > unwritable_from);
 }
 
@@ -730,6 +1017,7 @@ static void fake_panel(u32 controls)
     reenter = 0;
     misbehave_at = -1;
     panel_gone_at = -1;
+    writable_asks_left = -1;
     swap_table_at = -1;
     grow_next = 0;
     unwritable_from = unwritable_to = 0;
@@ -999,6 +1287,64 @@ static void test_layout_names(void)
     CHECK("an unreadable name is ignored", rl_ui_take(n, 2, 0) == 0);
 }
 
+/* H-N17 (c): the first two calls of a hook arrive on two threads in the same instant. Exactly one
+ * thread may become the owner and get in; with a check followed by a set, both could. */
+static volatile u32 race_round, race_done[2], race_stop;
+
+static void *race_worker(void *arg)
+{
+    u32 me = (u32)(size_t)arg, seen = 0;
+    struct { struct rl_frame f; u32 stack[2]; } s;
+    thread_self = me;
+    memset(&s, 0, sizeof s);
+    s.f.ecx = PANEL;
+    s.stack[1] = MEM_BASE + 0x9000;
+    for (;;) {
+        while (race_round == seen && !race_stop) { }
+        if (race_stop) {
+            return 0;
+        }
+        seen = race_round;
+        rl_ui_layout_started(&s.f);
+        race_done[me - 1] = seen;
+    }
+}
+
+static void test_ui_two_threads(void)
+{
+    pthread_t workers[2];
+    u32 round, both = 0, none = 0, rounds = 20000;
+    fake_panel(0);
+    memcpy(mem + 0x9000, "inventory", 10);
+    race_stop = 0;
+    race_round = 0;
+    race_done[0] = race_done[1] = 0;
+    race_meet = 1;
+    if (pthread_create(&workers[0], 0, race_worker, (void *)(size_t)1) != 0 || pthread_create(&workers[1], 0, race_worker, (void *)(size_t)2) != 0) {
+        CHECK("two threads could be started", 0);
+        return;
+    }
+    for (round = 1; round <= rounds; round++) {
+        start_ui(2, 0);     /* nobody owns the hooks; the ring is emptied */
+        race_inside[0] = race_inside[1] = 0;
+        race_met = 0;
+        race_round = round;
+        while (race_done[0] != round || race_done[1] != round) { }
+        both += race_inside[0] && race_inside[1];
+        none += !race_inside[0] && !race_inside[1];
+    }
+    race_stop = 1;
+    pthread_join(workers[0], 0);
+    pthread_join(workers[1], 0);
+    race_meet = 0;
+    if (both != 0 || none != 0) {
+        printf("  two threads: both in %u times, neither %u times, of %u rounds\n", both, none, rounds);
+    }
+    CHECK("two first callers at once: never both in", both == 0);
+    CHECK("two first callers at once: always one in", none == 0);
+    rl_ui_stop();
+}
+
 /* ---- The text line-breaker fix: one stub. Its inner jumps are checked by working out where they land. */
 static void test_uiwrap(void)
 {
@@ -1045,8 +1391,13 @@ static int free_leaves = 4;
 u8 *rl_save_at(u32 address) { return mem + (address - MEM_BASE); }
 int rl_save_readable(u32 address, u32 len) { return rl_ui_readable(address, len); }
 u32 rl_save_now(void) { return clock_now; }
+static u32 save_error, save_error_at_free;
+u32 rl_save_error(void) { return save_error; }
+void rl_save_set_error(u32 error) { save_error = error; }
 int rl_save_free(u32 function, u32 pointer)
 {
+    save_error_at_free = save_error;
+    save_error = 0xBAD;     /* the game's free() may change the thread's last error */
     free_function_seen = function;
     if (free_calls < 8) {
         freed[free_calls] = pointer;
@@ -1099,6 +1450,21 @@ static void test_savefix(void)
     save_hit(HEAP);
     rl_save_counts_now(&n);
     CHECK("savefix off: not even counted", n.hits == 0 && free_calls == 0);
+
+    /* H-T26: the handler runs in the middle of the game's code, so the thread's last error is the
+     * game's: its free() sees it, and whatever free() leaves is put back to what it was. */
+    save_start(RL_SAVE_ON);
+    save_error = 77;
+    save_hit(HEAP);
+    CHECK("on: the game's free() ran with the game's last error, and the game's is left as it was", free_calls == 1 && save_error_at_free == 77 && save_error == 77);
+    free_leaves = 8;
+    save_error = 78;
+    save_hit(HEAP + 0x100);
+    CHECK("... also when the function did not behave like free()", free_calls == 2 && save_error == 78);
+    save_start(RL_SAVE_OBSERVE);
+    save_error = 79;
+    save_hit(HEAP);
+    CHECK("observe: the last error is not touched", save_error == 79);
 
     /* Observe never frees. */
     save_start(RL_SAVE_OBSERVE);
@@ -1178,6 +1544,68 @@ static void test_savefix(void)
     rl_save_stop();
     save_hit(HEAP + 0x40);
     CHECK("stopped: nothing is freed", free_calls == 0);
+}
+
+/* H-C36 and H-T26: the count of callers behind "does this look like the game's free()", over
+ * code of which a page may not be readable, and the gate of fifty. */
+static void put_call(u32 at, u32 target)
+{
+    paged[at] = 0xE8;
+    put32(paged + at + 1, target - (paged_base + at + 5));
+}
+
+static void test_save_callers(void)
+{
+    const u32 base = 0x00401000u, target = 0x006FB7B2u, other = 0x006FA390u;
+    u32 i;
+    paged_set(0);
+    paged_base = base;
+    memset(paged, 0x90, sizeof paged);
+    for (i = 0; i < 20; i++) {
+        put_call(0x10 + i * 8, target);             /* twenty in the first page */
+        put_call(0x1010 + i * 8, target);           /* twenty in the second */
+    }
+    for (i = 0; i < 9; i++) {
+        put_call(0x2010 + i * 8, target);           /* nine in the third: 49 */
+    }
+    put_call(0x300, other);
+    paged[0x400] = 0xE8;                            /* a call to somewhere else */
+    CHECK("49 callers are counted as 49", rl_save_callers(paged, base, sizeof paged, target, paged_readable) == 49);
+    CHECK("... and are not enough", !rl_save_looks_like_free(target, base, base + 0x400000, 49));
+    put_call(0x0FFD, target);                       /* the fiftieth lies across the first page's end */
+    CHECK("50 callers are counted as 50, one of them across two pages", rl_save_callers(paged, base, sizeof paged, target, paged_readable) == 50);
+    CHECK("... and are enough", rl_save_looks_like_free(target, base, base + 0x400000, 50) && rl_save_looks_like_free(target, base, base + 0x400000, 5000));
+    CHECK("the other function has its own count", rl_save_callers(paged, base, sizeof paged, other, paged_readable) == 1);
+    CHECK("no question asked: the same count", rl_save_callers(paged, base, sizeof paged, target, 0) == 50);
+    CHECK("a function outside the code is not free(), however many callers", !rl_save_looks_like_free(base - 1, base, base + 0x400000, 5000)
+        && !rl_save_looks_like_free(base + 0x400000, base, base + 0x400000, 5000) && rl_save_looks_like_free(base, base, base + 0x400000, 50));
+    CHECK("the gate is fifty", RL_SAVE_MIN_CALLERS == 50);
+    /* A page that cannot be read is not read (the address checker watches): its callers, and the
+     * one that reaches into it, do not count. */
+    paged_set(2);
+    CHECK("the second page unreadable: its 20 and the one across do not count", rl_save_callers(paged, base, sizeof paged, target, paged_readable) == 29);
+    paged_set(1);
+    CHECK("the first page unreadable", rl_save_callers(paged, base, sizeof paged, target, paged_readable) == 29);
+    paged_set(4);
+    CHECK("the last page unreadable", rl_save_callers(paged, base, sizeof paged, target, paged_readable) == 41);
+    paged_set(7);
+    CHECK("nothing readable: none", rl_save_callers(paged, base, sizeof paged, target, paged_readable) == 0);
+    paged_set(5);
+    CHECK("only the middle page readable: the one across its start does not count", rl_save_callers(paged, base, sizeof paged, target, paged_readable) == 20);
+    paged_set(0);
+    /* The last bytes: a call needs five, and nothing past the range is read (a heap copy of the exact size). */
+    {
+        u8 *exact = (u8 *)malloc(21);
+        memset(exact, 0xE8, 21);
+        CHECK("a range of E8 bytes to its very end reads nothing past it", rl_save_callers(exact, base, 21, target, 0) == 0);
+        put32(exact + 17, target - (base + 16 + 5));
+        CHECK("a call in the last five bytes counts", rl_save_callers(exact, base, 21, target, 0) == 1);
+        CHECK("... not when the range ends one byte earlier", rl_save_callers(exact, base, 20, target, 0) == 0);
+        CHECK("fewer than five bytes: none", rl_save_callers(exact, base, 4, target, 0) == 0 && rl_save_callers(exact, base, 0, target, 0) == 0);
+        CHECK("no code, or a range that wraps: none", rl_save_callers(0, base, 21, target, 0) == 0 && rl_save_callers(exact, 0xFFFFFFF0u, 21, target, 0) == 0);
+        free(exact);
+    }
+    paged_base = 0;
 }
 
 static void test_cdecl_thunk(void)
@@ -1569,6 +1997,65 @@ static void test_cfg_digest(const char *folder)
 
 /* M5f crash 1: Steam unwraps the code with pages PAGE_READWRITE (not executable); a patch waits
  * until they are executable, and a page goes back to what it was (a writable one stays writable). */
+/* A pretend VirtualProtect for rl_write_slot: it keeps the page's protection, notes every value
+ * the page was given, and fails at the call it is told to. */
+static u32 slot_page, slot_calls, slot_fail_at, slot_given[4];
+static int slot_lost_execute;
+
+static int slot_protect(void *at, u32 protect, u32 *old)
+{
+    (void)at;
+    if (slot_calls < 4) {
+        slot_given[slot_calls] = protect;
+    }
+    if (++slot_calls == slot_fail_at) {
+        return 0;
+    }
+    *old = slot_page;
+    slot_page = protect;
+    if (!rl_code_settled(protect)) {
+        slot_lost_execute = 1;
+    }
+    return 1;
+}
+
+static int slot_write(u32 page, u32 fail_at, volatile u32 *slot)
+{
+    slot_page = page;
+    slot_calls = 0;
+    slot_fail_at = fail_at;
+    slot_lost_execute = 0;
+    memset(slot_given, 0, sizeof slot_given);
+    return rl_write_slot(slot, 0x11223344u, page, slot_protect);
+}
+
+/* H-N3 and M6/FR LOGIC-003: an import slot is written with the page as usable as it was (a page
+ * that runs code keeps running it), and a protection that cannot be put back is reported. */
+static void test_slot_write(void)
+{
+    volatile u32 slot = 5;
+    CHECK("to write: an executable page stays executable", rl_protect_to_write(RL_PAGE_EXECUTE_READ) == RL_PAGE_EXECUTE_READWRITE
+        && rl_protect_to_write(RL_PAGE_EXECUTE) == RL_PAGE_EXECUTE_READWRITE && rl_protect_to_write(RL_PAGE_EXECUTE_READWRITE) == RL_PAGE_EXECUTE_READWRITE
+        && rl_protect_to_write(RL_PAGE_EXECUTE_WRITECOPY) == RL_PAGE_EXECUTE_READWRITE && rl_protect_to_write(RL_PAGE_EXECUTE_READ | RL_PAGE_GUARD) == RL_PAGE_EXECUTE_READWRITE);
+    CHECK("to write: a data page becomes read-write, as before", rl_protect_to_write(RL_PAGE_READONLY) == RL_PAGE_READWRITE
+        && rl_protect_to_write(RL_PAGE_READWRITE) == RL_PAGE_READWRITE && rl_protect_to_write(RL_PAGE_WRITECOPY) == RL_PAGE_READWRITE
+        && rl_protect_to_write(RL_PAGE_NOACCESS) == RL_PAGE_READWRITE && rl_protect_to_write(0) == RL_PAGE_READWRITE);
+
+    CHECK("a slot on a read-only data page: written, the protection put back", slot_write(RL_PAGE_READONLY, 0, &slot) == RL_SLOT_WRITTEN
+        && slot == 0x11223344u && slot_calls == 2 && slot_given[0] == RL_PAGE_READWRITE && slot_given[1] == RL_PAGE_READONLY && slot_page == RL_PAGE_READONLY);
+    slot = 5;
+    CHECK("a slot on a page that runs code: written, and at no moment without execute", slot_write(RL_PAGE_EXECUTE_READ, 0, &slot) == RL_SLOT_WRITTEN
+        && slot == 0x11223344u && !slot_lost_execute && slot_given[0] == RL_PAGE_EXECUTE_READWRITE && slot_page == RL_PAGE_EXECUTE_READ);
+    slot = 5;
+    CHECK("the page cannot be made writable: nothing written, nothing more asked", slot_write(RL_PAGE_READONLY, 1, &slot) == RL_SLOT_NOT_WRITTEN
+        && slot == 5 && slot_calls == 1 && slot_page == RL_PAGE_READONLY);
+    CHECK("the protection cannot be put back: the value is in and the caller is told", slot_write(RL_PAGE_READONLY, 2, &slot) == RL_SLOT_LEFT_WRITABLE
+        && slot == 0x11223344u && slot_calls == 2 && slot_given[1] == RL_PAGE_READONLY && slot_page == RL_PAGE_READWRITE);
+    slot = 5;
+    CHECK("no way to change the protection: not written", rl_write_slot(&slot, 1, RL_PAGE_READWRITE, 0) == RL_SLOT_NOT_WRITTEN && slot == 5
+        && rl_write_slot(0, 1, RL_PAGE_READWRITE, slot_protect) == RL_SLOT_NOT_WRITTEN);
+}
+
 static void test_page_protection(void)
 {
     CHECK("page protection", rl_code_settled(RL_PAGE_EXECUTE_READ));
@@ -1659,6 +2146,8 @@ static const void *driver_last_string;
 static int driver_last_len;
 static u32 driver_error_seen;
 static int getproc_has_no_wgl;          /* 1: the GL module answers 0 for wglGetProcAddress */
+static int getproc_other_answers;       /* 1: the GL module answers with other addresses for the two names (a reloaded GL) */
+static rl_uptr RL_GLAPI fake_wgl_other(const char *name) { (void)name; return 0; }
 static int driver_parses = 1;           /* 0: only note what came (for pass-through checks) */
 static int driver_nested;               /* 1: call the wrapper again from inside, once */
 static rl_progstr_fn nested_target;
@@ -1724,10 +2213,10 @@ static rl_uptr RL_GLAPI fake_getproc(rl_uptr module, const char *name)
         return (rl_uptr)fake_get_integerv;
     }
     if (module == FAKE_GL_MODULE && strcmp(name, "wglGetProcAddress") == 0 && !getproc_has_no_wgl) {
-        return (rl_uptr)fake_wgl;
+        return getproc_other_answers ? (rl_uptr)fake_wgl_other : (rl_uptr)fake_wgl;
     }
     if (module == FAKE_GL_MODULE && strcmp(name, "glProgramStringARB") == 0) {
-        return (rl_uptr)fake_progstr_export;
+        return getproc_other_answers ? (rl_uptr)fake_progstr_b : (rl_uptr)fake_progstr_export;
     }
     if (module == FAKE_KERNEL32 && strcmp(name, "SetThreadDescription") == 0) {
         return FAKE_THREAD_DESCRIPTION;
@@ -1851,6 +2340,19 @@ static void test_image_size(void)
         (void)rl_image_size(copy, cut);     /* never reads past what it is told (address checker) */
         free(copy);
     }
+}
+
+/* One of two threads that call the wrapper at the same time with something that is passed on
+ * unchanged (a vertex program): each call raises two counts. */
+#define COUNT_CALLS 200000u
+static void *count_worker(void *arg)
+{
+    rl_progstr_fn f = (rl_progstr_fn)(size_t)arg;
+    u32 i;
+    for (i = 0; i < COUNT_CALLS; i++) {
+        f(0x8620u, RL_GL_PROGRAM_ASCII, 3, "abc");
+    }
+    return 0;
 }
 
 static void test_glwrap_e2e(void)
@@ -2005,6 +2507,55 @@ static void test_glwrap_e2e(void)
             CHECK("a failing wglGetProcAddress is not wrapped: the fallback is", g != 0 && g != fake_progstr_export);
             CHECK("the fallback's programs are read exactly", asi_compile_all(g, 5) == 0 && driver_calls[2] == 5);
         }
+    }
+
+    /* M5g/R5: a later lookup that answers with another address than the first (GL loaded again) is
+     * not wrapped: the fix gets the driver's own function, and the count says so. */
+    fake_world_reset();
+    fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+    rl_glwrap_install(image, size);
+    slot = (rl_getproc_fn)fake_slots[ASI_GETPROC_SLOT / 4];
+    CHECK("the first lookups are wrapped", slot(FAKE_GL_MODULE, "wglGetProcAddress") != (rl_uptr)fake_wgl
+        && slot(FAKE_GL_MODULE, "glProgramStringARB") != (rl_uptr)fake_progstr_export);
+    rl_glwrap_counts_now(&n);
+    CHECK("... two handed, none declined", n.handed == 2 && n.declined == 0);
+    CHECK("the same answers again are wrapped again", slot(FAKE_GL_MODULE, "wglGetProcAddress") != (rl_uptr)fake_wgl);
+    rl_glwrap_counts_now(&n);
+    CHECK("... three handed, none declined", n.handed == 3 && n.declined == 0);
+    getproc_other_answers = 1;
+    CHECK("another wglGetProcAddress than the first comes back as it is", slot(FAKE_GL_MODULE, "wglGetProcAddress") == (rl_uptr)fake_wgl_other);
+    rl_glwrap_counts_now(&n);
+    CHECK("... and is counted as declined", n.handed == 3 && n.declined == 1);
+    CHECK("another glProgramStringARB than the first comes back as it is", slot(FAKE_GL_MODULE, "glProgramStringARB") == (rl_uptr)fake_progstr_b);
+    rl_glwrap_counts_now(&n);
+    CHECK("... and is counted too", n.handed == 3 && n.declined == 2);
+    CHECK("other names and failures are not 'declined'", slot(FAKE_GL_MODULE, "glGetIntegerv") == (rl_uptr)fake_get_integerv
+        && slot(FAKE_GL_MODULE, "glNoSuchThing") == 0);
+    rl_glwrap_counts_now(&n);
+    CHECK("... the count stays", n.declined == 2);
+    getproc_other_answers = 0;
+    rl_glwrap_install(image, size);     /* already in: nothing is reset by a second install */
+
+    /* M5g/R4: the counts are raised from the game's threads; two at once lose none. */
+    fake_world_reset();
+    fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+    rl_glwrap_install(image, size);
+    {
+        pthread_t workers[2];
+        struct rl_glwrap_counts before, after;
+        f = asi_lookup_progstr();
+        driver_parses = 0;
+        rl_glwrap_counts_now(&before);
+        if (pthread_create(&workers[0], 0, count_worker, (void *)(size_t)f) == 0 && pthread_create(&workers[1], 0, count_worker, (void *)(size_t)f) == 0) {
+            pthread_join(workers[0], 0);
+            pthread_join(workers[1], 0);
+        }
+        rl_glwrap_counts_now(&after);
+        if (after.calls - before.calls != 2 * COUNT_CALLS || after.passed - before.passed != 2 * COUNT_CALLS) {
+            printf("  two threads: calls=%u passed=%u of %u\n", after.calls - before.calls, after.passed - before.passed, 2 * COUNT_CALLS);
+        }
+        CHECK("two threads calling at once: every call counted", after.calls - before.calls == 2 * COUNT_CALLS && after.passed - before.passed == 2 * COUNT_CALLS);
+        driver_parses = 1;
     }
 
     /* A GL module without wglGetProcAddress (a fresh start, nothing kept yet): 0 back, never a
@@ -2325,7 +2876,78 @@ static void test_hud(void)
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
     CHECK("a panel that is no longer writable after the game's calls is not written to",
-        r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_MEMORY && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600);
+        r != 0 && r->kind == RL_NOTE_HUD_LEFT && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600);
+    /* M6/RV-WORD: a control was moved by then, so the reason must not read as if nothing had changed. */
+    CHECK("... and the reason says that controls were already moved", r != 0 && r->why == RL_WHY_HUD_PART && at_xy(1, 1820, 10));
+    CHECK("... in words of its own", strcmp(rl_ui_why(RL_WHY_HUD_PART, 1), "stopped after some controls were moved: the panel can no longer be written") == 0);
+    /* The same loss of the panel when no control had to move (a screen of the layout's own size:
+     * nothing was changed): the plain reason stands. */
+    hud_world(800, 600, 800, 600);
+    writable_asks_left = 1;     /* writable at the first look, gone at the second */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a panel lost with nothing moved: the plain memory reason", r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_MEMORY && calls == 0);
+    writable_asks_left = -1;
+    unwritable_from = unwritable_to = 0;
+
+    /* The words for each reason (interface.c writes "hud not pinned: " and these). */
+    CHECK("why: the call case keeps its HUD wording", strcmp(rl_ui_why(RL_WHY_CALL, 1), "the set-rectangle function is not as documented; HUD pinning stopped") == 0);
+    CHECK("why: the scaler's call wording is its own", strcmp(rl_ui_why(RL_WHY_CALL, 0), "the set-rectangle function is not as documented; scaler stopped") == 0);
+    CHECK("why: memory", strcmp(rl_ui_why(RL_WHY_MEMORY, 1), "memory not readable or writable") == 0 && strcmp(rl_ui_why(RL_WHY_MEMORY, 0), "memory not readable or writable") == 0);
+    CHECK("why: the other HUD reasons as before", strcmp(rl_ui_why(RL_WHY_SCREEN, 1), "the game is not at the configured size") == 0
+        && strcmp(rl_ui_why(RL_WHY_COUNT, 1), "implausible number of controls") == 0 && strcmp(rl_ui_why(RL_WHY_CONTROL, 1), "a control is not as documented") == 0
+        && strcmp(rl_ui_why(RL_WHY_HUD_RECT, 1), "the HUD panel is not at 0,0 or has an implausible size") == 0 && strcmp(rl_ui_why(RL_WHY_NOT_640, 0), "not 640x480") == 0);
+    CHECK("why: a code nobody knows is a question mark, never past the table", strcmp(rl_ui_why(9, 1), "?") == 0 && strcmp(rl_ui_why(255, 1), "?") == 0
+        && strcmp(rl_ui_why(7, 0), "?") == 0 && strcmp(rl_ui_why(8, 0), "?") == 0 && strcmp(rl_ui_why(9, 0), "?") == 0 && strcmp(rl_ui_why(255, 0), "?") == 0);
+
+    /* M6/L6: what the loader says at "healthy" about a HUD it has no result line for. Its two
+     * numbers: HUD result lines written to the log, HUD result notes taken from the ring. */
+    hud_world(800, 600, 1920, 1080);
+    CHECK("no HUD has loaded: 'no HUD layout seen'", rl_ui_hud_report(0, 0) == RL_HUD_SAY_UNSEEN);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    CHECK("a HUD pinned and its line written: nothing more to say", hud_result(notes, n) != 0 && rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING);
+    CHECK("... its note taken but the log had no room for the line: said as lost, not as unseen", rl_ui_hud_report(0, 1) == RL_HUD_SAY_LOST);
+    hud_world(800, 600, 1920, 1080);
+    {
+        struct { struct rl_frame f; u32 stack[2]; } s;
+        struct rl_frame f;
+        memset(&s, 0, sizeof s);
+        memcpy(mem + 0x9000, "mipc28x6", 9);
+        s.f.ecx = PANEL;
+        s.stack[1] = MEM_BASE + 0x9000;
+        rl_ui_layout_started(&s.f);
+        memset(&f, 0, sizeof f);
+        f.ecx = PANEL;
+        rl_ui_panel_loaded(&f);
+        CHECK("a HUD pinned, its note still waiting in the ring: nothing said yet (the next flush writes it)", rl_ui_hud_report(0, 0) == RL_HUD_SAY_NOTHING);
+        CHECK("... and the note is there", (n = rl_ui_take(notes, RL_RING, 0)) != 0 && hud_result(notes, n) != 0);
+    }
+    hud_world(800, 600, 1920, 1080);
+    {
+        /* The ring is full of other notes when the HUD loads (a loading screen: 256 layouts within
+         * the five seconds between two flushes): the HUD is pinned, its result note is dropped. */
+        struct { struct rl_frame f; u32 stack[2]; } s;
+        u32 k, dropped = 0;
+        memset(&s, 0, sizeof s);
+        memcpy(mem + 0x9000, "inventory", 10);
+        s.f.ecx = PANEL + 0x800;
+        s.stack[1] = MEM_BASE + 0x9000;
+        for (k = 0; k < RL_RING; k++) {
+            rl_ui_layout_started(&s.f);
+        }
+        n = hud_load("mipc28x6", notes, RL_RING);
+        CHECK("the ring was full: the HUD was pinned all the same, and no result note came", n == RL_RING && hud_result(notes, n) == 0 && at_xy(1, 1820, 10)
+            && rl_ui_hud_touched() == 1);
+        CHECK("... which is not 'no HUD layout seen' but a lost line", rl_ui_hud_report(0, 0) == RL_HUD_SAY_LOST);
+        CHECK("... once a later HUD line is in the log there is nothing to say", rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING);
+        (void)rl_ui_take(notes, RL_RING, &dropped);
+        CHECK("... and the drop was counted", dropped != 0);
+    }
+    hud_world(800, 600, 1920, 1080);
+    CHECK("a new start: nothing seen again", rl_ui_hud_report(0, 0) == RL_HUD_SAY_UNSEEN);
+    w32(PANEL + 0x04, 5);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    CHECK("a HUD that was refused counts as seen too", hud_result(notes, n) != 0 && rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING && rl_ui_hud_report(0, 1) == RL_HUD_SAY_LOST);
 
     /* The game's function replaces the next control's function table while the controls are moved
      * (formal C review): the function saved in the first pass is not called for that control. */
@@ -2392,12 +3014,16 @@ int main(int argc, char **argv)
     test_ini_size();
     test_stubs();
     test_page_protection();
+    test_slot_write();
     test_wide();
     test_imports();
+    test_imports_unreadable();
+    test_game_headers();
     test_guard();
     test_guard_ui();
     test_guard_long_log();
     test_guard_pieces();
+    test_guard_read();
     test_thunk();
     test_cfg_ui();
     test_call_sites();
@@ -2405,12 +3031,14 @@ int main(int argc, char **argv)
     test_fonts();
     test_ring();
     test_layout_names();
+    test_ui_two_threads();
     test_hud();
     test_hud_shape();
     test_disjoint();
     test_uiwrap();
     test_cdecl_thunk();
     test_savefix();
+    test_save_callers();
     test_image_size();
     test_glwrap_e2e();
     if (argc > 1) {

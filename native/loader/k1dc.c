@@ -7,6 +7,7 @@
 
 static u8 *fix_image;   /* the fix in memory; 0 until wrap_graphics_fix has found it */
 static int glwrap_in;
+static int slot_left_writable;  /* the slot was written, but its page's protection could not be put back */
 
 rl_uptr rl_glwrap_slot_read(u32 offset)
 {
@@ -16,13 +17,13 @@ rl_uptr rl_glwrap_slot_read(u32 offset)
 int rl_glwrap_slot_write(u32 offset, rl_uptr value)
 {
     volatile rl_uptr *slot = (volatile rl_uptr *)(fix_image + offset);
-    DWORD old, ignored;
-    if (!VirtualProtect((void *)slot, sizeof value, PAGE_READWRITE, &old)) {
-        return 0;
+    /* write_slot (apply.c): one aligned 4-byte write, and the restoring of the page's protection
+     * is checked (M6/FR LOGIC-003); wrap_graphics_fix says so in the log when it failed. */
+    int result = write_slot((volatile u32 *)slot, (u32)value);
+    if (result == RL_SLOT_LEFT_WRITABLE) {
+        slot_left_writable = 1;
     }
-    *slot = value;      /* one aligned 4-byte write: never half written */
-    VirtualProtect((void *)slot, sizeof value, old, &ignored);
-    return *slot == value;
+    return result != RL_SLOT_NOT_WRITTEN && *slot == value;
 }
 
 u8 *rl_glwrap_alloc(u32 bytes)
@@ -65,6 +66,7 @@ void wrap_graphics_fix(HANDLE module)
 {
 #ifdef RELIGHT_TEST_NO_GLWRAP
     (void)module;
+    (void)slot_left_writable;   /* nothing writes the slot in this build */
     log_text("k1dc nul guard off (test build)\r\n");
 }
 #else
@@ -81,6 +83,9 @@ void wrap_graphics_fix(HANDLE module)
     if (result == RL_GLWRAP_IN) {
         glwrap_in = 1;
         log_text("k1dc nul guard in\r\n");
+        if (slot_left_writable) {
+            log_text("k1dc nul guard: the protection of the fix's import page could not be put back\r\n");
+        }
     } else if (result == RL_GLWRAP_NO_IMPORT) {
         log_text("k1dc nul guard not in: the fix does not import GetProcAddress by name\r\n");
     } else if (result == RL_GLWRAP_EMPTY_SLOT) {
@@ -106,7 +111,7 @@ void flush_glwrap(int at_exit)
     /* Every count compared, so a flush that came in the middle of a call (calls counted, terminated
      * not yet) is followed by one with the final numbers (M5g native review). */
     if (n.handed == last.handed && n.calls == last.calls && n.terminated == last.terminated
-        && n.passed == last.passed && n.nomem == last.nomem && n.missing == last.missing) {
+        && n.passed == last.passed && n.nomem == last.nomem && n.missing == last.missing && n.declined == last.declined) {
         return;
     }
     if (!at_exit && !log_has_room()) {
@@ -125,5 +130,7 @@ void flush_glwrap(int at_exit)
     log_number(n.nomem);
     log_text(" missing=");
     log_number(n.missing);
+    log_text(" declined=");     /* a new last field in loader 10 */
+    log_number(n.declined);
     log_text("\r\n");
 }

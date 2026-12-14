@@ -346,13 +346,16 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 39 KB and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log` (version 9 in 1.0.0, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
+The log, `relight\relight.log` (version 10 now; version 9 in 1.0.0-rc.10, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
 `Payload.LoaderFormat` gives the same number as the loader's version in `relight about`), is what `StateReader`
 parses. If it cannot be created, the loader releases the gate and applies nothing. In order:
 
 ```
-relight-loader 9 strikes=N ui=on|off    (ui=off: the crash guard keeps the HUD pinning off; the word is the scaler's)
+relight-loader 10 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; the word is the scaler's)
 stopped: <why>                          (then nothing else but "done"; among the reasons:
+                                         "this is not the Steam game Relight knows (<what>)", where version 10
+                                         adds three <what>: "headers not readable", "odd optional header size",
+                                         "odd code section";
                                          "relight\relight.cfg is missing", "... cannot be read (error N)",
                                          and since version 9 "the last start's log could not be read (error N);
                                          nothing is applied this time": a previous log that exists but cannot be
@@ -367,8 +370,14 @@ k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg   (refused: path too l
                                          "the fix's image cannot be read", "the fix does not import
                                          GetProcAddress by name", "its GetProcAddress slot is empty",
                                          "its GetProcAddress slot could not be written";
-                                         a test build logs "k1dc nul guard off (test build)")
+                                         a test build logs "k1dc nul guard off (test build)".
+                                         Version 10, after "k1dc nul guard in" and only if it happened:
+                                         "k1dc nul guard: the protection of the fix's import page could not be
+                                         put back": the workaround is in, that page stays writable)
 gate reached | gate missed              (on every start that changes anything)
+gate: the protection of N import slot(s) could not be put back
+                                        (version 10, only if it happened: the gate worked, but Windows refused
+                                         to give the game's import page its protection back; it stays writable)
 memfix applied 4/4 waited=N ms | memfix not applied: ... (the bytes, or "Steam was still unwrapping") | memfix off in relight.cfg
 savefix off | savefix not applied: ... | then, once:
   savefix code after the site 0x005DDE32: <160 bytes as hex>
@@ -406,19 +415,33 @@ hud pinned <layout> <w>x<h> to <W>x<H>: moved=N kept=M stretched=K
 hud not pinned: <reason>                (when a HUD loads: "the game is not at the configured size", "a control is
                                          not as documented", "implausible number of controls", "memory not readable
                                          or writable", "the HUD panel is not at 0,0 or has an implausible size",
-                                         "the set-rectangle function is not as documented; HUD pinning stopped")
+                                         "the set-rectangle function is not as documented; HUD pinning stopped",
+                                         and new in version 10 "stopped after some controls were moved: the panel
+                                         can no longer be written". The last two are written after part of the
+                                         HUD was already changed: "not pinned" then means "not finished".
+                                         Up to version 9 the last case read "memory not readable or writable")
 panel 0xPANEL l,t,w,h controls=N scaled | left: <why>   (scaler, up to version 7)
 font <name> scaled                                      (scaler, up to version 7)
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
 savefix freed= saves= hits= refused= disarmed=0|1                    (on, when it changed)
-k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N
+k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N declined=N
                                          (when it changed, and at exit; written by the loader's thread,
-                                         never by the game's, under the save fix's log-size rule)
+                                         never by the game's, under the save fix's log-size rule.
+                                         "declined=" is new in version 10 and always last: lookups of
+                                         wglGetProcAddress or glProgramStringARB that gave another address
+                                         than the first one seen, which are not wrapped; versions 7 to 9
+                                         end the line at "missing=N")
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
                                          repeating lines stop. "hud pinned" stops only at the size limit;
                                          "applying hud", healthy, exit and the counts at exit never stop)
 healthy                                 (30 s after start, if the game is still running)
 hud: no HUD layout seen                 (since version 8, at healthy: the pinning went in, no HUD has loaded yet)
+hud: a HUD layout was seen; the line that says what became of it was lost
+                                        (version 10, at healthy, instead of the line above: a HUD loaded and was
+                                         pinned or left, but its "hud pinned" / "hud not pinned:" line will not
+                                         come: its note found the note ring full, or the log had no room.
+                                         Version 9 wrote "no HUD layout seen" in the first case and nothing in
+                                         the second)
 exit t=N                                (when the game closes, normally or ended by its runtime after a crash;
                                          first "applying hud" if it is still missing, the notes, and the counts)
 ```

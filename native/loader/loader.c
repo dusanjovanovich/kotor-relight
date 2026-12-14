@@ -79,39 +79,27 @@ u32 read32(const u8 *p)
 
 /* The Steam build, as loaded: at 0x00400000, five sections, one of them Steam's ".bind", and an
  * image size of 0x4C3000. The installer has already checked the file's SHA-256; this is the
- * loader's own, cheaper check that it has not been put next to some other program. */
+ * loader's own, cheaper check that it has not been put next to some other program. The first
+ * page is asked about before it is read (H-N16), and rl_game_headers (imports.c) reads nothing
+ * outside it and gives a code section only when it lies inside the image (M6/FR INT-001). */
 const char *check_game(void)
 {
     const u8 *base = (const u8 *)GetModuleHandleW(0);
-    const u8 *nt, *section;
-    u32 pe, sections, optional_size, i;
-    int bind = 0;
+    const char *problem;
+    u32 rva = 0, size = 0;
 
     if ((u32)base != GAME_BASE) {
         return "not at 0x00400000";
     }
-    if (base[0] != 'M' || base[1] != 'Z') {
-        return "no MZ header";
+    if (!readable(GAME_BASE, 4096)) {
+        return "headers not readable";
     }
-    pe = read32(base + 0x3C);
-    if (pe > 0x800) {
-        return "odd PE offset";
+    problem = rl_game_headers(base, 4096, GAME_SIZE_OF_IMAGE, &rva, &size);
+    if (problem != 0) {
+        return problem;
     }
-    nt = base + pe;
-    if (read32(nt) != 0x00004550) {
-        return "no PE header";
-    }
-    sections = (u32)nt[6] | ((u32)nt[7] << 8);
-    optional_size = (u32)nt[20] | ((u32)nt[21] << 8);
-    if (sections != 5) {
-        return "not five sections";
-    }
-    if (read32(nt + 24 + 56) != GAME_SIZE_OF_IMAGE) {
-        return "unexpected image size";
-    }
-    section = nt + 24 + optional_size;
-    code_start = GAME_BASE + read32(section + 12);
-    code_end = code_start + read32(section + 8);
+    code_start = GAME_BASE + rva;
+    code_end = code_start + size;
 #ifdef RELIGHT_TEST_PIN
     /* The stand-in game keeps its pretend game code in a section of its own, not in the first. */
     scan_start = GAME_BASE + 0x1000;
@@ -120,13 +108,7 @@ const char *check_game(void)
     scan_start = code_start;
     scan_end = code_end;
 #endif
-    for (i = 0; i < sections; i++) {
-        const u8 *name = section + i * 40;
-        if (name[0] == '.' && name[1] == 'b' && name[2] == 'i' && name[3] == 'n' && name[4] == 'd' && name[5] == 0) {
-            bind = 1;
-        }
-    }
-    return bind ? 0 : "no .bind section";
+    return 0;
 }
 
 /* ------------------------------------------------------------------ step 2: the config */
@@ -230,12 +212,22 @@ static void load_graphics_fix(void)
     CloseHandle(file);
 }
 
+/* One read of the previous log, for rl_guard_read (guard.c). */
+static int read_log_piece(void *file, u8 *buffer, u32 room, u32 *got)
+{
+    DWORD done = 0;
+    if (!ReadFile((HANDLE)file, buffer, room, &done, 0)) {
+        return 0;
+    }
+    *got = done;
+    return 1;
+}
+
 /* Reads what the previous start left in the log, before this start replaces it. */
 static int crash_guard(const WCHAR *log_path, u32 *strikes)
 {
     HANDLE file = CreateFileW(log_path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     struct rl_guard_seen seen;
-    u32 carried = 0, pieces = 0;
     *strikes = 0;
     guard_ui_off = 0;
     guard_unreadable = 0;
@@ -250,34 +242,13 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
         guard_unreadable = error;
         return 1;
     }
-    /* The whole log, in pieces cut at line ends: it can be long, and the lines that matter
-     * ("healthy", "exit") are near its end. */
-    rl_guard_begin(&seen);
-    for (;;) {
-        DWORD got = 0;
-        u32 have, whole;
-        if (!ReadFile(file, read_buffer + carried, sizeof read_buffer - carried, &got, 0)) {
-            guard_unreadable = GetLastError() | 0x80000000u;   /* never 0: a failed read counts as unreadable too */
-            CloseHandle(file);
-            return 1;
-        }
-        if (got == 0) {
-            break;
-        }
-        have = carried + got;
-        whole = rl_guard_whole_lines((const char *)read_buffer, have);
-        if (whole == 0) {
-            whole = have;       /* one line longer than the buffer: take it as it comes */
-        }
-        rl_guard_feed(&seen, (const char *)read_buffer, whole);
-        carried = have - whole;
-        rl_copy(read_buffer, read_buffer + whole, carried);
-        if (++pieces > 4096) {
-            break;              /* a quarter of a gigabyte: not a log of ours */
-        }
-    }
-    if (carried != 0) {
-        rl_guard_feed(&seen, (const char *)read_buffer, carried);
+    /* The whole log, in pieces as they come: it can be long, and the lines that matter ("healthy",
+     * "exit") are near its end. The loop is rl_guard_read's (guard.c), the one the unit tests and
+     * the fuzzer run (M6/IMP-04). */
+    if (!rl_guard_read(&seen, read_log_piece, file, read_buffer, sizeof read_buffer)) {
+        guard_unreadable = GetLastError() | 0x80000000u;   /* never 0: a failed read counts as unreadable too */
+        CloseHandle(file);
+        return 1;
     }
     CloseHandle(file);
     return rl_guard_decide(&seen, strikes, &guard_ui_off);
@@ -404,6 +375,12 @@ static DWORD WINAPI loader_thread(void *unused)
         }
         if (gate_state != GATE_OFF) {
             log_text(early ? "gate reached\r\n" : "gate missed\r\n");
+        }
+        if (gate_pages_left_writable() != 0) {
+            /* The gate works all the same; the game's import page is left writable (H-N3). */
+            log_text("gate: the protection of ");
+            log_number(gate_pages_left_writable());
+            log_text(" import slot(s) could not be put back\r\n");
         }
 
         if (!config.memfix) {

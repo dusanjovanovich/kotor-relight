@@ -140,11 +140,57 @@ void __cdecl rl_save_buffer_written(struct rl_frame *frame)
     if (counts.disarmed) {
         return;
     }
-    if (rl_save_free(settings.free_function, pointer) != 4) {
-        /* Whatever that function is, it is not the one-argument free() this fix was written
-         * for. It has been called once; it is not called again. */
-        counts.disarmed = 1;
-        return;
+    {
+        /* This runs in the middle of the game's code: its thread's "last error" is left as it
+         * was, whatever the function does to it (the rule was in save.c; here the unit tests
+         * hold it: H-T26). */
+        u32 error = rl_save_error();
+        int left = rl_save_free(settings.free_function, pointer);
+        rl_save_set_error(error);
+        if (left != 4) {
+            /* Whatever that function is, it is not the one-argument free() this fix was written
+             * for. It has been called once; it is not called again. */
+            counts.disarmed = 1;
+            return;
+        }
     }
     counts.freed++;
+}
+
+/* ------------------------------------------------------------------ is it the game's free()? */
+
+/* Counts the "call" instructions (E8 and a 32-bit distance) in the code that go to target. The
+ * code is the game's own section, read while the game runs: each page is asked about before it is
+ * read, and an instruction counts only when all five of its bytes are on readable pages (H-C36). */
+u32 rl_save_callers(const u8 *code, u32 va, u32 len, u32 target, rl_page_fn readable)
+{
+    u32 i = 0, count = 0, good = 0;     /* the bytes from i up to good are on pages known to be readable */
+    if (code == 0 || len < 5 || va + len < va) {
+        return 0;
+    }
+    while (i + 5 <= len) {
+        if (good < i + 5) {
+            /* The page that holds the first byte not asked about yet, and where it ends. */
+            u32 page_end = ((va + good) | 0xFFFu) - va + 1;
+            if (page_end <= good) {
+                break;                  /* the top of the address space */
+            }
+            if (readable != 0 && !readable(va + good)) {
+                i = page_end;           /* nothing on this page, and nothing that reaches into it */
+            }
+            good = page_end;
+            continue;
+        }
+        if (code[i] == 0xE8
+            && va + i + 5 + ((u32)code[i + 1] | ((u32)code[i + 2] << 8) | ((u32)code[i + 3] << 16) | ((u32)code[i + 4] << 24)) == target) {
+            count++;
+        }
+        i++;
+    }
+    return count;
+}
+
+int rl_save_looks_like_free(u32 function, u32 scan_start, u32 scan_end, u32 callers)
+{
+    return function >= scan_start && function < scan_end && callers >= RL_SAVE_MIN_CALLERS;
 }

@@ -3,18 +3,19 @@
 # ever shipped. The real loader is built by eng/native.ps1 with clang and lld-link (pinned
 # version, native/LOADER.lock), which also runs the unit tests and inspects the result.
 cmake_minimum_required(VERSION 3.28)
-project(relight_native C)
+project(relight_native C RC)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "The game is a 32-bit program: build for x86 (Win32).")
 endif()
 
-add_compile_options(/W4 /WX /GS- /Zl /arch:IA32)
+# For the C files only: the resource compiler (loader/version.rc) knows none of these options.
+add_compile_options("$<$<COMPILE_LANGUAGE:C>:/W4;/WX;/GS-;/Zl;/arch:IA32>")
 add_link_options(/NODEFAULTLIB /NXCOMPAT /Brepro)
 
 set(PORTABLE loader/sha256.c loader/cfg.c loader/patches.c loader/imports.c loader/guard.c loader/ui.c loader/savefix.c loader/glwrap.c loader/crt.c)
 
-set(LOADER loader/loader.c loader/log.c loader/gate.c loader/apply.c loader/interface.c loader/save.c loader/k1dc.c ${PORTABLE} loader/proxy.def)
+set(LOADER loader/loader.c loader/log.c loader/gate.c loader/apply.c loader/interface.c loader/save.c loader/k1dc.c ${PORTABLE} loader/proxy.def loader/version.rc)
 
 # The real thing: installed as binkw32.dll.
 add_library(binkw32 SHARED ${LOADER})
