@@ -21,7 +21,7 @@ Five times PASS: the loader does on your PC what it was designed to do, as far a
 game can show. Go on to the real game (docs/testing.md in the Relight source, or the user guide).
 
 Anything else: stop here. Keep result-1-basic.txt, result-2-widescreen.txt,
-result-3-interface.txt, result-4-savefix.txt and result-5-gl.txt from this folder; they say which step went wrong.
+result-3-hud.txt, result-4-savefix.txt and result-5-gl.txt from this folder; they say which step went wrong.
 
 Windows may ask first
 ---------------------
@@ -49,7 +49,7 @@ What a pass looks like inside the result files
 Each ends with "fakegame: PASS" and "fakegame exit code: 0", followed by the loader's log.
 
 Test 1, the log:
-  relight-loader 8 strikes=0 ui=on
+  relight-loader 9 strikes=0 ui=on
   applying t=...
   k1dc loaded
   k1dc nul guard in
@@ -62,14 +62,17 @@ Test 2 adds:
   wide applied 1920x1200
 
 Test 3 adds (the HUD pinned to the screen's edges, docs/adr/0018):
-  ui off
   hud hooks in
-  uinames applied
   hud applied
-  applying hud      (when the HUD is first pinned)
-  hud pinned mipc28x6 800x600 to 1920x1200: moved=2 kept=1
+  and after "done", when the stand-in loads its pretend HUD:
+  applying hud      (the moment the HUD is first changed)
+  layout 0x... mipc28x6
   hud control 700,10 -> 1820,10
-  (The interface scaler of earlier versions is dormant and never applied.)
+  hud control 700,500 -> 1820,1100
+  hud control 418,521 -> 978,1121      (the middle of the bottom row moves by half)
+  hud stretch 3,129 -> 3,129 1914x933  (what reaches across is stretched)
+  hud pinned mipc28x6 800x600 to 1920x1200: moved=3 kept=1 stretched=1
+  ("ui off" is in every log: the interface scaler of earlier versions is dormant.)
 
 Test 4 adds:
   savefix applied mode=on

@@ -49,7 +49,12 @@ static void gate(u32 caller)
     if (caller < code_start || caller >= code_end) {
         return;
     }
+    if (gate_state != GATE_SET) {
+        return;     /* not the first call: it must not move the time the first one arrived (finding H-N9) */
+    }
     began = GetTickCount();
+    /* Before the step below, not after it: the loader's thread may read the time as soon as it
+     * sees the gate reached. */
     gate_reached_at = began;
     if (!GATE_MOVE(GATE_SET, GATE_REACHED)) {
         return;

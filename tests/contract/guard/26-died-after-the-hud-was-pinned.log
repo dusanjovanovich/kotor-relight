@@ -1,0 +1,14 @@
+relight-loader 9 strikes=0 ui=on
+applying t=16
+k1dc loaded
+k1dc nul guard in
+gate reached
+memfix applied 4/4 waited=313 ms
+savefix off
+wide applied 2560x1440
+ui off
+hud hooks in
+hud applied
+gate released held=0 ms
+done
+applying hud

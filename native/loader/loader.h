@@ -18,7 +18,7 @@
 
 /* The loader's own version. It changes only when the loader's behaviour or log format does, so
  * that the DLL's fingerprint stays the same from one release of the tool to the next. */
-#define RELIGHT_LOADER_VERSION "8"
+#define RELIGHT_LOADER_VERSION "9"
 #define PATH_MAX_CHARS 600
 #define POLL_MS 5
 #define WAIT_LIMIT_MS 10000
@@ -27,6 +27,7 @@
 #define GATE_GRACE_MS 250       /* how long after the code is unwrapped the gate may still be reached */
 #define GATE_HOLD_MS 3000       /* the longest the game's thread is ever held */
 #define HEALTHY_MS 30000        /* still running after this: the start counts as good */
+#define TICK_MS 250             /* how often the loader's thread looks whether the HUD has been changed */
 
 /* ---- state (defined in loader.c). One writer: see the rules at the top of loader.c. */
 extern HANDLE self_module;
@@ -63,7 +64,7 @@ extern volatile u32 gate_state;
 extern volatile u32 gate_reached_at;
 extern int guard_skip;      /* the crash guard says: apply nothing on this start */
 extern u32 guard_strikes;
-extern int guard_ui_off;    /* the crash guard says: leave the interface scaler off */
+extern int guard_ui_off;    /* the crash guard says: leave the interface step off (the HUD pinning; the dormant scaler) */
 
 /* Changes the gate from one state to another only if it is still in the first: one processor
  * instruction, so the game's thread and ours can never both win. */
@@ -111,6 +112,7 @@ void apply_hud(void);         /* the HUD pinning (M5h) */
 void report_hud_unseen(void); /* at "healthy": no HUD layout loaded yet */
 void apply_scaler(void);      /* the interface scaler: DORMANT since 1.0.0-rc.9, never called (docs/adr/0018) */
 void flush_notes(void);
+void say_applying_hud(void);  /* writes "applying hud" once the HUD has been changed (M6) */
 
 /* ---- save.c */
 void apply_savefix(void);

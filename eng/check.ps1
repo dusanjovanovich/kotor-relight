@@ -10,6 +10,19 @@ Set-Location $RepoRoot
 Use-Only $Only
 
 Step 'snapshots not being accepted' { Assert-NoSnapshotAccepting }
+# The scenario list of loader-run.ps1 runs only on Windows; its shape is checked everywhere (M6).
+Step 'eng scripts' {
+    pwsh -NoProfile -File "$PSScriptRoot/scripts-check.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'scripts-check failed' }
+    # ... and the check itself still sees the mistake it exists for: an apostrophe that ends a name early.
+    $bad = Join-Path ([IO.Path]::GetTempPath()) "relight-scripts-check-$PID.ps1"
+    Set-Content $bad "Scenario 'the game's first call' 'vanilla' { } @('a') `$true`nScenario 'another' 'vanilla' { } @('b') `$true`n"
+    try {
+        $out = pwsh -NoProfile -File "$PSScriptRoot/scripts-check.ps1" -Path $bad
+        if ($LASTEXITCODE -eq 0) { throw "scripts-check passed a scenario list with an unescaped apostrophe: $out" }
+        $global:LASTEXITCODE = 0    # the failure was the expected one
+    } finally { Remove-Item $bad -ErrorAction SilentlyContinue }
+}
 if ($Failures.Count -gt 0) { Complete 'check' } # stop before a test could overwrite an accepted snapshot
 
 Step 'format' { Invoke-FormatCheck }

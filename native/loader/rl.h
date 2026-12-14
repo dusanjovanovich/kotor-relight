@@ -8,6 +8,17 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
 
+/* A point the compiler may not move memory stores or loads across. Used where one thread fills
+ * something in and then publishes it to another by raising a count (the note ring, finding H-N5):
+ * the processor keeps the order of stores on x86; this keeps the compiler from changing it. */
+#if defined(_MSC_VER) && !defined(__clang__)
+void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
+#define RL_BARRIER() _ReadWriteBarrier()
+#else
+#define RL_BARRIER() __asm__ __volatile__("" : : : "memory")
+#endif
+
 /* ---- SHA-256 (FIPS 180-4). Lengths are 32-bit: no file Relight reads is near 4 GB, and 64-bit
  * arithmetic on 32-bit x86 would need helper routines from the C runtime, which is not linked. */
 struct rl_sha256 {
@@ -46,8 +57,8 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out);
  * the game reads them; 0 for one that is not there. */
 void rl_ini_size(const char *text, u32 len, u32 *width, u32 *height);
 
-/* The sizes the loader will make the game accept. Until the interface is rescaled (M4) the list
- * is short on purpose: the game's own HUD file is known to fit these. */
+/* The sizes the loader will make the game accept: a fixed list (cfg.c), the same one the tool
+ * offers. At each of them the game's HUD is pinned to the screen's edges (ui.c, pin_hud). */
 int rl_size_allowed(u32 width, u32 height);
 
 /* ---- Patch sites: where, what must be there now, and what goes there instead. */
@@ -132,7 +143,7 @@ u32 rl_build_group(const struct rl_group *group, const struct rl_values *values,
 /* The same for a plain C function of the game's that takes one argument and leaves it on the
  * stack for its caller: int __cdecl thunk(function, argument), 23 bytes. Returns how many bytes
  * the function left on the stack: 4 when it behaved as expected. */
-#define RL_CDECL_THUNK_BYTES 23
+#define RL_CDECL_THUNK_BYTES 24
 void rl_build_cdecl_thunk(u8 *buf);
 
 /* ---- The import table of a program as mapped in memory.
@@ -147,8 +158,9 @@ u32 rl_image_size(const u8 *image, u32 len);
  * strikes counts starts in a row that began applying and never reported "healthy" or "exit", or
  * reported "exit" less than RL_QUICK_EXIT_MS after "applying" (both with their times, loader 6)
  * with "gate reached" in between (the game's own code ran; else a Steam relaunch).
- * Returns 1 when this start should apply nothing. ui_off is set when the interface scaler is
- * to stay off: a start that died after "applying ui" counts against the scaler alone. */
+ * Returns 1 when this start should apply nothing. ui_off is set when the interface step is to
+ * stay off: a start that died after "applying hud" (the HUD pinning; "applying ui" for the
+ * dormant scaler) counts against that step alone. */
 #define RL_QUICK_EXIT_MS 10000u
 int rl_guard(const char *previous_log, u32 len, u32 *strikes, int *ui_off);
 
@@ -180,7 +192,7 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
  * object, argument), which calls function with the object in ECX and one argument on the stack,
  * puts the stack and those registers back itself, and returns by how many bytes the function left
  * the stack off (0 = as expected). */
-#define RL_THUNK_BYTES 26
+#define RL_THUNK_BYTES 27
 void rl_build_call_thunk(u8 *buf);
 
 int rl_equal(const u8 *a, const u8 *b, u32 len);

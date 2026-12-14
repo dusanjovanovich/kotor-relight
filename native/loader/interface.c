@@ -1,4 +1,5 @@
-/* What the interface scaler (ui.c) needs from the running game, and switching it on. */
+/* What the interface code (ui.c: the HUD pinning, and the dormant scaler) needs from the running
+ * game; switching it on; and writing its notes to the log. */
 #include "loader.h"
 
 /* ------------------------------------------------------------------ the interface scaler's surroundings
@@ -78,9 +79,22 @@ static int settings_match(void)
     return width == config.width && height == config.height;
 }
 
-/* Writes the scaler's notes to the log. Only ever called by the loader's thread. */
 static u32 hud_results;     /* HUD loads that were pinned or refused, as written to the log */
 static int hud_applied;
+
+/* "applying hud": from this line on the game runs with a changed HUD, and a death is the HUD's
+ * (guard.c, the interface step). Written once per start, as soon as the HUD pinning has begun to
+ * change the game's HUD: the loader's thread asks every quarter of a second, and DllEntry asks
+ * when the game ends (M6; before, the line came with the notes, up to five seconds late and not
+ * at all when the game died first). Written whatever the log's size: the crash guard needs it. */
+void say_applying_hud(void)
+{
+    static int said;
+    if (!said && rl_ui_hud_touched()) {
+        said = 1;
+        log_text("applying hud\r\n");
+    }
+}
 
 /* At "healthy": the HUD pinning went in but no HUD layout has loaded yet (say so once). */
 void report_hud_unseen(void)
@@ -109,6 +123,7 @@ void flush_notes(void)
         "the HUD panel is not at 0,0 or has an implausible size" };
     static u32 written;
     u32 n, i, dropped = 0;
+    say_applying_hud();     /* before any line that tells of a change to the HUD */
     while ((n = rl_ui_take(notes, 32, &dropped)) != 0) {
         for (i = 0; i < n; i++) {
             const struct rl_note *note = &notes[i];
@@ -135,13 +150,6 @@ void flush_notes(void)
                 log_text(note->name);
                 log_text(" scaled\r\n");
             } else if (note->kind == RL_NOTE_HUD) {
-                static int applying_said;
-                if (!applying_said) {
-                    /* From here on the game runs with a changed HUD: a death now is the HUD's
-                     * (guard.c, the interface step). Once per start. */
-                    applying_said = 1;
-                    log_text("applying hud\r\n");
-                }
                 log_text("hud pinned ");
                 log_text(note->name);
                 log_text(" ");
@@ -152,12 +160,18 @@ void flush_notes(void)
                 log_number(note->count);
                 log_text(" kept=");
                 log_number(note->kept);
+                log_text(" stretched=");
+                log_number(note->more);
                 log_text("\r\n");
-            } else if (note->kind == RL_NOTE_HUD_CONTROL) {
-                log_text("hud control ");
+            } else if (note->kind == RL_NOTE_HUD_CONTROL || note->kind == RL_NOTE_HUD_STRETCH) {
+                log_text(note->kind == RL_NOTE_HUD_CONTROL ? "hud control " : "hud stretch ");
                 log_signed(note->rect[0]); log_text(","); log_signed(note->rect[1]);
                 log_text(" -> ");
                 log_signed(note->rect[2]); log_text(","); log_signed(note->rect[3]);
+                if (note->kind == RL_NOTE_HUD_STRETCH) {
+                    log_text(" ");
+                    log_size(note->count, note->kept);
+                }
                 log_text("\r\n");
             } else if (note->kind == RL_NOTE_HUD_LEFT) {
                 log_text("hud not pinned: ");
@@ -235,7 +249,8 @@ void apply_hud(void)
     }
     /* Not "applying hud" yet: nothing of the game changes until the HUD loads, which comes much
      * later (in a game, after the main menu). The crash guard must not blame the HUD for a death
-     * before that (M5h C# review), so "applying hud" is written when the HUD is first pinned. */
+     * before that (M5h C# review), so "applying hud" is written when the HUD is first pinned
+     * (say_applying_hud). */
     log_text("hud hooks in\r\n");
     rl_ui_start(&ui);
     /* The names first: the HUD panel is recognised when its layout starts loading. */
@@ -246,6 +261,8 @@ void apply_hud(void)
     }
     if (!apply_group(&rl_hud, &values)) {
         rl_ui_stop();   /* the names call stays in, harmless: its function does nothing once stopped */
+        /* apply_group has said which place; this is the line 'relight status' and 'verify' read. */
+        log_text("hud not pinned: the panel-loaded call did not go in\r\n");
         return;
     }
     hud_applied = 1;

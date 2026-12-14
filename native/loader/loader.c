@@ -441,12 +441,17 @@ static DWORD WINAPI loader_thread(void *unused)
     log_text("done\r\n");
 
     if (applied) {
-        /* Stay around: note that the game is still running after half a minute, and write
-         * the scaler's notes to the log every few seconds. */
+        /* Stay around: note that the game is still running after half a minute, write the
+         * interface's notes and the counts to the log every five seconds, and say within a
+         * quarter of a second that the HUD has been changed (the crash guard reads that). */
         u32 alive = 0;
         for (;;) {
-            Sleep(5000);
-            alive += 5000;
+            Sleep(TICK_MS);
+            alive += TICK_MS;
+            say_applying_hud();
+            if (alive % 5000 != 0) {
+                continue;
+            }
             flush_notes();
             flush_savefix(0);
             flush_glwrap(0);
@@ -501,6 +506,8 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
          * seconds. On a line of its own even if the thread was stopped in the middle of writing one. */
         u32 lived = GetTickCount() - loaded_at;
         log_text("\r\n");
+        say_applying_hud();     /* a HUD changed in the last moments: the crash guard must know */
+        flush_notes();          /* ... and what became of it, while the log has room */
         flush_savefix(1);       /* the counts of a save made in the last few seconds, whatever the log's size */
         flush_glwrap(1);        /* the same for the workaround for Intel's driver */
         log_text("exit t=");

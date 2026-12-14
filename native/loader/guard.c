@@ -1,6 +1,6 @@
 /* The crash guard.
  *
- * The loader's log starts with "relight-loader 6 strikes=N ui=on|off". Before it changes anything
+ * The loader's log starts with "relight-loader <version> strikes=N ui=on|off" (version 6 or later). Before it changes anything
  * in the game, and before it loads Synchro's graphics fix (which changes the game by itself), it
  * writes "applying t=<ms>"; half a minute later, if the game is still running, "healthy"; and when
  * the game closes normally, "exit t=<ms>". The times are milliseconds since Windows loaded the

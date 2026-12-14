@@ -153,7 +153,7 @@ Third-party parts and their licences: THIRD_PARTY_NOTICES.md and the licenses fo
     if (-not (Test-Path 'native/build/selftest/fakegame.exe')) { throw 'The self-test folder was not built.' }
     $self = Join-Path $Output 'selftest'
     Copy-Item -Recurse native/build/selftest $self
-    Copy-Item native/testgame/run-all.cmd, native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-ui.cmd, native/testgame/run-selftest-save.cmd, native/testgame/run-selftest-gl.cmd, native/testgame/SELFTEST-README.txt $self
+    Copy-Item native/testgame/run-all.cmd, native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-hud.cmd, native/testgame/run-selftest-save.cmd, native/testgame/run-selftest-gl.cmd, native/testgame/SELFTEST-README.txt $self
     Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $Output "relight-selftest-$version-win-x86.zip")
     Remove-Item -Recurse -Force $self
 

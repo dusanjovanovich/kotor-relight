@@ -15,7 +15,7 @@ echo.
 echo --- relight\relight.log
 type relight\relight.log
 echo.
-echo Expected in the log: gate reached, wide applied 1920x1200, applying hud, hud applied, then hud pinned mipc28x6 800x600 to 1920x1200: moved=2 kept=1
+echo Expected in the log: gate reached, wide applied 1920x1200, hud hooks in, hud applied, applying hud, then hud pinned mipc28x6 800x600 to 1920x1200: moved=3 kept=1 stretched=1
 copy /y relight\relight.cfg.keep relight\relight.cfg >nul
 del relight\relight.cfg.keep
 echo.

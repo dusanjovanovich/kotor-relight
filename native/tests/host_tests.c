@@ -481,24 +481,28 @@ static void test_guard_pieces(void)
 static void test_thunk(void)
 {
     u8 t[RL_THUNK_BYTES];
-    static const u8 expect[26] = {
+    static const u8 expect[27] = {
         0x53, 0x57, 0x55, 0x56,             /* push ebx / push edi / push ebp / push esi */
         0x8B, 0xF4,                         /* mov esi,esp */
         0xFF, 0x76, 0x1C,                   /* push dword [esi+1Ch]  the argument */
         0x8B, 0x4E, 0x18,                   /* mov ecx,[esi+18h]     the object */
         0xFF, 0x56, 0x14,                   /* call dword [esi+14h]  the function */
+        0xFC,                               /* cld */
         0x8B, 0xC6, 0x2B, 0xC4,             /* mov eax,esi / sub eax,esp */
         0x8B, 0xE6,                         /* mov esp,esi */
         0x5E, 0x5D, 0x5F, 0x5B, 0xC3,       /* pop esi / pop ebp / pop edi / pop ebx / ret */
     };
     rl_build_call_thunk(t);
-    CHECK("the call thunk, byte for byte", RL_THUNK_BYTES == 26 && memcmp(t, expect, 26) == 0);
+    CHECK("the call thunk, byte for byte", RL_THUNK_BYTES == 27 && memcmp(t, expect, 27) == 0);
+    /* Finding H-N22: a function that is not what the notes say may return with the direction flag
+     * set; the C code that runs next assumes it is clear (a struct copy would run backwards). */
+    CHECK("the direction flag is cleared right after the game's function returns", t[12] == 0xFF && t[13] == 0x56 && t[15] == 0xFC);
     /* Finding H-N15: a function that is not what the notes say may also change EBX, EDI or EBP,
      * which the C code that called the thunk keeps its own values in. */
     CHECK("it saves every register a C caller relies on, and puts them back in reverse order",
-        t[0] == 0x53 && t[1] == 0x57 && t[2] == 0x55 && t[3] == 0x56 && t[21] == 0x5E && t[22] == 0x5D && t[23] == 0x5F && t[24] == 0x5B && t[25] == 0xC3);
+        t[0] == 0x53 && t[1] == 0x57 && t[2] == 0x55 && t[3] == 0x56 && t[22] == 0x5E && t[23] == 0x5D && t[24] == 0x5F && t[25] == 0x5B && t[26] == 0xC3);
     CHECK("the arguments are found above the four saved registers and the return address", t[8] == 4 * 4 + 4 + 8 && t[11] == 4 * 4 + 4 + 4 && t[14] == 4 * 4 + 4);
-    CHECK("the stack is put back after the difference was taken", t[15] == 0x8B && t[16] == 0xC6 && t[17] == 0x2B && t[19] == 0x8B && t[20] == 0xE6);
+    CHECK("the stack is put back after the difference was taken", t[16] == 0x8B && t[17] == 0xC6 && t[18] == 0x2B && t[20] == 0x8B && t[21] == 0xE6);
 }
 
 static void test_cfg_ui(void)
@@ -1147,19 +1151,21 @@ static void test_savefix(void)
 static void test_cdecl_thunk(void)
 {
     u8 t[RL_CDECL_THUNK_BYTES];
-    static const u8 expect[23] = {
+    static const u8 expect[24] = {
         0x53, 0x57, 0x55, 0x56,             /* push ebx / push edi / push ebp / push esi */
         0x8B, 0xF4,                         /* mov esi,esp */
         0xFF, 0x76, 0x18,                   /* push dword [esi+18h]  the argument */
         0xFF, 0x56, 0x14,                   /* call dword [esi+14h]  the function */
+        0xFC,                               /* cld */
         0x8B, 0xC6, 0x2B, 0xC4,             /* mov eax,esi / sub eax,esp */
         0x8B, 0xE6,                         /* mov esp,esi */
         0x5E, 0x5D, 0x5F, 0x5B, 0xC3,       /* pop esi / pop ebp / pop edi / pop ebx / ret */
     };
     rl_build_cdecl_thunk(t);
-    CHECK("the C-call thunk, byte for byte", RL_CDECL_THUNK_BYTES == 23 && memcmp(t, expect, 23) == 0);
-    CHECK("it pushes the argument found above the function, calls the function, and returns plainly", t[8] == 4 * 4 + 4 + 4 && t[11] == 4 * 4 + 4 && t[22] == 0xC3);
-    CHECK("it saves and restores EBX, EDI, EBP and ESI like the member-call thunk", memcmp(t, expect, 6) == 0 && memcmp(t + 18, expect + 18, 5) == 0);
+    CHECK("the C-call thunk, byte for byte", RL_CDECL_THUNK_BYTES == 24 && memcmp(t, expect, 24) == 0);
+    CHECK("it pushes the argument found above the function, calls the function, and returns plainly", t[8] == 4 * 4 + 4 + 4 && t[11] == 4 * 4 + 4 && t[23] == 0xC3);
+    CHECK("the direction flag is cleared right after the game's function returns (H-N22)", t[9] == 0xFF && t[10] == 0x56 && t[12] == 0xFC);
+    CHECK("it saves and restores EBX, EDI, EBP and ESI like the member-call thunk", memcmp(t, expect, 6) == 0 && memcmp(t + 19, expect + 19, 5) == 0);
     CHECK("it differs from the member-call thunk only where it must (no object in ECX)", t[6] == 0xFF && t[7] == 0x76 && t[9] == 0xFF && t[10] == 0x56);
 }
 
@@ -2058,29 +2064,136 @@ static int at_xy(u32 i, int x, int y)
     return (int)r32(CONTROL(i) + 0x04) == x && (int)r32(CONTROL(i) + 0x08) == y && r32(CONTROL(i) + 0x0C) == 50 && r32(CONTROL(i) + 0x10) == 40;
 }
 
+/* The shape of the game's real HUD (rule v2, M6). Sixteen of the 108 controls of the 800x600
+ * layout, as rectangles (left, top, width, height), and where the game's OWN 1600x1200 layout has
+ * the same controls: the rule must land within two pixels of the game's own answer. The rc.9 rule
+ * (halves) sent the combat queue's icon and one of its buttons to the right edge, and left the
+ * target-arrow box and the combat message at their 800x600 size (the rc.9 PC test). */
+static const struct { const char *tag; int from[4], game[4]; } hud_shape[] = {
+    { "combat message",           { 198,   6, 345,  50 }, {  198,    6, 1146,  50 } },
+    { "combat message frame",     { 198,   6, 345,  50 }, {  198,    6, 1146,  50 } },
+    { "target-arrow box",         {   3, 129, 794, 333 }, {    3,  129, 1594, 933 } },
+    { "combat queue frame",       { 332, 508, 131,  77 }, {  732, 1107,  131,  77 } },
+    { "combat queue icon",        { 418, 521,  32,  32 }, {  818, 1119,   32,  32 } },
+    { "combat queue slot 1",      { 386, 541,  16,  16 }, {  786, 1140,   16,  16 } },
+    { "combat queue slot 3",      { 350, 541,  16,  16 }, {  750, 1140,   16,  16 } },
+    { "clear one (big)",          { 410, 511,  51,  53 }, {  810, 1110,   51,  53 } },
+    { "clear all",                { 335, 563, 125,  35 }, {  735, 1163,  125,  35 } },
+    { "map (512 wide, left)",     {   6,   6, 512, 512 }, {    6,    6,  512, 512 } },
+    { "menu bar",                 { 548,   6, 245,  28 }, { 1349,    6,  245,  28 } },
+    { "equip button",             { 547,   4,  32,  32 }, { 1347,    4,   32,  32 } },
+    { "action description",       { 617, 512, 175,  26 }, { 1417, 1112,  177,  26 } },
+    { "pause",                    {   6, 465,  35,  35 }, {    6, 1065,   35,  35 } },
+    { "name bar",                 {   0,   0, 200,  26 }, {    0,    0,  200,  26 } },
+    { "action button 3",          { 758, 537,  37,  60 }, { 1558, 1137,   37,  60 } },
+};
+#define HUD_SHAPE (sizeof hud_shape / sizeof hud_shape[0])
+
+static void hud_shape_world(u32 W, u32 H)
+{
+    struct rl_ui_config c;
+    struct rl_note drain[RL_RING];
+    u32 i;
+    fake_panel(HUD_SHAPE);
+    w32(PANEL + 0x0C, 800); w32(PANEL + 0x10, 600);
+    mem[MANAGER + 0x6C - MEM_BASE] = (u8)W; mem[MANAGER + 0x6D - MEM_BASE] = (u8)(W >> 8);
+    mem[MANAGER + 0x6E - MEM_BASE] = (u8)H; mem[MANAGER + 0x6F - MEM_BASE] = (u8)(H >> 8);
+    for (i = 0; i < HUD_SHAPE; i++) {
+        u32 k;
+        for (k = 0; k < 4; k++) {
+            w32(CONTROL(i) + 0x04 + k * 4, (u32)hud_shape[i].from[k]);
+        }
+    }
+    memset(&c, 0, sizeof c);
+    c.scale = 1; c.width = W; c.height = H; c.hud = 1;
+    c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
+    c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
+    rl_ui_start(&c);
+    (void)rl_ui_take(drain, RL_RING, 0);
+}
+
+static int rect_is(u32 i, int l, int t, int w, int h)
+{
+    return (int)r32(CONTROL(i) + 0x04) == l && (int)r32(CONTROL(i) + 0x08) == t && (int)r32(CONTROL(i) + 0x0C) == w && (int)r32(CONTROL(i) + 0x10) == h;
+}
+
+static void test_hud_shape(void)
+{
+    struct rl_note notes[RL_RING];
+    const struct rl_note *r;
+    u32 n, i, off = 0, stretch_notes = 0;
+
+    hud_shape_world(1600, 1200);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    for (i = 0; i < HUD_SHAPE; i++) {
+        u32 k;
+        for (k = 0; k < 4; k++) {
+            int d = (int)r32(CONTROL(i) + 0x04 + k * 4) - hud_shape[i].game[k];
+            if (d < -2 || d > 2) {
+                printf("    %s: field %u is %d, the game's own layout has %d\n", hud_shape[i].tag, k, (int)r32(CONTROL(i) + 0x04 + k * 4), hud_shape[i].game[k]);
+                off++;
+            }
+        }
+    }
+    CHECK("at 1600x1200 every control lands where the game's own 1600x1200 layout has it", r != 0 && r->kind == RL_NOTE_HUD && off == 0);
+    CHECK("three stretched, two kept, eleven moved", r != 0 && r->more == 3 && r->kept == 2 && r->count == 11);
+    for (i = 0; i < n; i++) {
+        if (notes[i].kind == RL_NOTE_HUD_STRETCH) {
+            stretch_notes++;
+            if (notes[i].rect[1] == 129) {
+                CHECK("a stretch note says where the control is and how large it now is",
+                    notes[i].rect[0] == 3 && notes[i].rect[2] == 3 && notes[i].rect[3] == 129 && notes[i].count == 1594 && notes[i].kept == 933);
+            }
+        }
+    }
+    CHECK("each stretched control is noted", stretch_notes == 3);
+
+    /* The owner's screen: 2560x1440 (extra 1760 across, 840 down). */
+    hud_shape_world(2560, 1440);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    CHECK("the combat queue stays together in the middle: frame, icon, slots and both buttons move by the same 880",
+        rect_is(3, 1212, 1348, 131, 77) && rect_is(4, 1298, 1361, 32, 32) && rect_is(5, 1266, 1381, 16, 16)
+        && rect_is(6, 1230, 1381, 16, 16) && rect_is(7, 1290, 1351, 51, 53) && rect_is(8, 1215, 1403, 125, 35));
+    CHECK("the target-arrow box covers the screen between the top and bottom rows", rect_is(2, 3, 129, 2554, 1173));
+    CHECK("the combat message spans the middle of the top row, short of the menu bar", rect_is(0, 198, 6, 2105, 50) && rect_is(10, 2308, 6, 245, 28));
+    CHECK("the map and the name bar stay in the top-left corner", rect_is(9, 6, 6, 512, 512) && rect_is(14, 0, 0, 200, 26));
+    CHECK("the action bar goes to the bottom-right corner", rect_is(15, 2518, 1377, 37, 60) && rect_is(12, 2377, 1352, 175, 26));
+
+    /* A screen smaller than the layout in one direction never gives a control a negative size. */
+    hud_world(1600, 1200, 1600, 900);
+    w32(CONTROL(4) + 0x04, 10); w32(CONTROL(4) + 0x08, 590); w32(CONTROL(4) + 0x0C, 1500); w32(CONTROL(4) + 0x10, 100);
+    n = hud_load("mipc216x12", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a spanning control that would get a negative height keeps its size",
+        r != 0 && r->kind == RL_NOTE_HUD && rect_is(4, 10, 590, 1500, 100));
+}
+
 static void test_hud(void)
 {
     struct rl_note notes[RL_RING];
     const struct rl_note *r;
     u32 n, i, moves = 0;
 
-    /* 800x600 at 1920x1080: right half moves right by 1120, lower half down by 480. */
-    hud_world(800, 600, 1920, 1080);
+    /* 800x600 at 1920x1080: the right third moves right by 1120, the middle third by half of
+     * that, the lower half down by 480. */
+    CHECK("nothing of the HUD is touched before a HUD loads", (hud_world(800, 600, 1920, 1080), rl_ui_hud_touched() == 0));
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
     CHECK("the HUD is pinned", r != 0 && r->kind == RL_NOTE_HUD && strcmp(r->name, "mipc28x6") == 0
-        && r->rect[0] == 800 && r->rect[1] == 600 && r->rect[2] == 1920 && r->rect[3] == 1080 && r->count == 4 && r->kept == 2);
+        && r->rect[0] == 800 && r->rect[1] == 600 && r->rect[2] == 1920 && r->rect[3] == 1080 && r->count == 5 && r->kept == 1 && r->more == 0);
+    CHECK("... and from then on the HUD counts as touched (the crash guard's interface step)", rl_ui_hud_touched() == 1);
     CHECK("top left stays", at_xy(0, 10, 10));
     CHECK("top right moves right", at_xy(1, 1820, 10));
     CHECK("bottom left moves down", at_xy(2, 10, 980));
     CHECK("bottom right moves right and down", at_xy(3, 1820, 980));
-    CHECK("just left of and above the middle stays", at_xy(4, 399, 299));
-    CHECK("the middle itself counts as right and below", at_xy(5, 1520, 780));
+    CHECK("the middle column moves right by half, and stays above the middle line", at_xy(4, 959, 299));
+    CHECK("... and on the middle line it counts as below", at_xy(5, 960, 780));
     CHECK("the HUD panel now covers the screen", r32(PANEL + 0x04) == 0 && r32(PANEL + 0x08) == 0 && r32(PANEL + 0x0C) == 1920 && r32(PANEL + 0x10) == 1080);
     for (i = 0; i < n; i++) {
         moves += notes[i].kind == RL_NOTE_HUD_CONTROL;
     }
-    CHECK("each moved control is noted", moves == 4);
+    CHECK("each moved control is noted", moves == 5);
     CHECK("a note says where a control came from and went", notes[1].kind == RL_NOTE_HUD_CONTROL || notes[2].kind == RL_NOTE_HUD_CONTROL);
 
     /* Loaded again (a second call for the same panel): nothing changes. */
@@ -2131,6 +2244,7 @@ static void test_hud(void)
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
     CHECK("an odd control: not pinned, nothing moved", r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_CONTROL && at_xy(1, 700, 10) && calls == 0);
+    CHECK("... and a HUD that was refused does not count as touched", rl_ui_hud_touched() == 0);
 
     /* The game is not at the configured size. */
     hud_world(800, 600, 1920, 1080);
@@ -2152,6 +2266,7 @@ static void test_hud(void)
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
     CHECK("a misbehaving set-rectangle stops the pinning", r != 0 && r->why == RL_WHY_CALL);
+    CHECK("... and the HUD counts as touched: the game's function ran once", rl_ui_hud_touched() == 1);
     n = hud_load("mipc28x6", notes, RL_RING);
     CHECK("... for the rest of the run", n == 0);
 
@@ -2191,6 +2306,7 @@ int main(int argc, char **argv)
     test_ring();
     test_layout_names();
     test_hud();
+    test_hud_shape();
     test_disjoint();
     test_uiwrap();
     test_cdecl_thunk();

@@ -34,6 +34,8 @@ static volatile u32 owner;      /* the first thread to call a hook; others are i
 static volatile u32 hud_panel;  /* the panel that started loading a HUD layout, until it has loaded */
 static char hud_name[17];
 static u32 hud_told;            /* HUD control notes written this run: at most 64 in all (the log's budget) */
+static u32 hud_stretch_told;    /* ... and at most 8 stretch notes */
+static volatile u32 hud_touched; /* the HUD pinning has started to change the game's HUD (rl_ui_hud_touched) */
 
 static struct rl_note ring[RL_RING];
 static volatile u32 ring_written, ring_taken, ring_dropped;
@@ -55,16 +57,22 @@ static void set32(u32 address, u32 value)
     p[0] = (u8)value; p[1] = (u8)(value >> 8); p[2] = (u8)(value >> 16); p[3] = (u8)(value >> 24);
 }
 
-static void note_kept(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, const char *name);
+static void note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, u32 more, const char *name);
 
 static void note(u8 kind, u8 why, u32 object, const int *rect, u32 count, const char *name)
 {
-    note_kept(kind, why, object, rect, count, 0, name);
+    note_more(kind, why, object, rect, count, 0, 0, name);
+}
+
+static u16 small(u32 value)
+{
+    return (u16)(value > 0xFFFF ? 0xFFFF : value);
 }
 
 /* Every field is filled before the note is published (ring_written++), so the loader's thread
- * never copies a half-written note (M5h review). */
-static void note_kept(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, const char *name)
+ * never copies a half-written note (M5h review). The processor keeps the order of the stores;
+ * RL_BARRIER keeps the compiler from moving them past the count (finding H-N5). */
+static void note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, u32 more, const char *name)
 {
     struct rl_note *n;
     u32 i;
@@ -75,8 +83,9 @@ static void note_kept(u8 kind, u8 why, u32 object, const int *rect, u32 count, u
     n = &ring[ring_written % RL_RING];
     n->kind = kind;
     n->why = why;
-    n->count = (u16)(count > 0xFFFF ? 0xFFFF : count);
-    n->kept = (u16)(kept > 0xFFFF ? 0xFFFF : kept);
+    n->count = small(count);
+    n->kept = small(kept);
+    n->more = small(more);
     n->object = object;
     for (i = 0; i < 4; i++) {
         n->rect[i] = rect == 0 ? 0 : rect[i];
@@ -85,6 +94,7 @@ static void note_kept(u8 kind, u8 why, u32 object, const int *rect, u32 count, u
         n->name[i] = name[i];
     }
     n->name[i] = 0;
+    RL_BARRIER();
     ring_written++;     /* last: the reader only looks at notes below this count */
 }
 
@@ -93,6 +103,7 @@ u32 rl_ui_take(struct rl_note *out, u32 max, u32 *dropped)
     u32 n = 0;
     while (n < max && ring_taken != ring_written) {
         out[n++] = ring[ring_taken % RL_RING];
+        RL_BARRIER();   /* the copy is complete before the slot is given back to the writer */
         ring_taken++;
     }
     if (dropped != 0) {
@@ -109,7 +120,14 @@ void rl_ui_start(const struct rl_ui_config *config)
     busy = 0;
     hud_panel = 0;
     hud_told = 0;
+    hud_stretch_told = 0;
+    hud_touched = 0;
     ready = cfg.scale == 2 || cfg.scale == 4 || cfg.hud;
+}
+
+u32 rl_ui_hud_touched(void)
+{
+    return hud_touched;
 }
 
 void rl_ui_stop(void)
@@ -165,17 +183,63 @@ static void hud_left(u32 panel, u8 why, const int *rect, u32 count)
     note(RL_NOTE_HUD_LEFT, why, panel, rect, count, hud_name);
 }
 
-/* Spreads the HUD to the screen's edges, at its original size. The game lays its HUD out for one
- * of four 4:3 sizes (at any width other than 1024, 1280 and 1600: 800x600) and draws it from the
- * top-left corner. Each control left of the layout's middle stays; right of it, it moves right
- * by the screen's extra width; above the middle it stays, below it moves down by the extra
- * height (the open-source reone engine's rule). Same checks as the scaler: read everything first,
- * change nothing unless every control passes, each control moved by its own set-rectangle
- * function. */
+/* Where one HUD control goes (rule v2, M6). The layout is w by h, the screen wider by dx and
+ * taller by dy. Across, the layout has three columns: a control whose middle is in the left
+ * third stays, in the right third it moves by dx, and in the middle third by half of dx, so what
+ * the game put in the middle of the bottom row (the combat queue: frame, slots, icon and
+ * buttons, 131 wide) stays together and centred. Down, there are two halves: a control whose
+ * top is in the lower half moves by dy. A control that reaches across the layout (from the left
+ * third into the right third: the combat message, the box the target arrows move in) is not
+ * moved across but made wider by dx, and when it also lies across the middle line, taller by dy.
+ *
+ * This is how the game's own HUD layouts for 1024x768, 1280x960 and 1600x1200 differ from its
+ * 800x600 one: applied to the 800x600 layout, the rule puts all 108 controls within a few pixels
+ * of where the game's own larger layouts have them (checked against the game's files, M6). The
+ * rc.9 rule had two columns (halves) and no stretching: the combat queue's icon, right of the
+ * middle, went to the right edge alone, and the arrow box stayed 800 wide (the rc.9 PC test).
+ *
+ * The numbers are bounded by plausible() and the panel check, so nothing here can overflow. A
+ * size that would become negative (a screen smaller than the layout) is left as it is. */
+static void hud_place(const int now[4], int w, int h, int dx, int dy, int at[4])
+{
+    int below = 2 * now[1] >= h;
+    at[0] = now[0];
+    at[1] = now[1];
+    at[2] = now[2];
+    at[3] = now[3];
+    if (3 * now[0] <= w && 3 * (now[0] + now[2]) >= 2 * w) {
+        if (now[2] + dx >= 0) {
+            at[2] = now[2] + dx;
+        }
+        if (!below && 2 * (now[1] + now[3]) > h) {
+            if (now[3] + dy >= 0) {
+                at[3] = now[3] + dy;
+            }
+        } else if (below) {
+            at[1] = now[1] + dy;
+        }
+    } else {
+        int middle6 = 3 * (2 * now[0] + now[2]);    /* six times the control's middle */
+        if (middle6 > 4 * w) {
+            at[0] = now[0] + dx;
+        } else if (middle6 >= 2 * w) {
+            at[0] = now[0] + dx / 2;
+        }
+        if (below) {
+            at[1] = now[1] + dy;
+        }
+    }
+}
+
+/* Spreads the HUD over the screen, at its original size. The game lays its HUD out for one of
+ * four 4:3 sizes (at any width other than 1024, 1280 and 1600: 800x600) and draws it from the
+ * top-left corner; hud_place says where each control goes. Same checks as the scaler: read
+ * everything first, change nothing unless every control passes, each control moved by its own
+ * set-rectangle function. */
 static void pin_hud(u32 panel)
 {
     static u32 controls[MAX_CONTROLS], functions[MAX_CONTROLS];
-    u32 manager, list, count, i, found = 0, moved = 0, kept = 0;
+    u32 manager, list, count, i, found = 0, moved = 0, kept = 0, stretched = 0;
     int rect[4], dx, dy, sizes[4];
 
     for (i = 0; i < 4; i++) {
@@ -232,6 +296,9 @@ static void pin_hud(u32 panel)
 
     dx = (int)cfg.width - rect[2];
     dy = (int)cfg.height - rect[3];
+    /* From here on the game's HUD is changed. Said first, so that a death in the middle of it is
+     * still known to be after it (rl_ui_hud_touched). */
+    hud_touched = 1;
     for (i = 0; i < found; i++) {
         u32 control = controls[i];
         int now[4], k;
@@ -245,12 +312,9 @@ static void pin_hud(u32 panel)
             continue;
         }
         {
-            int at[4];
-            at[0] = now[0] + (2 * now[0] >= rect[2] ? dx : 0);
-            at[1] = now[1] + (2 * now[1] >= rect[3] ? dy : 0);
-            at[2] = now[2];
-            at[3] = now[3];
-            if (at[0] == now[0] && at[1] == now[1]) {
+            int at[4], where[4];
+            hud_place(now, rect[2], rect[3], dx, dy, at);
+            if (at[0] == now[0] && at[1] == now[1] && at[2] == now[2] && at[3] == now[3]) {
                 kept++;
                 continue;
             }
@@ -259,12 +323,19 @@ static void pin_hud(u32 panel)
                 hud_left(panel, RL_WHY_CALL, rect, i);
                 return;
             }
-            moved++;
-            if (hud_told < 64) {
-                int where[4];
-                where[0] = now[0]; where[1] = now[1]; where[2] = at[0]; where[3] = at[1];
-                note(RL_NOTE_HUD_CONTROL, 0, control, where, 0, 0);
-                hud_told++;
+            where[0] = now[0]; where[1] = now[1]; where[2] = at[0]; where[3] = at[1];
+            if (at[2] != now[2] || at[3] != now[3]) {
+                stretched++;
+                if (hud_stretch_told < 8) {
+                    note_more(RL_NOTE_HUD_STRETCH, 0, control, where, (u32)at[2], (u32)at[3], 0, 0);
+                    hud_stretch_told++;
+                }
+            } else {
+                moved++;
+                if (hud_told < 64) {
+                    note(RL_NOTE_HUD_CONTROL, 0, control, where, 0, 0);
+                    hud_told++;
+                }
             }
         }
     }
@@ -275,7 +346,7 @@ static void pin_hud(u32 panel)
     sizes[1] = rect[3];
     sizes[2] = (int)cfg.width;
     sizes[3] = (int)cfg.height;
-    note_kept(RL_NOTE_HUD, 0, panel, sizes, moved, kept, hud_name);
+    note_more(RL_NOTE_HUD, 0, panel, sizes, moved, kept, stretched, hud_name);
 }
 
 /* ------------------------------------------------------------------ a panel has loaded */
