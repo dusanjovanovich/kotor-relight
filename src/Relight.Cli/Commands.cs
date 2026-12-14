@@ -312,7 +312,7 @@ public static partial class RelightApp
                 {
                     JsonOutput.Write(host.Out, host.Version, "run", new RunReport(outcome, summary, sized, verified)
                     {
-                        Seconds = lived is null ? null : Math.Round(lived.Lived.TotalSeconds, 1),
+                        Seconds = lived is null ? null : Math.Floor(lived.Lived.TotalSeconds * 10) / 10,    // cut, as LivedText: never past a limit it is under
                         ExitCode = lived?.ExitCodeText,
                         Crash = lived?.Crash is { } crash ? GameLifetime.Describe(crash, host.Profiles.Profile.ExeName) : null,
                     });

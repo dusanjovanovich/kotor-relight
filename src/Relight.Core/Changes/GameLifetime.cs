@@ -52,9 +52,12 @@ public sealed record GameLifetime(TimeSpan Lived, uint? ExitCode, CrashRecord? C
     public bool OwnLog(DateTimeOffset? logWritten) =>
         logWritten is { } written && (Started is not { } started || written >= started - TimeSpan.FromSeconds(2));
 
-    /// <summary>The lifetime in words: "0.9 s", "12 s", "25 min", "2 h 5 min".</summary>
-    public string LivedText => Lived.TotalSeconds < 10 ? Lived.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s"
-        : Lived.TotalSeconds < 60 ? ((int)Math.Round(Lived.TotalSeconds)).ToString(CultureInfo.InvariantCulture) + " s"
+    /// <summary>
+    /// The lifetime in words: "0.9 s", "12 s", "25 min", "2 h 5 min". Cut, never rounded up: 9.96 s is "9.9 s" and
+    /// 14.96 s is "14 s", so a time under one of the limits is never shown as the limit itself.
+    /// </summary>
+    public string LivedText => Lived.TotalSeconds < 10 ? (Math.Floor(Lived.TotalSeconds * 10) / 10).ToString("0.0", CultureInfo.InvariantCulture) + " s"
+        : Lived.TotalSeconds < 60 ? ((int)Lived.TotalSeconds).ToString(CultureInfo.InvariantCulture) + " s"
         : Lived.TotalHours < 1 ? ((int)Lived.TotalMinutes).ToString(CultureInfo.InvariantCulture) + " min"
         : string.Create(CultureInfo.InvariantCulture, $"{(int)Lived.TotalHours} h {Lived.Minutes} min");
 

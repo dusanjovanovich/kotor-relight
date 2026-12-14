@@ -458,6 +458,7 @@ public class RemovalTests
         var big = Assert.Single(left);
         Assert.Equal("windows/AppCrash_swkotor.exe_big_cab_9.wer.txt", big.Name);
         Assert.True(big.Text.Length <= 256 * 1024 + 64);
+        Assert.EndsWith("\n[the end was cut: this file is long]\n", big.Text, StringComparison.Ordinal);
         game.Environment.Variables["ProgramData"] = game.Files.Path.Combine(game.Root, "Nowhere");
         Assert.DoesNotContain(builder.Build(rig.Inspector.Inspect(null), "9.9.9", []), e => e.Name.StartsWith("windows/", StringComparison.Ordinal));
     }

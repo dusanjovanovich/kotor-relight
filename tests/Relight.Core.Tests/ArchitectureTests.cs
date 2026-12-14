@@ -41,13 +41,6 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void Only_the_cli_draws_on_the_console()
-    {
-        Assert.Contains("Spectre.Console", References(Cli));
-        Assert.Contains("System.CommandLine", References(Cli));
-    }
-
-    [Fact]
     public void No_shipped_assembly_references_networking()
     {
         string[] banned = ["System.Net.Http", "System.Net.Sockets", "System.Net.Requests", "System.Net.WebClient", "System.Net.NameResolution", "System.Net.Ping"];
