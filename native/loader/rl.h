@@ -140,7 +140,8 @@ u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char 
 
 /* ---- Crash guard: what the previous start's log says about how that start ended.
  * strikes counts starts in a row that began applying and never reported "healthy" or "exit", or
- * reported "exit" less than RL_QUICK_EXIT_MS after "applying" (both with their times, loader 6).
+ * reported "exit" less than RL_QUICK_EXIT_MS after "applying" (both with their times, loader 6)
+ * with "gate reached" in between (the game's own code ran; else a Steam relaunch).
  * Returns 1 when this start should apply nothing. ui_off is set when the interface scaler is
  * to stay off: a start that died after "applying ui" counts against the scaler alone. */
 #define RL_QUICK_EXIT_MS 10000u
@@ -151,6 +152,8 @@ struct rl_guard_seen {
     int applying, applying_ui, healthy, exit;   /* lines seen whole so far */
     int applying_timed, exit_timed;             /* "applying t=N" and "exit t=N" seen (loader 6) */
     u32 applying_at, exit_at;                   /* their times, in ms since the loader was loaded */
+    int gate_since_applying;                    /* "gate reached" seen since the last "applying" line */
+    int gate_at_exit;                           /* ... as it was at the last "exit t=N" line */
     u32 strikes;
     int ui_off;
     int first;          /* still in the first line */

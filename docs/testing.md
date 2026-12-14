@@ -13,7 +13,7 @@
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, and the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does. Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock` | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: thirty-three scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: thirty-five scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -95,7 +95,7 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in thirty-three scenarios, among them:
+ eng/loader-run.ps1 runs it in thirty-five scenarios, among them:
    everything on                 -> fix loaded, four guards in
    enabled=0 / no config         -> game untouched
    fix file changed / missing    -> not loaded, guards still in
@@ -106,7 +106,8 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
    a size not on the list        -> ignored
    last start died / two died    -> nothing applied / stays off
    last start ended well         -> count cleared
-   exit 3 s after applying       -> a start that died; 20 s after -> a close
+   exit 3 s after applying       -> past the gate a start that died; before it (Steam relaunch)
+                                    or 20 s after -> a close
    interface scaler on           -> line-breaker guarded first, then panels and fonts enlarged, notes in the log
    died with the scaler in       -> only the scaler stays off
    save fix observing            -> evidence logged, counts kept, nothing freed

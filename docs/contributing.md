@@ -41,7 +41,7 @@ the commit message. Never update the lock to make a gate pass.
 | `pwsh eng/check.ps1` | before each commit | format check, build with analyzers, unit and command-line tests, the tests of the first-test, signing and pre-push guard scripts |
 | `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (80%), end-to-end tests, dependency audit, docs check, leak check |
 | `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
-| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, thirty-three scenarios; on macOS it says SKIPPED |
+| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, thirty-five scenarios; on macOS it says SKIPPED |
 | `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file that is in the repository (not a gitignored one); every how-it-works chapter has a diagram and a "How we know" section |
 | `pwsh eng/leak-check.ps1` | before a push (part of verify) | no tracked file is on the internal list (`eng/internal-paths.txt`) or holds this computer's user name, home folder or host name (read at run time), an address other than a GitHub noreply one, or image metadata (PNG/ICO text chunks); `-SelfTest` proves it catches each |
 | `pwsh eng/verify-full.ps1` | before a release | verify + the Windows zip + fresh screenshots |

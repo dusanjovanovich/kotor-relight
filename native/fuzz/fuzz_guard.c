@@ -53,8 +53,8 @@ static int timed_at(const char *text, u32 len, u32 i, const char *word, u32 *at)
 static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
 {
     static const char mark[] = "strikes=";
-    u32 i, j, before = 0, applying_at = 0, exit_at = 0, at = 0;
-    int applying = 0, applying_ui = 0, healthy = 0, exited = 0, applying_timed = 0, exit_timed = 0, quick, ended_well, died;
+    u32 i, j, before = 0, applying_at = 0, exit_at = 0, at = 0, exit_line = 0, applying_line = 0;
+    int applying = 0, applying_ui = 0, healthy = 0, exited = 0, applying_timed = 0, exit_timed = 0, gate = 0, quick, ended_well, died;
     *ui_off = 0;
     for (i = 0; i < len && text[i] != '\n'; i++) {
         for (j = 0; mark[j] != 0 && i + j < len && text[i + j] == mark[j]; j++) {
@@ -79,15 +79,33 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
             if (timed_at(text, len, i, "exit", &at)) {
                 exit_timed = 1;
                 exit_at = at;
+                exit_line = i;
+            }
+        }
+    }
+    /* "gate reached" between the last "applying" line (timed or not) before the last timed "exit"
+     * and that "exit". */
+    if (exit_timed) {
+        int found = 0;
+        for (i = 0; i < exit_line; i++) {
+            if ((i == 0 || text[i - 1] == '\n') && (word_at(text, len, i, "applying") || timed_at(text, len, i, "applying", &at))) {
+                applying_line = i;
+                found = 1;
+            }
+        }
+        for (i = found ? applying_line + 1 : exit_line; i < exit_line; i++) {
+            if (text[i - 1] == '\n' && word_at(text, len, i, "gate reached")) {
+                gate = 1;
             }
         }
     }
 
     /* Rule 9: a start that began applying and reported neither "healthy" nor "exit" died; so did
-     * one whose "exit" came less than ten seconds after "applying", both with their times (M5f). */
+     * one whose "exit" came less than ten seconds after "applying", both with their times, with
+     * "gate reached" in between (M5f; without the gate it is a Steam relaunch). */
     applying |= applying_timed;
     exited |= exit_timed;
-    quick = applying_timed && exit_timed && (u32)(exit_at - applying_at) < 10000u;
+    quick = applying_timed && exit_timed && gate && (u32)(exit_at - applying_at) < 10000u;
     ended_well = healthy || exited;
     died = applying && !healthy && (!exited || quick);
     if (died && applying_ui) {

@@ -485,7 +485,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install();
-        var first = "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n\r\nexit t=3412\r\n";
+        var first = "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\n\r\nexit t=3412\r\n";
         var second = "relight-loader 6 strikes=0 ui=on\r\napplying t=29\r\nk1dc loaded\r\n";
         game.Add("relight/relight.log", first);
         Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);

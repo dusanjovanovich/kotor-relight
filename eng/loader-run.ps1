@@ -69,8 +69,10 @@ Scenario 'widescreen on but the game was already running: guards in, size check 
 Scenario 'a size that is not on the list is ignored' 'patched' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1366`r`nheight=768`r`n" -NoNewline } @('memfix applied 4/4', 'wide off') $true
 Scenario 'the last start died: nothing applied this time' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=0`r`napplying`r`n" -NoNewline } @('strikes=1', 'the last start did not finish') $false
 # Loader 6 (M5f): the game's C runtime turns a crash into an orderly close, so an "exit" less than ten seconds after
-# "applying" is a start that died; one after twenty seconds is a close.
-Scenario 'an exit three seconds after applying is a start that died' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=0 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=3412`r`n" -NoNewline } @('strikes=1', 'the last start did not finish') $false
+# "applying", past the gate, is a start that died; one after twenty seconds is a close.
+Scenario 'an exit three seconds after applying is a start that died' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=0 ui=on`r`napplying t=31`r`ngate reached`r`ndone`r`n`r`nexit t=3412`r`n" -NoNewline } @('strikes=1', 'the last start did not finish') $false
+# Without "gate reached" the game's own code never ran: Steam's wrapper handed the start on to Steam. No strike.
+Scenario 'a quick exit before the gate (a Steam relaunch) is no strike' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=40`r`nk1dc loaded`r`n`r`nexit t=600`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
 Scenario 'an exit twenty seconds after applying is a close' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=20031`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
 Scenario 'two starts in a row died: stays off' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
 Scenario 'the crash guard also keeps the gate away' 'vanilla' { Set-Content $cfg $wideCfg -NoNewline; Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false

@@ -16,8 +16,9 @@ byte-order mark among them, and skip the mark only after that cut (case 25).
   the next start). `guard/NAME.expect` is one line: `died= strikes= ui_off= skip=`, what the guard
   makes of it (`died=1`: that start died with Relight's changes in; the rest is the next start's
   count, whether the scaler stays off and whether that start applies nothing). The cases pin the
-  times of loader 6: an `exit t=` less than 10,000 ms after `applying t=` is a start that died; a
-  log without times keeps the old meaning.
+  times of loader 6: an `exit t=` less than 10,000 ms after `applying t=`, with `gate reached`
+  between the last `applying` line before it and it, is a start that died; without that gate line
+  (a Steam relaunch, or `gate missed`) it is not; a log without times keeps the old meaning.
 
 Readers of `guard/`: `native/tests/host_tests.c` (`test_guard_contract`, through `rl_guard_died` and
 `rl_guard_decide`, whole and in short pieces) and `ContractTests.Every_guard_case_is_read_as_the_loader_reads_it`

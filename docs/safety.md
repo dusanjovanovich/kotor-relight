@@ -357,8 +357,13 @@ loaded the loader, at the start of the game's process). If the previous log has 
 neither of the others, that start died early. So did a start whose `exit` came less than ten
 seconds after `applying`: the game's 2004 C runtime turns a crash into an orderly close, so the
 loader still writes `exit`, and nobody quits the game before its opening logos are over (the
-owner's PC, M5f: crashes in the graphics driver 1 and 3-4 seconds in, each logged as `exit`). A
-close after ten seconds is no strike, as before. A log without the times (loader 5 and older)
+owner's PC, M5f: crashes in the graphics driver 1 and 3-4 seconds in, each logged as `exit`).
+That counts only with `gate reached` between `applying` and `exit`: the gate is set on every start
+that changes anything, so that line proves the game's own code ran. Without it (or with `gate
+missed`) a quick exit is no strike: started directly, the first process is often Steam's wrapper
+handing the start on to Steam, and a DRM message closed at once looks the same; counting those
+would switch Relight off after two direct starts. A crash before the gate is then left to
+`verify`'s Windows-record check. A close after ten seconds is no strike, as before. A log without the times (loader 5 and older)
 keeps the old meaning. (Up to loader 4, `applying` came only after the graphics fix and the wait,
 so a crash in between was no strike; fixed in loader 5.) Then:
 
@@ -372,8 +377,8 @@ The interface scaler is judged on its own: a start that dies after `applying ui`
 the scaler off, at once, and it stays off until `relight install`. Everything else keeps working.
 
 `relight status`, `doctor` and `verify` say which of these happened and what to do, at once: a
-start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds, and
-the game not running) is a warning the first time and a failure the second time in a row, and a guard that has switched
+start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds past
+the gate, and the game not running) is a warning the first time and a failure the second time in a row, and a guard that has switched
 Relight off is a failure with "run relight install". When `install` resets the guard it keeps the
 old log as `relight\relight.previous.log`, and moves the one kept before to
 `relight\relight.previous2.log` (two generations; the loader reads neither), so the evidence

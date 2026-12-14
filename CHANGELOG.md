@@ -17,7 +17,9 @@ steps; their tags are never pushed.
   first PC tests; known limit H-N11). Loader version 6 writes `applying t=<ms>` and `exit t=<ms>`
   (milliseconds since the loader was loaded); `verify` and install's crash-guard reset read the
   same rule, and a log of loader 5 or older keeps its old meaning. A close after ten seconds is
-  still no strike. `native/LOADER.lock` is updated.
+  still no strike, and so is a quick close before the game's own code reached the start gate (no
+  `gate reached` in the log: Steam's wrapper handing a direct start on to Steam, a DRM message).
+  `native/LOADER.lock` is updated.
 - `run` no longer says "The game has been closed" for a game that died in its first second. It
   holds the game's process while it waits (reading only) and says how long it ran; a game that
   ended within 15 seconds is "a failed start" with its exit code, Windows' crash record of that

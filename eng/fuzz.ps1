@@ -43,7 +43,9 @@ Seed 'ini' 'spaces.ini' "`u{FEFF}[ graphics options ]`nwidth = 3840`nHEIGHT`t=`t
 Seed 'imports' 'base.bin' "`u{1}"
 Seed 'guard' 'healthy.log' ("`u{0}`u{0}relight-loader 5 strikes=1 ui=on`r`napplying`r`napplying ui`r`nui applied s=2`r`nhealthy`r`nexit`r`n")
 Seed 'guard' 'died.log' ("`u{40}`u{1d}relight-loader 5 strikes=0 ui=off`r`nk1dc loaded`r`napplying`r`nmemfix applied 4/4`r`n")
-Seed 'guard' 'quick-exit.log' ("`u{0}`u{0}relight-loader 6 strikes=0 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=3412`r`n")
+Seed 'guard' 'quick-exit.log' ("`u{0}`u{0}relight-loader 6 strikes=0 ui=on`r`napplying t=31`r`ngate reached`r`ndone`r`n`r`nexit t=3412`r`n")
+Seed 'guard' 'relaunch.log' ("`u{0}`u{0}relight-loader 6 strikes=1 ui=on`r`napplying t=40`r`nk1dc loaded`r`n`r`nexit t=600`r`n")
+Seed 'guard' 'gate-quick.log' ("`u{0}`u{0}relight-loader 6 strikes=0 ui=on`r`ngate reached`r`napplying t=31`r`ngate missed`r`ngate reached`r`napplying t=40`r`nexit t=900`r`ngate reached`r`n")
 Seed 'guard' 'timed.log' ("`u{20}`u{8}relight-loader 6 strikes=1 ui=on`r`napplying t=4294967290`r`nhealthy`r`nexit t=0000020031`r`n")
 # The guard's contract cases (tests/contract/guard), each behind two bytes that pick the buffer and the reads.
 foreach ($case in Get-ChildItem (Join-Path $RepoRoot 'tests/contract/guard/*.log')) {

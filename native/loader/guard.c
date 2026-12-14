@@ -10,17 +10,22 @@
  *
  * So the previous log tells how the previous start ended. "applying" with neither "healthy" nor
  * "exit" after it means the game died early with Relight's changes in. That is a strike. So is an
- * "exit" less than ten seconds after "applying" (both with their times): the game's 2004 C runtime
- * turns a crash into an orderly close, and nobody quits the game before its opening logos are
- * over (M5f: the owner's PC crashed 1 and 3-4 seconds in, and each start ended in "exit"). A log
- * without the times (loader 5 and older) keeps the old meaning: any "exit" is a good end.
+ * "exit" less than ten seconds after "applying" (both with their times) with "gate reached" in
+ * between: the game's 2004 C runtime turns a crash into an orderly close, and nobody quits the
+ * game before its opening logos are over (M5f: the owner's PC crashed 1 and 3-4 seconds in, and
+ * each start ended in "exit"). "gate reached" proves the game's own code ran (the gate is set on
+ * every start that changes anything); without it a quick exit is Steam's wrapper handing the
+ * start on to Steam, or a DRM message closed at once, and no strike (M5f native review: else two
+ * direct starts in a row would switch Relight off). A log without the times (loader 5 and older)
+ * keeps the old meaning: any "exit" is a good end.
  *
  *   one strike           apply nothing this time (the game runs as if Relight were not there)
  *   then a clean start   try again
  *   two in a row         stay off until `relight install` is run, which removes the log
  *
  * A crash after the first half minute is not caught by this, nor one the C runtime turns into a
- * close after the first ten seconds.
+ * close after the first ten seconds or before the game's code reached the gate (verify still
+ * reports such a crash from Windows' record).
  *
  * The interface scaler has its own, stricter rule: see rl_guard_decide. */
 #include "rl.h"
@@ -47,6 +52,8 @@ void rl_guard_begin(struct rl_guard_seen *seen)
     seen->exit = 0;
     seen->applying_timed = 0;
     seen->exit_timed = 0;
+    seen->gate_since_applying = 0;
+    seen->gate_at_exit = 0;
     seen->applying_at = 0;
     seen->exit_at = 0;
     seen->strikes = 0;
@@ -108,17 +115,26 @@ static int line_timed(const struct rl_guard_seen *seen, const char *word, u32 *a
 static void line_ended(struct rl_guard_seen *seen)
 {
     u32 at = 0;
-    seen->applying |= line_is(seen, "applying");
+    int applying_line = line_is(seen, "applying");
+    seen->applying |= applying_line;
     seen->applying_ui |= line_is(seen, "applying ui");
     seen->healthy |= line_is(seen, "healthy");
     seen->exit |= line_is(seen, "exit");
+    if (line_is(seen, "gate reached") && (seen->applying || seen->applying_timed)) {
+        seen->gate_since_applying = 1;  /* a gate before any "applying" is not this start's */
+    }
     if (line_timed(seen, "applying", &at)) {
         seen->applying_timed = 1;
         seen->applying_at = at;
+        applying_line = 1;
+    }
+    if (applying_line) {
+        seen->gate_since_applying = 0;  /* only a gate after "applying" counts */
     }
     if (line_timed(seen, "exit", &at)) {
         seen->exit_timed = 1;
         seen->exit_at = at;
+        seen->gate_at_exit = seen->gate_since_applying;
     }
 }
 
@@ -202,7 +218,7 @@ static int died_in(const struct rl_guard_seen *all)
     int applying = all->applying || all->applying_timed;
     int exited = all->exit || all->exit_timed;
     /* Both times are from the same clock, so this holds even if it went round in between. */
-    int quick = all->applying_timed && all->exit_timed && all->exit_at - all->applying_at < RL_QUICK_EXIT_MS;
+    int quick = all->applying_timed && all->exit_timed && all->gate_at_exit && all->exit_at - all->applying_at < RL_QUICK_EXIT_MS;
     return applying && !all->healthy && (!exited || quick);
 }
 

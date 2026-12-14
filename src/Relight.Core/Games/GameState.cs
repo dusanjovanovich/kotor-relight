@@ -126,7 +126,8 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
 
     /// <summary>
     /// The start this log describes began changing the game ("applying") and never reported a good end
-    /// ("healthy" or "exit"), or its "exit" came less than <see cref="QuickExitMs"/> after "applying" (loader 6
+    /// ("healthy" or "exit"), or its "exit" came less than <see cref="QuickExitMs"/> after "applying" past the start
+    /// gate (<see cref="QuickExit"/>; loader 6
     /// writes both with their times; an older log keeps the old meaning): the crash guard's strike. The one copy of
     /// that rule in the tool, the twin of rl_guard_died (native/loader/guard.c, tests/contract/guard); the install
     /// plan resets the guard on it and verify reports it. A method, so it is not part of status --json.
@@ -135,13 +136,22 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
 
     /// <summary>
     /// How long after "applying" the game ended, when its "exit" came less than <see cref="QuickExitMs"/> after it
-    /// (both with their times, as loader 6 writes them); null otherwise, and always for an older log.
+    /// (both with their times, as loader 6 writes them) and "gate reached" stands between the last "applying" line
+    /// before that "exit" and the "exit": the game's own code ran. Without the gate a quick exit is Steam's wrapper
+    /// handing the start on to Steam (or a DRM message closed at once), no crash (M5f native review). Null
+    /// otherwise, and always for an older log. The loader's rule (native/loader/guard.c, died_in).
     /// </summary>
     public TimeSpan? QuickExit()
     {
         var applying = Lines.Select(l => TimeOf(l, "applying")).LastOrDefault(t => t is not null);
-        var exit = Lines.Select(l => TimeOf(l, "exit")).LastOrDefault(t => t is not null);
-        if (applying is not { } from || exit is not { } to || unchecked(to - from) >= QuickExitMs)
+        var exitAt = Lines.ToList().FindLastIndex(l => TimeOf(l, "exit") is not null);
+        if (applying is not { } from || exitAt < 0 || TimeOf(Lines[exitAt], "exit") is not { } to || unchecked(to - from) >= QuickExitMs)
+        {
+            return null;
+        }
+
+        var began = Lines.Take(exitAt).ToList().FindLastIndex(l => l == "applying" || TimeOf(l, "applying") is not null);
+        if (began < 0 || !Lines.Skip(began + 1).Take(exitAt - began - 1).Contains("gate reached"))
         {
             return null;
         }
