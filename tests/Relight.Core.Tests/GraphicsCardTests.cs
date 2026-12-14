@@ -45,6 +45,8 @@ public class GraphicsCardTests
     [InlineData(Arc, "Intel Corporation", null, true)]
     [InlineData("Intel(R) Arc(TM) B580 Graphics", "Intel Corporation", null, true)]
     [InlineData("Intel(R) Graphics", "Intel Corporation", "igxe2lpgicd32.dll", true)]   // Xe2 without the Arc name
+    [InlineData("Intel(R) Graphics", "Intel Corporation", "igxe2lpgicd64.dll\nigxe2lpgicd32.dll", true)]   // a list value (REG_MULTI_SZ), as the registry adapter joins it: one entry per line
+    [InlineData("Intel(R) UHD Graphics", "Intel Corporation", "ig9icd64.dll\nig9icd32.dll", false)]
     [InlineData("Intel(R) Iris(R) Xe Graphics", "Intel Corporation", "ig9icd32.dll", false)]
     [InlineData("AMD Radeon RX 7800 XT", "Advanced Micro Devices, Inc.", "atiglpxx.dll", false)]
     [InlineData("NVIDIA GeForce RTX 4070", "NVIDIA", "nvoglv32.dll", false)]

@@ -427,6 +427,29 @@ public class BehaviourTests
         Assert.True(result.GetProperty("display").GetProperty("modes").GetArrayLength() >= 8);
     }
 
+    [Theory]
+    [InlineData("--graphics-fix", "auto", "--without-graphics-fix")]
+    [InlineData("--graphics-fix", "on", "--without-graphics-fix")]
+    [InlineData("--graphics-fix", "ON", "--without-graphics-fix")]
+    [InlineData("--crash-fixes", "on", "--without-crash-fixes")]
+    public async Task A_part_named_on_and_off_in_one_command_is_a_usage_error_and_changes_nothing(string option, string value, string without)
+    {
+        // The diff review's untested row 10: no test held this sentence at all.
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["install", option, value, without, "--yes"]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal("A part cannot be switched on and off in one command.", result.Error.Trim());
+        Assert.Equal(string.Empty, result.Out.Trim());
+        Assert.Equal(before, game.Snapshot());
+
+        // Off twice over is no contradiction.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", option, "off", without, "--yes"])).ExitCode);
+        Assert.Contains(option == "--graphics-fix" ? "k1dc=0\r\nmemfix=1" : "k1dc=1\r\nmemfix=0", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Ui_scale_auto_is_refused_as_retired_and_off_is_accepted()
     {
