@@ -53,8 +53,8 @@ steps; their tags are never pushed.
   start crashed", though the log ends in an ordinary close.
 - `report` holds the whole `[Graphics Options]` and `[Game Options]` sections of `swkotor.ini`
   (it had eight keys), Windows' own reports of the newest five crashes of the game (`Report.wer`
-  from the WER report archive, cut to 256 KB each, left out where a normal user may not read
-  them), and one more generation of the loader's log: a second reset of the crash guard moves
+  from Windows' report archive and queue, for the machine and for the user, cut to 256 KB each,
+  left out where a normal user may not read them), and one more generation of the loader's log: a second reset of the crash guard moves
   `relight.previous.log` to `relight.previous2.log`, so the crashed start's log survives it.
 - `verify` words a crash in a module Windows could not name ("unknown" in its record) as such,
   with the address, instead of "a file that is neither Relight's nor the game's".

@@ -628,7 +628,7 @@ OneDrive holds it), otherwise to the current folder. It prints where, and lists 
 | `game/K1DriverCompat.log` | The graphics fix's log of the last game start (the end of it, past a million characters) |
 | `relight/journal.json` | Relight's record of what it changed |
 | `windows-record.txt` | What Windows recorded about crashes of the game in the last seven days (on Windows only) |
-| `windows/AppCrash_swkotor.exe_<...>.wer.txt` | Windows' own reports of the newest five crashes of the game (`Report.wer` from `%ProgramData%\Microsoft\Windows\WER\ReportArchive`): the modules loaded and where; left out where Windows does not let a normal user read them |
+| `windows/AppCrash_swkotor.exe_<...>.wer.txt` | Windows' own reports of the newest five crashes of the game (`Report.wer` from `ReportArchive` and `ReportQueue` under `%ProgramData%\Microsoft\Windows\WER` and `%LocalAppData%\Microsoft\Windows\WER`, the newest five of all four): the modules loaded and where; left out where Windows does not let a normal user read them |
 | `relight/relight-<date>.log` | Relight's own logs, the last five days |
 | `relight/crash-<date>-<time>.txt` | Relight's crash files (after an exit code 70), the newest three |
 

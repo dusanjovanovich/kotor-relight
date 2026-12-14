@@ -251,40 +251,55 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
     }
 
     /// <summary>
-    /// Windows' own reports of the game's newest crashes (%ProgramData%\Microsoft\Windows\WER\ReportArchive\
-    /// AppCrash_swkotor.exe_*\Report.wer): the modules loaded at the crash and where. The newest five, each cut to
-    /// size, through the redactor. Where the folder or a file is closed to this user, it is left out without a word.
+    /// Windows' own reports of the game's newest crashes (Report.wer in AppCrash_swkotor.exe_* folders): the modules
+    /// loaded at the crash and where. Windows keeps them in ReportArchive once sent and in ReportQueue until then,
+    /// for the machine under %ProgramData% and per user under %LocalAppData% (C# review 7). The newest five of all
+    /// four places, each cut to size, through the redactor. A place, folder or file closed to this user is left out
+    /// without a word.
     /// </summary>
     private void AddWindowsReports(List<ReportEntry> entries, Redactor redactor)
     {
-        if (environment.GetVariable("ProgramData") is not { Length: > 0 } programData)
+        var found = new List<(string Folder, DateTime When)>();
+        foreach (var variable in new[] { "ProgramData", "LOCALAPPDATA" })
         {
-            return;
-        }
-
-        try
-        {
-            var archive = files.Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive");
-            if (!files.Directory.Exists(archive))
+            if (environment.GetVariable(variable) is not { Length: > 0 } root)
             {
-                return;
+                continue;
             }
 
-            var folders = files.Directory.EnumerateDirectories(archive, "AppCrash_" + profiles.Profile.ExeName + "_*")
-                .OrderByDescending(files.Directory.GetLastWriteTimeUtc)
-                .Take(5)
-                .ToList();
-            foreach (var folder in folders)
+            foreach (var kind in new[] { "ReportArchive", "ReportQueue" })
             {
-                var text = ReadHead(files.Path.Combine(folder, "Report.wer"), MaxWerChars);
-                if (text is not null)
+                try
                 {
-                    entries.Add(new ReportEntry($"windows/{files.Path.GetFileName(folder)}.wer.txt", redactor.Clean(text), "Windows' own report of a crash of the game: the modules loaded and where"));
+                    var place = files.Path.Combine(root, "Microsoft", "Windows", "WER", kind);
+                    if (files.Directory.Exists(place))
+                    {
+                        found.AddRange(files.Directory.EnumerateDirectories(place, "AppCrash_" + profiles.Profile.ExeName + "_*").Select(f => (f, files.Directory.GetLastWriteTimeUtc(f))));
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                {
                 }
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (folder, _) in found.OrderByDescending(f => f.When))
         {
+            var name = $"windows/{files.Path.GetFileName(folder)}.wer.txt";
+            if (taken.Count == 5 || !taken.Add(name))
+            {
+                continue;
+            }
+
+            var text = ReadHead(files.Path.Combine(folder, "Report.wer"), MaxWerChars);
+            if (text is null)
+            {
+                taken.Remove(name);
+                continue;
+            }
+
+            entries.Add(new ReportEntry(name, redactor.Clean(text), "Windows' own report of a crash of the game: the modules loaded and where"));
         }
     }
 

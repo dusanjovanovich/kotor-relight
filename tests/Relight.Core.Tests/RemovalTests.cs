@@ -463,6 +463,37 @@ public class RemovalTests
     }
 
     [Fact]
+    public void A_report_takes_windows_error_reports_from_the_queues_and_the_users_own_folder_too_newest_five_overall()
+    {
+        // C# review 7: Windows keeps a report in ReportQueue until it is sent, and per user under %LocalAppData%.
+        var game = FakeGame.Create();
+        var machine = game.Files.Path.Combine(game.Root, "ProgramData");
+        var user = game.Files.Path.Combine(game.Root, "Local");
+        game.Environment.Variables["ProgramData"] = machine;
+        game.Environment.Variables["LOCALAPPDATA"] = user;
+        var now = DateTime.UtcNow;
+        var i = 0;
+        foreach (var (root, kind) in new[] { (machine, "ReportArchive"), (machine, "ReportQueue"), (user, "ReportArchive"), (user, "ReportQueue") })
+        {
+            for (var k = 0; k < 2; k++, i++)
+            {
+                var dir = game.Files.Path.Combine(root, "Microsoft", "Windows", "WER", kind, $"AppCrash_swkotor.exe_{i}");
+                game.Files.Directory.CreateDirectory(dir);
+                game.Files.File.WriteAllText(game.Files.Path.Combine(dir, "Report.wer"), $"from {kind} {i}\r\n");
+                game.Files.Directory.SetLastWriteTimeUtc(dir, now.AddMinutes(-i * (k == 0 ? 1 : 100))); // each place has a new one and an old one
+            }
+        }
+
+        var rig = game.Rig();
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System, game.Crashes, game.Profiles);
+
+        var names = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []).Where(e => e.Name.StartsWith("windows/", StringComparison.Ordinal)).Select(e => e.Name).ToList();
+
+        // Newest first: the new one of each place (0, 2, 4, 6), then the newest old one (1 at -100 min).
+        Assert.Equal(["windows/AppCrash_swkotor.exe_0.wer.txt", "windows/AppCrash_swkotor.exe_2.wer.txt", "windows/AppCrash_swkotor.exe_4.wer.txt", "windows/AppCrash_swkotor.exe_6.wer.txt", "windows/AppCrash_swkotor.exe_1.wer.txt"], names);
+    }
+
+    [Fact]
     public void A_report_holds_the_newest_three_crash_files_with_names_taken_out()
     {
         var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
