@@ -77,6 +77,11 @@ their tags are never pushed.
   `pwsh eng/install-hooks.ps1`: it refuses a push that would send a path on the internal list, an
   author, committer or tagger address that is not a GitHub noreply one, or a tag other than a
   release tag `vX.Y.Z`.
+- `eng/pack.ps1` restores the release build in locked mode for `win-x64` and then publishes
+  without a restore: every package in the exe, the SDK's ILLink tasks included, is held to the
+  content hash in the committed lock files (before, the publish restored with the lock off). The
+  .NET runtime pack is an SDK download that lock files cannot record; it stays tied to the SDK
+  version in `global.json`.
 
 ### Fixed
 
