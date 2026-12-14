@@ -58,7 +58,7 @@ public partial class LoaderLogWordingTests
             new HashSet<string>(["k1dc loaded", "memfix applied ", "wide applied ", "wide not applied", "gate reached", "healthy", "applying", "exit", "applying hud", "applying ui",
                 "hud pinned ", "hud not pinned: ", "hud skipped: ", "hud skipped:", "hud: no HUD layout seen", "hud off in relight.cfg", "k1dc nul guard in", "k1dc nul guard not in: ",
                 "k1dc nul guard off (test build)", "savefix applied mode=", "savefix not applied", "savefix observed ", "savefix freed=", "savefix: log size limit reached",
-                "notes: limit reached", "stopped:", "did not finish", " off in relight.cfg", "strikes=", " ui=off", "relight-loader ", " disarmed=1", "ui not applied",
+                "notes: limit reached", "stopped:", "did not finish", " off in relight.cfg", "strikes=", "ui=off", "relight-loader ", " disarmed=1", "ui not applied",
                 "uifonts applied", "uirows applied", "panel ", " scaled", "stopped: relight\\relight.cfg cannot be read (error "]),
             new HashSet<string>(compared));
         var unknown = compared.Where(text => !LoaderWords.Logs(text)).ToList();

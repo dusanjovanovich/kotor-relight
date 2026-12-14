@@ -22,13 +22,17 @@ byte-order mark among them, and skip the mark only after that cut (case 25).
 
 Readers of `guard/`: `native/tests/host_tests.c` (`test_guard_contract`, through `rl_guard_died` and
 `rl_guard_decide`, whole and in short pieces) and `ContractTests.Every_guard_case_is_read_as_the_loader_reads_it`
-(through `LoaderRun.DiedAfterApplying` and install's crash-guard reset, which check `died=`). The fuzz
+(through `LoaderRun.DiedAfterApplying` for `died=`, `LoaderRun.NextStart`, the tool's twin of `rl_guard_decide`, for the
+other three, and install's crash-guard reset, which follows whenever any of them is set). The fuzz
 target `fuzz_guard` starts from these cases too.
 
 Cases 26 to 36 pin the HUD pinning's rules of loader 9 (`applying hud t=N`, `hud held`: a log with the first
 and without the second after it switches the HUD pinning off, `ui_off=1`, whatever else it says; loader 8's
 bare `applying hud` does not). Cases 37 to 40 pin how a line is read: a word counts only as a whole line,
 from its first character to a carriage return or the line's end; the tool reads the lines the same way.
+Cases 41 to 45 pin the first line: it is everything before the first line feed (a carriage return and what follows it
+included, and nothing of a second line); the count is the digit after the last `strikes=` that has one; `ui=off`
+counts wherever it stands. The loader writes each once, so only a made-up log shows the difference.
 `cfg` cases 30 to 32 are a NUL byte inside a line and lone carriage returns.
 
 To add a case, add the two files. A case that one side reads differently fails that side's tests.

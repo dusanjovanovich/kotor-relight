@@ -184,9 +184,34 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// A game still running is not judged dead. A method, so it is not part of status --json.
     /// </summary>
     public bool HudOffByGuard(bool gameRunning) =>
-        (Lines.Count > 0 && Lines[0].Contains(" ui=off", StringComparison.Ordinal))
+        Interface is { SwitchedOff: true }
         || Lines.Any(l => l.StartsWith("hud skipped:", StringComparison.Ordinal))
         || (!gameRunning && ((AppliedHud() && DiedAfterApplying()) || HudEndedEarly()));
+
+    /// <summary>
+    /// What the loader's crash guard will make of this log at the next start: the twin of rl_guard_decide
+    /// (native/loader/guard.c), checked case by case against tests/contract/guard. <see cref="Strikes"/> and the
+    /// first line's "ui=off" are read as the guard reads them (StateReader.FirstLine). A method, so it is not part of
+    /// status --json.
+    /// </summary>
+    public GuardVerdict NextStart()
+    {
+        var off = Interface is { SwitchedOff: true } || HudEndedEarly();
+        var died = DiedAfterApplying();
+        if (died && (AppliedHud() || Lines.Contains("applying ui")))
+        {
+            return new GuardVerdict(Strikes, true, Strikes >= 2); // the interface step alone is held against it
+        }
+
+        if (died)
+        {
+            return new GuardVerdict(Strikes >= 8 ? 9 : Strikes + 1, off, true);
+        }
+
+        var ended = Lines.Contains("healthy") || Has("exit");
+        var strikes = ended && Has("applying") ? 0 : Strikes; // a start that applied something and ended well: a clean slate
+        return new GuardVerdict(strikes, off, strikes >= 2);
+    }
 
     /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
@@ -277,6 +302,12 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// </summary>
     public bool SaveFixCountsStale() => !Has("exit") && Lines.Any(l => l.StartsWith("savefix: log size limit reached", StringComparison.Ordinal));
 }
+
+/// <summary>The crash guard's verdict on a log, for the start after it (rl_guard_decide).</summary>
+/// <param name="Strikes">The count the next start writes on its first line.</param>
+/// <param name="InterfaceOff">The interface step (the HUD pinning) stays off: the next first line says "ui=off".</param>
+/// <param name="Skip">The next start applies nothing.</param>
+public readonly record struct GuardVerdict(int Strikes, bool InterfaceOff, bool Skip);
 
 /// <summary>The save fix at the last start of the game (docs/adr/0016).</summary>
 /// <param name="Mode">"observe" or "on" when it went in; null when it did not.</param>

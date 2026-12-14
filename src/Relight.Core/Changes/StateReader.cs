@@ -245,13 +245,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return new LoaderRun(false, false, false, null, false, []);
         }
 
-        var lines = ReadLines(log, asTheGuard: true);
-        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog), asTheGuard: false);
-        const string strikes = "strikes=";
+        var lines = ReadLines(log, asTheGuard: true, out var first);
+        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog), asTheGuard: false, out _);
         const string wide = "wide applied ";
         var header = lines.Count > 0 ? lines[0] : string.Empty;
-        var at = header.IndexOf(strikes, StringComparison.Ordinal);
-        var count = at >= 0 && at + strikes.Length < header.Length && char.IsAsciiDigit(header[at + strikes.Length]) ? header[at + strikes.Length] - '0' : 0;
+        var (count, interfaceOff) = FirstLine(first);
         var run = new LoaderRun(
             true,
             lines.Any(l => l.StartsWith("k1dc loaded", StringComparison.Ordinal)),
@@ -262,7 +260,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             count,
             lines.FirstOrDefault(l => l.StartsWith(wide, StringComparison.Ordinal))?[wide.Length..],
             lines.Any(l => l == "gate reached"),
-            ReadInterface(header, lines))
+            ReadInterface(interfaceOff, lines))
         {
             Version = VersionOf(header),
             SaveFix = ReadSaveFix(lines),
@@ -420,10 +418,30 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return new SaveFixRun(went?[applied.Length..], problem, Number(last, "hits"), Number(" " + last, "freed"), Number(last, "repeats"), Number(last, "changed"), Number(last, "refused"), last.Contains(" disarmed=1", StringComparison.Ordinal)) { Saves = Number(last, "saves") };
     }
 
-    private static InterfaceRun? ReadInterface(string header, List<string> lines)
+    /// <summary>
+    /// The crash guard's two counts on a log's first line, read as the guard reads them (native/loader/guard.c,
+    /// rl_guard_feed; tests/contract/guard cases 41 to 45): the first line is everything before the first line feed,
+    /// a carriage return and what follows it included; the count is the digit after the LAST "strikes=" that has one;
+    /// "ui=off" counts wherever it stands. The loader writes each once, so only a made-up log differs (M6/TL-FIRSTLINE).
+    /// </summary>
+    internal static (int Strikes, bool InterfaceOff) FirstLine(string firstLine)
+    {
+        const string word = "strikes=";
+        var strikes = 0;
+        for (var at = firstLine.IndexOf(word, StringComparison.Ordinal); at >= 0; at = firstLine.IndexOf(word, at + 1, StringComparison.Ordinal))
+        {
+            if (at + word.Length < firstLine.Length && char.IsAsciiDigit(firstLine[at + word.Length]))
+            {
+                strikes = firstLine[at + word.Length] - '0';
+            }
+        }
+
+        return (strikes, firstLine.Contains("ui=off", StringComparison.Ordinal));
+    }
+
+    private static InterfaceRun? ReadInterface(bool switchedOff, List<string> lines)
     {
         const string applied = "ui applied s=";
-        var switchedOff = header.Contains(" ui=off", StringComparison.Ordinal);
         var went = lines.FirstOrDefault(l => l.StartsWith(applied, StringComparison.Ordinal));
         var problem = lines.FirstOrDefault(l => l.StartsWith("ui not applied", StringComparison.Ordinal) || l.StartsWith("ui skipped", StringComparison.Ordinal));
         if (went is null && problem is null && !switchedOff)
@@ -448,10 +466,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     /// <summary>
     /// The lines of a log. The loader's own log is read line by line as the loader's crash guard reads it
     /// (<paramref name="asTheGuard"/>, see <see cref="Lines"/>); the graphics fix's log is another program's, and its
-    /// lines are trimmed as before.
+    /// lines are trimmed as before. <paramref name="first"/> is the first line raw: everything before the first line feed.
     /// </summary>
-    private List<string> ReadLines(string path, bool asTheGuard)
+    private List<string> ReadLines(string path, bool asTheGuard, out string first)
     {
+        first = string.Empty;
         if (!files.File.Exists(path))
         {
             return [];
@@ -463,18 +482,23 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         try
         {
             using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            static string FirstOf(string text) => text.IndexOf('\n', StringComparison.Ordinal) is >= 0 and var end ? text[..end] : text;
             if (stream.Length <= 2 * LogPart)
             {
-                return Lines(Read(stream, (int)stream.Length), cutStart: false, cutEnd: false, asTheGuard);
+                var whole = Read(stream, (int)stream.Length);
+                first = FirstOf(whole);
+                return Lines(whole, cutStart: false, cutEnd: false, asTheGuard);
             }
 
             var head = Read(stream, LogPart);
+            first = FirstOf(head);
             stream.Seek(-LogPart, SeekOrigin.End);
             var tail = Read(stream, LogPart);
             return [.. Lines(head, cutStart: false, cutEnd: true, asTheGuard), .. Lines(tail, cutStart: true, cutEnd: false, asTheGuard)];
         }
         catch (IOException)
         {
+            first = string.Empty;
             return [];
         }
     }

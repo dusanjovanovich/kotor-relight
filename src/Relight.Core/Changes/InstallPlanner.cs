@@ -387,7 +387,8 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var lines = state.Relight.LastRun.Lines;
         var clearGuard = state.Relight.LastRun.Interface is { SwitchedOff: true } || lines.Any(l => l.StartsWith("stopped:", StringComparison.Ordinal) && l.Contains("did not finish", StringComparison.Ordinal))
             || state.Relight.LastRun.DiedAfterApplying()
-            || state.Relight.LastRun.HudEndedEarly();   // loader 9's five-second HUD rule: the guard reads it from this log
+            || state.Relight.LastRun.HudEndedEarly()    // loader 9's five-second HUD rule: the guard reads it from this log
+            || state.Relight.LastRun.NextStart() is { Skip: true } or { InterfaceOff: true }; // whatever else the guard would hold back
         if (clearGuard)
         {
             steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)", false));
