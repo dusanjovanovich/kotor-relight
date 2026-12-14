@@ -15,8 +15,19 @@ using Relight.TestKit;
 // streams and signals, and replaces only what cannot exist here:
 //   - the game profile and payload are the test kit's stand-ins (a made-up exe and loader);
 //   - the registry is a JSON file in the pretend PC's folder, so it lasts from one process to the next;
-//   - "the game is running" is a marker file.
-// Environment: RELIGHT_HOME = Relight's data folder; RELIGHT_E2E_PC = the pretend PC's folder.
+//   - "the game is running" is a marker file;
+//   - the machine-wide registry (the graphics adapters) and the screen are two more files in that folder;
+//   - starting the game is played from a script (RELIGHT_E2E_GAME), without it the game cannot be started here.
+// Environment: RELIGHT_HOME = Relight's data folder; RELIGHT_E2E_PC = the pretend PC's folder. In that folder:
+//   registry.json          the per-user registry, written by the tool;
+//   machine-registry.json  the machine-wide registry ("key|value name": text), which the tool can only read;
+//   screen.txt             the screen's modes, one a line as 2560x1440@60, the first the one it runs at now
+//                          (without the file: the test kit's 1920x1200 laptop panel);
+//   game-running           the marker.
+// Which Relight this process is (an earlier release installs, this one updates):
+//   RELIGHT_E2E_VERSION = the tool's version (9.9.9-e2e without it);
+//   RELIGHT_E2E_LOADER  = N: the loader it carries is the test kit's stand-in number N, another file than the usual one.
+// RELIGHT_E2E_GAME = a folder that says what a start of the game does (ScriptedGame, below); no real time passes.
 // For the tests of a process that dies or waits half-way (test-only, never in the shipped tool), every
 // change to the disk and the registry is counted by the test kit's FaultyFileSystem when one of these is set:
 //   RELIGHT_E2E_TRACE   = a file: each operation is appended to it, one line each ("number what path");
@@ -27,7 +38,21 @@ using Relight.TestKit;
 Console.OutputEncoding = Encoding.UTF8;
 var pc = Environment.GetEnvironmentVariable("RELIGHT_E2E_PC") ?? throw new InvalidOperationException("RELIGHT_E2E_PC is not set.");
 var template = FakeGame.Create();
-var registry = new FileRegistry(Path.Combine(pc, "registry.json"));
+var registry = new FileRegistry(Path.Combine(pc, "registry.json"), Path.Combine(pc, "machine-registry.json"));
+if (int.TryParse(Environment.GetEnvironmentVariable("RELIGHT_E2E_LOADER"), out var loader))
+{
+    template.Payload.Replace("loader", FakeDll.RelightLoader(loader));
+}
+
+var screen = Path.Combine(pc, "screen.txt");
+if (File.Exists(screen))
+{
+    var modes = (await File.ReadAllLinesAsync(screen)).Where(l => l.Trim().Length > 0).Select(ScriptedGame.Mode).ToList();
+    template.Display.Connect(modes[0], [.. modes.Skip(1)]);
+}
+
+var running = Path.Combine(pc, "game-running");
+var game = Environment.GetEnvironmentVariable("RELIGHT_E2E_GAME") is { Length: > 0 } script ? new ScriptedGame(script, running) : null;
 
 using var cancel = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
@@ -79,11 +104,11 @@ var host = new AppHost(
     Console.Error,
     files,
     settings,
-    new MarkerProcesses(Path.Combine(pc, "game-running")),
+    new MarkerProcesses(running, game),
     new SystemEnvironment(),
     template.Profiles,
     TimeProvider.System,
-    "9.9.9-e2e",
+    Environment.GetEnvironmentVariable("RELIGHT_E2E_VERSION") is { Length: > 0 } version ? version : "9.9.9-e2e",
     OutIsTerminal: false,
     template.Payload,
     new FileInstanceLock(),
@@ -91,16 +116,27 @@ var host = new AppHost(
     InIsTerminal: false,
     template.Display,
     Token: new SimulatedProcessToken(),
-    Cancel: cancel.Token);
+    Cancel: cancel.Token,
+    Launcher: game,
+    Delay: game is null ? null : (_, stop) =>
+    {
+        stop.ThrowIfCancellationRequested();
+        game.Look();
+        return Task.CompletedTask;
+    });
 
 return await RelightApp.RunAsync(args, host, cancel.Token);
 
 /// <summary>A registry kept in a JSON file, so that what one process writes the next one reads.</summary>
-internal sealed class FileRegistry(string path) : IRegistryStore
+internal sealed class FileRegistry(string path, string machinePath) : IRegistryStore
 {
     public bool IsSimulated => false;
 
     public string? ReadString(string keyPath, string valueName) => Load().GetValueOrDefault(keyPath + "|" + valueName);
+
+    /// <summary>The machine-wide registry is a second file, which a test writes and the tool can only read.</summary>
+    public string? ReadMachineString(string keyPath, string valueName) =>
+        File.Exists(machinePath) ? new Dictionary<string, string>(JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(machinePath)) ?? [], StringComparer.OrdinalIgnoreCase).GetValueOrDefault(keyPath + "|" + valueName) : null;
 
     public void WriteString(string keyPath, string valueName, string value)
     {
@@ -124,8 +160,94 @@ internal sealed class FileRegistry(string path) : IRegistryStore
     private void Save(Dictionary<string, string> all) => File.WriteAllText(path, JsonSerializer.Serialize(all.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary()));
 }
 
-/// <summary>The game counts as running while a marker file exists.</summary>
-internal sealed class MarkerProcesses(string marker) : IProcessInspector
+/// <summary>The game counts as running while a marker file exists. A scripted game's process can be held, as Windows lets `run` hold the real one.</summary>
+internal sealed class MarkerProcesses(string marker, ScriptedGame? game) : IProcessInspector
 {
     public bool IsRunning(string processName) => File.Exists(marker);
+
+    public IWatchedProcess? Watch(string processName, string exePath) => File.Exists(marker) ? game?.Process : null;
+}
+
+/// <summary>
+/// What a start of the game does on the pretend PC, read from a folder a test fills (RELIGHT_E2E_GAME):
+///   cannot-start.txt   Windows cannot start the game: its text is the error;
+///   writes/            copied over the game folder at the start: what the loader and the graphics fix write (their logs);
+///   runs.txt           "LOOKS" or "LOOKS SECONDS EXITCODE": the game appears and is gone after `run` has looked LOOKS
+///                      times; with the other two its process can be held, lived that long and ended with that code.
+///                      Without the file the game never appears.
+/// Each start is noted in started.txt ("steam APPID FOLDER" or "direct FOLDER"). `run` waits by looking again and
+/// again; here a look takes no time, so its three minutes and its ten seconds pass at once.
+/// </summary>
+internal sealed class ScriptedGame(string folder, string marker) : IGameLauncher
+{
+    private int looksLeft;
+
+    public bool Available => true;
+
+    /// <summary>The game's process when the script gives it a lifetime; null: it cannot be held.</summary>
+    public ScriptedProcess? Process { get; private set; }
+
+    public static DisplayMode Mode(string text)
+    {
+        var parts = text.Trim().Split('x', '@');
+        return new DisplayMode(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), 32, int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    public void Start(string gamePath, string exeName, string? steamAppId)
+    {
+        var refusal = Path.Combine(folder, "cannot-start.txt");
+        if (File.Exists(refusal))
+        {
+            throw new InvalidOperationException(File.ReadAllText(refusal).Trim());
+        }
+
+        File.AppendAllText(Path.Combine(folder, "started.txt"), (steamAppId is null ? "direct " : "steam " + steamAppId + " ") + gamePath + "\n");
+        var writes = Path.Combine(folder, "writes");
+        foreach (var file in Directory.Exists(writes) ? Directory.GetFiles(writes, "*", SearchOption.AllDirectories) : [])
+        {
+            var target = Path.Combine(gamePath, Path.GetRelativePath(writes, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
+
+        var runs = Path.Combine(folder, "runs.txt");
+        if (!File.Exists(runs))
+        {
+            return;
+        }
+
+        var script = File.ReadAllText(runs).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        looksLeft = int.Parse(script[0], System.Globalization.CultureInfo.InvariantCulture);
+        Process = script.Length < 3 ? null : new ScriptedProcess(double.Parse(script[1], System.Globalization.CultureInfo.InvariantCulture), uint.Parse(script[2], System.Globalization.CultureInfo.InvariantCulture));
+        File.WriteAllText(marker, string.Empty);
+    }
+
+    /// <summary>One look of `run` at the process list has passed.</summary>
+    public void Look()
+    {
+        if (looksLeft > 0 && --looksLeft == 0)
+        {
+            File.Delete(marker);
+            Process?.End();
+        }
+    }
+}
+
+/// <summary>A held process with made-up times: it started at a fixed moment and, once ended, lived as long as the script says.</summary>
+internal sealed class ScriptedProcess(double seconds, uint exitCode) : IWatchedProcess
+{
+    private bool ended;
+
+    public int Id => 4242;
+
+    public DateTimeOffset Started { get; } = new(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
+
+    public ProcessEnd? Ending() => ended ? new ProcessEnd(Started.AddSeconds(seconds), exitCode) : null;
+
+    public void End() => ended = true;
+
+    public void Dispose()
+    {
+        // Nothing is held: the process is made up.
+    }
 }
