@@ -25,7 +25,8 @@
 #
 # On 2026-12-13 the first PC test ran -Stage Prepare with 1.0.0-rc.4: install refused the game's own
 # binkw32.dll (fixed since) and starting the copy gave Steam's error above (so the copy is no longer
-# started). Nothing else of this script has run on a real PC yet.
+# started). The second PC test (1.0.0-rc.5, the same day) ran the three stages: install, verify and a
+# byte-exact restore on the copy. It has run on that one PC only (Windows 11).
 param(
     [ValidateSet('Prepare', 'Check', 'Finish', 'None')]
     [string]$Stage = 'Prepare',
