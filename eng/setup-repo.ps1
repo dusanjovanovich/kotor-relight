@@ -30,9 +30,10 @@ if ($Owner -cnotmatch '^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$' -or 
 }
 $slug = "$Owner/$Repo"
 
-$description = 'Star Wars: Knights of the Old Republic (KOTOR 1, Steam) on Windows 10/11: widescreen, crash fixes, Intel/AMD graphics fix. Small, reversible, no installer, no network.'
+$description = 'Star Wars: Knights of the Old Republic (KOTOR 1) for Windows 10 and 11: widescreen, crash fixes, Intel/AMD graphics fix, fully reversible. Steam version; no installer, no network.'
 $homepage = "https://github.com/$slug/releases/latest"
-$topics = @('kotor', 'knights-of-the-old-republic', 'star-wars', 'swkotor', 'widescreen', 'mod', 'game-mod', 'steam', 'windows', 'bugfix', 'crash-fix', 'dotnet')
+# GitHub allows 20 topics; these are the search words people use for this game's fixes.
+$topics = @('kotor', 'kotor1', 'knights-of-the-old-republic', 'star-wars', 'swkotor', 'game-mod', 'modding', 'widescreen', 'widescreen-fix', 'crash-fix', 'intel-graphics', 'amd', 'opengl', 'windows-11', 'windows-10', 'steam', 'pc-gaming', 'reverse-engineering', 'dotnet', 'gplv3')
 # The one check the main ruleset requires: the last job of .github/workflows/ci.yml, which needs every
 # other job. 15368 is GitHub Actions, so no other app can report it.
 $requiredCheck = 'ci passed'
