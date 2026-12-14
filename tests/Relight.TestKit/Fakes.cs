@@ -54,7 +54,12 @@ public sealed class FakeEnvironment(string dataFolder) : IEnvironment
 
     public string DataFolder { get; } = dataFolder;
 
+    /// <summary>How often a command claimed the data folder (only commands that change something may).</summary>
+    public int Claims { get; private set; }
+
     public string? GetVariable(string name) => Variables.TryGetValue(name, out var value) ? value : null;
+
+    public void ClaimDataFolder() => Claims++;
 }
 
 /// <summary>A profile that can be given the fingerprints of synthetic exes.</summary>

@@ -204,6 +204,21 @@ public class ReparsePointTests
     }
 
     [Fact]
+    public void The_log_creates_no_data_folder_named_by_variable_that_is_not_there_yet()
+    {
+        // Final M5e safety L4: a read-only command creates nothing, not even the folder RELIGHT_HOME names; the first
+        // command that changes something creates and marks it. In the usual folder the log goes on as before.
+        var disk = new MockFileSystem();
+        var named = new FakeEnvironment("/pc/named");
+        named.Variables["RELIGHT_HOME"] = "/pc/named";
+        new Relight.Infrastructure.FileLog(disk, named, TimeProvider.System).LogInformation("a line");
+        Assert.False(disk.Directory.Exists("/pc/named"));
+
+        new Relight.Infrastructure.FileLog(disk, new FakeEnvironment("/pc/usual"), TimeProvider.System).LogInformation("a line");
+        Assert.Single(disk.Directory.GetFiles("/pc/usual/logs"));
+    }
+
+    [Fact]
     public void The_log_writes_and_deletes_nothing_through_a_linked_logs_folder()
     {
         var disk = new MockFileSystem();

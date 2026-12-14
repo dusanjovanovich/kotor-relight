@@ -145,6 +145,29 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Only_a_command_that_changes_something_claims_the_data_folder()
+    {
+        // Final M5e safety L4, differential F6: a folder named by RELIGHT_HOME is created and marked as Relight's only
+        // by a command that changes something, after the yes; status, doctor, verify, about and report never do.
+        var game = FakeGame.Create(new FakeGameOptions { Kmrp = true });
+        var report = game.Files.Path.Combine(game.Root, "report.zip");
+        foreach (var args in new string[][] { [], ["status"], ["status", "--json"], ["doctor"], ["verify"], ["about"], ["report", "--output", report], ["install", "--yes"], ["uninstall", "--yes"] })
+        {
+            await CliRunner.Run(game, args);
+        }
+
+        Assert.Equal(0, game.Environment.Claims); // install was refused (KMRP), uninstall had nothing to do
+
+        var plain = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(plain, ["install", "--dry-run"])).ExitCode);
+        Assert.Equal(0, plain.Environment.Claims);
+        Assert.Equal(0, (await CliRunner.Run(plain, ["install", "--yes"])).ExitCode);
+        Assert.Equal(1, plain.Environment.Claims);
+        Assert.Equal(0, (await CliRunner.Run(plain, ["uninstall", "--yes"])).ExitCode);
+        Assert.Equal(2, plain.Environment.Claims);
+    }
+
+    [Fact]
     public async Task A_log_that_cannot_be_written_does_not_break_the_command()
     {
         var game = FakeGame.Create();

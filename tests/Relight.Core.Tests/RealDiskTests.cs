@@ -137,9 +137,15 @@ public sealed class RealDiskTests : IDisposable
         var full = Directory.CreateDirectory(Path.Combine(temp, "documents")).FullName;
         File.WriteAllText(Path.Combine(full, "letter.txt"), "someone's own file");
 
+        // Naming the folder creates and marks nothing (read-only commands stop there, final M5e safety L4); the first
+        // command that changes something claims it.
         Assert.Equal(missing, Relight.Infrastructure.SystemEnvironment.DataFolderFor(missing, home, appData));
+        Assert.False(Directory.Exists(missing));
+        Relight.Infrastructure.SystemEnvironment.Claim(missing);
         Assert.True(File.Exists(Path.Combine(missing, marker)));
         Assert.Equal(empty, Relight.Infrastructure.SystemEnvironment.DataFolderFor(empty, home, appData));
+        Assert.False(File.Exists(Path.Combine(empty, marker)));
+        Relight.Infrastructure.SystemEnvironment.Claim(empty);
         Assert.True(File.Exists(Path.Combine(empty, marker)));
         var refused = Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(full, home, appData));
         Assert.Contains("RELIGHT_HOME", refused.Message, StringComparison.Ordinal);
@@ -148,6 +154,40 @@ public sealed class RealDiskTests : IDisposable
         // Once marked, it is Relight's: its logs and records beside the marker are fine.
         File.WriteAllText(Path.Combine(empty, "relight-x.log"), "a log");
         Assert.Equal(empty, Relight.Infrastructure.SystemEnvironment.DataFolderFor(empty, home, appData));
+    }
+
+    [Fact]
+    public void A_data_folder_from_an_earlier_relight_without_a_mark_is_accepted_and_marked_when_claimed()
+    {
+        // Final M5e safety M2, differential F6: rc.5 (and first-test.ps1's Prepare with it) used RELIGHT_HOME before
+        // the mark existed. A folder holding only Relight's own layout is Relight's; refusing it locked the user out
+        // of the record that undoes that install.
+        var home = Path.Combine(temp, "someone");
+        var appData = Path.Combine(home, "AppData", "Local");
+        var earlier = Path.Combine(temp, "relight-data");
+        var id = Path.Combine(earlier, "games", "0123456789ABCDEF");
+        Directory.CreateDirectory(Path.Combine(id, "backups"));
+        File.WriteAllText(Path.Combine(id, "journal.json"), "{}");
+        File.WriteAllText(Path.Combine(id, "backups", "binkw32.dll"), "the game's own");
+        Directory.CreateDirectory(Path.Combine(earlier, "logs"));
+        File.WriteAllText(Path.Combine(earlier, "logs", "relight-20261213.log"), "a log");
+        File.WriteAllText(Path.Combine(earlier, "lock"), string.Empty);
+
+        Assert.Equal(earlier, Relight.Infrastructure.SystemEnvironment.DataFolderFor(earlier, home, appData));
+        Relight.Infrastructure.SystemEnvironment.Claim(earlier);
+        Assert.True(File.Exists(Path.Combine(earlier, Relight.Core.Changes.GameFiles.DataFolderMarker)));
+
+        // Anything that is not Relight's layout still makes it someone else's folder.
+        foreach (var foreign in new[] { Path.Combine("games", "notes.txt"), Path.Combine("games", "photos", "a.jpg"), "letter.txt", Path.Combine("logs", "diary.txt") })
+        {
+            var other = Path.Combine(temp, "other-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(other, "games", "0123456789ABCDEF"));
+            Directory.CreateDirectory(Path.Combine(other, "logs"));
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(other, foreign))!);
+            File.WriteAllText(Path.Combine(other, foreign), "someone's own");
+
+            Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(other, home, appData));
+        }
     }
 
     [Fact]

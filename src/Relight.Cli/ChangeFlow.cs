@@ -109,6 +109,8 @@ internal static class ChangeFlow
             }
         }
 
+        // Only here, after the yes, is a data folder named by RELIGHT_HOME created and marked (docs/safety.md, rule 2).
+        host.Environment.ClaimDataFolder();
         ChangeResult result;
         using (var held = host.Lock.TryAcquire(lockFolder))
         {

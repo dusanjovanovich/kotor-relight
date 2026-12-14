@@ -43,9 +43,12 @@ test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the load
 
 `status`, `doctor`, `verify` and `about` change no file, setting or registry value. Their only
 side effect is a line in Relight's own log. `report` reads the same things and writes one more
-file: the zip, where the user says or on the Desktop (rule 11).
+file: the zip, where the user says or on the Desktop (rule 11). None of them creates or marks a
+data folder named by `RELIGHT_HOME`: when that folder is not there yet, they write no log line
+either. Only a command that changes something, after the yes, creates that folder and marks it.
 
-*Enforced by:* `BehaviourTests.Commands_change_nothing_in_the_game_folder_and_write_only_their_log`
+*Enforced by:* `BehaviourTests.Commands_change_nothing_in_the_game_folder_and_write_only_their_log`,
+`Only_a_command_that_changes_something_claims_the_data_folder`
 and `EndToEndTests.No_command_changes_a_single_byte_of_the_game_or_steam_folders`.
 
 ### 3. Plan, show, confirm, apply
@@ -159,10 +162,13 @@ The data folder is `%LOCALAPPDATA%\Relight`. The environment variable `RELIGHT_H
 (the tests and `first-test.ps1` use it, and it works in the shipped exe too). Purge and tidy
 delete Relight's files and empty folders in the data folder, so it must be a folder of Relight's
 own: a drive's root or the user's home folder is refused, and so is any folder that already holds
-something and lacks Relight's mark. A missing or empty folder is used, and marked on first use
-with `relight-data-folder.txt`; purge removes the mark with the folder.
+something and lacks Relight's mark. A missing or empty folder is used, and so is one holding
+nothing but an earlier Relight's data (`games\<id>\...`, `logs` with its logs, the `lock` file:
+version 1.0.0-rc.5 and older wrote no mark). The first command that changes something marks it
+with `relight-data-folder.txt` (rule 2); purge removes the mark with the folder.
 *Enforced by:* `RealDiskTests.Relights_data_folder_is_never_a_drive_root_or_the_home_folder`,
-`Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own`;
+`Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own`,
+`A_data_folder_from_an_earlier_relight_without_a_mark_is_accepted_and_marked_when_claimed`;
 `RemovalTests.Purge_removes_the_mark_relight_left_in_a_data_folder_named_by_variable`.
 
 Relight honours one more variable of its own: `RELIGHT_STEAM_ROOT` names a Steam folder to look

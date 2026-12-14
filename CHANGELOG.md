@@ -39,9 +39,13 @@ steps; their tags are never pushed.
 - `run` fingerprints the game's exe again right before it starts the game, and starts only
   Steam's own build (exit 3 otherwise): the exe could have been swapped while a question was on
   screen or the size was being changed.
-- A folder named by `RELIGHT_HOME` must be missing, empty, or one Relight marked on its first
-  use (`relight-data-folder.txt`); a folder that holds anything else is refused, as purge and
-  tidy delete there. Purge removes the mark with the folder.
+- A folder named by `RELIGHT_HOME` must be missing, empty, one Relight marked
+  (`relight-data-folder.txt`), or one that holds nothing but an earlier Relight's data
+  (`games\<id>`, `logs`, `lock`: 1.0.0-rc.5 and older wrote no mark, and `first-test.ps1
+  -Stage Finish` must still undo their install); a folder that holds anything else is refused,
+  as purge and tidy delete there. Only a command that changes something creates and marks the
+  folder; `status`, `doctor`, `verify`, `about` and `report` create neither, and write no log
+  line while it is not there. Purge removes the mark with the folder.
 - A crash file is created new and never overwrites an earlier one written in the same second
   (the next is named `crash-<time>-2.txt`).
 - The link refusal also covers the backups folder of a game (`games\<id>\backups`), the

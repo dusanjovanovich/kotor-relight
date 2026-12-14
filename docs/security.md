@@ -67,7 +67,7 @@ goes public.
 | An edited journal | Not trusted: it must name the same game folder, only Relight's own files, SHA-256 fingerprints in the right format, plain ini keys, and registry changes for the game's exe only |
 | An edited `relight.cfg` or loader log | Read with a size limit (4096 bytes for the settings, 1 MB from each end of the log) and printable text only |
 | A junction or symbolic link planted in Relight's folders | Refused where Relight would write or delete through it; a link inside a folder Relight deletes is removed as a link, never followed |
-| A data folder pointed at the wrong place | `RELIGHT_HOME` must name an empty folder or one Relight marked as its own ([below](#environment-variables)) |
+| A data folder pointed at the wrong place | `RELIGHT_HOME` must name an empty folder, one Relight marked as its own, or one holding only an earlier Relight's data ([below](#environment-variables)) |
 | A malicious change to the repository | Every change goes through a pull request with green checks; workflow lint; the loader's fingerprint is locked; releases are drafts a person reviews ([Supply chain](#supply-chain-and-releases)) |
 | A compromised CI tool or action | Every action pinned by commit SHA, every downloaded tool checked by SHA-256, the job that can publish runs no repository code and only makes a draft |
 
@@ -143,8 +143,10 @@ Relight honours two variables of its own:
 - **`RELIGHT_HOME`** moves the data folder. Purge and tidy delete Relight's files there, so it
   must be a folder of Relight's own: a drive's root and the user's home folder are refused, and
   so is any folder that already holds something and lacks Relight's mark. A missing or empty
-  folder is used and marked on first use with `relight-data-folder.txt`; purge removes the mark
-  with the folder.
+  folder is used, and so is one holding nothing but an earlier Relight's data (`games\<id>`,
+  `logs`, `lock`). The first command that changes something marks it with
+  `relight-data-folder.txt`; read-only commands create neither the folder nor the mark. Purge
+  removes the mark with the folder.
 - **`RELIGHT_STEAM_ROOT`** names a Steam folder to look in for the game before the one the
   registry names. It is there for testing. It changes only where the game is looked for: a game
   found through it passes every check a game found through Steam passes, and nothing is written
@@ -247,7 +249,7 @@ For reviewers who want to read the real code rather than this page:
 | Journal validation | `JournalStore` in `src/Relight.Core/Changes/Journal.cs` | `ChangeTests.A_journal_that_names_anything_but_relights_own_files_is_not_believed` |
 | Link refusal (`relight` in the game folder; the data folder itself, `games`, `games\<id>`, its `backups` folder and the `logs` folder) | `AtomicFile.IsLink`, used by `InstallPlanner` and `RemovalPlanner` | `ReparsePointTests` |
 | Elevated refusal | `WindowsProcessToken` (`src/Relight.Infrastructure.Windows/WindowsAdapters.cs`), the planners, doctor's `not-elevated` check | `ElevationTests`, `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice` |
-| `RELIGHT_HOME` marker | `SystemEnvironment.DataFolderFor` (`src/Relight.Infrastructure`) | `RealDiskTests.Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own` |
+| `RELIGHT_HOME` marker | `SystemEnvironment.DataFolderFor` and `Claim` (`src/Relight.Infrastructure`), called from `ChangeFlow` | `RealDiskTests.Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own`, `A_data_folder_from_an_earlier_relight_without_a_mark_is_accepted_and_marked_when_claimed`; `BehaviourTests.Only_a_command_that_changes_something_claims_the_data_folder` |
 | Plan, yes, lock, plan again | `ChangeFlow` (`src/Relight.Cli`), `FileInstanceLock` | `BehaviourTests.Nothing_is_changed_without_a_yes` |
 | `run` checks the exe again | the `run` command in `src/Relight.Cli/Commands.cs` | `BehaviourTests.Run_looks_at_the_exe_again_just_before_it_starts_the_game` |
 | Crash file, created new | `CrashFile` (`src/Relight.Cli`) | `BehaviourTests.A_crash_file_never_overwrites_an_earlier_one_from_the_same_second` |

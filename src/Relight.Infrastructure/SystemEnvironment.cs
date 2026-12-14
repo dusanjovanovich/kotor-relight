@@ -30,10 +30,34 @@ public sealed class SystemEnvironment : IEnvironment
     /// <inheritdoc />
     public string? GetVariable(string name) => Environment.GetEnvironmentVariable(name);
 
+    /// <inheritdoc />
+    public void ClaimDataFolder()
+    {
+        if (!string.IsNullOrWhiteSpace(GetVariable(HomeVariable)))
+        {
+            Claim(DataFolder);
+        }
+    }
+
+    /// <summary>
+    /// Creates a data folder named by RELIGHT_HOME if it is not there, and marks it as Relight's (a missing, empty, or
+    /// earlier Relight's folder that <see cref="DataFolderFor"/> accepted). From then on purge may remove it.
+    /// </summary>
+    public static void Claim(string folder)
+    {
+        var marker = Path.Combine(folder, Core.Changes.GameFiles.DataFolderMarker);
+        if (!File.Exists(marker))
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(marker, "This folder is Relight's data folder, named by the variable RELIGHT_HOME. 'relight uninstall --purge' removes it.\r\n");
+        }
+    }
+
     /// <summary>
     /// The data folder for a value of RELIGHT_HOME (null or blank: the usual one under local app data). A folder named by
-    /// the variable must be missing, empty, or carry Relight's mark (<see cref="Core.Changes.GameFiles.DataFolderMarker"/>);
-    /// a missing or empty one is created and marked here, on first use.
+    /// the variable must be missing, empty, carry Relight's mark (<see cref="Core.Changes.GameFiles.DataFolderMarker"/>),
+    /// or hold nothing but Relight's own layout (an earlier Relight's folder, from before the mark: final M5e safety M2).
+    /// Nothing is created or marked here: only a command that changes something does that (<see cref="Claim"/>).
     /// </summary>
     /// <exception cref="IOException">The value names a drive's root, the user's home folder, or a folder holding something else.</exception>
     public static string DataFolderFor(string? home, string userProfile, string localAppData)
@@ -53,17 +77,40 @@ public sealed class SystemEnvironment : IEnvironment
         }
 
         var marker = Path.Combine(full, Core.Changes.GameFiles.DataFolderMarker);
-        if (!File.Exists(marker))
+        if (!File.Exists(marker) && Directory.Exists(full) && !OnlyRelightsLayout(full))
         {
-            if (Directory.Exists(full) && Directory.EnumerateFileSystemEntries(full).Any())
-            {
-                throw new IOException($"{HomeVariable} is set to {full}, a folder that holds files and is not one Relight made. Relight removes its data folder again with --purge, so it uses only an empty folder, or one it made. Point {HomeVariable} at an empty folder of its own, or remove the variable.");
-            }
-
-            Directory.CreateDirectory(full);
-            File.WriteAllText(marker, "This folder is Relight's data folder, named by the variable RELIGHT_HOME. 'relight uninstall --purge' removes it.\r\n");
+            throw new IOException($"{HomeVariable} is set to {full}, a folder that holds files and is not one Relight made. Relight removes its data folder again with --purge, so it uses only an empty folder, or one it made. Point {HomeVariable} at an empty folder of its own, or remove the variable.");
         }
 
         return full;
+    }
+
+    /// <summary>
+    /// True when a folder holds nothing but what Relight keeps in its data folder: games\&lt;16 hex digits&gt;\..., logs\
+    /// with its daily logs and crash files, and the lock file. An empty folder passes too.
+    /// </summary>
+    private static bool OnlyRelightsLayout(string folder)
+    {
+        foreach (var entry in Directory.EnumerateFileSystemEntries(folder))
+        {
+            var name = Path.GetFileName(entry);
+            var ok = name switch
+            {
+                "games" => Directory.Exists(entry) && Directory.EnumerateFileSystemEntries(entry).All(g => Directory.Exists(g) && IsGameId(Path.GetFileName(g))),
+                "logs" => Directory.Exists(entry) && Directory.EnumerateFileSystemEntries(entry).All(l => File.Exists(l) && IsLogName(Path.GetFileName(l))),
+                "lock" => File.Exists(entry),
+                _ => false,
+            };
+            if (!ok)
+            {
+                return false;
+            }
+        }
+
+        return true;
+        static bool IsGameId(string name) => name.Length == 16 && name.All(char.IsAsciiHexDigit);
+        static bool IsLogName(string name) =>
+            (name.StartsWith("relight-", StringComparison.Ordinal) && name.EndsWith(".log", StringComparison.Ordinal))
+            || (name.StartsWith("crash-", StringComparison.Ordinal) && name.EndsWith(".txt", StringComparison.Ordinal));
     }
 }

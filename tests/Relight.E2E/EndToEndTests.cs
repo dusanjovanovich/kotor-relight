@@ -86,16 +86,30 @@ public sealed class EndToEndTests : IDisposable
     public async Task No_command_changes_a_single_byte_of_the_game_or_steam_folders()
     {
         var before = TreeHash();
+        var home = Path.Combine(temp, "home");
 
-        // Each with its exit code: a crash (70) must not pass as "changed nothing". Doctor fails on the unknown exe.
-        foreach (var (args, expected) in new (string[] Args, int Exit)[] { ([], 0), (["status"], 0), (["status", "--json"], 0), (["doctor"], 1), (["doctor", "--json"], 1), (["about"], 0), (["--help"], 0), (["--version"], 0), (["status", "--game-dir", gameFolder], 0) })
+        // A data folder named by RELIGHT_HOME that is not there yet is not created by a read-only command, not even
+        // for its log (final M5e safety L4); one that is there gets the log line and nothing else, no mark.
+        foreach (var exists in new[] { false, true })
         {
-            var (exit, _, error) = await Run(args);
-            Assert.True(exit == expected, $"relight {string.Join(' ', args)}: exit {exit}, expected {expected}: {error}");
+            if (exists)
+            {
+                Directory.CreateDirectory(home);
+            }
+
+            // Each with its exit code: a crash (70) must not pass as "changed nothing". Doctor fails on the unknown exe.
+            foreach (var (args, expected) in new (string[] Args, int Exit)[] { ([], 0), (["status"], 0), (["status", "--json"], 0), (["doctor"], 1), (["doctor", "--json"], 1), (["about"], 0), (["--help"], 0), (["--version"], 0), (["status", "--game-dir", gameFolder], 0) })
+            {
+                var (exit, _, error) = await Run(args);
+                Assert.True(exit == expected, $"relight {string.Join(' ', args)}: exit {exit}, expected {expected}: {error}");
+            }
+
+            Assert.Equal(exists, Directory.Exists(home));
         }
 
         Assert.Equal(before, TreeHash());
-        Assert.NotEmpty(Directory.GetFiles(Path.Combine(temp, "home", "logs")));
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(home, "logs")));
+        Assert.Equal(["logs"], Directory.GetFileSystemEntries(home).Select(Path.GetFileName));
     }
 
     [Fact]
