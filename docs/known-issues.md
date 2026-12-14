@@ -55,7 +55,7 @@ What to do:
   `.\relight verify`. The line "Last game start" should say "Intel driver workaround in: N program(s)
   handed over terminated", with N above 0. If it says the workaround is not in, it gives the reason: go back
   with `.\relight install --graphics-fix auto` and send a report. `relight doctor`'s "Graphics card" check
-  warns while the fix is on with Intel Arc graphics, until a start shows the workaround in and a good end.
+  warns while the fix is on with Intel Arc graphics, until a start shows the workaround in and the game still running after half a minute.
 - **If the game closes a few seconds after start** with the fix on: run `.\relight report`, then
   `.\relight install --graphics-fix auto` turns the fix off again.
 - **After a crash, run `.\relight report` before starting the game again**, and send the report. Since

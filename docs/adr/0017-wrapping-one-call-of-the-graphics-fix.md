@@ -55,7 +55,7 @@ Facts about the fix (version 2.0.1, the pinned file) that a way out can rest on:
   and the counts `k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N`, written by the
   loader's thread when they change and at exit. `relight verify` shows the result in its last-start row;
   `relight doctor`'s "Graphics card" check warns while the fix is on with Intel Arc graphics until a start
-  shows the workaround in and a good end.
+  shows the workaround in and the game still running after half a minute.
 
 **Not chosen:**
 

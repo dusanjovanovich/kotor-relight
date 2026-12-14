@@ -180,7 +180,7 @@ What Relight does about it, since 1.0.0-rc.7 (built and tested on a fake game, n
 |------|--------------|
 | `relight install --graphics-fix auto` | On, except on Intel Arc graphics (an Intel adapter named Arc, or on Intel's Xe2 OpenGL driver). This is what a first install does. Relight then says so |
 | `--graphics-fix on` | Forces the fix on there too, with a warning. Since 1.0.0-rc.8 the fix then runs with Relight's workaround (next section) |
-| `relight doctor`, check "Graphics card" | Names the graphics adapters; warns when the fix is on with Intel Arc graphics. Since 1.0.0-rc.8 the warning stays until a start shows the workaround in and a good end; then the check passes |
+| `relight doctor`, check "Graphics card" | Names the graphics adapters; warns when the fix is on with Intel Arc graphics. Since 1.0.0-rc.8 the warning stays until a start shows the workaround in and the game still running after half a minute; then the check passes |
 | `relight verify` | Shows the same warning when it applies. Since 1.0.0-rc.8 its "Last game start" row also says "Intel driver workaround in: N program(s) handed over terminated", or why the workaround is not in |
 
 With the fix off the game draws with its own, plainer path: the missing lighting, fog and reflections
