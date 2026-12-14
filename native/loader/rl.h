@@ -167,6 +167,20 @@ void rl_build_cdecl_thunk(u8 *buf);
  * Finds where the program keeps its pointer to dll!name. Returns the offset of that slot from
  * the start of the image, or 0 if the program does not import it by name. */
 u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char *name);
+/* A question about memory that may not all be readable: can the page that holds this place be
+ * read? (An offset into the image for rl_find_import_checked, an address for rl_save_callers.) */
+typedef int (*rl_page_fn)(u32 at);
+/* The same search in an image of which not every page may be readable (the game's own, walked
+ * under the loader lock: H-N16). readable is asked about the page of everything that is read,
+ * before it is read, once per page; a page that cannot be read gives 0, "not found". With no
+ * question (0) it is rl_find_import. */
+u32 rl_find_import_checked(const u8 *image, u32 image_size, const char *dll, const char *name, rl_page_fn readable);
+/* The headers of the game as loaded: page = the first len bytes of the image (the loader gives
+ * one readable page). 0 when they are the known game's (five sections, one called ".bind", an
+ * image of size_of_image bytes), with the first section's place in *code_rva and *code_size,
+ * both inside the image (M6/FR INT-001); otherwise why not, and the two are left alone. Reads
+ * nothing past len, wherever the file says its section table is. */
+const char *rl_game_headers(const u8 *page, u32 len, u32 size_of_image, u32 *code_rva, u32 *code_size);
 /* The SizeOfImage a 32-bit image's own headers give, from its first len bytes; 0 if they are not
  * those of a 32-bit image (M5g: the graphics fix's size in memory, before its imports are read). */
 u32 rl_image_size(const u8 *image, u32 len);

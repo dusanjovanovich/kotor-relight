@@ -99,6 +99,13 @@ static char *WINAPI wrap_GetCommandLineA(void)
     return ((char *(WINAPI *)(void))hooks[3].real)();
 }
 
+/* For rl_find_import_checked: may this page of the game's image be read? (H-N16: the import
+ * table is walked under the loader lock, where a fault would end the game's start.) */
+static int game_page_readable(u32 offset)
+{
+    return readable(GAME_BASE + offset, 1);
+}
+
 /* Runs in DllEntry. A few pointer reads and writes; nothing that can wait. */
 int set_gate(void)
 {
@@ -112,7 +119,7 @@ int set_gate(void)
         return 0;
     }
     for (i = 0; i < 4; i++) {
-        u32 at = rl_find_import(base, GAME_SIZE_OF_IMAGE, "kernel32.dll", hooks[i].name);
+        u32 at = rl_find_import_checked(base, GAME_SIZE_OF_IMAGE, "kernel32.dll", hooks[i].name, game_page_readable);
         if (at != 0 && readable(GAME_BASE + at, 4)) {
             hooks[i].slot = (u32 *)(GAME_BASE + at);
             hooks[i].real = *hooks[i].slot;

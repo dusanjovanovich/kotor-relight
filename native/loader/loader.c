@@ -79,39 +79,27 @@ u32 read32(const u8 *p)
 
 /* The Steam build, as loaded: at 0x00400000, five sections, one of them Steam's ".bind", and an
  * image size of 0x4C3000. The installer has already checked the file's SHA-256; this is the
- * loader's own, cheaper check that it has not been put next to some other program. */
+ * loader's own, cheaper check that it has not been put next to some other program. The first
+ * page is asked about before it is read (H-N16), and rl_game_headers (imports.c) reads nothing
+ * outside it and gives a code section only when it lies inside the image (M6/FR INT-001). */
 const char *check_game(void)
 {
     const u8 *base = (const u8 *)GetModuleHandleW(0);
-    const u8 *nt, *section;
-    u32 pe, sections, optional_size, i;
-    int bind = 0;
+    const char *problem;
+    u32 rva = 0, size = 0;
 
     if ((u32)base != GAME_BASE) {
         return "not at 0x00400000";
     }
-    if (base[0] != 'M' || base[1] != 'Z') {
-        return "no MZ header";
+    if (!readable(GAME_BASE, 4096)) {
+        return "headers not readable";
     }
-    pe = read32(base + 0x3C);
-    if (pe > 0x800) {
-        return "odd PE offset";
+    problem = rl_game_headers(base, 4096, GAME_SIZE_OF_IMAGE, &rva, &size);
+    if (problem != 0) {
+        return problem;
     }
-    nt = base + pe;
-    if (read32(nt) != 0x00004550) {
-        return "no PE header";
-    }
-    sections = (u32)nt[6] | ((u32)nt[7] << 8);
-    optional_size = (u32)nt[20] | ((u32)nt[21] << 8);
-    if (sections != 5) {
-        return "not five sections";
-    }
-    if (read32(nt + 24 + 56) != GAME_SIZE_OF_IMAGE) {
-        return "unexpected image size";
-    }
-    section = nt + 24 + optional_size;
-    code_start = GAME_BASE + read32(section + 12);
-    code_end = code_start + read32(section + 8);
+    code_start = GAME_BASE + rva;
+    code_end = code_start + size;
 #ifdef RELIGHT_TEST_PIN
     /* The stand-in game keeps its pretend game code in a section of its own, not in the first. */
     scan_start = GAME_BASE + 0x1000;
@@ -120,13 +108,7 @@ const char *check_game(void)
     scan_start = code_start;
     scan_end = code_end;
 #endif
-    for (i = 0; i < sections; i++) {
-        const u8 *name = section + i * 40;
-        if (name[0] == '.' && name[1] == 'b' && name[2] == 'i' && name[3] == 'n' && name[4] == 'd' && name[5] == 0) {
-            bind = 1;
-        }
-    }
-    return bind ? 0 : "no .bind section";
+    return 0;
 }
 
 /* ------------------------------------------------------------------ step 2: the config */
