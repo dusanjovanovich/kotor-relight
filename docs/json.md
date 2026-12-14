@@ -174,6 +174,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `screen` | string or null | The screen size it was pinned to, as `"1920x1080"` |
 | `moved` | number | Controls moved to the right or down |
 | `kept` | number | Controls left where they were |
+| `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of loader 9's `hud pinned` line); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
 | `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, or `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong) |
 
 `relight.lastRun.interface` (the interface scaler, retired in 1.0.0-rc.9; read from logs of loader 7 and older):

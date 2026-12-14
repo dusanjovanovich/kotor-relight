@@ -130,9 +130,6 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// </summary>
     public HudRun? Hud { get; init; }
 
-    /// <summary>How many "hud control" lines (one per element the loader moved, capped) the log has. A method, so it is not part of status --json.</summary>
-    public int HudControlLines() => Version >= 8 ? Lines.Count(l => l.StartsWith("hud control ", StringComparison.Ordinal)) : 0;
-
     /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
     /// turns a crash into an orderly close, and nobody quits before the opening logos are over. The loader's
@@ -255,7 +252,7 @@ public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Fre
 public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Calls, uint Terminated, uint Passed, uint NoMem, uint Missing);
 
 /// <summary>
-/// The game's HUD at the last start (loader 8): pinned to the screen's edges at its original size, or why not.
+/// The game's HUD at the last start (loader 8 and later): pinned to the screen's edges at its original size, or why not.
 /// </summary>
 /// <param name="Pinned">The loader pinned it ("hud pinned ...").</param>
 /// <param name="Layout">The HUD layout that was pinned ("mipc28x6"); null when not pinned.</param>
@@ -266,6 +263,12 @@ public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Cal
 /// <param name="Problem">Why it was not pinned, in the loader's words ("off in relight.cfg" for hud off); null when pinned.</param>
 public sealed record HudRun(bool Pinned, string? Layout, string? Base, string? Screen, int Moved, int Kept, string? Problem)
 {
+    /// <summary>
+    /// Elements stretched across the wider screen (loader 9: the pinned line's "stretched=K"); 0 for a loader 8 log,
+    /// which has no such count.
+    /// </summary>
+    public int Stretched { get; init; }
+
     /// <summary>The <see cref="Problem"/> of a start whose pinning went in but that loaded no HUD before "healthy": no trouble.</summary>
     public const string NoLayoutYet = "no HUD layout seen yet";
 }

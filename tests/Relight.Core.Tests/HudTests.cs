@@ -169,10 +169,39 @@ public class HudTests
         var state = After(Start8 + Pinned + "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
 
         Assert.Equal(new HudRun(true, "mipc28x6", "800x600", "1920x1200", 9, 14, null), state.Relight.LastRun.Hud);
-        Assert.Equal(3, state.Relight.LastRun.HudControlLines());
         var check = LastRun.Check(state);
         Assert.Equal(CheckStatus.Pass, check.Status);
         Assert.Contains("; widescreen 1920x1200 in place; HUD pinned to 1920x1200 (9 element(s) moved);", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Loader_9_says_how_many_elements_it_stretched_and_verify_passes_that_on()
+    {
+        // Loader 9 (HUD rule v2): "... moved=N kept=M stretched=K", with "hud stretch" lines beside the "hud control" ones.
+        var state = After(Start8.Replace("relight-loader 8", "relight-loader 9", StringComparison.Ordinal)
+            + "applying hud\r\nlayout 0x0badf00d mipc28x6\r\nhud control 700,4 -> 1820,4\r\nhud stretch 100,540 -> 100,1140 1720x60\r\nhud stretch -4,0 -> -4,0 1928x40\r\n"
+            + "hud pinned mipc28x6 800x600 to 1920x1200: moved=75 kept=14 stretched=3\r\nhealthy\r\n\r\nexit t=95000\r\n");
+
+        Assert.Equal(new HudRun(true, "mipc28x6", "800x600", "1920x1200", 75, 14, null) { Stretched = 3 }, state.Relight.LastRun.Hud);
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("; HUD pinned to 1920x1200 (75 element(s) moved, 3 stretched);", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14", true, 0)]                 // loader 8
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=0", true, 0)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=123456789", true, 123456789)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=", false, 0)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=3 more", false, 0)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14  stretched=3", false, 0)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=1234567890", false, 0)]
+    public void The_pinned_line_is_read_with_or_without_its_stretched_count(string line, bool pinned, int stretched)
+    {
+        var hud = After(Start8 + line + "\r\nhealthy\r\n").Relight.LastRun.Hud;
+
+        Assert.Equal(pinned, hud is { Pinned: true });
+        Assert.Equal(stretched, hud?.Stretched ?? 0);
     }
 
     [Fact]
@@ -228,7 +257,6 @@ public class HudTests
         var state = After(Start8.Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal) + Pinned + "healthy\r\n");
 
         Assert.Null(state.Relight.LastRun.Hud);
-        Assert.Equal(0, state.Relight.LastRun.HudControlLines());
         Assert.DoesNotContain("HUD", LastRun.Check(state).Detail, StringComparison.Ordinal);
         Assert.Null(After(Start8 + "healthy\r\n").Relight.LastRun.Hud);   // a loader 8 log without a hud line
     }

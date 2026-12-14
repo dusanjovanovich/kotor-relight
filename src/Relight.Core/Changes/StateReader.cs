@@ -249,14 +249,15 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return run.Version >= 8 ? run with { Hud = ReadHud(lines) } : run;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^hud pinned ([!-~]{1,64}) ([0-9]{1,5})x([0-9]{1,5}) to ([0-9]{1,5})x([0-9]{1,5}): moved=([0-9]{1,9}) kept=([0-9]{1,9})$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^hud pinned ([!-~]{1,64}) ([0-9]{1,5})x([0-9]{1,5}) to ([0-9]{1,5})x([0-9]{1,5}): moved=([0-9]{1,9}) kept=([0-9]{1,9})(?: stretched=([0-9]{1,9}))?$")]
     private static partial System.Text.RegularExpressions.Regex HudPinned();
 
     /// <summary>
-    /// Loader 8's HUD lines (1.0.0-rc.9): "hud pinned LAYOUT WxH to WxH: moved=N kept=M", "hud not pinned: REASON" or
-    /// "hud skipped: REASON" (the crash guard switched the pinning off), the newest of them winning (the HUD is built
-    /// again on area changes); "hud: no HUD layout seen" (written at "healthy" when the pinning went in but no HUD had
-    /// loaded yet); "hud off in relight.cfg" when switched off.
+    /// The loader's HUD lines (loader 8 and later): "hud pinned LAYOUT WxH to WxH: moved=N kept=M" (loader 9 adds
+    /// " stretched=K"), "hud not pinned: REASON" or "hud skipped: REASON" (the crash guard switched the pinning off),
+    /// the newest of them winning (the HUD is built again on area changes); "hud: no HUD layout seen" (written at
+    /// "healthy" when the pinning went in but no HUD had loaded yet); "hud off in relight.cfg" when switched off. The
+    /// "hud control" and "hud stretch" lines (one per element, for a report's reader) are not read.
     /// </summary>
     private static HudRun? ReadHud(List<string> lines)
     {
@@ -278,7 +279,10 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             {
                 string Group(int n) => match.Groups[n].Value;
                 static string Size(string width, string height) => int.Parse(width, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture) + "x" + int.Parse(height, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                return new HudRun(true, Group(1), Size(Group(2), Group(3)), Size(Group(4), Group(5)), int.Parse(Group(6), System.Globalization.CultureInfo.InvariantCulture), int.Parse(Group(7), System.Globalization.CultureInfo.InvariantCulture), null);
+                return new HudRun(true, Group(1), Size(Group(2), Group(3)), Size(Group(4), Group(5)), int.Parse(Group(6), System.Globalization.CultureInfo.InvariantCulture), int.Parse(Group(7), System.Globalization.CultureInfo.InvariantCulture), null)
+                {
+                    Stretched = match.Groups[8].Success ? int.Parse(Group(8), System.Globalization.CultureInfo.InvariantCulture) : 0,
+                };
             }
 
             if (lines[i].StartsWith(notPinned, StringComparison.Ordinal) && lines[i].Length > notPinned.Length)

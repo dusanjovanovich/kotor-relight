@@ -517,8 +517,9 @@ public static class LastRun
     }
 
     /// <summary>
-    /// Loader 8's HUD pinning (1.0.0-rc.9): said when it was pinned; a worry when it was not although relight.cfg asks
-    /// for it (hud=1) and widescreen went in on that start. An older loader cannot pin it, so its log is not judged.
+    /// The HUD pinning (loader 8 and later): said when it was pinned, with how many elements were moved and (loader 9)
+    /// stretched; a worry when it was not although relight.cfg asks for it (hud=1) and widescreen went in on that
+    /// start. An older loader cannot pin it, so its log is not judged.
     /// </summary>
     private static void Hud(GameState state, List<string> parts, List<string> worries)
     {
@@ -530,7 +531,7 @@ public static class LastRun
 
         if (hud.Pinned)
         {
-            parts.Add($"HUD pinned to {hud.Screen} ({hud.Moved} element(s) moved)");
+            parts.Add($"HUD pinned to {hud.Screen} ({hud.Moved} element(s) moved{(hud.Stretched > 0 ? $", {hud.Stretched} stretched" : string.Empty)})");
         }
         else if (hud.Problem == HudRun.NoLayoutYet)
         {

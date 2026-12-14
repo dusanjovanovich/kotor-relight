@@ -518,7 +518,8 @@ public class BehaviourTests
             Assert.Equal(("mipc28x6", "800x600", "1920x1080"), (hud.GetProperty("layout").GetString(), hud.GetProperty("base").GetString(), hud.GetProperty("screen").GetString()));
             Assert.Equal((9, 14), (hud.GetProperty("moved").GetInt32(), hud.GetProperty("kept").GetInt32()));
             Assert.Equal(JsonValueKind.Null, hud.GetProperty("problem").ValueKind);
-            Assert.Equal(["pinned", "layout", "base", "screen", "moved", "kept", "problem"], hud.EnumerateObject().Select(p => p.Name));
+            Assert.Equal(0, hud.GetProperty("stretched").GetInt32());   // a loader 8 log has no such count
+            Assert.Equal(["pinned", "layout", "base", "screen", "moved", "kept", "problem", "stretched"], hud.EnumerateObject().Select(p => p.Name));
         }
 
         var lastRun = await Check(game, "verify", "last-run");
