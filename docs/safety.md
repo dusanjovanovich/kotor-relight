@@ -375,8 +375,9 @@ the scaler off, at once, and it stays off until `relight install`. Everything el
 start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds, and
 the game not running) is a warning the first time and a failure the second time in a row, and a guard that has switched
 Relight off is a failure with "run relight install". When `install` resets the guard it keeps the
-old log as `relight\relight.previous.log` (one generation; the loader never reads it), so the
-evidence survives the repair; `report` includes it and uninstall removes it. Limits, said
+old log as `relight\relight.previous.log`, and moves the one kept before to
+`relight\relight.previous2.log` (two generations; the loader reads neither), so the evidence
+survives the repair and the next one; `report` includes both and uninstall removes them. Limits, said
 plainly: a crash after the first half minute is not noticed by the guard, and ending the game
 from Task Manager or with Steam's Stop button in its first half minute counts as a strike. A
 start that the game's own C runtime ends after its first ten seconds (a message box such as

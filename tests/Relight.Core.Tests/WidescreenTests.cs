@@ -479,6 +479,33 @@ public class WidescreenTests
     }
 
     [Fact]
+    public void Two_resets_of_the_crash_guard_keep_both_logs_and_the_report_holds_them()
+    {
+        // M5f: the crashed start's log must survive the next reset too, so one more generation is kept.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var first = "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n\r\nexit t=3412\r\n";
+        var second = "relight-loader 6 strikes=0 ui=on\r\napplying t=29\r\nk1dc loaded\r\n";
+        game.Add("relight/relight.log", first);
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        game.Add("relight/relight.log", second);
+
+        var result = rig.Install();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal(second, game.Files.File.ReadAllText(game.InGame("relight/relight.previous.log")));
+        Assert.Equal(first, game.Files.File.ReadAllText(game.InGame("relight/relight.previous2.log")));
+        Assert.Contains(result.Done, d => d.Contains("relight.previous2.log", StringComparison.Ordinal));
+        var builder = new Relight.Core.Reports.ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System, game.Crashes, game.Profiles);
+        var entries = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []);
+        Assert.Equal(first, entries.Single(e => e.Name == "game/relight.previous2.log").Text);
+
+        rig.Uninstall();
+        Assert.False(game.Files.Directory.Exists(game.InGame("relight"))); // both kept logs go with the rest
+    }
+
+    [Fact]
     public void A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on()
     {
         var game = FakeGame.Create();

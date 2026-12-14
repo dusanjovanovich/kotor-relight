@@ -30,10 +30,17 @@ public static class GameFiles
     public const string FixLog = "logs/K1DriverCompat.log";
 
     /// <summary>
-    /// The loader's log of an earlier start, kept (one generation) when install resets the crash
-    /// guard: the evidence of what went wrong must outlive the repair. The loader never reads it.
+    /// The loader's log of an earlier start, kept when install resets the crash guard (the generation
+    /// before it goes to <see cref="PreviousLog2"/>): the evidence of what went wrong must outlive the
+    /// repair. The loader never reads it.
     /// </summary>
     public const string PreviousLog = "relight/relight.previous.log";
+
+    /// <summary>
+    /// The generation before <see cref="PreviousLog"/>: a second reset of the crash guard moves the first kept log
+    /// here, so the log of a start that crashed survives the next reset too (M5f). The loader never reads it.
+    /// </summary>
+    public const string PreviousLog2 = "relight/relight.previous2.log";
 
     /// <summary>The export by which Relight recognises its own loader.</summary>
     public const string MarkerExport = "RelightLoader";
@@ -85,6 +92,7 @@ public static class GameFiles
     [
         LoaderLog,
         PreviousLog,
+        PreviousLog2,
         FixLog,
         "K1DriverCompat.ini",
         "K1DriverCompat.toml",

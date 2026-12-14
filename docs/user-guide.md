@@ -552,8 +552,9 @@ minute), it may be the game's own "fullscreen bug", not Relight: see
 off once. After any crash, run `.\relight report` before you start the game again: the next
 start writes a new log over the one that shows what happened.
 
-When `install` resets the guard, it keeps the old log as `relight\relight.previous.log`, so the
-evidence survives the repair; `relight report` includes it. Limits: a crash after the first half
+When `install` resets the guard, it keeps the old log as `relight\relight.previous.log`, and the
+one kept at the reset before as `relight\relight.previous2.log`, so the evidence survives the
+repair; `relight report` includes both. Limits: a crash after the first half
 minute (while saving, for example) is not noticed by the guard; verify's Windows crash record
 covers that case.
 
@@ -606,10 +607,12 @@ OneDrive holds it), otherwise to the current folder. It prints where, and lists 
 | `about.txt` | Relight's version (and the source commit) and what is bundled in it |
 | `status.json`, `doctor.json`, `verify.json` | What those three commands show |
 | `game/relight.log`, `game/relight.cfg` | The loader's log of the last game start, and its settings |
-| `game/relight.previous.log` | The loader's log from before the crash guard was last reset, if there is one |
-| `game/K1DriverCompat.log` | The graphics fix's log of the last game start |
+| `game/relight.previous.log`, `game/relight.previous2.log` | The loader's logs kept at the last two resets of the crash guard, if there are any |
+| `game/swkotor.ini-sections.txt` | The `[Graphics Options]` and `[Game Options]` sections of the game's settings file, whole |
+| `game/K1DriverCompat.log` | The graphics fix's log of the last game start (the end of it, past a million characters) |
 | `relight/journal.json` | Relight's record of what it changed |
 | `windows-record.txt` | What Windows recorded about crashes of the game in the last seven days (on Windows only) |
+| `windows/AppCrash_swkotor.exe_<...>.wer.txt` | Windows' own reports of the newest five crashes of the game (`Report.wer` from `%ProgramData%\Microsoft\Windows\WER\ReportArchive`): the modules loaded and where; left out where Windows does not let a normal user read them |
 | `relight/relight-<date>.log` | Relight's own logs, the last five days |
 | `relight/crash-<date>-<time>.txt` | Relight's crash files (after an exit code 70), the newest three |
 

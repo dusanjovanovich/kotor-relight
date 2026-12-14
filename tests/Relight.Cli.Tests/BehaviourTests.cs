@@ -584,7 +584,7 @@ public class BehaviourTests
         Assert.Contains("Nothing was sent anywhere", result.Out, StringComparison.Ordinal);
         using var zip = new System.IO.Compression.ZipArchive(game.Files.File.OpenRead(target));
         var names = zip.Entries.Select(e => e.FullName).ToList();
-        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.cfg", "relight/journal.json", "windows-record.txt"], names.Where(n => !n.StartsWith("relight/relight-", StringComparison.Ordinal)));
+        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.cfg", "game/swkotor.ini-sections.txt", "relight/journal.json", "windows-record.txt"], names.Where(n => !n.StartsWith("relight/relight-", StringComparison.Ordinal)));
         foreach (var entry in zip.Entries)
         {
             await using var stream = await entry.OpenAsync(TestContext.Current.CancellationToken);

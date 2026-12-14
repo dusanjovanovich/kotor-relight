@@ -391,11 +391,75 @@ public class RemovalTests
 
         var entries = builder.Build(rig.Inspector.Inspect(null), "9.9.9", [new ReportEntry("status.json", "{ \"user\": \"Jane Doe\" }", "status")]);
 
-        Assert.Equal(["about.txt", "status.json", "game/relight.log", "game/relight.cfg", "game/K1DriverCompat.log", "relight/journal.json", "windows-record.txt", "relight/relight-20261213.log"], entries.Select(e => e.Name));
+        Assert.Equal(["about.txt", "status.json", "game/relight.log", "game/relight.cfg", "game/swkotor.ini-sections.txt", "game/K1DriverCompat.log", "relight/journal.json", "windows-record.txt", "relight/relight-20261213.log"], entries.Select(e => e.Name));
         Assert.All(entries, e => Assert.DoesNotContain("Jane", e.Text, StringComparison.Ordinal));
         Assert.Contains("Relight 9.9.9", entries[0].Text, StringComparison.Ordinal);
         Assert.Contains(game.Payload.Items.First(i => i.Id == "loader").Sha256, entries[0].Text, StringComparison.Ordinal);
         Assert.Contains("seen by <user>", entries[2].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_report_holds_the_games_graphics_and_game_options_whole_with_names_taken_out()
+    {
+        // M5f: the report held eight keys of swkotor.ini; the whole two sections that matter are wanted.
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = "Jane Doe";
+        var rig = game.Rig();
+        game.Add("swkotor.ini", "[Display Information]\r\nLastMonitor=x\r\n[Graphics Options]\r\nWidth=1920\r\nFrame Buffer=0\r\nGrass=1\r\n[Sound Options]\r\nEAX=1\r\n[Game Options]\r\nMini Map=1\r\nLast Save=C:\\Users\\Jane Doe\\saves\r\n[Keymapping]\r\nK=1\r\n");
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System, game.Crashes, game.Profiles);
+
+        var entry = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []).Single(e => e.Name == "game/swkotor.ini-sections.txt");
+
+        Assert.Equal("[Graphics Options]\r\nWidth=1920\r\nFrame Buffer=0\r\nGrass=1\r\n[Game Options]\r\nMini Map=1\r\nLast Save=C:\\Users\\<user>\\saves\r\n", entry.Text);
+    }
+
+    [Fact]
+    public void A_report_holds_windows_error_reports_of_the_game_newest_first_cut_to_size_and_skips_what_it_cannot_read()
+    {
+        // M5f: Report.wer lists the modules loaded and their bases at the crash. Readable by a normal user on most PCs;
+        // where it is not, it is simply left out.
+        var game = FakeGame.Create();
+        game.Environment.Variables["USERNAME"] = "Jane Doe";
+        var data = game.Files.Path.Combine(game.Root, "ProgramData");
+        game.Environment.Variables["ProgramData"] = data;
+        var archive = game.Files.Path.Combine(data, "Microsoft", "Windows", "WER", "ReportArchive");
+        void Wer(string folder, string text, DateTime when)
+        {
+            var dir = game.Files.Path.Combine(archive, folder);
+            game.Files.Directory.CreateDirectory(dir);
+            game.Files.File.WriteAllBytes(game.Files.Path.Combine(dir, "Report.wer"), [.. System.Text.Encoding.Unicode.GetPreamble(), .. System.Text.Encoding.Unicode.GetBytes(text)]);
+            game.Files.Directory.SetLastWriteTimeUtc(dir, when);
+        }
+
+        var now = DateTime.UtcNow;
+        for (var i = 0; i < 7; i++)
+        {
+            Wer($"AppCrash_swkotor.exe_{i:x8}_cab_{i}", $"Version=1\r\nEventType=APPCRASH\r\nLoadedModule[0]=C:\\Users\\Jane Doe\\Games\\swkotor.exe\r\nNumber={i}\r\n", now.AddHours(-i));
+        }
+
+        Wer("AppCrash_notepad.exe_0000_cab_1", "notepad\r\n", now);
+        Wer("AppCrash_swkotor.exe_big_cab_9", new string('x', 600_000), now.AddDays(-30));
+        var rig = game.Rig();
+        var builder = new ReportBuilder(game.Files, game.Environment, game.Payload, rig.Journals, rig.Reader, TimeProvider.System, game.Crashes, game.Profiles);
+
+        var wer = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []).Where(e => e.Name.StartsWith("windows/", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal([.. Enumerable.Range(0, 5).Select(i => $"windows/AppCrash_swkotor.exe_{i:x8}_cab_{i}.wer.txt")], wer.Select(e => e.Name));
+        Assert.Equal("Version=1\r\nEventType=APPCRASH\r\nLoadedModule[0]=C:\\Users\\<user>\\Games\\swkotor.exe\r\nNumber=0\r\n", wer[0].Text);
+
+        // Too big, or closed to this user: cut, or left out without a word.
+        foreach (var folder in game.Files.Directory.EnumerateDirectories(archive).Where(f => !f.Contains("big", StringComparison.Ordinal) && !f.EndsWith("_cab_0", StringComparison.Ordinal)))
+        {
+            game.Files.Directory.Delete(folder, recursive: true);
+        }
+
+        game.Files.GetFile(game.Files.Path.Combine(archive, "AppCrash_swkotor.exe_00000000_cab_0", "Report.wer")).AllowedFileShare = FileShare.None;
+        var left = builder.Build(rig.Inspector.Inspect(null), "9.9.9", []).Where(e => e.Name.StartsWith("windows/", StringComparison.Ordinal)).ToList();
+        var big = Assert.Single(left);
+        Assert.Equal("windows/AppCrash_swkotor.exe_big_cab_9.wer.txt", big.Name);
+        Assert.True(big.Text.Length <= 256 * 1024 + 64);
+        game.Environment.Variables["ProgramData"] = game.Files.Path.Combine(game.Root, "Nowhere");
+        Assert.DoesNotContain(builder.Build(rig.Inspector.Inspect(null), "9.9.9", []), e => e.Name.StartsWith("windows/", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -27,6 +27,11 @@ steps; their tags are never pushed.
 - `verify` checks the last start against Windows' crash record: a crash of the game between the
   log's start and its `exit` (loader 6 writes the times) makes "Last game start" say "The last
   start crashed", though the log ends in an ordinary close.
+- `report` holds the whole `[Graphics Options]` and `[Game Options]` sections of `swkotor.ini`
+  (it had eight keys), Windows' own reports of the newest five crashes of the game (`Report.wer`
+  from the WER report archive, cut to 256 KB each, left out where a normal user may not read
+  them), and one more generation of the loader's log: a second reset of the crash guard moves
+  `relight.previous.log` to `relight.previous2.log`, so the crashed start's log survives it.
 - `verify` words a crash in a module Windows could not name ("unknown" in its record) as such,
   with the address, instead of "a file that is neither Relight's nor the game's".
 

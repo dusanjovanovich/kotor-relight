@@ -255,7 +255,8 @@ normal close.
 
 **After a crash, run `relight report` before starting the game again.** The next start writes a
 new log over the old one, and the old one is the record of what happened. (`relight install`
-keeps one earlier log as `relight.previous.log`; a plain game start does not.)
+keeps the earlier logs as `relight.previous.log` and `relight.previous2.log`; a plain game start
+does not.)
 
 ### Windows may refuse the unsigned loader
 

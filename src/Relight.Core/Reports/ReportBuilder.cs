@@ -156,7 +156,9 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
         {
             Add(entries, redactor, "game/relight.log", reader.InGame(game, GameFiles.LoaderLog), "the loader's log of the last game start");
             Add(entries, redactor, "game/relight.previous.log", reader.InGame(game, GameFiles.PreviousLog), "the loader's log of the start before the crash guard was last reset");
+            Add(entries, redactor, "game/relight.previous2.log", reader.InGame(game, GameFiles.PreviousLog2), "the loader's log kept at the reset of the crash guard before that");
             Add(entries, redactor, "game/relight.cfg", reader.InGame(game, GameFiles.Config), "the loader's settings");
+            AddSettings(entries, redactor, files.Path.Combine(game, profiles.Profile.IniName));
             Add(entries, redactor, "game/K1DriverCompat.log", reader.InGame(game, GameFiles.FixLog), "the graphics fix's log of the last game start");
             var folder = journals.FolderFor(game);
             Add(entries, redactor, "relight/journal.json", files.Path.Combine(folder, "journal.json"), "Relight's record of what it changed");
@@ -180,6 +182,8 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
             entries.Add(new ReportEntry("windows-record.txt", redactor.Clean(text.ToString()), "what Windows itself recorded about crashes of the game"));
         }
 
+        AddWindowsReports(entries, redactor);
+
         var logs = files.Path.Combine(environment.DataFolder, "logs");
         if (files.Directory.Exists(logs))
         {
@@ -196,6 +200,117 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
         }
 
         return entries;
+    }
+
+    /// <summary>The sections of the game's settings file that hold no personal data and say most about a start.</summary>
+    private static readonly string[] SettingsSections = ["Graphics Options", "Game Options"];
+
+    /// <summary>How much of one Windows error report is taken (characters); real ones are some tens of kilobytes.</summary>
+    private const int MaxWerChars = 256 * 1024;
+
+    /// <summary>
+    /// The [Graphics Options] and [Game Options] sections of swkotor.ini, whole, with the file's own line ends (M5f:
+    /// eight keys were too few to compare a start with another). Still through the redactor.
+    /// </summary>
+    private void AddSettings(List<ReportEntry> entries, Redactor redactor, string path)
+    {
+        var name = $"game/{profiles.Profile.IniName}-sections.txt";
+        const string what = "the game's [Graphics Options] and [Game Options], whole";
+        try
+        {
+            if (!files.File.Exists(path))
+            {
+                return;
+            }
+
+            using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[(int)Math.Min(stream.Length, 256 * 1024)];
+            var text = Encoding.Latin1.GetString(buffer, 0, stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false));
+            var kept = new StringBuilder();
+            var keep = false;
+            foreach (var line in text.Split('\n'))
+            {
+                var bare = line.Trim();
+                if (bare.StartsWith('[') && bare.EndsWith(']'))
+                {
+                    keep = SettingsSections.Contains(bare[1..^1].Trim(), StringComparer.OrdinalIgnoreCase);
+                }
+
+                if (keep && line.Length > 0)
+                {
+                    kept.Append(line).Append('\n');
+                }
+            }
+
+            entries.Add(new ReportEntry(name, redactor.Clean(kept.Length > 0 ? kept.ToString() : "(neither section is in the file)\n"), what));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            entries.Add(new ReportEntry(name + ".unreadable.txt", redactor.Clean(e.Message), what + " (could not be read)"));
+        }
+    }
+
+    /// <summary>
+    /// Windows' own reports of the game's newest crashes (%ProgramData%\Microsoft\Windows\WER\ReportArchive\
+    /// AppCrash_swkotor.exe_*\Report.wer): the modules loaded at the crash and where. The newest five, each cut to
+    /// size, through the redactor. Where the folder or a file is closed to this user, it is left out without a word.
+    /// </summary>
+    private void AddWindowsReports(List<ReportEntry> entries, Redactor redactor)
+    {
+        if (environment.GetVariable("ProgramData") is not { Length: > 0 } programData)
+        {
+            return;
+        }
+
+        try
+        {
+            var archive = files.Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive");
+            if (!files.Directory.Exists(archive))
+            {
+                return;
+            }
+
+            var folders = files.Directory.EnumerateDirectories(archive, "AppCrash_" + profiles.Profile.ExeName + "_*")
+                .OrderByDescending(files.Directory.GetLastWriteTimeUtc)
+                .Take(5)
+                .ToList();
+            foreach (var folder in folders)
+            {
+                var text = ReadHead(files.Path.Combine(folder, "Report.wer"), MaxWerChars);
+                if (text is not null)
+                {
+                    entries.Add(new ReportEntry($"windows/{files.Path.GetFileName(folder)}.wer.txt", redactor.Clean(text), "Windows' own report of a crash of the game: the modules loaded and where"));
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+        }
+    }
+
+    /// <summary>The start of a text file (UTF-16 or UTF-8, by its mark), at most this many characters; null when it cannot be read.</summary>
+    private string? ReadHead(string path, int maxChars)
+    {
+        try
+        {
+            if (!files.File.Exists(path))
+            {
+                return null;
+            }
+
+            using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[(int)Math.Min(stream.Length, 2L * maxChars + 4)];
+            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            using var reader = new StreamReader(new MemoryStream(buffer, 0, read), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var text = reader.ReadToEnd();
+            return text.Length > maxChars || read < stream.Length
+                ? text[..Math.Min(text.Length, maxChars)] + "\n[the end was cut: this file is long]\n"
+                : text;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private void Add(List<ReportEntry> entries, Redactor redactor, string name, string path, string what)
