@@ -69,5 +69,5 @@ public sealed class SimulatedGameLauncher : IGameLauncher
 public sealed class SimulatedProcessToken : IProcessToken
 {
     /// <inheritdoc />
-    public bool IsElevated => false;
+    public TokenElevation Elevation => TokenElevation.Unknown;
 }

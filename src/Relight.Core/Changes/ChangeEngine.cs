@@ -260,8 +260,13 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         // record never stays without the backups it relies on (H-C6). Leftover backups without a record
         // harm nothing; the next install replaces them and purge removes them. Saves stay.
         journals.Delete(journal.GamePath);
-        AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, GameFiles.Proxy));
-        AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, profiles.Profile.IniName));
+        if (!AtomicFile.IsLink(files, journals.BackupsFolder(journal.GamePath)))
+        {
+            // Never through a junction: what it points to is not Relight's (the planners refuse one; audit M1).
+            AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, GameFiles.Proxy));
+            AtomicFile.Delete(files, journals.BackupPath(journal.GamePath, profiles.Profile.IniName));
+        }
+
         Checkpoint?.Invoke("removed");
         return new ChangeResult(ChangeOutcome.Done, done, []);
     }
@@ -291,13 +296,13 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             {
                 foreach (var entry in files.Directory.EnumerateFileSystemEntries(folder).ToList())
                 {
-                    if (string.Equals(entry, backups, StringComparison.OrdinalIgnoreCase)
+                    if ((string.Equals(entry, backups, StringComparison.OrdinalIgnoreCase) && !AtomicFile.IsLink(files, backups))
                         || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(SetAsidePattern, files.Path.GetFileName(entry)))
                     {
                         continue; // the backups below; a record set aside is never deleted (rule 4a, H-C21)
                     }
 
-                    DeleteEntry(entry);
+                    DeleteEntry(entry); // a linked backups folder goes as a link, never looked into (audit M1)
                 }
 
                 if (files.Directory.Exists(backups))
@@ -359,7 +364,11 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             }
 
             var logs = files.Path.Combine(dataFolder, "logs");
-            if (files.Directory.Exists(logs))
+            if (AtomicFile.IsLink(files, logs))
+            {
+                AtomicFile.DeleteFolder(files, logs); // the link itself, never what it points to (audit M1)
+            }
+            else if (files.Directory.Exists(logs))
             {
                 foreach (var log in files.Directory.EnumerateFiles(logs, "relight-*.log").Concat(files.Directory.EnumerateFiles(logs, "crash-*.txt")).ToList())
                 {
@@ -549,9 +558,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     private void RemoveUnfinishedCopies(string gamePath)
     {
         var backups = journals.BackupsFolder(gamePath);
-        if (!files.Directory.Exists(backups))
+        if (!files.Directory.Exists(backups) || AtomicFile.IsLink(files, backups))
         {
-            return;
+            return; // a junction is not Relight's: never looked into (audit M1)
         }
 
         foreach (var left in files.Directory.EnumerateDirectories(backups, SavesCopies.UnfinishedPattern).ToList())

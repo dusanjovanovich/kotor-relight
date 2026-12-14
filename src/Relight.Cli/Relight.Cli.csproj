@@ -9,6 +9,15 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>../../assets/relight.ico</ApplicationIcon>
     <AssemblyTitle>Relight - fixes for Star Wars: KOTOR on modern PCs</AssemblyTitle>
+    <!-- The release exe is one file (eng/pack.ps1). The single-file analyzer is on in every build, so the
+         package it needs (the SDK's ILLink tasks) is in the lock file for a build and a publish alike, and
+         the release restore can be held to the lock file (M5e audit L1). -->
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+  <!-- Set only by eng/pack.ps1: not on the command line, where it would reach the libraries too and change
+       what they need from their lock files. -->
+  <PropertyGroup Condition="'$(RelightSingleFile)' == 'true'">
+    <PublishSingleFile>true</PublishSingleFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Relight.Core/Relight.Core.csproj" />

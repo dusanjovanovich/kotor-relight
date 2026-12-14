@@ -51,6 +51,16 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         !Enabled ? "switched off (enabled is not 1)"
         : $"graphics fix {(GraphicsFix ? "on" : "off")}, crash fixes {(CrashFixes ? "on" : "off")}, widescreen {Wide?.ToString() ?? "off"}, interface {(InterfaceScale == 0 ? "original size" : "x" + InterfaceScale.ToString(CultureInfo.InvariantCulture))}{SaveFix switch { 1 => ", save fix ON", 2 => ", save fix observing", _ => string.Empty }}";
 
+    /// <summary>
+    /// A line of the file as the user is shown it: printable ASCII only (anything else, an escape character
+    /// say, becomes '?'), at most 40 characters (M5e audit L3).
+    /// </summary>
+    private static string Shown(string line)
+    {
+        var printable = new string([.. line.Select(c => c is >= ' ' and <= '~' ? c : '?')]);
+        return printable.Length > 40 ? printable[..40] + "..." : printable;
+    }
+
     /// <summary>Reads the file's text the way the loader does: line by line, the last value of a key wins.</summary>
     public static LoaderConfig Parse(string text)
     {
@@ -88,7 +98,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
                 // The loader ignores a line without '='; so does this.
                 if (!Switches.Contains(line, StringComparer.Ordinal) && !Numbers.Contains(line, StringComparer.Ordinal))
                 {
-                    unknown.Add(line.Length > 40 ? line[..40] + "..." : line);
+                    unknown.Add(Shown(line));
                 }
 
                 continue;
@@ -107,7 +117,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             }
             else
             {
-                unknown.Add(line.Length > 40 ? line[..40] + "..." : line);
+                unknown.Add(Shown(line));
             }
         }
 

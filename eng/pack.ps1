@@ -37,18 +37,24 @@ StopIfFailed
 
 Step 'publish' {
     Remove-Item -Recurse -Force $Output -ErrorAction SilentlyContinue
+    # Restored in locked mode first, for this runtime: every package is held to the content hash in the
+    # committed lock files, the SDK's ILLink tasks included (the CLI project names them in every build;
+    # M5e audit L1). The publish then restores nothing. The .NET runtime and apphost packs are SDK
+    # downloads that NuGet does not record in lock files; their version is the SDK's own (global.json),
+    # and the licence step below reads them from the restore data.
     $locks = @{}
     Get-ChildItem src -Recurse -Filter packages.lock.json | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } | ForEach-Object { $locks[$_.FullName] = [IO.File]::ReadAllBytes($_.FullName) }
-    dotnet publish src/Relight.Cli -c Release -r $Runtime --self-contained true `
-        -p:PublishSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=false `
+    dotnet restore src/Relight.Cli --locked-mode -p:RuntimeIdentifier=$Runtime -p:SelfContained=true -p:RelightSingleFile=true --nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw "The locked restore failed ($LASTEXITCODE): a package differs from the lock files. Run dotnet restore Relight.slnx and review the lock-file diff." }
+    dotnet publish src/Relight.Cli -c Release -r $Runtime --self-contained true --no-restore `
+        -p:RelightSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=false `
         -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -p:ContinuousIntegrationBuild=true `
-        -p:RestoreLockedMode=false -o $stage --nologo -v q
+        -o $stage --nologo -v q
     $code = $LASTEXITCODE
-    # A single-file publish needs one package more than a build (the SDK's own ILLink tasks, same
-    # version as the SDK), so that one restore is not held to the lock files, and it rewrites
-    # them. They are put back exactly as they were: the committed lock files describe a build.
-    foreach ($entry in $locks.GetEnumerator()) { [IO.File]::WriteAllBytes($entry.Key, $entry.Value) }
-    # And the restore data back to the build's, so the next format or build sees all references.
+    foreach ($entry in $locks.GetEnumerator()) {
+        if (-not [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($entry.Key), $entry.Value)) { throw "The release build changed $($entry.Key): a locked restore must not." }
+    }
+    # The restore data back to the build's, so the next format or build sees all references.
     dotnet restore Relight.slnx -v q --nologo | Out-Null
     if ($code -ne 0) { throw "dotnet publish failed ($code)." }
     $global:LASTEXITCODE = 0

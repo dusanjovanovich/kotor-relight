@@ -44,6 +44,44 @@ steps; their tags are never pushed.
   tidy delete there. Purge removes the mark with the folder.
 - A crash file is created new and never overwrites an earlier one written in the same second
   (the next is named `crash-<time>-2.txt`).
+- The link refusal also covers the backups folder of a game (`games\<id>\backups`) and the
+  logs folder in Relight's data. Purge, uninstall, the clean-up of a cut-short saves copy and the
+  tidy of old logs never delete anything through such a link; purge and the tidy remove the link
+  itself, and the log writes nothing through one. Before, `uninstall --purge` with a junction
+  `backups -> D:\Backups` deleted everything in `D:\Backups` but folders named `saves-*`.
+- Lines of `relight.cfg` that the loader does not know are shown with every character outside
+  printable ASCII replaced by `?`: an escape sequence in the file no longer reaches the terminal.
+- A record set aside by `--forget-record` never replaces an earlier one set aside in the same
+  second (or in the hour that repeats when the clocks go back): the next is named
+  `journal.set-aside-<time>-2.json`.
+- When taking the names out of a text for a report or a crash file takes too long (more than
+  five seconds for one name), the text is left out with a note instead of ending the report with
+  exit code 70.
+- `run` without `--resolution` warns, with advice, when Relight runs as administrator: a copy of
+  the game started directly would run as administrator too. Starting the game changes nothing,
+  so it is not refused.
+- The refusal of an elevated run applies only to a run elevated with UAC on (a full token,
+  `TokenElevationTypeFull`). With UAC off, every program an administrator starts counts as
+  elevated, and `install`, `uninstall` and `restore` refused with advice that could not be
+  followed; such a run now counts as a normal one. When the token cannot be read, nothing is
+  refused, as before.
+- `first-test.ps1` empties an earlier work folder without following a junction or symbolic link
+  inside it (Windows PowerShell 5.1's `Remove-Item -Recurse` deleted what a junction points to);
+  a link is removed as a link, and a work folder that is itself a link is refused.
+- The signing switch `RELIGHT_SIGN_COMMAND` is now a JSON array (the signing program, then its
+  arguments), started as a program with those arguments; it is never evaluated as PowerShell
+  (before, `eng/sign.ps1` ran it through `Invoke-Expression` inside the attested build). Nothing
+  is signed in version 1, so no release changes.
+- CI keeps the zips it packs as an artifact only for pushes to main, never for a pull request.
+- A tracked pre-push guard for contributors' clones, `eng/hooks/pre-push`, turned on with
+  `pwsh eng/install-hooks.ps1`: it refuses a push that would send a path on the internal list, an
+  author, committer or tagger address that is not a GitHub noreply one, or a tag other than a
+  release tag `vX.Y.Z`.
+- `eng/pack.ps1` restores the release build in locked mode for `win-x64` and then publishes
+  without a restore: every package in the exe, the SDK's ILLink tasks included, is held to the
+  content hash in the committed lock files (before, the publish restored with the lock off). The
+  .NET runtime pack is an SDK download that lock files cannot record; it stays tied to the SDK
+  version in `global.json`.
 
 ### Fixed
 

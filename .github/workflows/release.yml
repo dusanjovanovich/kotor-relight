@@ -53,6 +53,9 @@ jobs:
       DRY_RUN_INPUT: ${{ inputs.dry-run }}
       TAG: ${{ github.ref_name }}
     steps:
+      # Audit mode for now: nothing has run yet, so the endpoints this build needs are not known.
+      # After the first green run, switch this build job to `egress-policy: block` with an
+      # `allowed-endpoints:` list taken from that run's Harden-Runner report (M5e audit L8).
       - name: Harden the runner (audit only)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:

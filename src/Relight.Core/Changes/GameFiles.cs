@@ -53,6 +53,9 @@ public static class GameFiles
     /// <summary>The refusal of an elevated run.</summary>
     public const string ElevatedRefusal = "Relight is running as administrator (an elevated terminal), and changes nothing that way. " + ElevatedAdvice;
 
+    /// <summary>What `run` without a new size says when elevated: starting the game changes nothing, so it is not refused (M5e audit L6).</summary>
+    public const string ElevatedRunWarning = "Relight is running as administrator, so a game it starts directly runs as administrator too. Close this terminal and start the game from Steam or from a normal, not-as-administrator terminal.";
+
     /// <summary>The compatibility flag that stops Windows from scaling the game a second time.</summary>
     public const string DpiToken = "HIGHDPIAWARE";
 

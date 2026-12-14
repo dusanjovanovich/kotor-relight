@@ -60,7 +60,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
         var before = game.Snapshot();
-        game.Token.IsElevated = true;
+        game.Token.Elevation = Relight.Core.Ports.TokenElevation.Full;
 
         var result = await CliRunner.Run(game, args);
 
@@ -1096,6 +1096,23 @@ public class BehaviourTests
         Assert.Null(started.SteamAppId);
         Assert.Equal(game.GameFolder, started.GamePath);
         Assert.Equal($"Started {game.GameFolder.Replace(game.Root, "{PC}", StringComparison.Ordinal).Replace('\\', '/')}/swkotor.exe.\nNot waiting. Run 'relight verify' after you have closed the game.\n", result.Out); // without --resolution, no word about the size
+    }
+
+    [Fact]
+    public async Task Run_without_a_size_warns_with_advice_when_elevated_and_still_starts_the_game()
+    {
+        // M5e audit L6: starting the game changes nothing, so it is not refused; but a copy started directly runs elevated too.
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--game-dir", game.GameFolder])).ExitCode);
+        game.Token.Elevation = Relight.Core.Ports.TokenElevation.Full;
+
+        var result = await CliRunner.Run(game, ["run", "--no-wait", "--game-dir", game.GameFolder]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(game.Launcher.Started);
+        Assert.Contains("running as administrator", result.Error, StringComparison.Ordinal);
+        Assert.Contains("not-as-administrator terminal", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("administrator", result.Out, StringComparison.Ordinal);
     }
 
     [Fact]

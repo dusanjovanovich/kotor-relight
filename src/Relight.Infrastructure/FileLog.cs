@@ -42,6 +42,11 @@ public sealed class FileLog(IFileSystem files, IEnvironment environment, TimePro
             var folder = files.Path.Combine(environment.DataFolder, "logs");
             lock (gate)
             {
+                if (files.Directory.Exists(folder) && files.File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint))
+                {
+                    return; // a junction: Relight writes and deletes only in folders of its own (audit M1)
+                }
+
                 files.Directory.CreateDirectory(folder);
                 if (!tidied)
                 {

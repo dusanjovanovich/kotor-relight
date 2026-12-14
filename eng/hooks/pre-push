@@ -1,0 +1,116 @@
+#!/bin/sh
+# Relight's pre-push guard (M5e audit M4). Installed by eng/install-hooks.ps1 (git config
+# core.hooksPath eng/hooks). Git runs it before every push, with the remote's name and URL as
+# arguments and one line per ref on standard input:
+#   <local ref> <local object> <remote ref> <remote object>
+# It refuses the whole push when anything it would send:
+#   - holds a path on the internal list in any commit: the paths in eng/internal-paths.txt (as in the
+#     working tree and in the commit pushed) plus a minimum list kept here, so a shortened list file
+#     cannot let internal notes through;
+#   - has an author, committer or tagger address that is not a GitHub noreply one;
+#   - is a tag other than a release tag vX.Y.Z (X from 1; no suffix such as -rc.1).
+# Deleting a remote ref sends nothing and passes (the rulesets on GitHub guard main and the tags).
+# A ref whose remote object is not here (not fetched yet) is refused: fetch first.
+# Plain POSIX sh and git only, so it runs in Git for Windows' sh as well.
+set -u
+
+zero=0000000000000000000000000000000000000000
+remote="${1:-origin}"
+noreply='@users\.noreply\.github\.com$'
+release_tag='^v[1-9][0-9]*\.[0-9]+\.[0-9]+$'
+top="$(git rev-parse --show-toplevel)" || exit 1
+work="$(mktemp -d "${TMPDIR:-/tmp}/relight-pre-push.XXXXXX")" || exit 1
+trap 'rm -rf "$work"' EXIT HUP INT TERM
+failed=0
+
+say() { printf 'pre-push: %s\n' "$*" >&2; }
+refuse() { say "REFUSED: $*"; failed=1; }
+
+# The minimum internal list; eng/internal-paths.txt may add to it, never take from it.
+cat > "$work/patterns" <<'LIST'
+internal/**
+plans/**
+.claude/**
+**/AGENTS.md
+**/CLAUDE.md
+eng/hooks-test.ps1
+LIST
+
+# One list file's patterns: comments and blank lines dropped.
+patterns_of() { sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' | grep -v '^$' || true; }
+
+if [ -f "$top/eng/internal-paths.txt" ]; then
+    patterns_of < "$top/eng/internal-paths.txt" >> "$work/patterns"
+fi
+
+sort -u "$work/patterns" > "$work/specs.base"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -n "${local_sha:-}" ] || continue
+    if [ "$local_sha" = "$zero" ]; then
+        continue # a delete: nothing is sent
+    fi
+
+    case "$remote_ref" in
+        refs/tags/*)
+            tag="${remote_ref#refs/tags/}"
+            if ! printf '%s\n' "$tag" | grep -Eq "$release_tag"; then
+                refuse "tag $tag is not a release tag vX.Y.Z (no -rc, no v0): local tags stay local"
+            fi
+            if [ "$(git cat-file -t "$local_sha")" = tag ]; then
+                tagger="$(git for-each-ref --format='%(taggeremail)' "$local_ref" | tr -d '<>')"
+                [ -n "$tagger" ] || tagger="$(git cat-file -p "$local_sha" | sed -n 's/^tagger .*<\(.*\)>.*/\1/p' | head -1)"
+                if [ -n "$tagger" ] && ! printf '%s\n' "$tagger" | grep -Eq "$noreply"; then
+                    refuse "tag $tag: tagger address $tagger is not a GitHub noreply one"
+                fi
+            fi
+            ;;
+        refs/heads/*) ;;
+        *) refuse "$remote_ref: only branches and release tags are pushed" ;;
+    esac
+
+    # The commits this ref sends: new to the remote's ref, or (a new ref) on no ref of that remote.
+    if [ "$remote_sha" = "$zero" ]; then
+        range="$local_sha --not --remotes=$remote"
+    elif git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+        range="$remote_sha..$local_sha"
+    else
+        refuse "$remote_ref: the remote has $remote_sha, which is not here. Fetch first (git fetch $remote), then push again."
+        continue
+    fi
+    # shellcheck disable=SC2086 # $range is two or four words on purpose
+    if ! git rev-list $range > "$work/commits" 2>/dev/null; then
+        refuse "$remote_ref: cannot list the commits to push"
+        continue
+    fi
+
+    # shellcheck disable=SC2086
+    git log --format='%ae%n%ce' $range | sort -u | grep . > "$work/addresses" || true
+    while IFS= read -r address; do
+        if ! printf '%s\n' "$address" | grep -Eq "$noreply"; then
+            refuse "$remote_ref: a commit has the address $address, which is not a GitHub noreply one (git config user.email <id>+<login>@users.noreply.github.com)"
+        fi
+    done < "$work/addresses"
+
+    while IFS= read -r commit; do
+        # The internal list as the commit itself has it counts too.
+        { cat "$work/specs.base"; git show "$commit:eng/internal-paths.txt" 2>/dev/null | patterns_of; } | sort -u > "$work/specs"
+        rm -f "$work/index"
+        if ! GIT_INDEX_FILE="$work/index" git read-tree "$commit" 2>/dev/null; then
+            refuse "cannot read commit $commit"
+            continue
+        fi
+        set --
+        while IFS= read -r pattern; do set -- "$@" ":(glob)$pattern"; done < "$work/specs"
+        hits="$(GIT_INDEX_FILE="$work/index" git ls-files -- "$@" | head -5)"
+        if [ -n "$hits" ]; then
+            refuse "$remote_ref: commit $(printf '%.12s' "$commit") holds internal paths: $(printf '%s' "$hits" | tr '\n' ' ')"
+        fi
+    done < "$work/commits"
+done
+
+if [ "$failed" -ne 0 ]; then
+    say "nothing was pushed. Remove what is named above (eng/clean-history.ps1 for old commits), then push again."
+    exit 1
+fi
+exit 0

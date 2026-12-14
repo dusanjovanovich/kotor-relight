@@ -369,6 +369,11 @@ public static partial class RelightApp
                 }
             }
 
+            if (asked is null && state.Elevated)
+            {
+                await host.Error.WriteLineAsync(GameFiles.ElevatedRunWarning); // said, not refused: nothing is changed (M5e audit L6)
+            }
+
             if (host.Processes.IsRunning(FlawlessWidescreenCheck.ProcessName))
             {
                 await host.Error.WriteLineAsync(FlawlessWidescreenCheck.Warning); // H-K3: said, not refused

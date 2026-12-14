@@ -39,10 +39,10 @@ public sealed class FakeProcesses : IProcessInspector
     public bool IsRunning(string processName) => Running.Contains(processName);
 }
 
-/// <summary>Relight's own process rights, as the test says: not elevated unless told.</summary>
+/// <summary>Relight's own process rights, as the test says: a token without elevation (UAC on, not elevated) unless told.</summary>
 public sealed class FakeProcessToken : IProcessToken
 {
-    public bool IsElevated { get; set; }
+    public TokenElevation Elevation { get; set; } = TokenElevation.Limited;
 }
 
 /// <summary>An environment with only the variables the test sets.</summary>

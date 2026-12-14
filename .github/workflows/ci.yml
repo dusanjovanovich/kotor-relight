@@ -83,7 +83,10 @@ jobs:
       # are not attested and are deleted after two weeks.
       - name: Pack
         run: ./eng/pack.ps1
+      # Only from a push to main (M5e audit L7): a pull request's zips, a fork's included, never sit
+      # among the repository's own artifacts where someone could take them for Relight's.
       - name: Keep the zips
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zips-not-a-release

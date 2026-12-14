@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using Microsoft.Extensions.Logging;
 using Relight.Core.Changes;
 using Relight.TestKit;
 
@@ -86,5 +87,96 @@ public class ReparsePointTests
         Assert.Contains(removal.Refusals, r => r.Contains("junction or link", StringComparison.Ordinal));
         Assert.Null(install.Journal);
         Assert.Null(removal.Journal);
+    }
+    [Theory]
+    [InlineData("backups")]
+    [InlineData("logs")]
+    public void Install_and_removal_refuse_when_relights_backups_or_logs_folder_is_a_link(string which)
+    {
+        // M5e audit M1: a junction where the backups or the logs should be would send purge's deletes to its target.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var folder = which == "backups" ? game.Rig().Journals.BackupsFolder(game.GameFolder) : game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        game.Files.Directory.CreateDirectory(folder);
+        var faults = new Faults();
+        faults.Links.Add(folder);
+        var rig = game.Rig(faults);
+        var state = rig.Inspector.Inspect(null);
+
+        var install = rig.Planner.Plan(state, new InstallOptions(), "t");
+        var removal = rig.Removal.Plan(state, new RemovalOptions(false), "t");
+
+        Assert.Contains(install.Refusals, r => r.Contains("junction or link", StringComparison.Ordinal) && r.Contains(folder, StringComparison.Ordinal));
+        Assert.Contains(removal.Refusals, r => r.Contains("junction or link", StringComparison.Ordinal) && r.Contains(folder, StringComparison.Ordinal));
+        Assert.Null(install.Journal);
+        Assert.Null(removal.Journal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Purge_removes_a_linked_backups_folder_as_a_link_and_deletes_nothing_through_it(bool deleteSavesBackup)
+    {
+        var game = FakeGame.Create();
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Install().Outcome);
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Uninstall().Outcome);
+        var backups = game.Rig().Journals.BackupsFolder(game.GameFolder);
+        game.Files.AddFile(game.Files.Path.Combine(backups, "holiday.jpg"), new MockFileData("the user's own file on D:"));
+        var faults = new Faults();
+        faults.Links.Add(backups);
+
+        game.Rig(faults).Engine.Purge(game.GameFolder, deleteSavesBackup);
+
+        Assert.Empty(faults.ThroughLinks);
+        Assert.Contains(faults.Seen, s => s.Contains("delete link " + backups, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Removal_and_an_interrupted_install_delete_nothing_through_a_linked_backups_folder()
+    {
+        var game = FakeGame.Create();
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Install().Outcome);
+        var backups = game.Rig().Journals.BackupsFolder(game.GameFolder);
+        game.Files.Directory.CreateDirectory(game.Files.Path.Combine(backups, ChangeEngine.UnfinishedPrefix + "20261213-120000"));
+        var faults = new Faults();
+        faults.Links.Add(backups);
+        var rig = game.Rig(faults);
+
+        rig.Engine.Remove(rig.Journals.Read(game.GameFolder)!, false);
+        rig.Engine.Install(game.Rig().Planner.Plan(game.Rig().Inspector.Inspect(null), new InstallOptions(), "t"));
+
+        Assert.DoesNotContain(faults.ThroughLinks, s => s.Contains("delete", StringComparison.Ordinal));
+        Assert.True(game.Files.Directory.Exists(backups));
+    }
+
+    [Fact]
+    public void Tidying_the_data_folder_removes_a_linked_logs_folder_as_a_link_only()
+    {
+        var disk = new MockFileSystem();
+        var logs = "/pc/data/logs";
+        disk.AddFile(logs + "/relight-20261213.log", new MockFileData("a log of the target folder's own"));
+        var faults = new Faults();
+        faults.Links.Add(logs);
+
+        ChangeEngine.TidyDataFolder(new FaultyFileSystem(disk, faults), "/pc/data", removeDataFolder: false);
+
+        Assert.Empty(faults.ThroughLinks);
+        Assert.Contains(faults.Seen, s => s.Contains("delete link " + logs, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_log_writes_and_deletes_nothing_through_a_linked_logs_folder()
+    {
+        var disk = new MockFileSystem();
+        var logs = "/pc/data/logs";
+        disk.AddFile(logs + "/relight-20200101.log", new MockFileData("an old log in the target folder") { LastWriteTime = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero) });
+        var faults = new Faults();
+        faults.Links.Add(logs);
+        var log = new Relight.Infrastructure.FileLog(new FaultyFileSystem(disk, faults), new FakeEnvironment("/pc/data"), TimeProvider.System);
+
+        log.LogInformation("a line");
+
+        Assert.Empty(faults.ThroughLinks);
+        Assert.True(disk.File.Exists(logs + "/relight-20200101.log"));
     }
 }

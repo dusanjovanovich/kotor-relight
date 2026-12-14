@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Abstractions;
 using System.Text;
 using System.Text.Json;
@@ -114,6 +115,15 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
 
     /// <summary>The folder that holds a game's backups: the file backups and the copies of the saves (<see cref="SavesCopies"/>).</summary>
     public string BackupsFolder(string gamePath) => files.Path.Combine(FolderFor(gamePath), "backups");
+
+    /// <summary>The folder of the tool's own daily logs and crash files.</summary>
+    public string LogsFolder => files.Path.Combine(environment.DataFolder, "logs");
+
+    /// <summary>
+    /// The folders in Relight's data that its commands delete in for one game: its folder, the backups and the logs.
+    /// Each must be a real folder, not a junction or link (M5e A3, audit M1).
+    /// </summary>
+    public IEnumerable<string> DeletedIn(string gamePath) => [FolderFor(gamePath), BackupsFolder(gamePath), LogsFolder];
 
     /// <summary>Where a backup for a game lives.</summary>
     public string BackupPath(string gamePath, string name) => files.Path.Combine(BackupsFolder(gamePath), name);
@@ -257,8 +267,15 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             return null;
         }
 
+        // Never over an earlier record set aside (rule 4a: one is never deleted), not even one of the same second
+        // or of the hour that repeats when the clocks go back: the next free name gets -2, -3, ... (M5e audit L4).
         var aside = files.Path.Combine(FolderFor(gamePath), $"journal.set-aside-{stamp}.json");
-        files.File.Move(path, aside, overwrite: true);
+        for (var n = 2; files.File.Exists(aside); n++)
+        {
+            aside = files.Path.Combine(FolderFor(gamePath), string.Create(CultureInfo.InvariantCulture, $"journal.set-aside-{stamp}-{n}.json"));
+        }
+
+        files.File.Move(path, aside, overwrite: false);
         return aside;
     }
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 using Relight.Core.Ports;
@@ -49,24 +50,63 @@ public sealed class WindowsRegistryStore : IRegistryStore
     }
 }
 
-/// <summary>Relight's own process: is it elevated? Read from the process token (TokenElevation) by .NET.</summary>
-public sealed class WindowsProcessToken : IProcessToken
+/// <summary>
+/// Relight's own process: its token's elevation type (TokenElevationType), read with GetTokenInformation. Only
+/// "Full" (UAC on, elevated) is refused in Core; with UAC off an administrator's token is "Default" (M5e audit M5).
+/// </summary>
+public sealed partial class WindowsProcessToken : IProcessToken
 {
+    private const uint TokenQuery = 0x0008;
+    private const int TokenElevationTypeClass = 18; // TOKEN_INFORMATION_CLASS.TokenElevationType
+
     /// <inheritdoc />
-    public bool IsElevated
+    public TokenElevation Elevation
     {
         get
         {
             try
             {
-                return Environment.IsPrivilegedProcess;
+                if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out var token))
+                {
+                    return TokenElevation.Unknown; // the token cannot be read: nothing to refuse on
+                }
+
+                try
+                {
+                    return GetTokenInformation(token, TokenElevationTypeClass, out var type, sizeof(int), out _) && type is >= 1 and <= 3
+                        ? (TokenElevation)type
+                        : TokenElevation.Unknown;
+                }
+                finally
+                {
+                    CloseHandle(token);
+                }
             }
-            catch (Exception e) when (e is UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException or MarshalDirectiveException)
             {
-                return false; // the token cannot be read: nothing to refuse on
+                return TokenElevation.Unknown;
             }
         }
     }
+
+    [LibraryImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial IntPtr GetCurrentProcess();
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetTokenInformation(IntPtr tokenHandle, int tokenInformationClass, out int tokenInformation, int tokenInformationLength, out int returnLength);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(IntPtr handle);
 }
 
 /// <summary>The real process list.</summary>

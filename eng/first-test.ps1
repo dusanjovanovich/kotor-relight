@@ -182,6 +182,34 @@ function Set-WorkFolderMarker {
     Set-Content -LiteralPath ([IO.Path]::Combine($Folder, $markerName)) -Value 'Made by Relight''s first-test.ps1. The script empties this folder when it is run again.'
 }
 
+# Deletes the work folder without ever following a junction or symbolic link inside it: Windows PowerShell 5.1's
+# Remove-Item -Recurse empties a junction's target. A link is removed as a link; a work folder that is itself a
+# link is refused (M5e audit L2).
+function Remove-WorkFolder {
+    param([string]$Path)
+    $top = Get-Item -LiteralPath $Path -Force
+    if ($top.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "The work folder $Path is itself a junction or link. Delete that link yourself (that removes only the link, not what it points to), or give another folder with -Work."
+    }
+    Remove-TreeWithoutLinks $top
+}
+
+function Remove-TreeWithoutLinks {
+    param([IO.DirectoryInfo]$Folder)
+    foreach ($entry in $Folder.GetFileSystemInfos()) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            if ($entry -is [IO.DirectoryInfo]) { [IO.Directory]::Delete($entry.FullName, $false) } else { [IO.File]::Delete($entry.FullName) }
+        } elseif ($entry -is [IO.DirectoryInfo]) {
+            Remove-TreeWithoutLinks $entry
+        } else {
+            if ($entry.Attributes -band [IO.FileAttributes]::ReadOnly) { $entry.Attributes = [IO.FileAttributes]::Normal }
+            $entry.Delete()
+        }
+    }
+    if ($Folder.Attributes -band [IO.FileAttributes]::ReadOnly) { $Folder.Attributes = [IO.FileAttributes]::Directory }
+    $Folder.Delete()
+}
+
 # What is wrong with the copy after install, from its differences with how it started. Empty when
 # install changed exactly what it says: binkw32.dll replaced by the loader, the game's own library
 # kept as relight_bink.dll, Relight's three files in relight\, and perhaps settings in swkotor.ini.
@@ -264,7 +292,7 @@ if ($Stage -eq 'Prepare') {
     if ($kind -eq 'ours') {
         $answer = Read-Host "The folder $Work holds an earlier first test. Everything in it will be replaced. Type yes to go on"
         if ($answer -ne 'yes') { Say 'Stopped. Nothing was changed.'; return }
-        Remove-Item -LiteralPath $Work -Recurse -Force
+        Remove-WorkFolder $Work
     } else {
         $answer = Read-Host 'Copy the game there now? Your Steam install is only read. Type yes to go on'
         if ($answer -ne 'yes') { Say 'Stopped. Nothing was changed.'; return }
