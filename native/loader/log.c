@@ -11,6 +11,7 @@
  * (finding H-N7: cap the writer, never the reader). */
 #define LOG_BUDGET (512u * 1024u)
 static u32 log_length;
+static int log_failed;
 
 void log_text(const char *text)
 {
@@ -22,8 +23,19 @@ void log_text(const char *text)
     while (text[len] != 0) {
         len++;
     }
-    WriteFile(log_file, text, len, &done, 0);
+    done = 0;
+    if (!WriteFile(log_file, text, len, &done, 0) || done != len) {
+        log_failed = 1;     /* a full disk, a handle gone bad: see log_broken */
+    }
     log_length += len;
+}
+
+/* Has any line not reached the file? The loader asks once, after the log's first line and before
+ * it changes anything: a log that cannot be written leaves the next start's crash guard blind,
+ * so then nothing is applied, as when the log could not be created (formal C review, M6). */
+int log_broken(void)
+{
+    return log_failed;
 }
 
 int log_has_room(void)
@@ -48,6 +60,9 @@ void log_hex(u32 value, int nibbles)
     static const char table[] = "0123456789ABCDEF";
     char out[9];
     int i;
+    if (nibbles > 8) {
+        nibbles = 8;        /* the buffer holds eight digits; every caller asks for two or eight */
+    }
     for (i = 0; i < nibbles; i++) {
         out[i] = table[(value >> ((nibbles - 1 - i) * 4)) & 15];
     }

@@ -97,10 +97,12 @@ static u32 hud_ticks;
 void say_applying_hud(void)
 {
     if (!hud_said && rl_ui_hud_touched()) {
-        hud_said = 1;
+        /* Marked as said only once the whole line is written: if this thread is stopped in the
+         * middle (the game is ending), DllEntry writes the line again, on a line of its own. */
         log_text("applying hud t=");
         log_number(since_loaded());
         log_text("\r\n");
+        hud_said = 1;
     }
 }
 

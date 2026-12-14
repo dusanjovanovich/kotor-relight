@@ -280,6 +280,77 @@ For reviewers who want to read the real code rather than this page:
 | Crash guard (a start that died switches Relight off) | `rl_guard` in `native/loader/guard.c` | `test_guard*` in `native/tests/host_tests.c`, `native/fuzz/fuzz_guard.c` |
 | The loader imports only what was written | `eng/native.ps1` (inspection of the built DLL) | the same step, in every `verify` |
 
+## Reviews before 1.0.0, and what they found
+
+Before 1.0.0 the whole repository was reviewed once more, with extra depth on what had changed since
+1.0.0-rc.6. **These were reviews directed by the maintainer and carried out with AI coding tools; they
+are not an independent, third-party audit.** No finding was rated high or critical. Everything found
+is listed here with what became of it; the items that stay open are in
+[known issues](known-issues.md#known-limits-of-100).
+
+| Review | Scope and method |
+|---|---|
+| C review of the loader, by hand | Every function of `native/loader` read whole against the Trail of Bits `c-review` bug-class catalogue; each byte table and generated stub disassembled and compared with its comment; suspected bugs confirmed with libFuzzer and AddressSanitizer on the build machine |
+| C review of the loader, formal | The Trail of Bits `c-review` workflow (version 2.0.4): the code cut into units by a parser, four reviewers, a sweep over the bug classes nobody had reported and an audit of shared state. Its coverage check accepted 340 of 352 ledger entries, so the tool marks its own coverage as unverified |
+| Security review of the changes | Everything changed since 1.0.0-rc.6, read for what a hostile or damaged file, log, Windows event or crash report could make the tool or the loader do |
+| Tests and build files | Every test read for assertions that prove nothing and for behaviour without a test; the project and packaging files for build mistakes |
+| Whole-repository review | Bugs, dead code and contradictions between code and documentation |
+| Against the real game | The bytes Relight expects at each of its 33 places in the game compared with the unwrapped game in memory (all 33 equal); the import reader run on the real game image and the real graphics fix; the 85 exports of the game's video library against the list the proxy is built from |
+| Fuzzing | The settings reader, the game-settings reader, the import reader and the crash guard's log reader (the last against an independent second implementation), forty seconds each in the gate |
+
+### In the loader
+
+| Finding | Severity | Outcome in 1.0.0 |
+|---|---|---|
+| The HUD pinning wrote the panel's size after calling the game's own function for each control, without checking again that the panel's memory could still be written | Low | Fixed: it looks again; a test reproduces the case |
+| The HUD pinning called, for each control, a function address it had saved before the game's code ran | Low | Fixed: the address is read and checked again before each call |
+| A layout name shorter than sixteen characters at the very end of readable memory was not read (the HUD then stayed unpinned) | Low | Fixed |
+| When the game's function misbehaved part-way, controls already moved were left outside their panel | Low | Fixed: the panel still gets the screen's size; the pinning stops for that run |
+| The crash guard could not notice a game that died right after its HUD was first changed, because that usually happens after the first half minute | Low (safety) | Fixed: the loader notes the change and, five seconds later, that the game is still running; without the second note the next start leaves the HUD unpinned ([safety](safety.md)) |
+| A log that could not be written (a full disk) left the next start's crash guard blind while changes still went in | Low | Fixed: when the log's first line cannot be written, nothing is applied |
+| A previous log that existed but could not be opened or read was taken for "no log", which forgets earlier failed starts | Low | Fixed: that start applies nothing and says why |
+| The graphics fix's file was fingerprinted without a size limit (the byte count would wrap past 4 GiB, and reading would hold the game's start) | Low | Fixed: a file over 64 MiB is refused |
+| Handler slots handed to the patch builder were left uninitialised for groups that do not use them | Info | Fixed: zeroed |
+| The hexadecimal writer trusted its caller's digit count | Info | Fixed: bounded |
+| The call helpers did not clear the processor's direction flag after calling the game's function; the note ring between the game's thread and the loader's relied on the compiler keeping an order; the start gate's time could be moved by a later call | Low | Fixed (three older deferred items) |
+| The fingerprint check holds the graphics fix's file open, but Windows loads it by path, so the folder could be swapped in between | Info | Not fixable from inside the loader; needs write access to the game folder, which already allows replacing the loader itself. Documented |
+| The log is created through a name that follows links; the proxy forwards the video library's functions by module name | Info | The same precondition (write access to the game folder). Documented |
+| Code is patched in place, which is only safe while the game is held at the start gate; when the gate is missed some patches still go in | Low | Open, as designed: widescreen is refused on a missed gate; the crash guards and the save fix check the code first. A known limit |
+| Page protection of an import slot is changed for an instant without execute rights; a failed restore is not checked | Low | Open: a known limit |
+| The single-thread guard of the interface hooks is a check and a set, not one atomic step | Low | Open: the game calls these hooks from one thread |
+| The experimental save fix frees a buffer on the strength of address checks and third-party notes | Low (it is opt-in and marked experimental) | Open: the reason it is experimental and off by default |
+| The game's own section headers are trusted for the bounds of its code | Low | Open: the executable is checked by size and timestamp first; a hostile executable is out of scope |
+
+### In the tool
+
+| Finding | Severity | Outcome in 1.0.0 |
+|---|---|---|
+| `run` printed the module name from Windows' crash record as terminal markup: a name with a square bracket made Relight itself fail, and markup in it was obeyed | Medium | Fixed: printed as text |
+| Text from Windows' Application event log (module, offset, exception code) reached the terminal and the report with control characters intact | Low | Fixed: reduced to printable characters, 64 at most, where the event is read |
+| `report` took Windows Error Reporting folders by name only, followed links, and mixed the user's store with the machine-wide one, which other accounts can write to | Low | Fixed: links are not followed; a report must be version 1 and name the game's exe; the user's own store comes first |
+| A crash report in UTF-16 without a byte-order mark was read as UTF-8, so the user and PC names in it were not replaced | Low | Fixed: recognised; a text that still holds zero characters is left out |
+| The pattern that removes other accounts' folder names from a report had no time limit and slowed down by the square of a run of separators | Low | Fixed: linear, with the same time limit as the other patterns; past it the text is left out |
+| `doctor` called a PC good on which every changing command refuses (the game in two Steam libraries); advice for an unreadable install record named commands that refuse too | Low (misleading) | Fixed |
+| `restore` without an install record said it had put the settings file back, and had not | Low (misleading) | Fixed: refused, with the reason |
+| `uninstall` wrote the settings file before putting the game's video library back, against its own plan and safety rule 4 | Low | Fixed: the library first, and the step is shown in the plan |
+
+### In the tests and scripts
+
+- The Windows-only scenario script (`eng/loader-run.ps1`) had two mistakes that would have stopped its first
+  run; both are fixed, and a new gate step checks the shape of every scenario on any machine.
+- Test logs are now built in the loader's real order and wording, and one test holds every line the tool
+  looks for against the loader's source.
+- The end-to-end suite grew from 15 to 101 tests of the real program; it found the last three "in the tool"
+  rows above.
+
+### What these reviews did not cover
+
+- Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) have not run
+  anywhere yet; the loader itself has run in the real game on one PC ([testing](testing.md)).
+- Graphics drivers other than the one PC's, and the save fix in the real game.
+- The third-party graphics fix's own code: it is loaded by fingerprint, not reviewed
+  ([out of scope](#out-of-scope)).
+
 ## Supply chain and releases
 
 - **Pinned everything.** Every GitHub Action is pinned to a commit SHA, with

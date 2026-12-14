@@ -2,7 +2,8 @@
 
 How Relight protects your PC, its threat model, where the guards are in the code and how to check
 a download: [docs/security.md](docs/security.md). The full safety rules and the tests behind
-them: [docs/safety.md](docs/safety.md).
+them: [docs/safety.md](docs/safety.md). The reviews made before 1.0.0, each finding and what became of
+it: [docs/security.md](docs/security.md#reviews-before-100-and-what-they-found).
 
 ## Scope
 

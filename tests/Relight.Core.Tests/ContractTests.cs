@@ -106,7 +106,7 @@ public class ContractTests
         var generator = new MadeUpConfigs(0x52454C4947485431UL);
         var lines = new List<string>();
         int past = 0, marked = 0;
-        var counts = new int[9];
+        var counts = new int[10];
         for (var i = 0; i < 10000; i++)
         {
             var bytes = generator.Next();
@@ -123,6 +123,7 @@ public class ContractTests
             counts[6] += read.Rows ? 1 : 0;
             counts[7] += read.SaveFix == 1 ? 1 : 0;
             counts[8] += read.SaveFix == 2 ? 1 : 0;
+            counts[9] += read.Hud ? 1 : 0;
         }
 
         var artifacts = Path.Combine(RepoPaths.Root, "artifacts", "contract");
@@ -133,7 +134,7 @@ public class ContractTests
 
         // Enough files of every kind, or agreeing on them proves little (the same floors as the C side).
         Assert.True(past >= 500 && marked >= 500, $"past 4096: {past}, with a mark: {marked}");
-        Assert.True(counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500, string.Join(' ', counts));
+        Assert.True(counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500 && counts[9] >= 1000, string.Join(' ', counts));
         Assert.True(counts[3] >= 200 && counts[4] >= 50 && counts[5] >= 20 && counts[6] >= 20, string.Join(' ', counts));
         if (digest != expected)
         {
@@ -146,12 +147,12 @@ public class ContractTests
     /// <summary>The generator of test_cfg_digest (host_tests.c), pick for pick: SplitMix64, then "% n".</summary>
     private sealed class MadeUpConfigs(ulong seed)
     {
-        private static readonly string[] Keys = ["enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix"];
+        private static readonly string[] Keys = ["enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix", "hud"];
         private static readonly string[] Near = ["Enabled", "enabledx", "xenabled", " enabled", "k1dc ", "ui2", "widt", "heightt", "savefix\t", "uiFonts", "MEMFIX", ""];
         private static readonly string[] Values = ["0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", ""];
         private static readonly string[] BeforeEquals = [" ", "\t"];
         private static readonly string[] Trailing = [" ", "\t", "\r"];
-        private static readonly string[][] Good = [["1", "1", "1"], ["1", "1", "1"], ["1", "1", "1"], ["1920", "1920", "3840"], ["1080", "1200", "2160"], ["2", "2", "4"], ["1", "1", "1"], ["1", "1", "1"], ["1", "2", "2"]];
+        private static readonly string[][] Good = [["1", "1", "1"], ["1", "1", "1"], ["1", "1", "1"], ["1920", "1920", "3840"], ["1080", "1200", "2160"], ["2", "2", "4"], ["1", "1", "1"], ["1", "1", "1"], ["1", "2", "2"], ["1", "1", "0"]];
         private static readonly string[] Junk = ["=", "#", ";", "x", "1", "", "", "\u00EF\u00BB\u00BF", " ", "\t", "\r", "enabled"];
         private ulong state = seed;
         private readonly List<byte> output = [];
@@ -183,14 +184,14 @@ public class ContractTests
                 var kind = Pick(10);
                 if (kind < 6)
                 {
-                    var key = 9;
+                    var key = 10;   // 10: no key of ours
                     if (Pick(4) == 0)
                     {
                         Emit(Near[Pick(12)]);
                     }
                     else
                     {
-                        key = Pick(9);
+                        key = Pick(10);
                         Emit(Keys[key]);
                     }
 
@@ -213,7 +214,7 @@ public class ContractTests
                             output.Add((byte)('0' + Pick(10)));
                         }
                     }
-                    else if (how == 1 || key == 9)
+                    else if (how == 1 || key == 10)
                     {
                         Emit(Values[Pick(16)]);
                     }

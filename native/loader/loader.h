@@ -27,6 +27,7 @@
 #define GATE_GRACE_MS 250       /* how long after the code is unwrapped the gate may still be reached */
 #define GATE_HOLD_MS 3000       /* the longest the game's thread is ever held */
 #define HEALTHY_MS 30000        /* still running after this: the start counts as good */
+#define K1DC_MAX_BYTES (64u * 1024u * 1024u)   /* the graphics fix is never this large */
 #define TICK_MS 250             /* how often the loader's thread looks whether the HUD has been changed */
 #define HUD_HELD_MS 5000        /* the game still running this long after the HUD's first change: "hud held" */
 
@@ -88,6 +89,7 @@ const char *check_game(void);      /* 0 when this is the game we know; otherwise
 
 /* ---- log.c */
 void log_text(const char *text);
+int log_broken(void);        /* a write to the log failed */
 int log_has_room(void);            /* may a line that repeats still be written? (the log's size budget) */
 void log_number(u32 value);
 void log_hex(u32 value, int nibbles);

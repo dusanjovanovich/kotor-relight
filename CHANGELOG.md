@@ -125,7 +125,25 @@ For those who followed the candidates. The loader's log is now version 9.
 - `eng/loader-run.ps1`: an apostrophe in a scenario's name had joined two scenarios into one, and the HUD
   scenario contradicted the loader. The suite has 41 scenarios. A new step of `eng/check.ps1`, `eng scripts`
   (`eng/scripts-check.ps1`), checks the shape of every scenario on any machine.
-- Small hardening changes in the loader, and fixes from the final audit of the tool and the documentation.
+- From the reviews made before 1.0.0 ([security](docs/security.md#reviews-before-100-and-what-they-found) lists
+  every finding). In the loader: the HUD pinning looks again at the panel and at each control's function after
+  the game's own code has run, reads a short layout name at the end of readable memory, and leaves no control
+  outside its panel when it has to stop part-way; nothing is applied when the log cannot be written, or when
+  the previous start's log exists but cannot be read; a graphics-fix file over 64 MiB is refused.
+- `relight run` prints the place of a crash as text: a module name with a square bracket made Relight itself
+  fail. Text from Windows' event log is reduced to printable characters everywhere.
+- `relight report` takes only Windows' own crash reports of the game (version 1, naming the game's exe, the
+  user's own store first, no links followed), reads a UTF-16 report without a byte-order mark, and its name
+  removal can no longer take long on unusual text.
+- `relight verify` and `relight status` no longer blame the last start for settings made after it ("not
+  started since the settings changed"), say when the crash guard has switched the HUD pinning off, and read a
+  loader version of more than one digit.
+- `relight doctor` reports a game found in two Steam libraries, and its advice for an install record that
+  cannot be read names a command that works. `relight restore` without a record is refused with the reason.
+  `relight uninstall` puts the game's video library back first, as its plan says. An old Steam folder at the
+  default place no longer makes the game look installed twice.
+- `relight run` tells an early end from a failed start, a start the crash guard skipped, and Steam handing the
+  start on. A lifetime is cut to tenths of a second, never rounded up.
 
 ## Development history (local candidates, never published)
 

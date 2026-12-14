@@ -170,6 +170,15 @@ static int fits(int l, int t, int w, int h)
     return l >= 0 && t >= 0 && w >= 0 && h >= 0 && l <= 640 && t <= 480 && w <= 640 && h <= 480 && l + w <= 640 && t + h <= 480;
 }
 
+/* The game's own function ran for earlier controls since this control was first looked at, and it
+ * may have changed anything: is the control's set-rectangle function still the one that was
+ * checked and saved then? If not, the control is left alone (formal C review, M6; H-N17). */
+static int same_function(u32 control, u32 saved)
+{
+    u32 table = get32(control);
+    return in_image(table) && !in_code(table) && rl_ui_readable(table, 8) && get32(table + 4) == saved;
+}
+
 /* ------------------------------------------------------------------ the HUD (M5h) */
 
 /* A HUD control's numbers must be small enough that moving them cannot overflow. */
@@ -302,7 +311,7 @@ static void pin_hud(u32 panel)
     for (i = 0; i < found; i++) {
         u32 control = controls[i];
         int now[4], k;
-        if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel) {
+        if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel || !same_function(control, functions[i])) {
             continue;
         }
         for (k = 0; k < 4; k++) {
@@ -461,7 +470,7 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
         int bigger[4], k;
         /* Earlier calls ran the game's code: look again before using this one, and check its
          * numbers again before multiplying them (finding H-N8). */
-        if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel) {
+        if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel || !same_function(control, functions[i])) {
             continue;
         }
         for (k = 0; k < 4; k++) {

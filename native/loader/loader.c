@@ -62,6 +62,7 @@ volatile u32 gate_reached_at;
 int guard_skip;
 u32 guard_strikes;
 int guard_ui_off;
+static u32 guard_unreadable;    /* the previous log exists but could not be read: Windows' error (top bit: while reading) */
 static u32 loaded_at;      /* GetTickCount when Windows loaded this DLL: the log's times count from here */
 
 u32 since_loaded(void)
@@ -167,6 +168,7 @@ static void load_graphics_fix(void)
     u8 digest[32];
     HANDLE file, module;
     DWORD got;
+    u32 total = 0;
 
     if (path == 0) {
         log_text("k1dc refused: path too long\r\n");
@@ -194,6 +196,15 @@ static void load_graphics_fix(void)
         }
         if (got == 0) {
             break;
+        }
+        /* The real file is well under a megabyte. A huge one is not it, would hold the game's
+         * start for as long as it takes to read, and past 4 GiB the fingerprint's own byte count
+         * would wrap (formal C review, M6). */
+        total += got;
+        if (total > K1DC_MAX_BYTES) {
+            CloseHandle(file);
+            log_text("k1dc refused: file too large\r\n");
+            return;
         }
         rl_sha256_update(&sha, read_buffer, got);
     }
@@ -227,8 +238,16 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
     u32 carried = 0, pieces = 0;
     *strikes = 0;
     guard_ui_off = 0;
+    guard_unreadable = 0;
     if (file == INVALID_HANDLE_VALUE) {
-        return 0;
+        DWORD error = GetLastError();
+        if (error == 2 || error == 3) {
+            return 0;       /* no log (file or folder not found): the first start, or after 'relight install' */
+        }
+        /* There is a log and it cannot be opened: what the last start left is unknown. Not knowing
+         * is not "all was well": this one start applies nothing (formal C review, M6). */
+        guard_unreadable = error;
+        return 1;
     }
     /* The whole log, in pieces cut at line ends: it can be long, and the lines that matter
      * ("healthy", "exit") are near its end. */
@@ -236,7 +255,12 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
     for (;;) {
         DWORD got = 0;
         u32 have, whole;
-        if (!ReadFile(file, read_buffer + carried, sizeof read_buffer - carried, &got, 0) || got == 0) {
+        if (!ReadFile(file, read_buffer + carried, sizeof read_buffer - carried, &got, 0)) {
+            guard_unreadable = GetLastError() | 0x80000000u;   /* never 0: a failed read counts as unreadable too */
+            CloseHandle(file);
+            return 1;
+        }
+        if (got == 0) {
             break;
         }
         have = carried + got;
@@ -288,9 +312,19 @@ static DWORD WINAPI loader_thread(void *unused)
     log_number(strikes);
     log_text(guard_ui_off ? " ui=off\r\n" : " ui=on\r\n");
 
+    if (log_broken()) {
+        /* The first line did not reach the file: as with no log at all, nothing is done. */
+        release_gate();
+        return 0;
+    }
+
     wide_wanted = config.width != 0;
     problem = check_game();
-    if (skip) {
+    if (skip && guard_unreadable != 0) {
+        log_text("stopped: the last start's log could not be read (error ");
+        log_number(guard_unreadable & 0x7FFFFFFFu);
+        log_text("); nothing is applied this time\r\n");
+    } else if (skip) {
         log_text(strikes >= 2
             ? "stopped: two starts in a row did not finish; switched off until 'relight install' is run\r\n"
             : "stopped: the last start did not finish; nothing is applied this time\r\n");
@@ -405,9 +439,13 @@ static DWORD WINAPI loader_thread(void *unused)
             log_text(")\r\n");
         } else {
             struct rl_values values;
+            u32 slot;
             values.width = config.width;
             values.height = config.height;
             values.scale = 0;
+            for (slot = 0; slot < RL_HANDLER_COUNT; slot++) {
+                values.handlers[slot] = 0;      /* this group calls nothing of ours; never left as the stack had it */
+            }
             if (apply_group(&rl_wide, &values)) {
                 log_text("wide applied ");
                 log_size(config.width, config.height);

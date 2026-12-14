@@ -52,7 +52,8 @@ The profile cannot be changed at run time. Tests swap in a profile through
 
 1. `--game-dir`: must contain `swkotor.exe`.
 2. Steam roots: the variable `RELIGHT_STEAM_ROOT` (development), the registry value
-   `HKCU\Software\Valve\Steam\SteamPath`, then `%ProgramFiles(x86)%\Steam`.
+   `HKCU\Software\Valve\Steam\SteamPath`; `%ProgramFiles(x86)%\Steam` only when the registry names no
+   folder that exists (an old Steam folder left there must not make the game look installed twice).
 3. For each root, the libraries listed in `steamapps/libraryfolders.vdf`.
 4. In each library, `steamapps/appmanifest_32370.acf` gives the folder name (`installdir`).
 
@@ -352,9 +353,14 @@ parses. If it cannot be created, the loader releases the gate and applies nothin
 ```
 relight-loader 9 strikes=N ui=on|off    (ui=off: the crash guard keeps the HUD pinning off; the word is the scaler's)
 stopped: <why>                          (then nothing else but "done"; among the reasons:
-                                         "relight\relight.cfg is missing", "... cannot be read (error N)")
+                                         "relight\relight.cfg is missing", "... cannot be read (error N)",
+                                         and since version 9 "the last start's log could not be read (error N);
+                                         nothing is applied this time": a previous log that exists but cannot be
+                                         opened or read is not taken for a good start)
 applying t=N                            (before the graphics fix: from here on a crash is a strike; N = ms since load)
-k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg
+k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg   (refused: path too long, file missing or unreadable,
+                                         read error, fingerprint mismatch, Windows could not load it, and since
+                                         version 9 "file too large": more than 64 MiB is never the fix)
   k1dc nul guard in | k1dc nul guard not in: <why>   (after "k1dc loaded" only; since version 7. <why> is one of
                                          "the fix's image cannot be read", "the fix does not import
                                          GetProcAddress by name", "its GetProcAddress slot is empty",

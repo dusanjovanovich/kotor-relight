@@ -25,6 +25,12 @@ Readers of `guard/`: `native/tests/host_tests.c` (`test_guard_contract`, through
 (through `LoaderRun.DiedAfterApplying` and install's crash-guard reset, which check `died=`). The fuzz
 target `fuzz_guard` starts from these cases too.
 
+Cases 26 to 36 pin the HUD pinning's rules of loader 9 (`applying hud t=N`, `hud held`: a log with the first
+and without the second after it switches the HUD pinning off, `ui_off=1`, whatever else it says; loader 8's
+bare `applying hud` does not). Cases 37 to 40 pin how a line is read: a word counts only as a whole line,
+from its first character to a carriage return or the line's end; the tool reads the lines the same way.
+`cfg` cases 30 to 32 are a NUL byte inside a line and lone carriage returns.
+
 To add a case, add the two files. A case that one side reads differently fails that side's tests.
 Write a `.cfg` with a script that writes exact bytes (line ends, a mark, a length past 4096 are
 the point of most cases), never with an editor.

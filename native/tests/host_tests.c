@@ -682,6 +682,7 @@ static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f;
 static u32 unwritable_from, unwritable_to;
 static int misbehave_at = -1;
 static int panel_gone_at = -1;  /* at this call the game's function takes the panel's memory away (C review F-1) */
+static int swap_table_at = -1;  /* at this call the game's function gives the NEXT control another function table */
 static u32 grow_next;   /* the game's function changes the next control to this width (0: no) */
 int rl_ui_writable(u32 address, u32 len)
 {
@@ -699,6 +700,10 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
     last_control = control;
     memcpy(last_rect, rect, sizeof last_rect);
     memcpy(mem + (control + 4 - MEM_BASE), rect, 16);   /* as the game's function would */
+    if ((int)calls - 1 == swap_table_at) {
+        w32(VTABLE + 0x40 + 4, SETEXTENT + 0x10);           /* another table, another function */
+        w32(control + 0x100, VTABLE + 0x40);                /* CONTROL(i + 1) */
+    }
     if ((int)calls - 1 == panel_gone_at) {
         unwritable_from = PANEL;
         unwritable_to = PANEL + 0x100;
@@ -725,6 +730,7 @@ static void fake_panel(u32 controls)
     reenter = 0;
     misbehave_at = -1;
     panel_gone_at = -1;
+    swap_table_at = -1;
     grow_next = 0;
     unwritable_from = unwritable_to = 0;
     w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
@@ -1410,13 +1416,13 @@ static void emit_text(const char *text)
 
 static void gen_file(void)
 {
-    static const char *const keys[] = { "enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix" };
+    static const char *const keys[] = { "enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix", "hud" };
     static const char *const near[] = { "Enabled", "enabledx", "xenabled", " enabled", "k1dc ", "ui2", "widt", "heightt", "savefix\t", "uiFonts", "MEMFIX", "" };
     static const char *const values[] = { "0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", "" };
     static const char *const before_equals[] = { " ", "\t" };
     static const char *const trailing[] = { " ", "\t", "\r" };
-    static const char *const good[9][3] = { { "1", "1", "1" }, { "1", "1", "1" }, { "1", "1", "1" }, { "1920", "1920", "3840" },
-        { "1080", "1200", "2160" }, { "2", "2", "4" }, { "1", "1", "1" }, { "1", "1", "1" }, { "1", "2", "2" } };
+    static const char *const good[10][3] = { { "1", "1", "1" }, { "1", "1", "1" }, { "1", "1", "1" }, { "1920", "1920", "3840" },
+        { "1080", "1200", "2160" }, { "2", "2", "4" }, { "1", "1", "1" }, { "1", "1", "1" }, { "1", "2", "2" }, { "1", "1", "0" } };
     u32 lines, i, j, n;
     int big;
     gen_len = 0;
@@ -1428,11 +1434,11 @@ static void gen_file(void)
     for (i = 0; i < lines; i++) {
         u32 kind = pick(10), end;
         if (kind < 6) {
-            u32 key = 9, how;
+            u32 key = 10, how;   /* 10: no key of ours */
             if (pick(4) == 0) {
                 emit_text(near[pick(12)]);
             } else {
-                key = pick(9);
+                key = pick(10);
                 emit_text(keys[key]);
             }
             if (pick(8) == 0) {
@@ -1448,7 +1454,7 @@ static void gen_file(void)
                     char digit = (char)('0' + pick(10));
                     emit(&digit, 1);
                 }
-            } else if (how == 1 || key == 9) {
+            } else if (how == 1 || key == 10) {
                 emit_text(values[pick(16)]);
             } else {
                 emit_text(good[key][pick(3)]);  /* a value that makes sense for this key */
@@ -1487,7 +1493,7 @@ static void test_cfg_digest(const char *folder)
     struct rl_sha256 sha;
     u8 digest[32];
     char hexed[65], expect[80] = { 0 }, path[1024], line[256];
-    u32 i, counts[9] = { 0 }, past = 0, marked = 0;
+    u32 i, counts[10] = { 0 }, past = 0, marked = 0;
     FILE *f, *mine, *theirs;
     size_t m;
 
@@ -1513,7 +1519,7 @@ static void test_cfg_digest(const char *folder)
             fprintf(mine, "%s\n", line);
         }
         counts[0] += c.enabled != 0; counts[1] += c.k1dc != 0; counts[2] += c.memfix != 0; counts[3] += c.width != 0;
-        counts[4] += c.ui != 0; counts[5] += c.uifonts != 0; counts[6] += c.uirows != 0; counts[7] += c.savefix == 1; counts[8] += c.savefix == 2;
+        counts[4] += c.ui != 0; counts[5] += c.uifonts != 0; counts[6] += c.uirows != 0; counts[7] += c.savefix == 1; counts[8] += c.savefix == 2; counts[9] += c.hud != 0;
     }
     if (mine != NULL) {
         fclose(mine);
@@ -1523,7 +1529,7 @@ static void test_cfg_digest(const char *folder)
 
     /* Enough files of every kind, or agreeing on them proves little. */
     CHECK("made-up files: some go past 4096 bytes, some start with a byte-order mark", past >= 500 && marked >= 500);
-    CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500);
+    CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500 && counts[9] >= 1000);
     CHECK("made-up files: a size, a scale and its parts in some", counts[3] >= 200 && counts[4] >= 50 && counts[5] >= 20 && counts[6] >= 20);
 
     snprintf(path, sizeof path, "%s/random-digest.txt", folder);
@@ -2320,6 +2326,15 @@ static void test_hud(void)
     r = hud_result(notes, n);
     CHECK("a panel that is no longer writable after the game's calls is not written to",
         r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_MEMORY && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600);
+
+    /* The game's function replaces the next control's function table while the controls are moved
+     * (formal C review): the function saved in the first pass is not called for that control. */
+    hud_world(800, 600, 1920, 1080);
+    swap_table_at = 0;      /* the first call (control 1) changes control 2's table */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a control whose function table changed under us is left alone; the rest is pinned",
+        r != 0 && r->kind == RL_NOTE_HUD && at_xy(1, 1820, 10) && at_xy(2, 10, 500) && at_xy(3, 1820, 980) && last_fn == SETEXTENT);
 
     /* A layout name shorter than sixteen characters at the very end of readable memory (C review
      * F-2): it is read up to its end, and no further. */
