@@ -222,6 +222,33 @@ u32 rl_guard_whole_lines(const char *text, u32 len)
     return len;
 }
 
+/* The whole log through one buffer, in pieces as they come (rl.h). The pieces need no care: they
+ * may be cut anywhere (rl_guard_feed), so nothing is carried over from one read to the next. */
+int rl_guard_read(struct rl_guard_seen *seen, rl_guard_next_fn next, void *from, u8 *buffer, u32 cap)
+{
+    u32 pieces = 0;
+    rl_guard_begin(seen);
+    if (next == 0 || buffer == 0 || cap == 0) {
+        return 0;
+    }
+    for (;;) {
+        u32 got = 0;
+        if (!next(from, buffer, cap, &got)) {
+            return 0;           /* a failed read is not the end of the log */
+        }
+        if (got == 0) {
+            return 1;
+        }
+        if (got > cap) {
+            got = cap;          /* never more than the buffer holds, whatever the reader says */
+        }
+        rl_guard_feed(seen, (const char *)buffer, got);
+        if (++pieces > RL_GUARD_PIECES) {
+            return 1;           /* with the loader's buffer a quarter of a gigabyte: not a log of ours */
+        }
+    }
+}
+
 /* What the log says once its last line has been taken too: it counts even without a line end. */
 static void last_line(const struct rl_guard_seen *seen, struct rl_guard_seen *all)
 {

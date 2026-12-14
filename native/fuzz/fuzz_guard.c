@@ -1,6 +1,6 @@
 /* libFuzzer target: the crash guard (native/loader/guard.c). The loader reads the previous log in
- * pieces (crash_guard in native/loader/loader.c): a buffer, ReadFile filling what is free of it,
- * whole lines fed and the rest carried over, a line longer than the buffer fed as it comes. The
+ * pieces (crash_guard in native/loader/loader.c, through rl_guard_read in guard.c: the same loop
+ * runs here): a buffer, ReadFile filling it or less, every piece fed as it comes. The
  * answer must be the same as for the whole log in one piece, for any log, any buffer size and any
  * way ReadFile splits the reads. The first two bytes choose the buffer size (32 to 1055 bytes, so
  * long lines are reachable; the loader's is 64 KB) and how reads are split. The whole log is also
@@ -141,11 +141,36 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
     return *strikes >= 2 ? 1 : 0;
 }
 
+/* A pretend ReadFile: fills what it is asked, or at most `split` bytes per read. */
+struct pieces {
+    const char *log;
+    u32 len, at, split, reads;
+};
+
+static int next_piece(void *from, u8 *buffer, u32 room, u32 *got)
+{
+    struct pieces *p = (struct pieces *)from;
+    u32 n = p->len - p->at;
+    if (n > room) {
+        n = room;
+    }
+    if (p->split != 0 && n > p->split) {
+        n = p->split;
+    }
+    memcpy(buffer, p->log + p->at, n);
+    p->at += n;
+    if (n != 0) {
+        p->reads++;
+    }
+    *got = n;
+    return 1;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     struct rl_guard_seen seen;
     const char *log;
-    u32 len, cap, at = 0, carried = 0, pieces = 0, split;
+    u32 len, cap, pieces = 0, split;
     u32 whole_strikes = 0, piece_strikes = 0;
     int whole_ui = 0, piece_ui = 0, whole_skip, piece_skip;
     char *buffer;
@@ -168,40 +193,21 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
     }
 
-    /* As crash_guard does it. */
-    rl_guard_begin(&seen);
-    for (;;) {
-        u32 got = cap - carried, have, whole;
-        if (split != 0 && got > split) {
-            got = split;
+    /* As crash_guard does it: the loader's own loop (rl_guard_read), over a pretend ReadFile. */
+    {
+        struct pieces from = { log, len, 0, split, 0 };
+        if (rl_guard_read(&seen, next_piece, &from, (u8 *)buffer, cap) != 1) {
+            __builtin_trap();   /* no read failed */
         }
-        if (got > len - at) {
-            got = len - at;
+        pieces = from.reads;
+        if (pieces <= RL_GUARD_PIECES && from.at != len) {
+            __builtin_trap();   /* the end was reported before the log's last byte */
         }
-        if (got == 0) {
-            break;
-        }
-        memcpy(buffer + carried, log + at, got);
-        at += got;
-        have = carried + got;
-        whole = rl_guard_whole_lines(buffer, have);
-        if (whole == 0) {
-            whole = have;
-        }
-        rl_guard_feed(&seen, buffer, whole);
-        carried = have - whole;
-        memmove(buffer, buffer + whole, carried);
-        if (++pieces > 4096) {
-            break;
-        }
-    }
-    if (carried != 0) {
-        rl_guard_feed(&seen, buffer, carried);
     }
     piece_skip = rl_guard_decide(&seen, &piece_strikes, &piece_ui);
     free(buffer);
 
-    if (pieces <= 4096 && (whole_skip != piece_skip || whole_strikes != piece_strikes || whole_ui != piece_ui)) {
+    if (pieces <= RL_GUARD_PIECES && (whole_skip != piece_skip || whole_strikes != piece_strikes || whole_ui != piece_ui)) {
         __builtin_trap();   /* read in pieces, the log says something else than read whole */
     }
     if (whole_strikes > 9) {

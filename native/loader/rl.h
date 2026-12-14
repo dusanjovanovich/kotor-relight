@@ -185,7 +185,16 @@ struct rl_guard_seen {
 };
 void rl_guard_begin(struct rl_guard_seen *seen);
 void rl_guard_feed(struct rl_guard_seen *seen, const char *text, u32 len);
-u32 rl_guard_whole_lines(const char *text, u32 len);
+u32 rl_guard_whole_lines(const char *text, u32 len);    /* no longer used by the loader (M6/IMP-04); kept, tested */
+/* The read loop, the same one for the loader, the unit tests and the fuzzer (M6/IMP-04). next
+ * reads the next piece of the log into buffer (room bytes at most), says in *got how many bytes
+ * came (0: the end of the log) and returns 0 when the read failed. rl_guard_read begins seen
+ * afresh, feeds every piece as it comes and returns 1 when the log was read to its end (or given
+ * up on after RL_GUARD_PIECES pieces: not a log of ours), 0 when a read failed: then the log is
+ * there but what it says is unknown, and the loader applies nothing on this start. */
+#define RL_GUARD_PIECES 4096u
+typedef int (*rl_guard_next_fn)(void *from, u8 *buffer, u32 room, u32 *got);
+int rl_guard_read(struct rl_guard_seen *seen, rl_guard_next_fn next, void *from, u8 *buffer, u32 cap);
 /* 1 when the log describes a start that died with Relight's changes in (the rule above). */
 int rl_guard_died(const struct rl_guard_seen *seen);
 int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off);

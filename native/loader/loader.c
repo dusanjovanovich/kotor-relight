@@ -230,12 +230,22 @@ static void load_graphics_fix(void)
     CloseHandle(file);
 }
 
+/* One read of the previous log, for rl_guard_read (guard.c). */
+static int read_log_piece(void *file, u8 *buffer, u32 room, u32 *got)
+{
+    DWORD done = 0;
+    if (!ReadFile((HANDLE)file, buffer, room, &done, 0)) {
+        return 0;
+    }
+    *got = done;
+    return 1;
+}
+
 /* Reads what the previous start left in the log, before this start replaces it. */
 static int crash_guard(const WCHAR *log_path, u32 *strikes)
 {
     HANDLE file = CreateFileW(log_path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     struct rl_guard_seen seen;
-    u32 carried = 0, pieces = 0;
     *strikes = 0;
     guard_ui_off = 0;
     guard_unreadable = 0;
@@ -250,34 +260,13 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
         guard_unreadable = error;
         return 1;
     }
-    /* The whole log, in pieces cut at line ends: it can be long, and the lines that matter
-     * ("healthy", "exit") are near its end. */
-    rl_guard_begin(&seen);
-    for (;;) {
-        DWORD got = 0;
-        u32 have, whole;
-        if (!ReadFile(file, read_buffer + carried, sizeof read_buffer - carried, &got, 0)) {
-            guard_unreadable = GetLastError() | 0x80000000u;   /* never 0: a failed read counts as unreadable too */
-            CloseHandle(file);
-            return 1;
-        }
-        if (got == 0) {
-            break;
-        }
-        have = carried + got;
-        whole = rl_guard_whole_lines((const char *)read_buffer, have);
-        if (whole == 0) {
-            whole = have;       /* one line longer than the buffer: take it as it comes */
-        }
-        rl_guard_feed(&seen, (const char *)read_buffer, whole);
-        carried = have - whole;
-        rl_copy(read_buffer, read_buffer + whole, carried);
-        if (++pieces > 4096) {
-            break;              /* a quarter of a gigabyte: not a log of ours */
-        }
-    }
-    if (carried != 0) {
-        rl_guard_feed(&seen, (const char *)read_buffer, carried);
+    /* The whole log, in pieces as they come: it can be long, and the lines that matter ("healthy",
+     * "exit") are near its end. The loop is rl_guard_read's (guard.c), the one the unit tests and
+     * the fuzzer run (M6/IMP-04). */
+    if (!rl_guard_read(&seen, read_log_piece, file, read_buffer, sizeof read_buffer)) {
+        guard_unreadable = GetLastError() | 0x80000000u;   /* never 0: a failed read counts as unreadable too */
+        CloseHandle(file);
+        return 1;
     }
     CloseHandle(file);
     return rl_guard_decide(&seen, strikes, &guard_ui_off);

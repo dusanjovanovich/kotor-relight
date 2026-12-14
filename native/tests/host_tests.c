@@ -372,13 +372,62 @@ static void test_guard_ui(void)
     CHECK("two earlier strikes still stay off", guard("relight-loader 3 strikes=2 ui=on\r\napplying\r\napplying ui\r\n", &strikes) == 1);
 }
 
+/* A pretend ReadFile over a log in memory, for the loader's own read loop (rl_guard_read in
+ * guard.c, which crash_guard in loader.c calls with the real ReadFile): at most `most` bytes per
+ * read; the read number fail_at (1 = the first) fails. */
+struct log_reader {
+    const char *log;
+    u32 len, at, most, fail_at, calls, most_room;
+};
+
+static int read_log(void *from, u8 *buffer, u32 room, u32 *got)
+{
+    struct log_reader *r = (struct log_reader *)from;
+    u32 n = r->len - r->at;
+    r->calls++;
+    if (room > r->most_room) {
+        r->most_room = room;
+    }
+    if (r->calls == r->fail_at) {
+        return 0;
+    }
+    if (n > room) {
+        n = room;
+    }
+    if (n > r->most) {
+        n = r->most;
+    }
+    memcpy(buffer, r->log + r->at, n);
+    r->at += n;
+    *got = n;
+    return 1;
+}
+
+/* A log that never ends, and a ReadFile that claims more bytes than there was room for. */
+static int read_endless(void *from, u8 *buffer, u32 room, u32 *got)
+{
+    ++*(u32 *)from;
+    memset(buffer, 'x', room);
+    buffer[room - 1] = '\n';
+    *got = room;
+    return 1;
+}
+
+static int read_lying(void *from, u8 *buffer, u32 room, u32 *got)
+{
+    u32 *calls = (u32 *)from;
+    memset(buffer, 'y', room);
+    *got = ++*calls == 1 ? room + 4096 : 0;
+    return 1;
+}
+
 static void test_guard_long_log(void)
 {
     /* A healthy session with the scaler on writes far more than four thousand characters before
      * "healthy". Read in pieces, as the loader does, it must still be seen as healthy. */
     static char log[60000];
     struct rl_guard_seen seen;
-    u32 len = 0, at = 0, strikes = 9, carried = 0, i;
+    u32 len = 0, strikes = 9, i;
     int ui_off = 1;
     char piece[512];
     len += (u32)snprintf(log + len, sizeof log - len, "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\napplying ui\r\nui applied s=2\r\n");
@@ -388,19 +437,9 @@ static void test_guard_long_log(void)
     CHECK("the test log is long", len > 20000);
     len += (u32)snprintf(log + len, sizeof log - len, "healthy\r\n");
 
-    rl_guard_begin(&seen);
-    while (at < len || carried != 0) {
-        u32 take = len - at < sizeof piece - carried ? len - at : (u32)sizeof piece - carried;
-        u32 whole;
-        memcpy(piece + carried, log + at, take);
-        at += take;
-        whole = at == len ? carried + take : rl_guard_whole_lines(piece, carried + take);
-        rl_guard_feed(&seen, piece, whole);
-        carried = carried + take - whole;
-        memmove(piece, piece + whole, carried);
-        if (at == len && carried == 0) {
-            break;
-        }
+    {
+        struct log_reader from = { log, len, 0, 512, 0, 0, 0 };
+        CHECK("a long log is read to its end", rl_guard_read(&seen, read_log, &from, (u8 *)piece, sizeof piece) == 1 && from.at == len);
     }
     CHECK("a long healthy log read in pieces is healthy", rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0 && ui_off == 0);
 
@@ -410,42 +449,60 @@ static void test_guard_long_log(void)
     CHECK("whole lines", rl_guard_whole_lines("ab\ncd", 5) == 3 && rl_guard_whole_lines("abcd", 4) == 0 && rl_guard_whole_lines("ab\n", 3) == 3);
 }
 
-/* The loader reads the log as it comes from ReadFile (crash_guard in loader.c): whole lines are
- * fed, the rest carried over, and a buffer with no line end in it is fed as it is. ReadFile may
- * return fewer bytes than asked, and a line may be longer than the buffer: the answer must still
- * be the one the whole log gives (finding H-N20, found by fuzzing). */
+/* The loader reads the log as it comes from ReadFile (crash_guard in loader.c, through
+ * rl_guard_read): every piece is fed as it is. ReadFile may return fewer bytes than asked, and a
+ * line may be longer than the buffer: the answer must still be the one the whole log gives
+ * (finding H-N20, found by fuzzing). This runs the loader's own loop, not a copy of it (M6/IMP-04). */
 static int guard_in_reads(const char *log, u32 len, u32 cap, u32 most, u32 *strikes, int *ui_off)
 {
     struct rl_guard_seen seen;
-    char buffer[256];
-    u32 at = 0, carried = 0;
-    rl_guard_begin(&seen);
-    for (;;) {
-        u32 got = cap - carried, have, whole;
-        if (got > most) {
-            got = most;
-        }
-        if (got > len - at) {
-            got = len - at;
-        }
-        if (got == 0) {
-            break;
-        }
-        memcpy(buffer + carried, log + at, got);
-        at += got;
-        have = carried + got;
-        whole = rl_guard_whole_lines(buffer, have);
-        if (whole == 0) {
-            whole = have;
-        }
-        rl_guard_feed(&seen, buffer, whole);
-        carried = have - whole;
-        memmove(buffer, buffer + whole, carried);
-    }
-    if (carried != 0) {
-        rl_guard_feed(&seen, buffer, carried);
-    }
+    struct log_reader from = { log, len, 0, most, 0, 0, 0 };
+    u8 *buffer = (u8 *)malloc(cap);     /* exactly cap bytes: one byte more read or written stops the run */
+    int read = rl_guard_read(&seen, read_log, &from, buffer, cap);
+    free(buffer);
+    CHECK("the read loop reads to the end and never asks for more than the buffer holds", read == 1 && from.at == len && from.most_room <= cap);
     return rl_guard_decide(&seen, strikes, ui_off);
+}
+
+/* The loop itself: a read that fails is told apart from the end of the log (the loader then
+ * applies nothing: "exists but unreadable"), and a log without end is given up on. */
+static void test_guard_read(void)
+{
+    static const char log[] = "relight-loader 9 strikes=1 ui=on\r\napplying t=40\r\ngate reached\r\nhealthy\r\n\r\nexit t=90000\r\n";
+    struct rl_guard_seen seen;
+    u8 buffer[16];
+    u32 strikes = 9, calls = 0;
+    int ui_off = 1;
+    {
+        struct log_reader from = { log, (u32)strlen(log), 0, 16, 0, 0, 0 };
+        CHECK("read to the end: 1", rl_guard_read(&seen, read_log, &from, buffer, sizeof buffer) == 1);
+        CHECK("... and the log says what it says", rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0 && ui_off == 0);
+        CHECK("... one read past the last byte, which says the end", from.calls == ((u32)strlen(log) + 15) / 16 + 1);
+    }
+    {
+        struct log_reader from = { log, (u32)strlen(log), 0, 16, 1, 0, 0 };
+        CHECK("the first read fails: 0", rl_guard_read(&seen, read_log, &from, buffer, sizeof buffer) == 0 && from.calls == 1);
+    }
+    {
+        struct log_reader from = { log, (u32)strlen(log), 0, 16, 3, 0, 0 };
+        CHECK("a later read fails: 0, and no read after it", rl_guard_read(&seen, read_log, &from, buffer, sizeof buffer) == 0 && from.calls == 3);
+    }
+    {
+        struct log_reader from = { "", 0, 0, 16, 0, 0, 0 };
+        CHECK("an empty log: read, nothing seen", rl_guard_read(&seen, read_log, &from, buffer, sizeof buffer) == 1
+            && rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0);
+    }
+    {
+        /* Begun afresh on every call: what an earlier log said is not carried into this one. */
+        struct log_reader died = { "relight-loader 9 strikes=0 ui=on\r\napplying\r\n", 44, 0, 5, 0, 0, 0 };
+        struct log_reader none = { "", 0, 0, 5, 0, 0, 0 };
+        CHECK("a died log", rl_guard_read(&seen, read_log, &died, buffer, sizeof buffer) == 1 && rl_guard_decide(&seen, &strikes, &ui_off) == 1 && strikes == 1);
+        CHECK("... leaves nothing behind for the next", rl_guard_read(&seen, read_log, &none, buffer, sizeof buffer) == 1 && rl_guard_decide(&seen, &strikes, &ui_off) == 0 && strikes == 0);
+    }
+    CHECK("a log without end is given up on after 4096 pieces and one", rl_guard_read(&seen, read_endless, &calls, buffer, sizeof buffer) == 1 && calls == RL_GUARD_PIECES + 1);
+    calls = 0;
+    CHECK("a read that claims more than the room it was given is cut to the room", rl_guard_read(&seen, read_lying, &calls, buffer, sizeof buffer) == 1 && calls == 2);
+    CHECK("no reader or no buffer: not read", rl_guard_read(&seen, 0, &calls, buffer, sizeof buffer) == 0 && rl_guard_read(&seen, read_lying, &calls, buffer, 0) == 0);
 }
 
 static void test_guard_pieces(void)
@@ -2398,6 +2455,7 @@ int main(int argc, char **argv)
     test_guard_ui();
     test_guard_long_log();
     test_guard_pieces();
+    test_guard_read();
     test_thunk();
     test_cfg_ui();
     test_call_sites();
