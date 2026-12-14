@@ -18,7 +18,7 @@ command puts everything back.
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Status: release candidate, not published yet.** The current build is 1.0.0-rc.8. It has been tried on one
+> **Status: release candidate, not published yet.** The current build is 1.0.0-rc.9. Version 1.0.0-rc.8 has been tried on one
 > real PC, an Intel Arc laptop (2026-12-14): **no start crashed**, the graphics fix ran with its lighting,
 > widescreen worked at 1920x1080, 1920x1200 and 3840x2160, and saving and loading worked
 > ([known issues](docs/known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc); version

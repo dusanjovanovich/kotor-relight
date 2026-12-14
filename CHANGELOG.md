@@ -9,6 +9,8 @@ steps; their tags are never pushed.
 
 ## [Unreleased]
 
+## [1.0.0-rc.9] - 2026-12-14
+
 Seen on the real PC (2026-12-14), version 1.0.0-rc.8 on the Intel Arc 140V laptop (Intel driver 32.0.101.8991),
 with the graphics fix on: every start ran past half a minute (`healthy`), no crash and no error from Windows;
 the start gate and the four crash guards went in on every start; the workaround for Intel's driver terminated
@@ -746,8 +748,9 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Eight health checks with advice.
 
 <!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
-     1.0.0-rc.2 to 1.0.0-rc.8 are local candidates whose tags are not pushed. -->
-[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.8...HEAD
+     1.0.0-rc.2 to 1.0.0-rc.9 are local candidates whose tags are not pushed. -->
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.9...HEAD
+[1.0.0-rc.9]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.9
 [1.0.0-rc.8]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.8
 [1.0.0-rc.7]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.7
 [1.0.0-rc.6]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.6
