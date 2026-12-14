@@ -245,7 +245,7 @@ For reviewers who want to read the real code rather than this page:
 | Video library is the game's own | `PeImage` (bounded parsing), `InstallPlanner` | `ChangeTests.Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read` |
 | Atomic writes, deletes that never follow links | `AtomicFile` (`src/Relight.Core/Changes`) | `AtomicFileTests`, `FaultInjectionTests` |
 | Journal validation | `JournalStore` in `src/Relight.Core/Changes/Journal.cs` | `ChangeTests.A_journal_that_names_anything_but_relights_own_files_is_not_believed` |
-| Link refusal (`relight` in the game folder; `games\<id>`, its `backups` folder and the `logs` folder in the data folder) | `AtomicFile.IsLink`, used by `InstallPlanner` and `RemovalPlanner` | `ReparsePointTests` |
+| Link refusal (`relight` in the game folder; the data folder itself, `games`, `games\<id>`, its `backups` folder and the `logs` folder) | `AtomicFile.IsLink`, used by `InstallPlanner` and `RemovalPlanner` | `ReparsePointTests` |
 | Elevated refusal | `WindowsProcessToken` (`src/Relight.Infrastructure.Windows/WindowsAdapters.cs`), the planners, doctor's `not-elevated` check | `ElevationTests`, `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice` |
 | `RELIGHT_HOME` marker | `SystemEnvironment.DataFolderFor` (`src/Relight.Infrastructure`) | `RealDiskTests.Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own` |
 | Plan, yes, lock, plan again | `ChangeFlow` (`src/Relight.Cli`), `FileInstanceLock` | `BehaviourTests.Nothing_is_changed_without_a_yes` |

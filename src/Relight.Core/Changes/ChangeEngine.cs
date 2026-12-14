@@ -418,9 +418,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
     private static void RemoveEmptyFolders(IFileSystem files, string folder)
     {
-        if (!files.Directory.Exists(folder))
+        if (!files.Directory.Exists(folder) || AtomicFile.IsLink(files, folder))
         {
-            return;
+            return; // a linked games folder is never looked into either (final M5e safety L2)
         }
 
         foreach (var child in files.Directory.EnumerateDirectories(folder).ToList())

@@ -120,10 +120,12 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
     public string LogsFolder => files.Path.Combine(environment.DataFolder, "logs");
 
     /// <summary>
-    /// The folders in Relight's data that its commands delete in for one game: its folder, the backups and the logs.
-    /// Each must be a real folder, not a junction or link (M5e A3, audit M1).
+    /// The folders in Relight's data that its commands write and delete in for one game, every one from the data folder
+    /// down: the data folder, games, the game's folder, its backups and the logs. Each must be a real folder, not a
+    /// junction or link (M5e A3, audit M1; final M5e F4, safety L2).
     /// </summary>
-    public IEnumerable<string> DeletedIn(string gamePath) => [FolderFor(gamePath), BackupsFolder(gamePath), LogsFolder];
+    public IEnumerable<string> DeletedIn(string gamePath) =>
+        [environment.DataFolder, files.Path.Combine(environment.DataFolder, "games"), FolderFor(gamePath), BackupsFolder(gamePath), LogsFolder];
 
     /// <summary>Where a backup for a game lives.</summary>
     public string BackupPath(string gamePath, string name) => files.Path.Combine(BackupsFolder(gamePath), name);

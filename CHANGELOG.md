@@ -44,8 +44,9 @@ steps; their tags are never pushed.
   tidy delete there. Purge removes the mark with the folder.
 - A crash file is created new and never overwrites an earlier one written in the same second
   (the next is named `crash-<time>-2.txt`).
-- The link refusal also covers the backups folder of a game (`games\<id>\backups`) and the
-  logs folder in Relight's data. Purge, uninstall, the clean-up of a cut-short saves copy and the
+- The link refusal also covers the backups folder of a game (`games\<id>\backups`), the
+  logs folder, the `games` folder and the data folder itself: every folder from the top of
+  Relight's data down. Purge, uninstall, the clean-up of a cut-short saves copy and the
   tidy of old logs never delete anything through such a link; purge and the tidy remove the link
   itself, and the log writes nothing through one. Before, `uninstall --purge` with a junction
   `backups -> D:\Backups` deleted everything in `D:\Backups` but folders named `saves-*`.

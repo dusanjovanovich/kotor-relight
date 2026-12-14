@@ -172,10 +172,12 @@ where the game is looked for. A game found through it passes every check a game 
 Steam passes (fingerprint, video library, refusals), and nothing is written because of it.
 
 A junction or symbolic link where one of Relight's own folders should be (`relight` in the game
-folder; `games\<id>`, its `backups` folder, or the `logs` folder in the data folder) is refused by `install`, `uninstall` and `restore`:
+folder; in the data folder, every folder from the top down: the data folder itself, `games`,
+`games\<id>`, its `backups` folder, and `logs`) is refused by `install`, `uninstall` and `restore`:
 writes and deletes there would land in the folder it points to. Where Relight deletes a folder of
 its own (a copy of the saves, its data for a game), a link inside it is deleted as a link: nothing
-it points to is looked into, changed or deleted, and the tidy of the data folder never looks into one.
+it points to is looked into, changed or deleted, and the tidy of the data folder never looks into one
+(a linked `games` folder included).
 Purge and the tidy remove a linked `backups` or `logs` folder as a link; uninstall and the clean-up
 of a cut-short saves copy delete nothing through one; the daily log writes nothing into a linked
 `logs` folder.

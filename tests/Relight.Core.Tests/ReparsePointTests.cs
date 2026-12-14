@@ -113,6 +113,45 @@ public class ReparsePointTests
     }
 
     [Theory]
+    [InlineData("data folder")]
+    [InlineData("games")]
+    public void Install_and_removal_refuse_when_the_data_folder_or_its_games_folder_is_a_link(string which)
+    {
+        // Every folder from the data folder down is checked, not only the last ones (final M5e F4, safety L2): a
+        // junction at games\ or at the data folder itself sends every record, backup and purge there.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var folder = which == "games" ? game.Files.Path.Combine(game.Environment.DataFolder, "games") : game.Environment.DataFolder;
+        var faults = new Faults();
+        faults.Links.Add(folder);
+        var rig = game.Rig(faults);
+        var state = rig.Inspector.Inspect(null);
+
+        var install = rig.Planner.Plan(state, new InstallOptions(), "t");
+        var removal = rig.Removal.Plan(state, new RemovalOptions(false, Purge: true), "t");
+
+        Assert.Contains(install.Refusals, r => r.Contains("junction or link", StringComparison.Ordinal) && r.Contains(folder, StringComparison.Ordinal));
+        Assert.Contains(removal.Refusals, r => r.Contains("junction or link", StringComparison.Ordinal) && r.Contains(folder, StringComparison.Ordinal));
+        Assert.Null(install.Journal);
+        Assert.Null(removal.Journal);
+    }
+
+    [Fact]
+    public void Tidying_the_data_folder_never_removes_empty_folders_inside_a_linked_games_folder()
+    {
+        var disk = new MockFileSystem();
+        var games = "/pc/data/games";
+        disk.AddDirectory(games + "/someone-elses/empty");
+        var faults = new Faults();
+        faults.Links.Add(games);
+
+        ChangeEngine.TidyDataFolder(new FaultyFileSystem(disk, faults), "/pc/data", removeDataFolder: false);
+
+        Assert.Empty(faults.ThroughLinks);
+        Assert.True(disk.Directory.Exists(games + "/someone-elses/empty"));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Purge_removes_a_linked_backups_folder_as_a_link_and_deletes_nothing_through_it(bool deleteSavesBackup)
