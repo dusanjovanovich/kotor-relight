@@ -243,7 +243,7 @@ internal sealed class ScriptedProcess(double seconds, uint exitCode) : IWatchedP
 
     public DateTimeOffset Started { get; } = new(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
 
-    public ProcessEnd? Ending() => ended ? new ProcessEnd(Started.AddSeconds(seconds), exitCode) : null;
+    public ProcessEnd? Ending() => ended ? new ProcessEnd(Started.AddMilliseconds(Math.Round(seconds * 1000)), exitCode)   /* whole milliseconds: 3.4 s is not 3.3999999 */ : null;
 
     public void End() => ended = true;
 
