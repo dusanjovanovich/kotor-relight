@@ -1,10 +1,12 @@
 # Releasing
 
 How a Relight release is made, checked and published, and how anyone can check a download. As of
-2026-12-13 nothing has been released: the repository is not on GitHub yet
+2026-12-15 nothing has been released: the repository is not on GitHub yet
 (`https://github.com/dusanjovanovich/kotor-relight` once it is) and the workflows in
-`.github/workflows` have never run. Releases are the owner's to make: an agent may prepare a
-change, but only the owner tags, pushes, approves and publishes.
+`.github/workflows` have never run. The repository is first published **private** and made public
+later; what that changes is in [While the repository is private](#while-the-repository-is-private).
+Releases are the owner's to make: an agent may prepare a change, but only the owner tags, pushes,
+approves and publishes.
 
 ## What a release consists of
 
@@ -14,14 +16,17 @@ change, but only the owner tags, pushes, approves and publishes.
 |---|---|
 | `relight-<version>-win-x64.zip` | The tool, below |
 | `relight-selftest-<version>-win-x86.zip` | The loader self-test: a stand-in game, `run-all.cmd` and a README. Needs no game and touches nothing outside its folder |
-| `relight-diag-saveleak-<version>-win-x86.zip` | An optional diagnostic build of the loader and its README (`native/diag/README.md`). Not part of Relight as installed |
 | `SHA256SUMS.txt` | The SHA-256 of each file |
 
 The release workflow adds `relight-<version>.spdx.json` (a software bill of materials: the NuGet
-packages compiled into the exe) and its line in `SHA256SUMS.txt`, and stores two kinds of signed
-statement with GitHub (attestations): **build provenance** for every one of the five files (which
-repository, workflow and commit built it, on GitHub's machine) and the **bill of materials**
-attested to each of the three zips.
+packages compiled into the exe) and its line in `SHA256SUMS.txt`, and, once the repository is
+public, stores two kinds of signed statement with GitHub (attestations): **build provenance** for
+every one of the four files (which repository, workflow and commit built it, on GitHub's machine)
+and the **bill of materials** attested to each of the two zips.
+
+The diagnostic build of the loader (`native/diag`) is no longer part of a release (since 1.0.0):
+the save fix's observe mode answers what it was made for. It is still compiled and checked by
+`eng/native.ps1`, so it does not rot.
 
 Inside `relight-<version>-win-x64.zip`:
 
@@ -41,7 +46,8 @@ manifest (run as the invoking user, long paths, UTF-8) on every build machine, a
 build carries no paths of the machine it was built on. It is not code-signed (see
 [Signing](#signing)).
 
-`eng/pack.ps1` restores the exe's packages in locked mode (`dotnet restore src/Relight.Cli
+On Windows, `eng/pack.ps1` also starts the packed `relight.exe` once (`--version`, `about`): every
+other gate runs the Debug build. `eng/pack.ps1` restores the exe's packages in locked mode (`dotnet restore src/Relight.Cli
 --locked-mode -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RelightSingleFile=true`) and
 then publishes with `--no-restore`; the lock files must not change, or packing fails. So every NuGet
 package in the exe is held to the content hash in its lock file. The CLI project sets
@@ -99,15 +105,17 @@ it:
           the tag is a version, its commit is on main, the build calls itself that version
           LLVM and gitleaks: pinned downloads, checked by SHA-256 (eng/tools.ps1)
           eng/verify.ps1 (the full gate; gitleaks reads the whole history and must run)
-          eng/pack.ps1 ─► the three zips + SHA256SUMS.txt ─► bill of materials (.spdx.json)
+          eng/pack.ps1 ─► the two zips + SHA256SUMS.txt ─► bill of materials (.spdx.json)
           release notes: the CHANGELOG section for the version + how to check the download
           ─► one workflow artifact
         │
         ▼
  publish  Linux, waits for the owner's approval (the "release" environment, v* tags only)
-          exactly five files, each matching SHA256SUMS.txt
+          exactly four files, each matching SHA256SUMS.txt
           build provenance for every file; the bill of materials attested to the zips
           gh release create --draft --verify-tag   (--prerelease for vX.Y.Z-rc.N)
+          (a private repository: the job "publish-private" instead, the same without the
+           approval and the attestations)
         │
         ▼
  a DRAFT release: nothing is public until the owner presses Publish
@@ -129,9 +137,47 @@ it:
 - The published exe is built by GitHub's Windows machine, so it is not byte for byte the exe of a
   local build. The loader inside must be: same source, same LLVM version, same lock.
 
-## The first public release
+## While the repository is private
 
-Done once, by the owner, when the repository goes on GitHub:
+The repository is published private first, so that a few invited people can try 1.0.0, and made
+public later. A private repository on GitHub's free plan lacks some of what the rest of this page
+relies on. What changes, and only until it is public:
+
+| | Private | Public |
+|---|---|---|
+| Release files | The same four files, a draft the owner reviews and publishes; visible to invited people only | The same, for everyone |
+| Build attestations | **None.** `publish-private` runs in place of `publish`; `SHA256SUMS.txt` is the only check, and the release notes say so | Provenance and the bill of materials, from the first release made after it is public |
+| Approval before publishing (the `release` environment) | None: the tag push goes straight to the draft | The owner approves each run |
+| Rulesets for `main` and version tags, immutable releases | Applied if GitHub allows them there, otherwise they wait (`pwsh eng/setup-repo.ps1 -Visibility private` lists which) | Applied |
+| Secret scanning with push protection, private vulnerability reporting | Wait | Applied |
+| CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
+| Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
+| The macOS job of `ci.yml` | Skipped: a private repository has a monthly allowance of Actions minutes and a macOS minute counts ten times. `ci passed` accepts that one skip while private | Runs |
+| Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrive | Weekly |
+
+The workflows decide this from `github.event.repository.private`, so nothing has to be edited in
+them when the repository becomes public. While it is private, gitleaks (in the Windows gate) and the
+pre-push guard are what keep secrets out, and only people the owner trusts are collaborators: a
+collaborator of a personal repository can push.
+
+Making it public, once:
+
+- [ ] With the publishing kit: `./publish.sh --make-public relight`. It checks the whole published
+      history again on a fresh clone, lists the workflow runs whose logs and artifacts become
+      public with the repository, and only then changes the visibility.
+- [ ] `pwsh eng/setup-repo.ps1`, then `-Apply`, now without `-Visibility`: everything that waited.
+- [ ] Remove the three `open-pull-requests-limit: 0` lines from `.github/dependabot.yml`, through a
+      pull request; that push also starts `security.yml` for the first time (re-running an old run
+      would replay its old event and skip again).
+- [ ] After the first green runs: Harden-Runner's reports, then block mode, as described above.
+- [ ] The next release is the first with attestations; its notes get the `gh attestation verify` lines.
+
+## The first release
+
+Done once, by the owner, when the repository goes on GitHub. The order matters: **no version tag
+reaches GitHub before the repository is set up**, because a pushed `v*` tag starts the release
+workflow. So no tag `v1.0.0` is made locally before the first push either (the publishing kit pushes
+`main` and every local `vX.Y.Z` tag).
 
 - [ ] The repository is published with its history cleaned of internal notes: every commit and tag
       checked for internal paths, private addresses and secrets before anything is pushed; only
@@ -142,24 +188,32 @@ Done once, by the owner, when the repository goes on GitHub:
       other address, no local user or host name, gitleaks, `eng/check.ps1`).
       `pwsh eng/clean-history.ps1 -Email <id>+<login>@users.noreply.github.com` is a dry run in a
       temporary folder; `-DryRun:$false -Target <new folder>` leaves the copy there.
-- [ ] `pwsh eng/setup-repo.ps1`, read the dry run, then `pwsh eng/setup-repo.ps1 -Apply`: the
-      description, topics, merge rules, secret scanning with push protection, private
-      vulnerability reporting, Dependabot, immutable releases, the Actions policy, the rulesets
-      (main: a pull request and a green `ci passed`, no force push, no deletion; version tags:
-      never moved or deleted), the `release` environment with the owner as required reviewer, and
-      the labels from `.github/labels.yml`. It lists whatever GitHub refuses.
+      The cleaning changes history only: the script also proves that the files at `main` are byte
+      for byte what they were (the same git tree before and after).
+- [ ] The first push, with the publishing kit, sends `main` only (its dry run must say so: no
+      release tag).
+- [ ] `pwsh eng/setup-repo.ps1 -Visibility private`, read the dry run, then the same with `-Apply`
+      (without `-Visibility` for a public repository): the description, topics, merge rules, secret
+      scanning with push protection, private vulnerability reporting, Dependabot, immutable
+      releases, the Actions policy, the rulesets (main: a pull request and a green `ci passed`, no
+      force push, no deletion; version tags: never moved or deleted), the `release` environment with
+      the owner as required reviewer, and the labels from `.github/labels.yml`. It lists whatever
+      GitHub refuses, and for a private repository what waits until it is public.
 - [ ] The first `ci` run is green from top to bottom (fixes go through pull requests; a failing
       check is never weakened to pass).
 - [ ] Optional, first: a dry run of the release workflow started by hand from `main` (Actions >
       release > Run workflow); only `build` runs, and its artifact is checked as in "Checking a
       draft" below, as far as it applies. It finds a broken build before any tag exists.
-- [ ] A rehearsal with a release-candidate tag (`vX.Y.Z-rc.N`) on `main`, with a number no local
-      tag has used (the candidates made for PC tests stay local) and its own CHANGELOG section
-      (the workflow refuses a tag without one): push only that tag (`git push origin vX.Y.Z-rc.N`).
-      The draft pre-release it makes is checked as below, then deleted or published as a
-      pre-release. Unlike the dry run it also runs `publish`: the approval, the attestations and
-      the draft. The tag stays on GitHub for good (the version tags ruleset).
-- [ ] `v1.0.0`, as in the next section.
+- [ ] For a public repository only, a rehearsal with a release-candidate tag (`vX.Y.Z-rc.N`) on
+      `main`, with a number no local tag has used (the candidates made for PC tests stay local) and
+      its own CHANGELOG section (the workflow refuses a tag without one): push only that tag
+      (`git push origin vX.Y.Z-rc.N`). The draft pre-release it makes is checked as below, then
+      deleted or published as a pre-release. Unlike the dry run it also runs `publish`: the
+      approval, the attestations and the draft. The tag stays on GitHub for good (the version tags
+      ruleset). A private repository needs no rehearsal: its first release is seen by invited
+      people only, and its draft can be deleted and made again.
+- [ ] `v1.0.0`: tag the commit of `main` whose `ci` run is green, push only that tag, then as in
+      the next section from "Approve" (a private repository has no approval step).
 
 ## A patch release (and every release after the first)
 
@@ -198,12 +252,14 @@ tr -d '\r' < SHA256SUMS.txt | shasum -a 256 -c -
 gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight
 gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight --predicate-type https://spdx.dev/Document/v2.3
 gh attestation verify relight-selftest-X.Y.Z-win-x86.zip -R dusanjovanovich/kotor-relight
-gh attestation verify relight-diag-saveleak-X.Y.Z-win-x86.zip -R dusanjovanovich/kotor-relight
 ```
 
-- [ ] The draft lists exactly five files: three zips, `SHA256SUMS.txt`, `relight-X.Y.Z.spdx.json`.
+- [ ] The draft lists exactly four files: two zips, `SHA256SUMS.txt`, `relight-X.Y.Z.spdx.json`.
 - [ ] Every line of `shasum` says OK; every `gh attestation verify` succeeds and names this
-      repository and `.github/workflows/release.yml`.
+      repository and `.github/workflows/release.yml` (a release made while the repository was
+      private has no attestation: leave the three `gh attestation` lines out).
+- [ ] `relight.exe --version` and `relight about` on a Windows PC name the tagged version and the
+      tagged commit.
 - [ ] **VirusTotal:** upload each zip and `relight.exe` from inside the tool zip to
       https://www.virustotal.com (the files are about to be public anyway; an upload is shared
       with the antivirus vendors). A few detections by unknown engines are common for an
@@ -217,8 +273,10 @@ gh attestation verify relight-diag-saveleak-X.Y.Z-win-x86.zip -R dusanjovanovich
 
 ## How anyone can check a download
 
-Every published file is listed in `SHA256SUMS.txt`, and GitHub can confirm where each one was
-built and what is in it (requires the GitHub command-line tool, `gh`):
+Every published file is listed in `SHA256SUMS.txt`. For a release made after the repository
+became public (not 1.0.0, which was made while it was private and has checksums only), GitHub can
+also confirm where each file was built and what is in it (requires the GitHub command-line tool,
+`gh`):
 
 ```
 gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight
@@ -249,15 +307,16 @@ may get a certificate, what happens to the loader, and the plan after the first 
 
 ## A local release candidate
 
-A candidate such as `1.0.0-rc.5` is made on the development Mac for a test on a real PC. It is
+A candidate such as `1.0.0-rc.10` is made on the development Mac for a test on a real PC. It is
 not a public release: it is not attested, and it is built on macOS, not by the release workflow.
+Its `SOURCE.txt` names a commit of the local history, which the cleaning for publishing replaces.
 
 - [ ] `CHANGELOG.md` has a section for the version, with its date.
 - [ ] `THIRD_PARTY_NOTICES.md` matches what ships.
 - [ ] `pwsh eng/verify-full.ps1` passes, by exit code (verify, then pack, then screenshots).
-- [ ] The owner tags the commit locally: `git tag -a v1.0.0-rc.5 -m "Relight 1.0.0-rc.5"`. The tag is not pushed.
+- [ ] The commit is tagged locally: `git tag -a v1.0.0-rc.10 -m "Relight 1.0.0-rc.10"`. The tag is not pushed.
 - [ ] `pwsh eng/pack.ps1` once more, so the file names and the exe carry the tagged version.
-- [ ] `artifacts/release/` holds three zips and `SHA256SUMS.txt`; the loader's fingerprint
+- [ ] `artifacts/release/` holds two zips and `SHA256SUMS.txt`; the loader's fingerprint
       printed by `eng/native.ps1` is the one in `native/LOADER.lock`; the tool zip holds
       `first-test.ps1`; the self-test zip holds `run-all.cmd` and five `run-selftest*.cmd`.
 - [ ] The owner copies the files to the PC and follows

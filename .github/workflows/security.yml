@@ -8,6 +8,10 @@
 #
 # Every job starts with Harden-Runner in audit mode: it records what the job reached on the network
 # and blocks nothing.
+#
+# While the repository is private no job here runs: code scanning, dependency review and the
+# Scorecard are for public repositories on GitHub's free plan (docs/releasing.md, "While the
+# repository is private"). They start by themselves with the first push after it is public.
 name: security
 
 on:
@@ -28,6 +32,7 @@ jobs:
   # installed here. Use this workflow, not GitHub's "default setup": the two cannot both be on.
   codeql:
     name: codeql (${{ matrix.language }})
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -55,7 +60,7 @@ jobs:
 
   dependency-review:
     name: dependency-review
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -74,7 +79,7 @@ jobs:
   # publishes the result, which is what the badge in the README reads. Only on main.
   scorecard:
     name: scorecard
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.private
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

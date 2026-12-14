@@ -1,5 +1,10 @@
 # Weekly update proposals. Minor and patch updates of one kind arrive as one pull request;
 # a major update arrives on its own. Never used yet: the repository is not on GitHub.
+#
+# While the repository is private, version updates are paused ("open-pull-requests-limit: 0" on
+# each entry): every proposal starts the Windows gate, and a private repository has a monthly
+# allowance of minutes. Security updates still arrive. When the repository is made public, remove
+# the three "open-pull-requests-limit" lines (docs/releasing.md, "While the repository is private").
 # Each waits 7 days after a release: more than the 3 days eng/supply-chain.ps1 (package age)
 # requires, and the week zizmor asks for, so a hijacked release has time to be noticed and pulled.
 version: 2
@@ -7,6 +12,7 @@ updates:
   - package-ecosystem: nuget
     directory: /
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
     cooldown: { default-days: 7 }
     groups:
       nuget-minor-and-patch:
@@ -14,6 +20,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
     cooldown: { default-days: 7 }
     groups:
       actions-minor-and-patch:
@@ -21,4 +28,5 @@ updates:
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule: { interval: weekly }
+    open-pull-requests-limit: 0
     cooldown: { default-days: 7 }

@@ -4,6 +4,17 @@
 #
 #   pwsh eng/setup-repo.ps1            print every call and its body, change nothing (the default)
 #   pwsh eng/setup-repo.ps1 -Apply     apply them, signed in with gh as the owner
+#   pwsh eng/setup-repo.ps1 -Visibility private [-Apply]
+#                                      the same for a repository that is still private
+#
+# A private repository on GitHub's free plan does not have everything a public one has. With
+# -Visibility private the settings only public repositories have (secret scanning with push protection,
+# private vulnerability reporting, code scanning) are left out, and those GitHub may or may not allow
+# there (the rulesets, the "release" environment, immutable releases, approval for outside contributors)
+# are tried: what GitHub refuses is listed as "waits until public" and is not an error. Run the script
+# again without -Visibility once the repository is public; every call sets a value, so nothing doubles.
+# With -Apply the repository's real visibility must be the one named (public when none is named), so a
+# plan made for one kind is never applied to the other.
 #
 # What it sets: the description, homepage and topics; wiki and projects off, discussions on; squash
 # merges only; secret scanning with push protection, private vulnerability reporting, Dependabot alerts
@@ -17,6 +28,7 @@
 # (outside this repository), whose verify compares them.
 param(
     [switch]$Apply,
+    [ValidateSet('public', 'private')][string]$Visibility = 'public',
     [string]$Owner = 'dusanjovanovich',
     [string]$Repo = 'kotor-relight'
 )
@@ -42,11 +54,20 @@ $actionsApp = 15368
 $thirdPartyActions = @('anchore/sbom-action@*', 'ossf/scorecard-action@*', 'step-security/harden-runner@*')
 
 $refused = [System.Collections.Generic.List[string]]::new()
+$waits = [System.Collections.Generic.List[string]]::new()
+$private = $Visibility -eq 'private'
 
 # Every change goes through here, so the dry run prints the whole plan, bodies included.
+#   -PublicOnly  only public repositories have this: left out while the repository is private
+#   -MayWait     GitHub may refuse this for a private repository: then it waits, and is no error
 function Invoke-Api {
-    param([string]$Method, [string]$Path, $Body = $null, [string]$What, [switch]$Optional)
+    param([string]$Method, [string]$Path, $Body = $null, [string]$What, [switch]$Optional, [switch]$PublicOnly, [switch]$MayWait)
     $json = if ($null -ne $Body) { $Body | ConvertTo-Json -Depth 10 } else { $null }
+    if ($private -and $PublicOnly) {
+        $waits.Add($What)
+        Write-Output "   waits until public: $What"
+        return
+    }
     if (-not $Apply) {
         Write-Output "gh api -X $Method $Path$(if ($json) { ' --input -' })"
         if ($json) { $json -split "`n" | ForEach-Object { Write-Output "    $_" } }
@@ -57,6 +78,11 @@ function Invoke-Api {
     if ($LASTEXITCODE -ne 0) {
         $message = (($output | Out-String) -replace '\s+', ' ').Trim()
         if ($message.Length -gt 240) { $message = $message.Substring(0, 240) + '...' }
+        if ($private -and $MayWait) {
+            $waits.Add("$What (GitHub said: $message)")
+            Write-Output "   waits until public: $What"
+            return
+        }
         $refused.Add("${What}: $message")
         Write-Output "   refused: $What$(if ($Optional) { ' (not every account or plan has it)' })"
         return
@@ -78,11 +104,15 @@ if ($Apply) {
     if ($LASTEXITCODE -ne 0) { Write-Output 'setup-repo: gh is not signed in (gh auth login).'; exit 2 }
     $login = Read-Api 'user' '.login'
     if ($login -cne $Owner) { Write-Output "setup-repo: gh is signed in as '$login', not '$Owner' (gh auth switch)."; exit 2 }
-    $visibility = Read-Api "repos/$slug" '.visibility'
-    if ($visibility -ne 'public') { Write-Output "setup-repo: $slug does not exist or is not public ('$visibility'). Publish it first."; exit 2 }
+    $actual = Read-Api "repos/$slug" '.visibility'
+    if (-not $actual) { Write-Output "setup-repo: $slug does not exist (or gh may not see it). Publish it first."; exit 2 }
+    if ($actual -ne $Visibility) {
+        Write-Output "setup-repo: $slug is $actual, but this run is for a $Visibility repository. $(if ($actual -eq 'private') { 'Add -Visibility private.' } else { 'Run it without -Visibility.' })"
+        exit 2
+    }
     $userId = [long](Read-Api 'user' '.id')
 } else {
-    Write-Output "Dry run for ${slug}: nothing is sent. Run with -Apply to apply."
+    Write-Output "Dry run for ${slug} as a $Visibility repository: nothing is sent. Run with -Apply to apply."
     $userId = '<the owner''s user id>'
 }
 
@@ -106,18 +136,18 @@ Invoke-Api PATCH "repos/$slug" -What 'repository settings' -Body ([ordered]@{
 Invoke-Api PUT "repos/$slug/topics" -What 'topics' -Body ([ordered]@{ names = $topics })
 
 Write-Output '== security: secret scanning and push protection, private reporting, Dependabot, immutable releases'
-Invoke-Api PATCH "repos/$slug" -What 'secret scanning and push protection' -Body ([ordered]@{
+Invoke-Api PATCH "repos/$slug" -What 'secret scanning and push protection' -PublicOnly -Body ([ordered]@{
         security_and_analysis = [ordered]@{
             secret_scanning                 = @{ status = 'enabled' }
             secret_scanning_push_protection = @{ status = 'enabled' }
         }
     })
-Invoke-Api PUT "repos/$slug/private-vulnerability-reporting" -What 'private vulnerability reporting'
+Invoke-Api PUT "repos/$slug/private-vulnerability-reporting" -What 'private vulnerability reporting' -PublicOnly
 Invoke-Api PUT "repos/$slug/vulnerability-alerts" -What 'Dependabot alerts'
 Invoke-Api PUT "repos/$slug/automated-security-fixes" -What 'Dependabot security updates'
-Invoke-Api PUT "repos/$slug/immutable-releases" -What 'immutable releases' -Optional
+Invoke-Api PUT "repos/$slug/immutable-releases" -What 'immutable releases' -Optional -MayWait
 # CodeQL runs from .github/workflows/security.yml; GitHub's default setup cannot be on at the same time.
-Invoke-Api PATCH "repos/$slug/code-scanning/default-setup" -What 'code scanning default setup off' -Optional -Body ([ordered]@{ state = 'not-configured' })
+Invoke-Api PATCH "repos/$slug/code-scanning/default-setup" -What 'code scanning default setup off' -Optional -PublicOnly -Body ([ordered]@{ state = 'not-configured' })
 
 Write-Output '== Actions: a read-only token, SHA-pinned actions from a list, approval for outside contributors'
 Invoke-Api PUT "repos/$slug/actions/permissions/workflow" -What 'read-only workflow token' -Body ([ordered]@{
@@ -134,15 +164,15 @@ Invoke-Api PUT "repos/$slug/actions/permissions/selected-actions" -What 'the all
         verified_allowed     = $false
         patterns_allowed     = $thirdPartyActions
     })
-Invoke-Api PUT "repos/$slug/actions/permissions/fork-pr-contributor-approval" -What 'approval for all outside contributors' -Optional -Body ([ordered]@{
+Invoke-Api PUT "repos/$slug/actions/permissions/fork-pr-contributor-approval" -What 'approval for all outside contributors' -Optional -MayWait -Body ([ordered]@{
         approval_policy = 'all_external_contributors'
     })
 
 # A ruleset by name: replaced when it exists, else created.
 function Set-Ruleset([hashtable]$Body) {
     $id = Read-Api "repos/$slug/rulesets" ".[] | select(.name == `"$($Body.name)`") | .id"
-    if ($id) { Invoke-Api PUT "repos/$slug/rulesets/$id" -What "ruleset '$($Body.name)'" -Body $Body }
-    else { Invoke-Api POST "repos/$slug/rulesets" -What "ruleset '$($Body.name)'" -Body $Body }
+    if ($id) { Invoke-Api PUT "repos/$slug/rulesets/$id" -What "ruleset '$($Body.name)'" -MayWait -Body $Body }
+    else { Invoke-Api POST "repos/$slug/rulesets" -What "ruleset '$($Body.name)'" -MayWait -Body $Body }
 }
 
 # The owner works alone: a pull request is required, but with no approvals (GitHub never lets an author
@@ -195,14 +225,14 @@ Set-Ruleset ([ordered]@{
 # The publish job of .github/workflows/release.yml waits here for the owner; only v* tags may use it.
 # "Prevent self-review" stays off, or nobody could approve. No secrets and no variables.
 Write-Output "== environment 'release': the owner approves each publish; v* tags only"
-Invoke-Api PUT "repos/$slug/environments/release" -What "environment 'release' with the owner as required reviewer" -Body ([ordered]@{
+Invoke-Api PUT "repos/$slug/environments/release" -What "environment 'release' with the owner as required reviewer" -MayWait -Body ([ordered]@{
         prevent_self_review      = $false
         reviewers                = @([ordered]@{ type = 'User'; id = $userId })
         deployment_branch_policy = [ordered]@{ protected_branches = $false; custom_branch_policies = $true }
     })
 $policy = Read-Api "repos/$slug/environments/release/deployment-branch-policies" '.branch_policies[] | select(.name == "v*" and .type == "tag") | .id'
 if (-not $policy) {
-    Invoke-Api POST "repos/$slug/environments/release/deployment-branch-policies" -What "environment 'release': tag rule v*" -Body ([ordered]@{ name = 'v*'; type = 'tag' })
+    Invoke-Api POST "repos/$slug/environments/release/deployment-branch-policies" -What "environment 'release': tag rule v*" -MayWait -Body ([ordered]@{ name = 'v*'; type = 'tag' })
 }
 
 Write-Output '== labels from .github/labels.yml'
@@ -225,11 +255,19 @@ $extra = @($existing | Where-Object { $_ -notin $labels.name })
 if ($extra) { Write-Output "   also on GitHub, not in labels.yml (left alone): $($extra -join ', ')" }
 
 Write-Output ''
+if ($waits.Count -gt 0) {
+    Write-Output "$($waits.Count) setting(s) wait until the repository is public (run this script again then, without -Visibility):"
+    $waits | ForEach-Object { Write-Output "  - $_" }
+    if (@($waits | Where-Object { $_ -match 'ruleset|environment' }).Count -gt 0) {
+        Write-Output 'Until then nothing on GitHub stops a push to main or a moved tag, and a release needs no approval:'
+        Write-Output 'only people you trust may be collaborators.'
+    }
+}
 if (-not $Apply) { Write-Output 'Dry run: nothing was sent.'; exit 0 }
 if ($refused.Count -gt 0) {
     Write-Output "GitHub refused $($refused.Count) setting(s); everything else is set:"
     $refused | ForEach-Object { Write-Output "  - $_" }
     exit 1
 }
-Write-Output "Done: every setting is applied to $slug."
+Write-Output "Done: $(if ($waits.Count -gt 0) { 'every setting a private repository can have' } else { 'every setting' }) is applied to $slug."
 exit 0

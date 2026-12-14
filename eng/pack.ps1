@@ -2,7 +2,6 @@
 # Builds what a release consists of, into artifacts/release/:
 #   relight-<version>-win-x64.zip             the tool: one self-contained exe plus licence files
 #   relight-selftest-<version>-win-x86.zip    the loader self-test (a stand-in game; no game needed)
-#   relight-diag-saveleak-<version>-win-x86.zip   an optional diagnostic loader (native/diag/README.md)
 #   SHA256SUMS.txt                            the fingerprint of each zip
 # The exe carries the loader built by eng/native.ps1. If the loader cannot be built and checked,
 # nothing is packed: a release never falls back to an older loader.
@@ -65,6 +64,21 @@ Step 'the exe carries the locked loader' {
     $dll = [IO.File]::ReadAllBytes('artifacts/payload/binkw32.dll')
     $latin = [Text.Encoding]::Latin1   # one character per byte, so a text search is a byte search
     if ($latin.GetString($exe).IndexOf($latin.GetString($dll), [StringComparison]::Ordinal) -lt 0) { throw 'relight.exe does not contain the loader that was just built.' }
+}
+StopIfFailed
+# The released program itself, started once: every other gate runs the Debug build's dll (test
+# review B1). Only Windows can start it.
+Step 'the exe starts' {
+    if (-not $IsWindows) { Write-Output 'SKIPPED: relight.exe is a Windows program; it is started only when packing on Windows'; return }
+    $exe = Join-Path $stage 'relight.exe'
+    $said = (& $exe --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "relight.exe --version ended with $LASTEXITCODE" }
+    if ($said -notmatch '^\d+\.\d+\.\d+') { throw "relight.exe --version said '$said', not a version." }
+    $about = (& $exe about | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw "relight.exe about ended with $LASTEXITCODE" }
+    if ($about -notmatch [regex]::Escape(($said -split '\+')[0])) { throw "'relight about' does not name the version --version gave ($said)." }
+    Write-Output "relight.exe --version: $said"
+    $global:LASTEXITCODE = 0
 }
 StopIfFailed
 Step 'licence texts' {
@@ -157,13 +171,8 @@ Third-party parts and their licences: THIRD_PARTY_NOTICES.md and the licenses fo
     Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $Output "relight-selftest-$version-win-x86.zip")
     Remove-Item -Recurse -Force $self
 
-    if (-not (Test-Path 'native/build/x86-clang/diag/binkw32.dll')) { throw 'The diagnostic loader was not built.' }
-    $diag = Join-Path $Output 'diag'
-    New-Item -ItemType Directory -Force $diag | Out-Null
-    Copy-Item native/build/x86-clang/diag/binkw32.dll $diag
-    Copy-Item native/diag/README.md (Join-Path $diag 'README.txt')
-    Compress-Archive -Path (Join-Path $diag '*') -DestinationPath (Join-Path $Output "relight-diag-saveleak-$version-win-x86.zip")
-    Remove-Item -Recurse -Force $diag
+    # The diagnostic loader (native/diag) is built and checked by eng/native.ps1 but no longer
+    # shipped (M6): the save fix's "observe" mode answers what it was made for.
 
     # Nothing from this machine (paths, the user name) may travel in what is published.
     & "$PSScriptRoot/scan-paths.ps1" -Path @(Get-ChildItem $Output -Filter *.zip | ForEach-Object FullName)

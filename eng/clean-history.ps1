@@ -31,6 +31,8 @@
 #     in artifacts/tools, else gitleaks on PATH; when there is none the run says SKIPPED and is not a
 #     pass, since the publishing kit requires it)
 #   - every tag survived the rewrite and points at a commit; release tags vX.Y.Z are on main
+#   - the files at -Ref are byte for byte what they were before the rewrite (the same git tree), unless
+#     -Ref itself still tracked an internal path: the rewrite changes history, never today's code
 #   - `pwsh eng/check.ps1` passes in the clean clone's working tree at -Ref
 [CmdletBinding()]
 param(
@@ -135,6 +137,10 @@ try {
     $kibBefore = Get-PackKiB
     $tagCommitBefore = @{}
     foreach ($tag in $tagsBefore) { $tagCommitBefore[$tag] = WorkGit log -1 --format='%s' "refs/tags/$tag^{commit}" }
+
+    # What -Ref holds today, to compare after the rewrite: a tree's name is a hash of every file in it.
+    $treeBefore = WorkGit rev-parse --verify --quiet "refs/heads/$Ref^{tree}"
+    $internalAtRef = @(WorkGit diff --name-only 4b825dc642cb6eb9a060e54bf8d69288fbee4904 "refs/heads/$Ref" '--' @specs)   # against the empty tree
 
     # --- rewrite -----------------------------------------------------------------------------------
     $quoted = ($specs | ForEach-Object { "'$_'" }) -join ' '
@@ -287,6 +293,20 @@ try {
     }
     if (@(WorkGit remote).Count -gt 0) { Fail 'the clean clone has a remote' } else { Pass 'no remote' }
 
+    $treeAfter = WorkGit rev-parse --verify --quiet "refs/heads/$Ref^{tree}"
+    if ($treeBefore -and $treeAfter -ceq $treeBefore) {
+        Pass "the files at $Ref are byte for byte what they were (tree $($treeAfter.Substring(0, 12))): only the history changed"
+    } elseif ($internalAtRef.Count -gt 0) {
+        Write-Host "  note  the files at $Ref differ from before by the $($internalAtRef.Count) internal file(s) it still tracked"
+    } else {
+        Fail "the files at $Ref are not what they were before the rewrite (tree $treeBefore before, $treeAfter after)"
+    }
+    if (-not $DryRun) {
+        # Commits made in the clean clone from now on carry the published address, not this machine's.
+        WorkGit config user.email $Email
+        if ($PSBoundParameters.ContainsKey('Name')) { WorkGit config user.name $Name }
+    }
+
     if ($SkipCheck) {
         Skip 'eng/check.ps1 (-SkipCheck)'
     } elseif (-not (Test-Path -LiteralPath (Join-Path $work 'eng/check.ps1'))) {
@@ -327,10 +347,14 @@ try {
     Write-Host ("  size      packed {0:N1} MB before, {1:N1} MB after" -f ($kibBefore / 1024), ($kibAfter / 1024))
     Write-Host '  next steps (real run, -DryRun:$false -Target <folder>):'
     Write-Host '    1. back up the repository folder; put the clean clone in its place, moving the internal'
-    Write-Host '       folders and files (the list above; now untracked) across from the old folder'
-    Write-Host '    2. with the publishing kit: ./verify.sh --local relight, ./publish.sh --dry-run relight,'
-    Write-Host '       ./publish.sh relight, ./verify.sh relight (it pushes main and the vX.Y.Z tags only)'
-    Write-Host '    3. pwsh eng/setup-repo.ps1, read the dry run, then pwsh eng/setup-repo.ps1 -Apply (docs/releasing.md)'
+    Write-Host '       folders and files (the list above; now untracked) across from the old folder; then'
+    Write-Host '       pwsh eng/install-hooks.ps1 in it (the clone already commits with the address given here)'
+    Write-Host '    2. make sure no local tag vX.Y.Z exists yet (the kit pushes main and every such tag: a release'
+    Write-Host '       tag must reach GitHub only after the repository is set up, step 4)'
+    Write-Host '    3. with the publishing kit: ./verify.sh --local relight, ./publish.sh --dry-run relight,'
+    Write-Host '       ./publish.sh relight, ./verify.sh relight'
+    Write-Host '    4. pwsh eng/setup-repo.ps1 [-Visibility private], read the dry run, then the same with -Apply'
+    Write-Host '       (docs/releasing.md); only then tag the release and push the tag'
     $passed = $failures.Count -eq 0 -and $skipped.Count -eq 0
 } finally {
     Remove-Item Env:FILTER_BRANCH_SQUELCH_WARNING -ErrorAction SilentlyContinue

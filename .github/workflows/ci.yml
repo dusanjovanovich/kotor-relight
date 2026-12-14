@@ -10,8 +10,13 @@
 # other job, so a job can be added or renamed here without touching the ruleset.
 #
 # Every tool downloaded here is pinned and refused unless its SHA-256 is the one in eng/tools.ps1.
-# Every job starts with Harden-Runner in audit mode: it records what the job reached on the network
-# and blocks nothing.
+# In a public repository every job starts with Harden-Runner in audit mode: it records what the job
+# reached on the network and blocks nothing.
+#
+# While the repository is private (docs/releasing.md, "While the repository is private") the macOS
+# job and Harden-Runner are skipped: a private repository has a monthly allowance of minutes, a
+# macOS minute counts ten times, and Harden-Runner's free tier is for public repositories. The
+# Windows job is the release platform and always runs.
 name: ci
 
 on:
@@ -45,6 +50,7 @@ jobs:
       RELIGHT_REQUIRE_TOOLS: gitleaks # a missing gitleaks fails the secret scan instead of skipping it
     steps:
       - name: Harden the runner (audit only)
+        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
@@ -114,12 +120,14 @@ jobs:
   # against the SHA-256 in its formula.
   verify-macos:
     name: verify-macos
+    if: ${{ !github.event.repository.private }}
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: read
     steps:
       - name: Harden the runner (audit only)
+        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
@@ -152,6 +160,7 @@ jobs:
       contents: read
     steps:
       - name: Harden the runner (audit only)
+        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
@@ -176,6 +185,7 @@ jobs:
       RELIGHT_REQUIRE_TOOLS: actionlint,zizmor # a missing tool fails instead of skipping
     steps:
       - name: Harden the runner (audit only)
+        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
@@ -199,11 +209,16 @@ jobs:
     permissions: {}
     steps:
       - name: Harden the runner (audit only)
+        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
+      # Every job must have succeeded. One exception: the macOS job may be skipped while the
+      # repository is private (it is skipped there on purpose, see the top of this file).
       - name: A job failed, was cancelled or was skipped
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        if: >-
+          ${{ needs.verify-windows.result != 'success' || needs.msvc-compiles.result != 'success' || needs.workflows.result != 'success'
+          || !(needs.verify-macos.result == 'success' || (needs.verify-macos.result == 'skipped' && github.event.repository.private)) }}
         run: exit 1
       - name: Every job passed
         run: Write-Output 'Every job passed.'

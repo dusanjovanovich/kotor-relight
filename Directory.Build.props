@@ -13,6 +13,10 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
+    <!-- A newly published advisory must not stop an old tag from building at all: it stays a warning
+         of the restore here, and the gate's own step fails on it (eng/supply-chain.ps1, "dependency
+         audit" in eng/verify.ps1). -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Authors>Relight contributors</Authors>
     <Product>Relight</Product>
