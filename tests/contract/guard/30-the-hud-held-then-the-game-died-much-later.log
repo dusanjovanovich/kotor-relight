@@ -13,8 +13,10 @@ gate released held=0 ms
 done
 k1dc nul guard handed=2 calls=67 terminated=67 passed=0 nomem=0 missing=0
 healthy
-applying hud
+applying hud t=45000
 layout 0x0A3F1C20 mipc28x6
 hud control 548,6 -> 2308,6
 hud stretch 3,129 -> 3,129 2554x1173
 hud pinned mipc28x6 800x600 to 2560x1440: moved=75 kept=30 stretched=3
+hud held
+k1dc nul guard handed=2 calls=134 terminated=134 passed=0 nomem=0 missing=0

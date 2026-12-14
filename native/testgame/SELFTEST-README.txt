@@ -65,13 +65,14 @@ Test 3 adds (the HUD pinned to the screen's edges, docs/adr/0018):
   hud hooks in
   hud applied
   and after "done", when the stand-in loads its pretend HUD:
-  applying hud      (the moment the HUD is first changed)
+  applying hud t=...   (the moment the HUD is first changed)
   layout 0x... mipc28x6
   hud control 700,10 -> 1820,10
   hud control 700,500 -> 1820,1100
   hud control 418,521 -> 978,1121      (the middle of the bottom row moves by half)
   hud stretch 3,129 -> 3,129 1914x933  (what reaches across is stretched)
   hud pinned mipc28x6 800x600 to 1920x1200: moved=3 kept=1 stretched=1
+  hud held             (five seconds later: the stand-in is still running)
   ("ui off" is in every log: the interface scaler of earlier versions is dormant.)
 
 Test 4 adds:

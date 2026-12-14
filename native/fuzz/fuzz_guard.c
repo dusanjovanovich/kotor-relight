@@ -53,8 +53,9 @@ static int timed_at(const char *text, u32 len, u32 i, const char *word, u32 *at)
 static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
 {
     static const char mark[] = "strikes=";
-    u32 i, j, before = 0, applying_at = 0, exit_at = 0, at = 0, exit_line = 0, applying_line = 0;
+    u32 i, j, before = 0, applying_at = 0, exit_at = 0, at = 0, exit_line = 0, applying_line = 0, hud_line = 0, held_line = 0;
     int applying = 0, applying_ui = 0, healthy = 0, exited = 0, applying_timed = 0, exit_timed = 0, gate = 0, quick, ended_well, died;
+    int hud_timed = 0, held = 0;
     *ui_off = 0;
     for (i = 0; i < len && text[i] != '\n'; i++) {
         for (j = 0; mark[j] != 0 && i + j < len && text[i + j] == mark[j]; j++) {
@@ -81,6 +82,16 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
                 exit_timed = 1;
                 exit_at = at;
                 exit_line = i;
+            }
+            /* loader 9: the HUD's first change, with its time, and "hud held" five seconds later */
+            if (timed_at(text, len, i, "applying hud", &at)) {
+                applying_ui = 1;
+                hud_timed = 1;
+                hud_line = i;
+            }
+            if (word_at(text, len, i, "hud held")) {
+                held = 1;
+                held_line = i;
             }
         }
     }
@@ -109,6 +120,11 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
     quick = applying_timed && exit_timed && gate && (u32)(exit_at - applying_at) < 10000u;
     ended_well = healthy || exited;
     died = applying && !healthy && (!exited || quick);
+    /* M6: the last "applying hud t=N" with no "hud held" after it: the game ended within five
+     * seconds of the HUD's first change. Only the HUD goes off, whatever else the log says. */
+    if (hud_timed && !(held && held_line > hud_line)) {
+        *ui_off = 1;
+    }
     if (died && applying_ui) {
         /* Died with the interface scaler in: only the scaler goes off; the count stands. */
         *ui_off = 1;

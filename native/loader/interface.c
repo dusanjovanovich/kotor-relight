@@ -82,17 +82,35 @@ static int settings_match(void)
 static u32 hud_results;     /* HUD loads that were pinned or refused, as written to the log */
 static int hud_applied;
 
-/* "applying hud": from this line on the game runs with a changed HUD, and a death is the HUD's
- * (guard.c, the interface step). Written once per start, as soon as the HUD pinning has begun to
- * change the game's HUD: the loader's thread asks every quarter of a second, and DllEntry asks
- * when the game ends (M6; before, the line came with the notes, up to five seconds late and not
- * at all when the game died first). Written whatever the log's size: the crash guard needs it. */
+/* "applying hud t=<ms>": from this line on the game runs with a changed HUD, and a death is the
+ * HUD's (guard.c, the interface step). Written once per start, as soon as the HUD pinning has
+ * begun to change the game's HUD: the loader's thread asks every quarter of a second, and
+ * DllEntry asks when the game ends (M6; before, the line came with the notes, up to five seconds
+ * late and not at all when the game died first). "hud held" follows about five seconds later,
+ * from the loader's thread only: the next start reads the first line without the second as "the
+ * game ended within five seconds of the HUD's first change" and leaves the HUD pinning off, also
+ * when that was long after "healthy". Both are written whatever the log's size: the crash guard
+ * needs them. */
+static int hud_said, hud_held;
+static u32 hud_ticks;
+
 void say_applying_hud(void)
 {
-    static int said;
-    if (!said && rl_ui_hud_touched()) {
-        said = 1;
-        log_text("applying hud\r\n");
+    if (!hud_said && rl_ui_hud_touched()) {
+        hud_said = 1;
+        log_text("applying hud t=");
+        log_number(since_loaded());
+        log_text("\r\n");
+    }
+}
+
+/* Every TICK_MS, on the loader's thread. */
+void hud_tick(void)
+{
+    say_applying_hud();
+    if (hud_said && !hud_held && ++hud_ticks > HUD_HELD_MS / TICK_MS) {
+        hud_held = 1;
+        log_text("hud held\r\n");
     }
 }
 

@@ -64,6 +64,11 @@ u32 guard_strikes;
 int guard_ui_off;
 static u32 loaded_at;      /* GetTickCount when Windows loaded this DLL: the log's times count from here */
 
+u32 since_loaded(void)
+{
+    return GetTickCount() - loaded_at;
+}
+
 /* ------------------------------------------------------------------ step 1: the game */
 
 u32 read32(const u8 *p)
@@ -443,12 +448,13 @@ static DWORD WINAPI loader_thread(void *unused)
     if (applied) {
         /* Stay around: note that the game is still running after half a minute, write the
          * interface's notes and the counts to the log every five seconds, and say within a
-         * quarter of a second that the HUD has been changed (the crash guard reads that). */
+         * quarter of a second that the HUD has been changed, and five seconds later that it
+         * held (the crash guard reads both). */
         u32 alive = 0;
         for (;;) {
             Sleep(TICK_MS);
             alive += TICK_MS;
-            say_applying_hud();
+            hud_tick();
             if (alive % 5000 != 0) {
                 continue;
             }

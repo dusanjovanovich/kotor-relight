@@ -160,7 +160,9 @@ u32 rl_image_size(const u8 *image, u32 len);
  * with "gate reached" in between (the game's own code ran; else a Steam relaunch).
  * Returns 1 when this start should apply nothing. ui_off is set when the interface step is to
  * stay off: a start that died after "applying hud" (the HUD pinning; "applying ui" for the
- * dormant scaler) counts against that step alone. */
+ * dormant scaler) counts against that step alone, and so does a start whose log has
+ * "applying hud t=N" (loader 9) with no "hud held" after it, whatever else it says: the game
+ * ended within five seconds of the HUD's first change (M6). */
 #define RL_QUICK_EXIT_MS 10000u
 int rl_guard(const char *previous_log, u32 len, u32 *strikes, int *ui_off);
 
@@ -171,14 +173,15 @@ struct rl_guard_seen {
     u32 applying_at, exit_at;                   /* their times, in ms since the loader was loaded */
     int gate_since_applying;                    /* "gate reached" seen since the last "applying" line */
     int gate_at_exit;                           /* ... as it was at the last "exit t=N" line */
+    int hud_watch;                              /* "applying hud t=N" seen (loader 9) and no "hud held" since */
     u32 strikes;
     int ui_off;
     int first;          /* still in the first line */
     u32 first_len;      /* characters of it so far (counted up to sizeof tail) */
     char tail[9];       /* its last characters */
-    u32 line_len;       /* characters of the current line before a carriage return (counted up to 22) */
+    u32 line_len;       /* characters of the current line before a carriage return (counted up to 26) */
     int line_done;      /* a carriage return has ended the part of the line that counts */
-    char line[21];      /* its first characters */
+    char line[25];      /* its first characters */
 };
 void rl_guard_begin(struct rl_guard_seen *seen);
 void rl_guard_feed(struct rl_guard_seen *seen, const char *text, u32 len);

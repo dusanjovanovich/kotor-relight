@@ -11,4 +11,10 @@ hud hooks in
 hud applied
 gate released held=0 ms
 done
-applying hud
+applying hud t=6000
+layout 0x0A3F1C20 mipc28x6
+hud control 548,6 -> 2308,6
+hud stretch 3,129 -> 3,129 2554x1173
+hud pinned mipc28x6 800x600 to 2560x1440: moved=75 kept=30 stretched=3
+
+exit t=9000

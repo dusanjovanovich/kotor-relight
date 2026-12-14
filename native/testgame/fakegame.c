@@ -530,7 +530,7 @@ static void check_hud(int pinned)
     expect(pinned ? "HUD: ... and 933 high" : "HUD: ... and 333 high", read(hud_control[4] + 0x10), pinned ? 933u : 333u);
     expect(pinned ? "HUD: the panel covers the screen" : "HUD: the panel keeps its size", read(hud_panel + 0x0C), pinned ? 1920u : 800u);
     if (pinned) {
-        Sleep(5600);    /* long enough for the loader's thread to write the HUD's notes to the log */
+        Sleep(6600);    /* long enough for the loader's thread to write the HUD's notes and "hud held" to the log */
     }
 }
 

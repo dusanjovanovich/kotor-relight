@@ -28,6 +28,7 @@
 #define GATE_HOLD_MS 3000       /* the longest the game's thread is ever held */
 #define HEALTHY_MS 30000        /* still running after this: the start counts as good */
 #define TICK_MS 250             /* how often the loader's thread looks whether the HUD has been changed */
+#define HUD_HELD_MS 5000        /* the game still running this long after the HUD's first change: "hud held" */
 
 /* ---- state (defined in loader.c). One writer: see the rules at the top of loader.c. */
 extern HANDLE self_module;
@@ -82,6 +83,7 @@ void flush_glwrap(int at_exit);          /* the workaround's counts, when they h
 
 /* ---- loader.c */
 u32 read32(const u8 *p);
+u32 since_loaded(void);      /* milliseconds since Windows loaded the loader: the log's times */
 const char *check_game(void);      /* 0 when this is the game we know; otherwise why not */
 
 /* ---- log.c */
@@ -112,7 +114,8 @@ void apply_hud(void);         /* the HUD pinning (M5h) */
 void report_hud_unseen(void); /* at "healthy": no HUD layout loaded yet */
 void apply_scaler(void);      /* the interface scaler: DORMANT since 1.0.0-rc.9, never called (docs/adr/0018) */
 void flush_notes(void);
-void say_applying_hud(void);  /* writes "applying hud" once the HUD has been changed (M6) */
+void say_applying_hud(void);  /* writes "applying hud t=<ms>" once the HUD has been changed (M6) */
+void hud_tick(void);          /* the same, and "hud held" five seconds later; the loader's thread, every TICK_MS */
 
 /* ---- save.c */
 void apply_savefix(void);

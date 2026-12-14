@@ -27,7 +27,12 @@
  * close after the first ten seconds or before the game's code reached the gate (verify still
  * reports such a crash from Windows' record).
  *
- * The interface scaler has its own, stricter rule: see rl_guard_decide. */
+ * The interface step (the HUD pinning; the dormant scaler) has its own, stricter rule: see
+ * rl_guard_decide. For the HUD pinning it reaches past the first half minute, because the HUD
+ * loads when a game is loaded, usually later than that: loader 9 writes "applying hud t=<ms>" the
+ * moment it first changes the HUD and "hud held" five seconds later; the first without the second
+ * means the game ended in those five seconds (M6). Loader 8 wrote "applying hud" without a time,
+ * together with its notes; that form keeps the old meaning only. */
 #include "rl.h"
 
 /* A log can be long (the interface scaler writes a line per panel), so it is read in pieces,
@@ -41,7 +46,7 @@
  * A word counts only as a whole line: "applying" followed by anything else is not "applying". The
  * one thing that may follow "applying" and "exit" is a time, " t=" and one to ten digits that make
  * at most 4294967295 (anything else after them is not the word, as before). */
-#define LINE_KEEP 21    /* the longest line that counts: "applying t=" and ten digits */
+#define LINE_KEEP 25    /* the longest line that counts: "applying hud t=" and ten digits */
 
 void rl_guard_begin(struct rl_guard_seen *seen)
 {
@@ -54,6 +59,7 @@ void rl_guard_begin(struct rl_guard_seen *seen)
     seen->exit_timed = 0;
     seen->gate_since_applying = 0;
     seen->gate_at_exit = 0;
+    seen->hud_watch = 0;
     seen->applying_at = 0;
     seen->exit_at = 0;
     seen->strikes = 0;
@@ -136,6 +142,14 @@ static void line_ended(struct rl_guard_seen *seen)
         seen->exit_timed = 1;
         seen->exit_at = at;
         seen->gate_at_exit = seen->gate_since_applying;
+    }
+    /* Loader 9: the HUD was first changed (the time itself is not used), and it held for five seconds. */
+    if (line_timed(seen, "applying hud", &at)) {
+        seen->applying_ui = 1;
+        seen->hud_watch = 1;
+    }
+    if (line_is(seen, "hud held")) {
+        seen->hud_watch = 0;
     }
 }
 
@@ -246,6 +260,12 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
      * stays off ("ui=off" on the first line carries that forward) until `relight install`
      * removes the log. Such a start is not held against the rest. */
     *ui_off = seen->ui_off;
+    if (all.hud_watch) {
+        /* The game ended within five seconds of the HUD's first change (loader 9), even after
+         * "healthy" or with an "exit": the HUD pinning goes off; nothing else is held against
+         * the start (the rules below decide the count as if the HUD were not there). */
+        *ui_off = 1;
+    }
     if (died && all.applying_ui) {
         *ui_off = 1;
         *strikes = before;
