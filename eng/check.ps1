@@ -1,5 +1,6 @@
 #!/usr/bin/env pwsh
-# The fast gate, before each commit: format, build with analyzers, unit and command-line tests.
+# The fast gate, before each commit: format, build with analyzers, unit and command-line tests, and the
+# tests of the eng scripts (first test, signing, pre-push guard).
 # Usage: pwsh eng/check.ps1        Read the last line and the exit code; nothing else matters.
 #        pwsh eng/check.ps1 -Only 'core tests'   one step while fixing it (never a pass of the gate)
 # Each step's output: artifacts/gates/check/<step>.log; the overview: artifacts/gates/check/summary.json.
@@ -25,6 +26,16 @@ Step 'hook tests' {
 }
 # A child process keeps the script's RELIGHT_HOME out of the gate.
 Step 'first-test script' { pwsh -NoProfile -File "$PSScriptRoot/first-test-test.ps1" }
+# Each about 3 s, no network. The signing script needs only PowerShell; the push guard's tests need git
+# (the hook is a sh script, which git for Windows brings with it).
+Step 'sign script' { pwsh -NoProfile -File "$PSScriptRoot/sign-test.ps1" }
+Step 'pre-push guard' {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        Write-Output 'SKIPPED: git is not installed (the pre-push guard tests run git in temporary repositories)'
+        return
+    }
+    pwsh -NoProfile -File "$PSScriptRoot/pre-push-test.ps1"
+}
 Step 'no stray snapshots' {
     $received = Get-ChildItem -Recurse -Filter '*.received.txt' tests
     if ($received) { throw "Unreviewed snapshot output: $($received.Name -join ', ')" }

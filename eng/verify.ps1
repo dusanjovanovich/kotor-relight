@@ -67,6 +67,16 @@ Step 'hook tests' {
     }
     & "$PSScriptRoot/hooks-test.ps1" -Full
 }
+# The eng scripts' own tests, as in check.
+Step 'first-test script' { pwsh -NoProfile -File "$PSScriptRoot/first-test-test.ps1" }
+Step 'sign script' { pwsh -NoProfile -File "$PSScriptRoot/sign-test.ps1" }
+Step 'pre-push guard' {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        Write-Output 'SKIPPED: git is not installed (the pre-push guard tests run git in temporary repositories)'
+        return
+    }
+    pwsh -NoProfile -File "$PSScriptRoot/pre-push-test.ps1"
+}
 Step 'dependency audit' {
     $report = dotnet list Relight.slnx package --vulnerable --include-transitive 2>&1 | Out-String
     if ($report -match 'has the following vulnerable packages') { throw $report }
