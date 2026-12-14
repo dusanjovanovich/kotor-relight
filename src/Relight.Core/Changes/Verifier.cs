@@ -451,7 +451,7 @@ public static class LastRun
             else if (ui.SwitchedOff && run.Version < 8)
             {
                 // Loader 8 switches its HUD pinning off with the same mark ("hud skipped", read with the HUD).
-                worries.Add("the interface scaler is switched off because the game did not survive a start with it; 'relight install' switches it back on, 'relight install --ui-scale off' removes it");
+                worries.Add("the interface scaler was switched off by the crash guard because the game did not survive a start with it; interface scaling is retired in 1.0, and 'relight install' removes its settings and resets the guard");
             }
             else if (ui.Problem is not null)
             {

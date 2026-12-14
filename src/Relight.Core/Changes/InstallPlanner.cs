@@ -47,7 +47,7 @@ public enum HudChoice
     /// <summary>Pinned to the screen's edges at its original size (hud=1).</summary>
     Pinned,
 
-    /// <summary>The game's own layout (no hud line).</summary>
+    /// <summary>The game's own layout (hud=0, written so that a later plain install keeps the choice).</summary>
     Original,
 }
 
@@ -610,7 +610,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             _ => existing is null || present?.Present.Contains("hud") != true || present.Hud,
         };
         notes.Add(pinned
-            ? "The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried on a real PC). '--hud original' keeps the game's own layout."
+            ? "The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the game's own layout (top-left corner)."
             : $"The game's HUD keeps its own layout: at {wide} it sits in the top-left corner. '--hud pinned' pins it to the screen's edges.");
         return pinned;
     }

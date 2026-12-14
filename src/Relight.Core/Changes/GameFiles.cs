@@ -112,7 +112,7 @@ public static class GameFiles
     /// Interface scaling ('--ui-scale auto', the loader's ui, uifonts and uirows) is retired for 1.0 (since 1.0.0-rc.9,
     /// ADR 0018): it enlarged the text but not every screen, so labels vanished. Dormant, not deleted: the loader keeps
     /// its scaler and reads the keys, the tool keeps reading the scaler's log lines (<see cref="Games.InterfaceRun"/>).
-    /// Re-enabling it later is this switch, the loader's apply_interface and the command line's '--ui-scale auto'.
+    /// Re-enabling it later is this switch, the loader's apply_scaler and the command line's '--ui-scale auto'.
     /// </summary>
     public static bool InterfaceScalingRetired => true;
 

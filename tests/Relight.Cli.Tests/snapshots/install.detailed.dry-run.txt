@@ -31,8 +31,8 @@ EXACTLY
 
 GOOD TO KNOW
   - The game's menus keep their original pixel size: at 1920x1200 they are small and centred.
-  - The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried
-    on a real PC). '--hud original' keeps the game's own layout.
+  - The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the
+    game's own layout (top-left corner).
 
 The game's exe is not touched. 'relight uninstall' undoes every step.
 

@@ -36,7 +36,7 @@ public class HudTests
 
         var plan = Plan(game, Wide);
 
-        Assert.Contains(plan.Notes, n => n == "The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried on a real PC). '--hud original' keeps the game's own layout.");
+        Assert.Contains(plan.Notes, n => n == "The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the game's own layout (top-left corner).");
         Assert.Contains(plan.Steps, s => s.Text == "Add relight\\relight.cfg  (graphics fix on, crash fixes on, widescreen 1920x1200, HUD pinned to the screen edges)");
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", Cfg(game));

@@ -109,7 +109,9 @@ public enum RelightStatus
 /// <param name="Wide">The size the loader made the game accept, as "1920x1200"; null if it did not.</param>
 /// <param name="GateReached">True when the loader got in before the game's own code ran.</param>
 /// <param name="Interface">What the loader said about the interface scaler; null when the log has nothing on it. Dormant since
-/// 1.0.0-rc.9 (interface scaling retired, ADR 0018): only an older loader's log has it; kept for a later scaling milestone.</param>
+/// interface scaling was retired (ADR 0018): only a log of loader 7 or older has the scaler's lines. From loader 8 on
+/// it is not null only when the first line says "ui=off" (<see cref="InterfaceRun.SwitchedOff"/>), the crash guard's
+/// mark, which there means the HUD pinning is off. Kept for a later scaling milestone.</param>
 public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false, InterfaceRun? Interface = null)
 {
     /// <summary>The loader's own format number from the first line of its log ("relight-loader 4"); 0 if unknown.</summary>
