@@ -168,7 +168,7 @@ public sealed class UnhappyPathTests : IDisposable
         Assert.Equal(before, pc.Tree());
     }
 
-    [Fact(Skip = "M6-BUG: with the game in two Steam libraries doctor passes \"Game folder\" and ends \"Everything looks good.\" (exit 0), although install, uninstall, restore and run all refuse there (GameFoundCheck, Checks.cs:76 ignores Location.Ambiguous).")]
+    [Fact]
     public async Task Doctor_does_not_call_a_pc_good_on_which_every_changing_command_refuses()
     {
         pc.Arrange();
@@ -280,7 +280,11 @@ public sealed class UnhappyPathTests : IDisposable
 
         Assert.Equal(1, install.Exit);
         Assert.Equal(("rolled-back", "It failed, and every change was undone. The game is as it was."), (install.Result.GetProperty("outcome").GetString(), install.Result.GetProperty("summary").GetString()));
-        Assert.StartsWith("The install failed: ", Assert.Single(install.Texts("problems")), StringComparison.Ordinal);
+        // Two lines: what failed, and where the copy of the saves made for this try is kept (it is not deleted).
+        var problems = install.Texts("problems").ToList();
+        Assert.Equal(2, problems.Count);
+        Assert.StartsWith("The install failed: ", problems[0], StringComparison.Ordinal);
+        Assert.StartsWith("The copy of your saves made for this install is kept: ", problems[1], StringComparison.Ordinal);
         Assert.Empty(install.Texts("done"));
         Assert.Equal(before, pc.Tree());
         Assert.Equal("NotInstalled", await pc.Status());
@@ -417,7 +421,7 @@ public sealed class UnhappyPathTests : IDisposable
         Assert.Equal(broken, await File.ReadAllBytesAsync(aside, TestContext.Current.CancellationToken));
     }
 
-    [Fact(Skip = "M6-BUG: for a record that cannot be read, doctor's advice is \"Run 'relight install' to repair it, or 'relight restore' ...\" (RelightInstallCheck, Checks.cs:309); both commands refuse there. verify names the way that works ('relight uninstall --forget-record').")]
+    [Fact]
     public async Task Doctor_names_a_way_out_that_works_for_a_record_it_cannot_read()
     {
         await ArrangeInstalled();
@@ -432,7 +436,7 @@ public sealed class UnhappyPathTests : IDisposable
         Assert.DoesNotContain("'relight restore'", advice, StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "M6-BUG: for a record that cannot be read, install's refusal has a second line \"... Run 'relight uninstall' first.\" (InstallPlanner.OriginalBink, InstallPlanner.cs:490); a plain uninstall refuses there too (exit 3), only 'uninstall --forget-record' works.")]
+    [Fact]
     public async Task Install_names_no_command_that_refuses_when_the_record_cannot_be_read()
     {
         await ArrangeInstalled();
@@ -479,7 +483,7 @@ public sealed class UnhappyPathTests : IDisposable
         Assert.Equal(0, (await pc.Run("verify")).Exit);
     }
 
-    [Fact(Skip = "M6-BUG: with Relight's files but no record, 'relight restore' plans \"Put swkotor.ini back as it was before Relight changed it\", promises \"Afterwards the game folder is as it was before Relight.\", reports \"swkotor.ini did not exist at install: nothing to put back\" and exits 0, while swkotor.ini keeps Relight's Width and Height (RemovalPlanner.cs:93-111 refuses restore only for a record set aside, :139 plans the step; ChangeEngine.cs:1053-1058).")]
+    [Fact]
     public async Task Restore_without_a_record_refuses_or_at_least_says_nothing_untrue_about_the_settings_file()
     {
         await ArrangeInstalled();

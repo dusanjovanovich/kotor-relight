@@ -13,7 +13,7 @@ public sealed class WidescreenHudTests : IDisposable
     private const string NoWidescreen = "enabled=1\r\nk1dc=1\r\nmemfix=1\r\n";
     private const string Pinned = "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n";
     private const string Original = "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=0\r\n";
-    private const string PinnedNote = "The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried on a real PC). '--hud original' keeps the game's own layout.";
+    private const string PinnedNote = "The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the game's own layout (top-left corner).";
     private const string OriginalNote = "The game's HUD keeps its own layout: at 2560x1440 it sits in the top-left corner. '--hud pinned' pins it to the screen's edges.";
     private const string Retired = "--ui-scale is retired in 1.0: it enlarged the text but not every screen, so labels vanished. On a 4K screen, 1920x1080 gives the interface the size it has on a 1080p screen (the screen enlarges it 2x).";
 

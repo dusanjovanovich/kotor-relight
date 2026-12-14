@@ -143,7 +143,7 @@ public sealed class CrashGuardTests : IDisposable
         verify = await pc.Run("verify", "--json");
         Assert.Equal(0, verify.Exit);
         Assert.Equal("Warn", verify.Row("last-run").Status);
-        Assert.EndsWith("HUD not pinned: the game did not survive a start with it; off until 'relight install' is run.", verify.Row("last-run").Detail, StringComparison.Ordinal);
+        Assert.EndsWith("HUD not pinned: the game did not survive a start with it; off until 'relight install' is run (Relight's crash guard left the HUD pinning off; 'relight install' switches it back on, 'relight install --hud original' keeps the game's own layout).", verify.Row("last-run").Detail, StringComparison.Ordinal);
 
         // The way the advice names: keep the game's own layout. The same install resets the guard.
         var install = await pc.Run("install", "--yes", "--json", "--hud", "original");

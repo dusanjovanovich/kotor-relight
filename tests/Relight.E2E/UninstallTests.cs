@@ -216,7 +216,7 @@ public sealed class UninstallTests : IDisposable
         Assert.Equal(before, pc.Tree());
     }
 
-    [Fact(Skip = "M6-BUG: a plain uninstall writes swkotor.ini before it puts the game's video library back (ChangeEngine.Remove calls PutSettingsBackWhole before the loop, ChangeEngine.cs:218), although its plan's first step reads \"Put the game's own binkw32.dll back (first, in one step)\" and docs/safety.md rule 4 says \"video library back FIRST\"; the step done (\"Put swkotor.ini back as it was before Relight changed it\") is not in the plan shown either. The result is byte-identical; low severity.")]
+    [Fact]
     public async Task Uninstall_puts_the_games_video_library_back_before_it_writes_anything_else_in_the_game_folder()
     {
         Arrange();

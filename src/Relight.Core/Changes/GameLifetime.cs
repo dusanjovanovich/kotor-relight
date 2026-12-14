@@ -56,10 +56,13 @@ public sealed record GameLifetime(TimeSpan Lived, uint? ExitCode, CrashRecord? C
     /// The lifetime in words: "0.9 s", "12 s", "25 min", "2 h 5 min". Cut, never rounded up: 9.96 s is "9.9 s" and
     /// 14.96 s is "14 s", so a time under one of the limits is never shown as the limit itself.
     /// </summary>
-    public string LivedText => Lived.TotalSeconds < 10 ? (Math.Floor(Lived.TotalSeconds * 10) / 10).ToString("0.0", CultureInfo.InvariantCulture) + " s"
+    public string LivedText => Lived.TotalSeconds < 10 ? string.Create(CultureInfo.InvariantCulture, $"{Tenths / 10}.{Tenths % 10} s")
         : Lived.TotalSeconds < 60 ? ((int)Lived.TotalSeconds).ToString(CultureInfo.InvariantCulture) + " s"
         : Lived.TotalHours < 1 ? ((int)Lived.TotalMinutes).ToString(CultureInfo.InvariantCulture) + " min"
         : string.Create(CultureInfo.InvariantCulture, $"{(int)Lived.TotalHours} h {Lived.Minutes} min");
+
+    /// <summary>Whole tenths of a second lived, counted in the clock's own units: 3.4 s is 34, never 33 (a floating-point product is not floored here).</summary>
+    private long Tenths => Lived.Ticks / (TimeSpan.TicksPerSecond / 10);
 
     /// <summary>The exit code as people look it up: small ones as numbers, Windows' own codes in hex ("0xC0000005").</summary>
     public string? ExitCodeText => ExitCode is not { } code ? null

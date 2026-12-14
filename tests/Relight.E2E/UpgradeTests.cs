@@ -224,7 +224,7 @@ public sealed class UpgradeTests : IDisposable
         var verify = await pc.Run("verify", "--json");
         Assert.Equal(0, verify.Exit);
         Assert.Equal("Warn", verify.Row("last-run").Status);
-        Assert.Contains("the interface scaler is switched off because the game did not survive a start with it", verify.Row("last-run").Detail, StringComparison.Ordinal);
+        Assert.Contains("the interface scaler was switched off by the crash guard because the game did not survive a start with it", verify.Row("last-run").Detail, StringComparison.Ordinal);
 
         var install = await pc.Run("install", "--yes", "--json");
         Assert.Equal(0, install.Exit);
@@ -236,7 +236,7 @@ public sealed class UpgradeTests : IDisposable
         Assert.Equal(("Skip", "The game has not been started since install."), (await pc.Run("verify", "--json")).Row("last-run"));
     }
 
-    [Fact(Skip = "M6-BUG: for an rc.8 start whose crash guard switched the scaler off, verify still says \"'relight install' switches it back on\"; in 1.0 install removes the scaler's settings (Verifier.cs:431).")]
+    [Fact]
     public async Task Verify_does_not_promise_that_install_switches_the_retired_scaler_back_on()
     {
         Arrange();
