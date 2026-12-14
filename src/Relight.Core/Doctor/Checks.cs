@@ -352,11 +352,22 @@ public sealed class ScreenCheck : IDoctorCheck
             return new CheckResult(Id, Title, CheckStatus.Skip, "No size is set in the game's settings yet.");
         }
 
+        // Advice names a command that works in the state found: with a record that cannot be used, install refuses,
+        // so the way out of that comes first, as the Relight row gives it (M6/TL-SCREEN).
+        var record = state.Relight.Summary;
+        string Install(string run) => record switch
+        {
+            StateReader.RecordByNewer => StateReader.RecordByNewerAdvice,
+            StateReader.RecordUnreadable => "Run 'relight uninstall --forget-record' first (install refuses while Relight's record cannot be read), then run" + run[3..],
+            _ => run,
+        };
+        var unknown = record is StateReader.RecordByNewer or StateReader.RecordUnreadable;
+
         // Advice may only name a size Relight would really set: one of its own that this screen offers.
         var settable = ScreenSize.OfferedBy(state.Display); // the size in use now comes last = first choice
         var widen = settable.Count == 0
             ? "This screen offers none of the sizes Relight sets (" + string.Join(", ", ScreenSize.Allowed) + "); pick a size it offers in the game's options."
-            : $"Run 'relight install --resolution {settable[^1]}'" + (settable.Count > 1 ? $" (this screen also offers {string.Join(", ", settable.Take(settable.Count - 1))})." : ".");
+            : Install($"Run 'relight install --resolution {settable[^1]}'" + (settable.Count > 1 ? $" (this screen also offers {string.Join(", ", settable.Take(settable.Count - 1))})." : "."));
         var wideSetUp = state.Relight.Wide == size.ToString();
         if (!state.Display.Offers(size.Width, size.Height))
         {
@@ -368,13 +379,13 @@ public sealed class ScreenCheck : IDoctorCheck
         var fourByThree = size.Width * 3 == size.Height * 4 || size is { Width: 1280, Height: 1024 };
         if (!fourByThree && !wideSetUp)
         {
-            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which it only accepts with Relight's widescreen switched on. It will fall back to a small 4:3 size.", size.IsAllowed ? $"Run 'relight install --resolution {size}' if that is the size you want." : $"{size} is not a size Relight sets. " + widen);
+            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which it only accepts with Relight's widescreen switched on. " + (unknown ? "Whether it is on cannot be told without Relight's record of this install." : "It will fall back to a small 4:3 size."), size.IsAllowed ? Install($"Run 'relight install --resolution {size}' if that is the size you want.") : $"{size} is not a size Relight sets. " + widen);
         }
 
         var rates = state.Display.RatesFor(size.Width, size.Height);
         if (int.TryParse(Setting("RefreshRate"), out var rate) && !rates.Contains(rate))
         {
-            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size} at {rate} Hz; this screen offers that size at {string.Join(", ", rates)} Hz. It will fall back to a small 4:3 size.", "Run 'relight install' to set a refresh rate the screen offers.");
+            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size} at {rate} Hz; this screen offers that size at {string.Join(", ", rates)} Hz. It will fall back to a small 4:3 size.", Install("Run 'relight install' to set a refresh rate the screen offers."));
         }
 
         return state.Display.Offers(640, 480)

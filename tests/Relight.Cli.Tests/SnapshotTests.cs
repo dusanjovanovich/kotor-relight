@@ -211,6 +211,18 @@ public class SnapshotTests
         ["verify"]);
 
     [Fact]
+    public Task Doctor_with_a_record_that_cannot_be_read() => CheckAfter(
+        "doctor.record-unreadable",
+        g =>
+        {
+            // M6/TL-SCREEN: the Screen row advised 'relight install --resolution', which refuses in this state.
+            WideInstalledAndPlayed(g);
+            var journal = g.Files.Directory.EnumerateFiles(g.Files.Path.Combine(g.Environment.DataFolder, "games"), "journal.json", SearchOption.AllDirectories).Single();
+            g.Files.File.WriteAllText(journal, "{ not json");
+        },
+        ["doctor"]);
+
+    [Fact]
     public Task Doctor_after_moving_to_another_screen() => CheckAfter(
         "doctor.wide.other-screen",
         g =>

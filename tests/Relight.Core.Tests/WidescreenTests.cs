@@ -344,6 +344,31 @@ public class WidescreenTests
         Assert.DoesNotContain(game.Files.AllFiles, f => f.EndsWith(AtomicFile.StagingSuffix, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("{ not json", "Run 'relight uninstall --forget-record' first (install refuses while Relight's record cannot be read), then run 'relight install --resolution 1920x1200' if that is the size you want.")]
+    [InlineData(null, "Use that newer version of Relight to change or remove this install.")]
+    public void The_screen_row_advises_what_works_when_the_record_cannot_be_used(string? record, string advice)
+    {
+        // M6/TL-SCREEN: with a record that cannot be read (or a newer Relight's), install refuses; the row said to run it.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install(Native);
+        var journal = game.Files.Path.Combine(rig.Journals.FolderFor(game.GameFolder), "journal.json");
+        game.Files.File.WriteAllText(journal, record ?? game.Files.File.ReadAllText(journal).Replace("\"schema\": 1", "\"schema\": 99", StringComparison.Ordinal));
+
+        var row = new ScreenCheck().Run(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Warn, row.Status);
+        Assert.Equal(advice, row.Advice);
+
+        // The other advice that names install: a size this screen does not offer.
+        game.Display.Connect(new DisplayMode(1920, 1080, 32, 60), new DisplayMode(640, 480, 32, 60));
+        var moved = new ScreenCheck().Run(rig.Inspector.Inspect(null));
+        Assert.Equal(CheckStatus.Warn, moved.Status);
+        Assert.Equal(record is null, !moved.Advice!.Contains("relight install", StringComparison.Ordinal));
+        Assert.Equal(record is not null, moved.Advice.Contains("'relight uninstall --forget-record' first", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to()
     {

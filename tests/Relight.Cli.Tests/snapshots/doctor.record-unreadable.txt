@@ -1,0 +1,39 @@
+HEALTH CHECKS
+  [ok]   Windows                      Running on Windows.
+  [ok]   Not run as administrator     Relight runs as a normal user.
+  [ok]   This copy of Relight         Whole. Loader 90370577...A3230ECD, graphics fix 2.0.1.
+  [ok]   Game folder                  {PC}/Steam/steamapps/common/swkotor
+  [ok]   Game exe                     Steam build (wrapped by Steam, code identical to 1.03)
+  [ok]   Game is closed               The game is not running.
+  [ok]   Other mods                   No conflicting mods found.
+  [ok]   Other mods' files            No other plugins, OpenGL wrappers or patch leftovers.
+  [ok]   Flawless Widescreen          Flawless Widescreen is not running.
+  [ok]   Video library                binkw32.dll is Relight's loader.
+  [ok]   Windows compatibility mode   No old compatibility mode is set.
+  [ok]   Fault Tolerant Heap          Windows' Fault Tolerant Heap is not switched on for the game.
+  [ok]   Settings file                swkotor.ini exists.
+  [ok]   Folder location              Nothing unusual about the folder.
+  [ok]   VirtualStore                 No copies of the game's files in Windows' VirtualStore.
+  [warn] Screen                       The game is set to 1920x1200, which it only accepts with
+                                      Relight's widescreen switched on. Whether it is on cannot be
+                                      told without Relight's record of this install.
+                                      Run 'relight uninstall --forget-record' first (install refuses
+                                      while Relight's record cannot be read), then run 'relight
+                                      install --resolution 1920x1200' if that is the size you want.
+  [skip] Graphics card                The graphics adapters cannot be read here.
+  [FAIL] Relight                      Relight's record of this install cannot be read. The journal
+                                      cannot be read: 'n' is an invalid start of a property name.
+                                      Expected a '"'. Path: $ | LineNumber: 0 | BytePositionInLine:
+                                      2. 'relight uninstall --forget-record' removes Relight's files
+                                      without it.
+                                      Run 'relight uninstall --forget-record', then 'relight
+                                      install'.
+  [ok]   Last game start              Graphics fix loaded; Intel driver workaround in: 67 program(s)
+                                      handed over terminated; crash guards applied; widescreen
+                                      1920x1200 in place; HUD pinning in, no HUD layout seen yet
+                                      (the game had not shown its HUD by then); the fix reports:
+                                      hooks installed=28/28 waited=0.345, accepted by the game.
+
+1 problem(s) to fix before Relight could change this game.
+
+--- exit 1
