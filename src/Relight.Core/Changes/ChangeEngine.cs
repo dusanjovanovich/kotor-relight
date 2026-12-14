@@ -49,6 +49,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     /// </summary>
     public CancellationToken Cancellation { get; set; }
 
+    /// <summary>How the first problem of an update that failed part-way begins: the command line words its last line by it.</summary>
+    public const string UpdateFailed = "The update failed: ";
+
     /// <summary>Carries out an install plan.</summary>
     public ChangeResult Install(InstallPlan plan)
     {
@@ -158,12 +161,19 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 // install down for that would be worse than the failure: leave it, and say so. Unless
                 // the loader is left without the game's own file beside it (a repair of that file
                 // failed): then the game could not start, so the game's own file goes back (H-C2).
-                return new ChangeResult(ChangeOutcome.Incomplete, done, ["The update failed: " + e.Message, AfterFailedUpdate(journal)]);
+                return new ChangeResult(ChangeOutcome.Incomplete, done, [UpdateFailed + e.Message, AfterFailedUpdate(journal)]);
             }
 
             var undo = Remove(journal, restoreSettingsFile: false);
             var problems = new List<string> { "The install failed: " + e.Message };
             problems.AddRange(undo.Problems);
+            if (journal.SavesBackup is { } copy && files.Directory.Exists(copy))
+            {
+                // A copy of the saves is never deleted unasked, and after the undo no record points at this one:
+                // say where it is and what removes it.
+                problems.Add($"The copy of your saves made for this install is kept: {copy}. No record points at it now; 'relight uninstall --purge --delete-saves-backup' removes it (each failed try leaves one).");
+            }
+
             return new ChangeResult(undo.Outcome == ChangeOutcome.Done ? ChangeOutcome.RolledBack : ChangeOutcome.Incomplete, [], problems);
         }
     }

@@ -578,7 +578,10 @@ public static class LastRun
         }
         else if (state.Relight.Hud && run.Wide is not null && hud.Problem is not null)
         {
-            worries.Add("HUD not pinned: " + hud.Problem);
+            // Skipped by the crash guard ("hud skipped: ..."): the general advice ("see relight.log") says nothing
+            // of what that means or what to do, so it is said here.
+            var skipped = run.Lines.Any(l => l.StartsWith("hud skipped:", StringComparison.Ordinal) && l.EndsWith(hud.Problem, StringComparison.Ordinal));
+            worries.Add("HUD not pinned: " + hud.Problem + (skipped ? " (Relight's crash guard left the HUD pinning off; 'relight install' switches it back on, 'relight install --hud original' keeps the game's own layout)" : string.Empty));
         }
     }
 

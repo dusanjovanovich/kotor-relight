@@ -329,6 +329,58 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task An_update_that_could_not_be_written_says_so_and_not_that_something_could_not_be_put_back()
+    {
+        // M6 end-to-end, item 33: after an update that failed part-way (exit 4) the last line read "Not everything
+        // could be put back", though nothing was being put back.
+        string[] update = ["install", "--graphics-fix", "off", "--yes"];
+        var probe = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(probe, ["install", "--yes"])).ExitCode);
+        var counted = new Faults();
+        Assert.Equal(0, (await CliRunner.Run(probe, update, files: new FaultyFileSystem(probe.Files, counted))).ExitCode);
+        var writesTheSettings = counted.Seen.FindIndex(op => op.Contains("relight.cfg", StringComparison.Ordinal)) + 1;
+        Assert.True(writesTheSettings > 0, string.Join("; ", counted.Seen));
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+
+        var result = await CliRunner.Run(game, update, files: new FaultyFileSystem(game.Files, new Faults { At = writesTheSettings, Mode = FaultMode.IOError }));
+
+        Assert.Equal(4, result.ExitCode);
+        Assert.Contains("The update failed: ", result.Out, StringComparison.Ordinal);
+        Assert.Contains("Not everything could be written. See the list above; run the command again after fixing it.", Flat(result.Out), StringComparison.Ordinal);
+        Assert.DoesNotContain("could be put back", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("copy of your saves made for this install", result.Out, StringComparison.Ordinal);   // an update made none
+
+        // A removal that could not finish still says "put back".
+        var changed = FakeGame.Create();
+        changed.Rig().Install();
+        await changed.Files.File.WriteAllTextAsync(changed.InGame("relight/LICENSES.txt"), "someone's own notes", TestContext.Current.CancellationToken);
+        Assert.Contains("Not everything could be put back.", (await CliRunner.Run(changed, ["uninstall", "--yes"])).Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_sets_an_installs_problems_and_notes_apart_from_the_row_above_them()
+    {
+        // M6 end-to-end, item 32: the notes stood directly under the "HUD" row and read as if they were about the HUD.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", TestContext.Current.CancellationToken);
+
+        var lines = (await CliRunner.Run(game, ["status"])).Out.Split('\n');
+
+        var hud = Array.FindIndex(lines, l => l.StartsWith("  HUD ", StringComparison.Ordinal));
+        Assert.True(hud > 0);
+        Assert.Equal(string.Empty, lines[hud + 1]);
+        Assert.StartsWith("  Notes                relight\\relight.cfg was edited by hand.", lines[hud + 2], StringComparison.Ordinal);
+
+        // Without a note or a problem there is neither the empty line nor the word.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--graphics-fix", "on", "--yes"])).ExitCode);
+        var plain = (await CliRunner.Run(game, ["status"])).Out;
+        Assert.DoesNotContain("Notes", plain, StringComparison.Ordinal);
+        Assert.Contains("  HUD                  the game's own layout (no widescreen)\n  Last game start ", plain, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Quiet_prints_one_line_and_components_can_be_switched_off()
     {
         var game = FakeGame.Create();
@@ -653,7 +705,7 @@ public class BehaviourTests
         Assert.Equal(before, game.Snapshot());
     }
 
-    private static LoaderLog HudStart9 => LoaderLog.V9().Wide("1920x1080");
+    private static LoaderLogBuilder HudStart9 => LoaderLogBuilder.V9().Wide("1920x1080");
 
     [Theory]
     [InlineData("skipped", true)]            // the start after one that died with the HUD changed: skipped, "ui=off" carries it on
@@ -665,7 +717,7 @@ public class BehaviourTests
     {
         string log = kind switch
         {
-            "skipped" => LoaderLog.V9().GuardKeepsHudOff().Wide("1920x1080").Healthy().Exit(95000),
+            "skipped" => LoaderLogBuilder.V9().GuardKeepsHudOff().Wide("1920x1080").Healthy().Exit(95000),
             "died" => HudStart9.HudChangedOnly(),
             "died with a time" => HudStart9.HudChangedAt(41250).HudChangedOnly(),
             "quick exit" => HudStart9.HudChangedOnly().Exit(3200),
@@ -694,7 +746,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
         game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
-        static LoaderLog Head() => LoaderLog.V8().Wide("1920x1080");
+        static LoaderLogBuilder Head() => LoaderLogBuilder.V8().Wide("1920x1080");
         game.Add("relight/relight.log", Head().HudPinned(9, 14).Healthy().Exit(95000));
 
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
@@ -1691,7 +1743,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         game.Rig().Install();
 
-        var result = await RunEndingEarly(game, 8, 0, LoaderLog.V9().Strikes(strikes).SkippedByGuard().Exit(7990));
+        var result = await RunEndingEarly(game, 8, 0, LoaderLogBuilder.V9().Strikes(strikes).SkippedByGuard().Exit(7990));
 
         Assert.Equal(1, result.ExitCode);
         Assert.DoesNotContain("Steam is starting the game", result.Out, StringComparison.Ordinal);
@@ -1708,7 +1760,7 @@ public class BehaviourTests
         // "applying". In between, run said "a failed start" over a verify that passed.
         var game = FakeGame.Create();
         game.Rig().Install();
-        string log = LoaderLog.V9().GraphicsFixOff().Exit(12000);
+        string log = LoaderLogBuilder.V9().GraphicsFixOff().Exit(12000);
 
         var result = await RunEndingEarly(game, 12.1, 0, log);
 
@@ -1730,7 +1782,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         game.Rig().Install();
 
-        var result = await RunEndingEarly(game, seconds, code, LoaderLog.V9().GraphicsFixOff().Exit(exit));
+        var result = await RunEndingEarly(game, seconds, code, LoaderLogBuilder.V9().GraphicsFixOff().Exit(exit));
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains(expected, result.Out, StringComparison.Ordinal);
@@ -1745,7 +1797,7 @@ public class BehaviourTests
         var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
         game.Rig().Install(gameDir: game.GameFolder);
         var started = DateTimeOffset.UtcNow.AddHours(-1);
-        game.Add("relight/relight.log", LoaderLog.V9().GraphicsFixOff().Healthy().Exit(900000));
+        game.Add("relight/relight.log", LoaderLogBuilder.V9().GraphicsFixOff().Healthy().Exit(900000));
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), started.AddDays(-1).UtcDateTime);
         var stub = new FakeWatchedProcess(1, started);
         var real = new FakeWatchedProcess(2, started.AddSeconds(20));

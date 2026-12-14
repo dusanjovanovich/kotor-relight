@@ -224,7 +224,7 @@ public class GraphicsCardTests
     private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
 
     /// <summary>A start of loader 9 with the graphics fix and its workaround in, as the loader writes it.</summary>
-    private static LoaderLog Guarded => LoaderLog.V9();
+    private static LoaderLogBuilder Guarded => LoaderLogBuilder.V9();
 
     [Theory]
     [InlineData("good", CheckStatus.Pass, true)]

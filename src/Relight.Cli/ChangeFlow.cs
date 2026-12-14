@@ -141,6 +141,9 @@ internal static class ChangeFlow
             ChangeOutcome.Done => Finish(ExitCode.Ok, "done", proposal.Success, result),
             ChangeOutcome.Cancelled => Finish(ExitCode.Cancelled, "cancelled", "Cancelled while copying your saves. Nothing in the game folder was changed.", result),
             ChangeOutcome.RolledBack => Finish(ExitCode.Failure, "rolled-back", "It failed, and every change was undone. The game is as it was.", result),
+            // An update that failed part-way put nothing back: it could not write something (the engine's own words
+            // head its list). Everything else that ends here is a removal or an undo that could not finish.
+            _ when result.Problems.Any(p => p.StartsWith(ChangeEngine.UpdateFailed, StringComparison.Ordinal)) => Finish(ExitCode.Incomplete, "incomplete", "Not everything could be written. See the list above; run the command again after fixing it.", result),
             _ => Finish(ExitCode.Incomplete, "incomplete", "Not everything could be put back. See the list above; run the command again after fixing it.", result),
         };
     }

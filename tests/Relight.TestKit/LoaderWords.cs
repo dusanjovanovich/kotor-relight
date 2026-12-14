@@ -4,7 +4,7 @@ namespace Relight.TestKit;
 
 /// <summary>
 /// The words the loader can write to its log, read from its source (the text in the C files of native/loader) when a
-/// test first asks. <see cref="LoaderLog"/> holds every line it writes against them, so a fixture cannot use a
+/// test first asks. <see cref="LoaderLogBuilder"/> holds every line it writes against them, so a fixture cannot use a
 /// wording the loader does not have; LoaderLogWordingTests holds the tool's reader against them.
 /// </summary>
 public static partial class LoaderWords

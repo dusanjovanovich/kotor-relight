@@ -24,7 +24,7 @@ public class SnapshotTests
     }
 
     /// <summary>An everyday start as the current loader writes it (the test kit's builder): everything in, past half a minute, closed.</summary>
-    private static string PlayedLog => LoaderLog.V9().NulGuardCounts(1, 67, 67).Healthy().Exit(95000);
+    private static string PlayedLog => LoaderLogBuilder.V9().NulGuardCounts(1, 67, 67).Healthy().Exit(95000);
 
     /// <summary>The log of the very first loader, which had neither a crash guard nor times: still read.</summary>
     private const string FirstLoadersLog = "relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n";
@@ -102,7 +102,7 @@ public class SnapshotTests
         g =>
         {
             g.Rig().Install();
-            g.Add("relight/relight.log", LoaderLog.V9().Stopped("switched off in relight.cfg"));
+            g.Add("relight/relight.log", LoaderLogBuilder.V9().Stopped("switched off in relight.cfg"));
         },
         ["verify"]);
 
@@ -112,7 +112,7 @@ public class SnapshotTests
         g =>
         {
             g.Rig().Install();
-            g.Add("relight/relight.log", LoaderLog.V9().CrashGuardsNotApplied().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
+            g.Add("relight/relight.log", LoaderLogBuilder.V9().CrashGuardsNotApplied().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
             g.Add("logs/K1DriverCompat.log", FixLog);
         },
         ["verify"]);
@@ -166,7 +166,7 @@ public class SnapshotTests
         ["uninstall", "--yes"]);
 
     /// <summary>A start with widescreen and the HUD pinning in, still running past half a minute, the HUD not loaded yet (the main menu).</summary>
-    private static string LoaderLogWide => LoaderLog.V9().Wide("1920x1200").NulGuardCounts(1, 67, 67).Healthy();
+    private static string LoaderLogWide => LoaderLogBuilder.V9().Wide("1920x1200").NulGuardCounts(1, 67, 67).Healthy();
 
     private static void WideInstalledAndPlayed(FakeGame game)
     {
@@ -196,7 +196,7 @@ public class SnapshotTests
         g =>
         {
             WideInstalledAndPlayed(g);
-            g.Add("relight/relight.log", LoaderLog.V9().WideTooLate("1920x1200").NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
+            g.Add("relight/relight.log", LoaderLogBuilder.V9().WideTooLate("1920x1200").NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
         },
         ["verify"]);
 
@@ -206,7 +206,7 @@ public class SnapshotTests
         g =>
         {
             WideInstalledAndPlayed(g);
-            g.Add("relight/relight.log", LoaderLog.V9().Strikes(2).SkippedByGuard());
+            g.Add("relight/relight.log", LoaderLogBuilder.V9().Strikes(2).SkippedByGuard());
         },
         ["verify"]);
 
@@ -247,7 +247,7 @@ public class SnapshotTests
     public Task Install_widescreen_with_the_games_own_hud_dry_run() => Check("install.hud.original.dry-run", null, ["install", "--resolution", "native", "--hud", "original", "--dry-run"]);
 
     /// <summary>A whole session of loader 8 (1.0.0-rc.9) with the HUD pinned, as that loader wrote it.</summary>
-    private static string LoaderLogHud => LoaderLog.V8().Wide("1920x1200").NulGuardCounts(1, 67, 67).HudPinned(9, 14).Healthy().Exit(95000);
+    private static string LoaderLogHud => LoaderLogBuilder.V8().Wide("1920x1200").NulGuardCounts(1, 67, 67).HudPinned(9, 14).Healthy().Exit(95000);
 
     private static void HudInstalledAndPlayed(FakeGame game)
     {
@@ -268,7 +268,7 @@ public class SnapshotTests
         g =>
         {
             HudInstalledAndPlayed(g);
-            g.Add("relight/relight.log", LoaderLog.V8().Wide("1920x1200").NulGuardCounts(1, 67, 67).HudLeft("a control is not as documented").Healthy().Exit(95000));
+            g.Add("relight/relight.log", LoaderLogBuilder.V8().Wide("1920x1200").NulGuardCounts(1, 67, 67).HudLeft("a control is not as documented").Healthy().Exit(95000));
         },
         ["verify"]);
 

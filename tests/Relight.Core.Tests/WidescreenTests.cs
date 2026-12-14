@@ -251,7 +251,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install(Native);
-        game.Add("relight/relight.log", LoaderLog.V9().NulGuardCounts(1, 3, 3).Healthy().Exit(60000));
+        game.Add("relight/relight.log", LoaderLogBuilder.V9().NulGuardCounts(1, 3, 3).Healthy().Exit(60000));
         game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));

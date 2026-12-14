@@ -220,14 +220,30 @@ internal static class StatusView
                 : "pinned to the screen edges");
         }
 
-        foreach (var problem in info.Problems)
+        // Set apart from the row above and named: directly under "HUD" they read as if they were about the HUD.
+        if (info.Problems.Count > 0)
         {
-            relight.AddRow(string.Empty, Markup.Escape(problem));
+            relight.AddEmptyRow();
         }
 
-        foreach (var note in info.Notes)
+        for (var i = 0; i < info.Problems.Count; i++)
         {
-            relight.AddRow(string.Empty, screen.Muted(note));
+            relight.AddRow(i == 0 ? screen.Muted("Problems") : string.Empty, Markup.Escape(info.Problems[i]));
+        }
+
+        if (info.Notes.Count > 0)
+        {
+            relight.AddEmptyRow();
+        }
+
+        for (var i = 0; i < info.Notes.Count; i++)
+        {
+            relight.AddRow(i == 0 ? screen.Muted("Notes") : string.Empty, screen.Muted(info.Notes[i]));
+        }
+
+        if (info.Problems.Count + info.Notes.Count > 0 && info.Status != RelightStatus.NotInstalled)
+        {
+            relight.AddEmptyRow();
         }
 
         if (info.Status != RelightStatus.NotInstalled)

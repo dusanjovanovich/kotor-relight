@@ -478,6 +478,11 @@ public class ChangeTests
         Assert.Contains(result.Problems, p => p.Contains("not the ones in the plan", StringComparison.Ordinal));
         Assert.Equal(before, game.Snapshot());
         Assert.Null(rig.Journals.Read(game.GameFolder));
+
+        // The copy of the saves made for this try stays (a saves copy is never deleted unasked), and no record points
+        // at it: the failure says where it is and what removes it (M6 end-to-end, item 35).
+        var copy = Assert.Single(rig.Removal.SavesBackups(game.GameFolder));
+        Assert.Equal($"The copy of your saves made for this install is kept: {copy}. No record points at it now; 'relight uninstall --purge --delete-saves-backup' removes it (each failed try leaves one).", result.Problems[^1]);
     }
 
     [Fact]

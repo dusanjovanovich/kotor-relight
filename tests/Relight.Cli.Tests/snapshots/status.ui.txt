@@ -12,9 +12,11 @@ RELIGHT
   Widescreen           1920x1200
   Save fix             off
   HUD                  the game's own layout (top-left at widescreen)
-                       relight\relight.cfg still has the interface scaler's settings (ui, uifonts,
+
+  Notes                relight\relight.cfg still has the interface scaler's settings (ui, uifonts,
                        uirows). Interface scaling is retired in 1.0 and the loader ignores them;
                        'relight install' removes them.
+
   Last game start      [ok] Graphics fix loaded; crash guards applied; widescreen 1920x1200 in
                        place; interface x2 with text: 2 menu(s) enlarged, 1 panel(s) left at
                        original size; the fix reports: hooks installed=28/28 waited=0.345, accepted

@@ -86,7 +86,7 @@ public partial class LoaderLogWordingTests
 
         foreach (var group in new[] { "memfix", "wide", "savefix" })
         {
-            var check = Check(LoaderLog.V9().Wide("1920x1200").Healthy().Exit(95000), log => log.Replace(group == "memfix" ? "memfix applied 4/4 waited=3 ms" : group == "wide" ? "wide applied 1920x1200" : "savefix off",
+            var check = Check(LoaderLogBuilder.V9().Wide("1920x1200").Healthy().Exit(95000), log => log.Replace(group == "memfix" ? "memfix applied 4/4 waited=3 ms" : group == "wide" ? "wide applied 1920x1200" : "savefix off",
                 group + " not applied: these places do not hold the expected code:\r\n  0x005DDE2C holds 8B 4E 04 51 E8", StringComparison.Ordinal));
 
             Assert.Equal(CheckStatus.Warn, check.Status);
@@ -94,7 +94,7 @@ public partial class LoaderLogWordingTests
         }
 
         // The HUD pinning's two groups: the loader adds the line the tool reads after apply_group's own.
-        var hud = Check(LoaderLog.V9().Wide("1920x1200").HudCallNotIn().Healthy().Exit(95000), log => log);
+        var hud = Check(LoaderLogBuilder.V9().Wide("1920x1200").HudCallNotIn().Healthy().Exit(95000), log => log);
         Assert.Equal(CheckStatus.Warn, hud.Status);
         Assert.Contains("HUD not pinned: the panel-loaded call did not go in", hud.Detail, StringComparison.Ordinal);
         var interfaceC = Source("native", "loader", "interface.c");
@@ -120,16 +120,16 @@ public partial class LoaderLogWordingTests
             "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1200\r\nui off\r\n"
             + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\nk1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\nhealthy\r\nhud: no HUD layout seen\r\n"
             + "applying hud\r\nlayout 0x0A3F1C20 mipc28x6\r\nhud control 548,6 -> 1668,6\r\nhud stretch 3,129 -> 3,129 1914x933\r\nhud pinned mipc28x6 800x600 to 1920x1200: moved=75 kept=30 stretched=3\r\n\r\nexit t=95000\r\n",
-            LoaderLog.V9().Wide("1920x1200").NulGuardCounts(1, 3, 3).Healthy().HudPinned().Exit(95000).ToString());
+            LoaderLogBuilder.V9().Wide("1920x1200").NulGuardCounts(1, 3, 3).Healthy().HudPinned().Exit(95000).ToString());
         Assert.Equal(
             "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1200\r\nui off\r\n"
             + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\nlayout 0x0A3F1C20 mipc28x6\r\nhud control 548,6 -> 1668,6\r\napplying hud\r\nhud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhealthy\r\n",
-            LoaderLog.V8().Wide("1920x1200").HudPinned(9, 14).Healthy().ToString());
-        Assert.Equal("relight-loader 9 strikes=1 ui=on\r\nstopped: the last start did not finish; nothing is applied this time\r\ndone\r\n\r\nexit t=8000\r\n", LoaderLog.V9().Strikes(1).SkippedByGuard().Exit(8000).ToString());
+            LoaderLogBuilder.V8().Wide("1920x1200").HudPinned(9, 14).Healthy().ToString());
+        Assert.Equal("relight-loader 9 strikes=1 ui=on\r\nstopped: the last start did not finish; nothing is applied this time\r\ndone\r\n\r\nexit t=8000\r\n", LoaderLogBuilder.V9().Strikes(1).SkippedByGuard().Exit(8000).ToString());
         Assert.Equal(
             "relight-loader 9 strikes=0 ui=off\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate missed\r\nmemfix off in relight.cfg\r\nsavefix off\r\nwide not applied: too late, the game had already started (1920x1080)\r\nui retired: ignored\r\n"
             + "hud skipped: the game did not survive a start with it; off until 'relight install' is run\r\ndone\r\n",
-            LoaderLog.V9().GuardKeepsHudOff().GraphicsFixOff().CrashGuardsOff().WideTooLate("1920x1080").UiRetired().ToString());
+            LoaderLogBuilder.V9().GuardKeepsHudOff().GraphicsFixOff().CrashGuardsOff().WideTooLate("1920x1080").UiRetired().ToString());
 
         // In order in the source too: each of these lines is logged after the one before it in loader_thread.
         var loader = Source("native", "loader", "loader.c");
@@ -146,9 +146,9 @@ public partial class LoaderLogWordingTests
     [Fact]
     public void A_log_in_words_the_loader_does_not_have_cannot_be_built()
     {
-        Assert.Contains("the loader has no text", Assert.Throws<InvalidOperationException>(() => LoaderLog.V9().GraphicsFixRefused("not loaded").ToString()).Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Throws<InvalidOperationException>(() => LoaderLog.V9().Wide("1920x1200").HudLeft("not the configured size (1024x768)").ToString());
-        Assert.Throws<InvalidOperationException>(() => LoaderLog.V9().HudPinned());   // without widescreen nothing is pinned
+        Assert.Contains("the loader has no text", Assert.Throws<InvalidOperationException>(() => LoaderLogBuilder.V9().GraphicsFixRefused("not loaded").ToString()).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Throws<InvalidOperationException>(() => LoaderLogBuilder.V9().Wide("1920x1200").HudLeft("not the configured size (1024x768)").ToString());
+        Assert.Throws<InvalidOperationException>(() => LoaderLogBuilder.V9().HudPinned());   // without widescreen nothing is pinned
         Assert.Null(LoaderWords.Unknown("memfix not applied: after 10000 ms these places did not hold the expected code:"));
         Assert.Equal("ms these sites did not hold the expected code:", LoaderWords.Unknown("memfix not applied: after 10000 ms these sites did not hold the expected code:")?.Trim());
     }
@@ -157,9 +157,9 @@ public partial class LoaderLogWordingTests
     public void A_line_announced_for_the_loader_is_allowed_only_until_the_loader_writes_it()
     {
         // "applying hud t=N" is coming with loader 9 (the tool reads both forms already). Once native/loader writes
-        // it, LoaderWords.Announced must be emptied, and LoaderLog.V9 should write the time by default.
+        // it, LoaderWords.Announced must be emptied, and LoaderLogBuilder.V9 should write the time by default.
         Assert.All(LoaderWords.Announced, text => Assert.False(LoaderWords.Logs(text), $"native/loader now writes \"{text}\": take it out of LoaderWords.Announced"));
-        Assert.True(LoaderLog.V9().Wide("1920x1200").HudChangedAt(41250).HudPinned().Text().Contains("\r\napplying hud t=41250\r\n", StringComparison.Ordinal));
+        Assert.True(LoaderLogBuilder.V9().Wide("1920x1200").HudChangedAt(41250).HudPinned().Text().Contains("\r\napplying hud t=41250\r\n", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -167,7 +167,7 @@ public partial class LoaderLogWordingTests
     [InlineData(9)]
     public void A_whole_log_as_the_loader_writes_it_is_read_as_a_good_start(int version)
     {
-        var log = (version == 8 ? LoaderLog.V8() : LoaderLog.V9()).Wide("1920x1200").NulGuardCounts(1, 3, 3).HudPinned(9, 14, 2).Healthy().Exit(95000);
+        var log = (version == 8 ? LoaderLogBuilder.V8() : LoaderLogBuilder.V9()).Wide("1920x1200").NulGuardCounts(1, 3, 3).HudPinned(9, 14, 2).Healthy().Exit(95000);
         var game = FakeGame.Create();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);

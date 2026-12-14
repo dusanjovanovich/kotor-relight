@@ -14,7 +14,7 @@ namespace Relight.TestKit;
 /// "healthy", "exit") is appended in the order of the calls, as it is in time.
 /// LoaderLogWordingTests holds every line written here against the log_text calls of native/loader.
 /// </summary>
-public sealed class LoaderLog
+public sealed class LoaderLogBuilder
 {
     private readonly int version;
     private readonly List<string> session = [];
@@ -39,32 +39,32 @@ public sealed class LoaderLog
     private int hudResults;
     private bool ended;
 
-    private LoaderLog(int version) => this.version = version;
+    private LoaderLogBuilder(int version) => this.version = version;
 
     /// <summary>A start of loader 8 (1.0.0-rc.9): "hud pinned" without "stretched=", "applying hud" just before it.</summary>
-    public static LoaderLog V8() => new(8);
+    public static LoaderLogBuilder V8() => new(8);
 
     /// <summary>A start of loader 9: "hud pinned ... stretched=K", "hud stretch" lines, "applying hud" before the HUD's lines.</summary>
-    public static LoaderLog V9() => new(9);
+    public static LoaderLogBuilder V9() => new(9);
 
     // ---------------------------------------------------------------- the start, up to "done"
 
     /// <summary>The crash guard's count on the first line.</summary>
-    public LoaderLog Strikes(int count)
+    public LoaderLogBuilder Strikes(int count)
     {
         strikes = count;
         return this;
     }
 
     /// <summary>"ui=off" on the first line: the crash guard keeps the interface step (the HUD pinning) off; with widescreen and hud=1 the loader then writes "hud skipped: ...".</summary>
-    public LoaderLog GuardKeepsHudOff()
+    public LoaderLogBuilder GuardKeepsHudOff()
     {
         uiOff = true;
         return this;
     }
 
     /// <summary>The crash guard skipped this start: one strike ("the last start did not finish") or two.</summary>
-    public LoaderLog SkippedByGuard()
+    public LoaderLogBuilder SkippedByGuard()
     {
         stopped = strikes >= 2
             ? "stopped: two starts in a row did not finish; switched off until 'relight install' is run"
@@ -73,21 +73,21 @@ public sealed class LoaderLog
     }
 
     /// <summary>The loader stopped for another reason: the words after "stopped: " ("switched off in relight.cfg", "relight\relight.cfg is missing", ...).</summary>
-    public LoaderLog Stopped(string why)
+    public LoaderLogBuilder Stopped(string why)
     {
         stopped = "stopped: " + why;
         return this;
     }
 
     /// <summary>The time on "applying" (milliseconds since the loader was loaded).</summary>
-    public LoaderLog ApplyingAt(uint milliseconds)
+    public LoaderLogBuilder ApplyingAt(uint milliseconds)
     {
         applyingAt = milliseconds;
         return this;
     }
 
     /// <summary>k1dc=0.</summary>
-    public LoaderLog GraphicsFixOff()
+    public LoaderLogBuilder GraphicsFixOff()
     {
         fix = "k1dc off in relight.cfg";
         nulGuard = null;
@@ -95,7 +95,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The graphics fix was not loaded: the words after "k1dc refused: " ("Windows could not load it (error 1455)", "read error", ...).</summary>
-    public LoaderLog GraphicsFixRefused(string why)
+    public LoaderLogBuilder GraphicsFixRefused(string why)
     {
         fix = "k1dc refused: " + why;
         nulGuard = null;
@@ -103,35 +103,35 @@ public sealed class LoaderLog
     }
 
     /// <summary>The workaround for Intel's driver did not go in: one of k1dc.c's reasons ("the fix does not import GetProcAddress by name", ...).</summary>
-    public LoaderLog NulGuardNotIn(string why)
+    public LoaderLogBuilder NulGuardNotIn(string why)
     {
         nulGuard = "k1dc nul guard not in: " + why;
         return this;
     }
 
     /// <summary>The game's first call did not reach the start gate in time.</summary>
-    public LoaderLog GateMissed()
+    public LoaderLogBuilder GateMissed()
     {
         gate = "gate missed";
         return this;
     }
 
     /// <summary>memfix=0.</summary>
-    public LoaderLog CrashGuardsOff()
+    public LoaderLogBuilder CrashGuardsOff()
     {
         memfix = ["memfix off in relight.cfg"];
         return this;
     }
 
     /// <summary>The crash guards did not go in: the places did not hold the expected code after the wait.</summary>
-    public LoaderLog CrashGuardsNotApplied(uint waited = 10000)
+    public LoaderLogBuilder CrashGuardsNotApplied(uint waited = 10000)
     {
         memfix = [$"memfix not applied: after {waited} ms these places did not hold the expected code:", "  0x005DDE2C holds 8B 4E 04 51 E8"];
         return this;
     }
 
     /// <summary>The save fix went in: "observe" or "on" (with the evidence lines the loader logs first).</summary>
-    public LoaderLog SaveFix(string mode)
+    public LoaderLogBuilder SaveFix(string mode)
     {
         saveFix =
         [
@@ -149,7 +149,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>Widescreen went in at this size ("1920x1200"). With hud=1 (the default here, as for install) the HUD pinning goes in too.</summary>
-    public LoaderLog Wide(string screen)
+    public LoaderLogBuilder Wide(string screen)
     {
         size = screen;
         wideIn = true;
@@ -158,7 +158,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>Widescreen was asked for but the gate was missed: too late for this session.</summary>
-    public LoaderLog WideTooLate(string screen)
+    public LoaderLogBuilder WideTooLate(string screen)
     {
         size = screen;
         wideIn = false;
@@ -168,35 +168,35 @@ public sealed class LoaderLog
     }
 
     /// <summary>relight.cfg still has a ui= line (an install of 1.0.0-rc.8): "ui retired: ignored".</summary>
-    public LoaderLog UiRetired()
+    public LoaderLogBuilder UiRetired()
     {
         uiRetired = true;
         return this;
     }
 
     /// <summary>hud=0, or no hud line: with widescreen, "hud off in relight.cfg".</summary>
-    public LoaderLog HudOff()
+    public LoaderLogBuilder HudOff()
     {
         hudAsked = false;
         return this;
     }
 
     /// <summary>The HUD pinning did not go in at the start: the words after "hud not pinned: " ("no memory", "swkotor.ini does not ask for 1920x1200").</summary>
-    public LoaderLog HudNotIn(string why)
+    public LoaderLogBuilder HudNotIn(string why)
     {
         hud = ["hud not pinned: " + why];
         return this;
     }
 
     /// <summary>The panel-loaded call of the HUD pinning did not go in: apply_group's own line, then the line the tool reads (loader 9).</summary>
-    public LoaderLog HudCallNotIn()
+    public LoaderLogBuilder HudCallNotIn()
     {
         hud = ["hud hooks in", "hud not applied: these places do not hold the expected code:", "  0x0040B8F0 holds 90 90 90 90 90 90", "hud not pinned: the panel-loaded call did not go in"];
         return this;
     }
 
     /// <summary>Loader 9 will write the time on its "applying hud" line ("applying hud t=41250"); without this call the line is the bare one of loader 8.</summary>
-    public LoaderLog HudChangedAt(uint milliseconds)
+    public LoaderLogBuilder HudChangedAt(uint milliseconds)
     {
         hudTime = milliseconds;
         return this;
@@ -209,7 +209,7 @@ public sealed class LoaderLog
     /// "hud stretch" line when something was stretched), and the "hud pinned" line. "applying hud" comes with the
     /// first of them: loader 9 writes it before the HUD's lines, loader 8 wrote it just before "hud pinned".
     /// </summary>
-    public LoaderLog HudPinned(int moved = 75, int kept = 30, int stretched = 3, string layout = "mipc28x6", string from = "800x600")
+    public LoaderLogBuilder HudPinned(int moved = 75, int kept = 30, int stretched = 3, string layout = "mipc28x6", string from = "800x600")
     {
         Before();
         if (!hudIn)
@@ -232,7 +232,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The game loaded a HUD the loader left alone: one of interface.c's reasons ("a control is not as documented", "the game is not at the configured size", ...).</summary>
-    public LoaderLog HudLeft(string why)
+    public LoaderLogBuilder HudLeft(string why)
     {
         Before();
         session.Add("layout 0x0A3F1C20 mipc28x6");
@@ -242,7 +242,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The HUD was changed and the game died before anything else was written: "applying hud" alone.</summary>
-    public LoaderLog HudChangedOnly()
+    public LoaderLogBuilder HudChangedOnly()
     {
         Before();
         SayApplyingHud(true);
@@ -250,7 +250,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The counts of the workaround for Intel's driver, written when they have changed.</summary>
-    public LoaderLog NulGuardCounts(uint handed, uint calls, uint terminated, uint passed = 0, uint noMem = 0, uint missing = 0)
+    public LoaderLogBuilder NulGuardCounts(uint handed, uint calls, uint terminated, uint passed = 0, uint noMem = 0, uint missing = 0)
     {
         Before();
         session.Add($"k1dc nul guard handed={handed} calls={calls} terminated={terminated} passed={passed} nomem={noMem} missing={missing}");
@@ -258,7 +258,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The save fix's counts in observe mode, written when they have changed.</summary>
-    public LoaderLog SaveFixObserved(int saves, int hits, int distinct, int repeats = 0, int changed = 0, int refused = 0)
+    public LoaderLogBuilder SaveFixObserved(int saves, int hits, int distinct, int repeats = 0, int changed = 0, int refused = 0)
     {
         Before();
         session.Add($"savefix observed saves={saves} hits={hits} distinct={distinct} repeats={repeats} changed={changed} refused={refused}");
@@ -266,7 +266,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The save fix's counts when it is on.</summary>
-    public LoaderLog SaveFixFreed(int freed, int saves, int hits, int refused = 0, bool disarmed = false)
+    public LoaderLogBuilder SaveFixFreed(int freed, int saves, int hits, int refused = 0, bool disarmed = false)
     {
         Before();
         session.Add($"savefix freed={freed} saves={saves} hits={hits} refused={refused}" + (disarmed ? " disarmed=1 (the function did not behave like free(); nothing more is freed)" : " disarmed=0"));
@@ -274,7 +274,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The log reached its size budget: the save fix's counts are held back until the game exits.</summary>
-    public LoaderLog SaveFixLogLimit()
+    public LoaderLogBuilder SaveFixLogLimit()
     {
         Before();
         session.Add("savefix: log size limit reached; the counts are written once more when the game exits");
@@ -282,7 +282,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>Half a minute after the start the game is still running. With the HUD pinning in and no HUD loaded yet, the loader says so right after.</summary>
-    public LoaderLog Healthy()
+    public LoaderLogBuilder Healthy()
     {
         Before();
         session.Add("healthy");
@@ -295,7 +295,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The game closed (in the ordinary way, or ended by its runtime after a crash): an empty line, then "exit" with its time.</summary>
-    public LoaderLog Exit(uint milliseconds)
+    public LoaderLogBuilder Exit(uint milliseconds)
     {
         Before();
         session.Add(string.Empty);
@@ -329,7 +329,7 @@ public sealed class LoaderLog
     }
 
     /// <summary>The log as text: a builder can stand wherever a log's text is wanted.</summary>
-    public static implicit operator string(LoaderLog log)
+    public static implicit operator string(LoaderLogBuilder log)
     {
         ArgumentNullException.ThrowIfNull(log);
         return log.Text();
