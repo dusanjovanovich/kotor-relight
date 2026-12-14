@@ -278,6 +278,16 @@ Relight keeps its record and backups, would be that account's folder, and a late
 changes nothing and is not refused, but warns that a game it starts directly runs as
 administrator too: start the game from Steam or from a normal terminal instead.
 
+An install made elevated by 1.0.0-rc.5 or an earlier test build, under Administrator
+protection, cannot be removed by later versions from either kind of terminal: its record is in
+the hidden account's profile, which only an elevated run reaches, and an elevated run is now
+refused. Remove it by hand, as in [Backing out completely](testing.md#backing-out-completely)
+(the table after "If the tool itself fails"). The steps in the game folder are the same; the
+compatibility flag (step e) and Relight's data folder (step f) belong to the hidden account, so
+reach them from an elevated terminal: `regedit` started there, and `echo $env:LOCALAPPDATA`
+there for the folder (copy out the saves copies you want before deleting it). This has not been
+tried on a PC. Only the owner's test PCs can have such an install: no version was published.
+
 ### The interface scaler is experimental
 
 It enlarges only the game's full-screen 640x480 menus. The main menu, the in-game HUD, popups,

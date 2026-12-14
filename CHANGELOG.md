@@ -15,7 +15,9 @@ steps; their tags are never pushed.
   elevated (as administrator), with exit code 3 and the advice to use a normal terminal: an
   elevated run may keep its record in another profile (Windows 11's Administrator protection),
   where a later uninstall cannot find it. `doctor` has a new check, `not-elevated`, and
-  `status --json` a field `elevated`.
+  `status --json` a field `elevated`. An install an earlier test build made elevated under
+  Administrator protection cannot be removed this way at all; `docs/known-issues.md` says how
+  to remove it by hand.
 - `install` takes old compatibility modes off the game's exe (per user): an older Windows such
   as `WINXPSP3`, and `640X480`, `256COLOR`, `16BITCOLOR`. They break in-memory patching and give
   black screens. Each word is a step of the plan and of the record; `uninstall` and `restore` put
