@@ -242,6 +242,26 @@ public class WidescreenTests
         Assert.Contains("widescreen 1920x1200 in place", check.Detail, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_start_from_before_widescreen_was_set_up_is_not_blamed_for_it()
+    {
+        // IMP-01: after 'relight install --resolution native' and before the next start, the log is the last start's:
+        // "wide off", because widescreen was off then. That is no trouble; the old sentence said the loader had not
+        // reported it, with the advice to read the log.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install(Native);
+        game.Add("relight/relight.log", LoaderLog.V9().NulGuardCounts(1, 3, 3).Healthy().Exit(60000));
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+
+        var check = LastRun.Check(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Equal("Graphics fix loaded; Intel driver workaround in: 3 program(s) handed over terminated; crash guards applied; widescreen 1920x1200 was set up after that start: it goes in at the next start; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", check.Detail);
+        Assert.DoesNotContain("did not report it", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("HUD", check.Detail, StringComparison.Ordinal);   // no hud line in a log without widescreen: nothing to say
+    }
+
     [Theory]
     [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\ndone\r\nexit\r\n", CheckStatus.Warn, "too late")]
     [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\ndone\r\nexit\r\n", CheckStatus.Warn, "did not report it")]

@@ -301,6 +301,9 @@ public sealed record HudRun(bool Pinned, string? Layout, string? Base, string? S
     /// </summary>
     public int Stretched { get; init; }
 
+    /// <summary>The <see cref="Problem"/> of a start with widescreen and hud=0 (the loader's "hud off in relight.cfg"): the pinning was not asked for then.</summary>
+    public const string OffInSettings = "off in relight.cfg";
+
     /// <summary>The <see cref="Problem"/> of a start whose pinning went in but that loaded no HUD before "healthy": no trouble.</summary>
     public const string NoLayoutYet = "no HUD layout seen yet";
 }

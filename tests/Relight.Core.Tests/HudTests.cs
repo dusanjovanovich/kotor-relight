@@ -242,6 +242,21 @@ public class HudTests
     }
 
     [Fact]
+    public void A_start_from_before_the_hud_pinning_was_set_up_is_not_blamed_for_it()
+    {
+        // IMP-01: the last start ran with widescreen and hud=0 ("hud off in relight.cfg"); then 'relight install --hud
+        // pinned'. The log is older than the setting: no worry, and it says so.
+        var state = After(Start9.HudOff().Healthy().Exit(95000));   // installed with the HUD pinned (the default)
+
+        Assert.True(state.Relight.Hud);
+        Assert.Equal(HudRun.OffInSettings, state.Relight.LastRun.Hud!.Problem);
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("; HUD pinning was set up after that start: it goes in at the next start;", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("HUD not pinned", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void No_hud_layout_seen_yet_is_a_note_not_a_worry()
     {
         var state = After(Start8.Healthy());   // the loader adds "hud: no HUD layout seen" after "healthy"

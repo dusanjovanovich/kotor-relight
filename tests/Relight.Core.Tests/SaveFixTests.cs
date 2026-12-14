@@ -312,7 +312,8 @@ public class SaveFixTests
     [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 saves=2 hits=42 refused=0 disarmed=0\r\n", 1, CheckStatus.Warn, "did not end normally with the save fix on")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=3 hits=60 distinct=60 repeats=0 changed=0 refused=0\r\nsavefix: log size limit reached; the counts are written once more when the game exits\r\n", 2, CheckStatus.Warn, "judge nothing from this session")]
     [InlineData("savefix not applied: 0x006FB7B2 does not look like the game's free()\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "does not look like the game's free()")]
-    [InlineData("savefix off\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "was set up but the loader did not report it")]
+    [InlineData("savefix off\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Pass, "the save fix was set up after that start: it goes in at the next start")]   // off at that start: set up since (IMP-01)
+    [InlineData("done\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "the save fix was set up but the loader did not report it")]                      // no line at all about it
     public void What_the_loader_wrote_about_the_save_fix_is_read_and_judged(string rest, int mode, CheckStatus status, string says)
     {
         var game = WithSaves();

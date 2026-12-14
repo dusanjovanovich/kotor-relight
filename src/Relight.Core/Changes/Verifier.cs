@@ -433,6 +433,12 @@ public static class LastRun
         {
             worries.Add(late.TrimEnd(':'));
         }
+        else if (state.Relight.Wide is not null && run.Lines.Contains("wide off"))
+        {
+            // The log is the last start's, relight.cfg is as it is now: "wide off" says widescreen was off at that
+            // start, so it was set up since ('relight install --resolution ...' and no start yet). No trouble (IMP-01).
+            parts.Add($"widescreen {state.Relight.Wide} was set up after that start: it goes in at the next start");
+        }
         else if (state.Relight.Wide is not null && run.Version >= 2)
         {
             worries.Add($"widescreen {state.Relight.Wide} was set up but the loader did not report it");
@@ -522,6 +528,10 @@ public static class LastRun
                 }
             }
         }
+        else if (saveFixAsked != 0 && run.Lines.Contains("savefix off"))
+        {
+            parts.Add("the save fix was set up after that start: it goes in at the next start");    // as for widescreen above
+        }
         else if (saveFixAsked != 0 && run.Version >= 4)
         {
             worries.Add("the save fix was set up but the loader did not report it");
@@ -561,6 +571,10 @@ public static class LastRun
         else if (hud.Problem == HudRun.NoLayoutYet)
         {
             parts.Add("HUD pinning in, no HUD layout seen yet (the game had not shown its HUD by then)");
+        }
+        else if (state.Relight.Hud && hud.Problem == HudRun.OffInSettings)
+        {
+            parts.Add("HUD pinning was set up after that start: it goes in at the next start");     // hud=0 then, hud=1 now
         }
         else if (state.Relight.Hud && run.Wide is not null && hud.Problem is not null)
         {

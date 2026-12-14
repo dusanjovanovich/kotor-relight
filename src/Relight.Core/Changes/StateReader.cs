@@ -298,7 +298,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             }
         }
 
-        return lines.Contains("hud off in relight.cfg") ? new HudRun(false, null, null, null, 0, 0, "off in relight.cfg") : null;
+        return lines.Contains("hud off in relight.cfg") ? new HudRun(false, null, null, null, 0, 0, HudRun.OffInSettings) : null;
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^k1dc nul guard handed=([0-9]{1,10}) calls=([0-9]{1,10}) terminated=([0-9]{1,10}) passed=([0-9]{1,10}) nomem=([0-9]{1,10}) missing=([0-9]{1,10})$")]
