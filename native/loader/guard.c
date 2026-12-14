@@ -1,21 +1,28 @@
 /* The crash guard.
  *
- * The loader's log starts with "relight-loader 5 strikes=N ui=on|off". Before it changes anything
+ * The loader's log starts with "relight-loader 6 strikes=N ui=on|off". Before it changes anything
  * in the game, and before it loads Synchro's graphics fix (which changes the game by itself), it
- * writes "applying"; half a minute later, if the game is still running, "healthy"; and when the
- * game closes normally, "exit". (Loader 4 wrote "applying" only after the graphics fix had been
- * loaded and the wait for the game's code was over, so a crash in between was no strike: H-N1.)
+ * writes "applying t=<ms>"; half a minute later, if the game is still running, "healthy"; and when
+ * the game closes normally, "exit t=<ms>". The times are milliseconds since Windows loaded the
+ * loader, which it does as the game's process starts. (Loader 4 wrote "applying" only after the
+ * graphics fix had been loaded and the wait for the game's code was over, so a crash in between
+ * was no strike: H-N1. Loader 5 and older wrote the two words without times.)
  *
  * So the previous log tells how the previous start ended. "applying" with neither "healthy" nor
- * "exit" after it means the game died early with Relight's changes in. That is a strike.
+ * "exit" after it means the game died early with Relight's changes in. That is a strike. So is an
+ * "exit" less than ten seconds after "applying" (both with their times): the game's 2004 C runtime
+ * turns a crash into an orderly close, and nobody quits the game before its opening logos are
+ * over (M5f: the owner's PC crashed 1 and 3-4 seconds in, and each start ended in "exit"). A log
+ * without the times (loader 5 and older) keeps the old meaning: any "exit" is a good end.
  *
  *   one strike           apply nothing this time (the game runs as if Relight were not there)
  *   then a clean start   try again
  *   two in a row         stay off until `relight install` is run, which removes the log
  *
- * A crash after the first half minute is not caught by this.
+ * A crash after the first half minute is not caught by this, nor one the C runtime turns into a
+ * close after the first ten seconds.
  *
- * The interface scaler has its own, stricter rule: see rl_guard. */
+ * The interface scaler has its own, stricter rule: see rl_guard_decide. */
 #include "rl.h"
 
 /* A log can be long (the interface scaler writes a line per panel), so it is read in pieces,
@@ -26,8 +33,10 @@
  *   - the first line: its last nine characters, enough to see "strikes=N" and "ui=off" in it;
  *   - every line: its first characters up to a carriage return, compared with the words when the
  *     line ends (at a line feed, or at the end of the log in rl_guard_decide).
- * A word counts only as a whole line: "applying" followed by anything else is not "applying". */
-#define LINE_KEEP 12    /* longer than the longest word ("applying ui") */
+ * A word counts only as a whole line: "applying" followed by anything else is not "applying". The
+ * one thing that may follow "applying" and "exit" is a time, " t=" and one to ten digits that make
+ * at most 4294967295 (anything else after them is not the word, as before). */
+#define LINE_KEEP 21    /* the longest line that counts: "applying t=" and ten digits */
 
 void rl_guard_begin(struct rl_guard_seen *seen)
 {
@@ -36,6 +45,10 @@ void rl_guard_begin(struct rl_guard_seen *seen)
     seen->applying_ui = 0;
     seen->healthy = 0;
     seen->exit = 0;
+    seen->applying_timed = 0;
+    seen->exit_timed = 0;
+    seen->applying_at = 0;
+    seen->exit_at = 0;
     seen->strikes = 0;
     seen->ui_off = 0;
     seen->first = 1;
@@ -62,6 +75,53 @@ static int line_is(const struct rl_guard_seen *seen, const char *word)
     return j == seen->line_len;
 }
 
+/* Is the line seen so far this word followed by " t=" and a time? Then *at is the time. */
+static int line_timed(const struct rl_guard_seen *seen, const char *word, u32 *at)
+{
+    u32 j, digits = 0, value = 0;
+    if (seen->line_len > LINE_KEEP) {
+        return 0;
+    }
+    for (j = 0; word[j] != 0; j++) {
+        if (j >= seen->line_len || seen->line[j] != word[j]) {
+            return 0;
+        }
+    }
+    if (j + 3 > seen->line_len || seen->line[j] != ' ' || seen->line[j + 1] != 't' || seen->line[j + 2] != '=') {
+        return 0;
+    }
+    for (j += 3; j < seen->line_len; j++) {
+        u32 d = (u32)(seen->line[j] - '0');
+        if (seen->line[j] < '0' || seen->line[j] > '9' || ++digits > 10 || value > 429496729u || (value == 429496729u && d > 5)) {
+            return 0;
+        }
+        value = value * 10 + d;
+    }
+    if (digits == 0) {
+        return 0;
+    }
+    *at = value;
+    return 1;
+}
+
+/* The line has ended: note it if it is one of the words. */
+static void line_ended(struct rl_guard_seen *seen)
+{
+    u32 at = 0;
+    seen->applying |= line_is(seen, "applying");
+    seen->applying_ui |= line_is(seen, "applying ui");
+    seen->healthy |= line_is(seen, "healthy");
+    seen->exit |= line_is(seen, "exit");
+    if (line_timed(seen, "applying", &at)) {
+        seen->applying_timed = 1;
+        seen->applying_at = at;
+    }
+    if (line_timed(seen, "exit", &at)) {
+        seen->exit_timed = 1;
+        seen->exit_at = at;
+    }
+}
+
 /* Does the first line, as far as it has come, end with this text followed by `more` characters? */
 static int tail_is(const struct rl_guard_seen *seen, const char *text, u32 len, u32 more)
 {
@@ -84,11 +144,7 @@ void rl_guard_feed(struct rl_guard_seen *seen, const char *text, u32 len)
     for (i = 0; i < len; i++) {
         char c = text[i];
         if (c == '\n') {
-            /* The line has ended: is it one of the words? */
-            seen->applying |= line_is(seen, "applying");
-            seen->applying_ui |= line_is(seen, "applying ui");
-            seen->healthy |= line_is(seen, "healthy");
-            seen->exit |= line_is(seen, "exit");
+            line_ended(seen);
             seen->line_len = 0;
             seen->line_done = 0;
             seen->first = 0;
@@ -133,22 +189,46 @@ u32 rl_guard_whole_lines(const char *text, u32 len)
     return len;
 }
 
+/* What the log says once its last line has been taken too: it counts even without a line end. */
+static void last_line(const struct rl_guard_seen *seen, struct rl_guard_seen *all)
+{
+    *all = *seen;
+    line_ended(all);
+}
+
+/* Did the start this log describes die with Relight's changes in? */
+static int died_in(const struct rl_guard_seen *all)
+{
+    int applying = all->applying || all->applying_timed;
+    int exited = all->exit || all->exit_timed;
+    /* Both times are from the same clock, so this holds even if it went round in between. */
+    int quick = all->applying_timed && all->exit_timed && all->exit_at - all->applying_at < RL_QUICK_EXIT_MS;
+    return applying && !all->healthy && (!exited || quick);
+}
+
+int rl_guard_died(const struct rl_guard_seen *seen)
+{
+    struct rl_guard_seen all;
+    last_line(seen, &all);
+    return died_in(&all);
+}
+
 int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
 {
+    struct rl_guard_seen all;
     u32 before = seen->strikes;
-    /* The log's last line counts even without a line end after it. */
-    int applying = seen->applying || line_is(seen, "applying");
-    int applying_ui = seen->applying_ui || line_is(seen, "applying ui");
-    int healthy = seen->healthy || line_is(seen, "healthy");
-    int exited = seen->exit || line_is(seen, "exit");
-    int died = applying && !healthy && !exited;
+    int applying, ended, died;
+    last_line(seen, &all);
+    applying = all.applying || all.applying_timed;
+    ended = all.healthy || all.exit || all.exit_timed;
+    died = died_in(&all);
 
     /* The interface scaler is the newest and riskiest part, so it is judged on its own and
      * more strictly: one start that dies after "applying ui" switches the scaler off, and it
      * stays off ("ui=off" on the first line carries that forward) until `relight install`
      * removes the log. Such a start is not held against the rest. */
     *ui_off = seen->ui_off;
-    if (died && applying_ui) {
+    if (died && all.applying_ui) {
         *ui_off = 1;
         *strikes = before;
         return before >= 2;
@@ -157,7 +237,7 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
         *strikes = before >= 8 ? 9 : before + 1;
         return 1;
     }
-    if (healthy || exited) {
+    if (ended) {
         /* The last start that applied something ended well: the slate is clean. */
         *strikes = applying ? 0 : before;
     } else {

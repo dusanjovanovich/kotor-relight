@@ -46,14 +46,14 @@ $asi = "$work/relight/k1-modern-driver-compatibility.asi"
 
 Scenario 'everything on: fix loaded, four guards in' 'patched' { } @('k1dc loaded', 'memfix applied 4/4', 'done') $true
 # "applying" comes before the graphics fix is loaded: a crash inside it, or while the game runs with it, is a strike (H-N1).
-Scenario 'applying is written before the graphics fix is loaded' 'patched' { } @("strikes=0 ui=on`r`napplying`r`nk1dc loaded", 'memfix applied 4/4') $true
+Scenario 'applying is written before the graphics fix is loaded' 'patched' { } @("strikes=0 ui=on`r`napplying t=", "`r`nk1dc loaded", 'memfix applied 4/4') $true
 Scenario 'a settings file with a byte-order mark is read as without' 'patched' { [IO.File]::WriteAllBytes($cfg, [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::ASCII.GetBytes("enabled=1`r`nk1dc=1`r`nmemfix=1`r`n"))) } @('k1dc loaded', 'memfix applied 4/4') $true
 # The settings file open in an editor (another program holds it for writing) is still read (H-N6).
 Scenario 'a settings file held open for writing by another program is still read' 'patched' { $global:RelightHeld = [IO.File]::Open($cfg, 'Open', 'ReadWrite', 'ReadWrite') } @('k1dc loaded', 'memfix applied 4/4') $true -LogLacks @('relight.cfg is missing')
 # A log that cannot be written: nothing is applied, and the old log stays as it was (the next start still judges it).
 # Held shut by a program that shares no reading (a holder that shares reading lets the loader in, above): error 32, nothing applied.
 Scenario 'a settings file held shut by another program: stopped, said why, nothing applied' 'vanilla' { $global:RelightHeld = [IO.File]::Open($cfg, 'Open', 'ReadWrite', 'None') } @('stopped: relight\relight.cfg cannot be read (error 32)') $false -LogLacks @('applying')
-Scenario 'a read-only log: nothing applied, the old log left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 4 strikes=0 ui=on`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline; Set-ItemProperty "$work/relight/relight.log" -Name IsReadOnly -Value $true } @('relight-loader 4 strikes=0 ui=on', 'healthy') $false -LogLacks @('relight-loader 5')
+Scenario 'a read-only log: nothing applied, the old log left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 4 strikes=0 ui=on`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline; Set-ItemProperty "$work/relight/relight.log" -Name IsReadOnly -Value $true } @('relight-loader 4 strikes=0 ui=on', 'healthy') $false -LogLacks @('relight-loader 6')
 Scenario 'switched off in the config: game untouched' 'vanilla' { Set-Content $cfg "enabled=0`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline } @('switched off') $false
 Scenario 'no config file: game untouched' 'vanilla' { Remove-Item $cfg } @('relight.cfg is missing') $false
 Scenario 'fix file changed by one byte: not loaded, guards still in' 'patched' { Add-Content $asi 'x' -NoNewline } @('fingerprint mismatch', 'memfix applied 4/4') $false
@@ -66,9 +66,13 @@ Scenario 'widescreen on: gate reached, size check changed, guards in' 'patched w
 Scenario 'widescreen on but the game was already running: guards in, size check untouched, said plainly' 'patched late' { Set-Content $cfg $wideCfg -NoNewline } @('gate missed', 'memfix applied 4/4', 'wide not applied: too late') $true
 Scenario 'a size that is not on the list is ignored' 'patched' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1366`r`nheight=768`r`n" -NoNewline } @('memfix applied 4/4', 'wide off') $true
 Scenario 'the last start died: nothing applied this time' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=0`r`napplying`r`n" -NoNewline } @('strikes=1', 'the last start did not finish') $false
+# Loader 6 (M5f): the game's C runtime turns a crash into an orderly close, so an "exit" less than ten seconds after
+# "applying" is a start that died; one after twenty seconds is a close.
+Scenario 'an exit three seconds after applying is a start that died' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=0 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=3412`r`n" -NoNewline } @('strikes=1', 'the last start did not finish') $false
+Scenario 'an exit twenty seconds after applying is a close' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=20031`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
 Scenario 'two starts in a row died: stays off' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
 Scenario 'the crash guard also keeps the gate away' 'vanilla' { Set-Content $cfg $wideCfg -NoNewline; Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
-Scenario 'a start that ended well clears the count' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4', 'exit') $true
+Scenario 'a start that ended well clears the count' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4', "`r`nexit t=") $true
 # The interface scaler.
 $uiCfg = "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1920`r`nheight=1200`r`nui=2`r`nuifonts=1`r`nuirows=1`r`n"
 Scenario 'interface scaler on: panel scaled once, font doubled, credits font left, rows doubled' 'patched wide ui' { Set-Content $cfg $uiCfg -NoNewline } @('wide applied 1920x1200', 'applying ui', 'ui applied s=2', 'uifonts applied', 'uirows applied 16/16', 'uiwrap applied', 'uifonts applied', 'uinames applied', 'layout 0x', ' inventory', 'controls=3 scaled', 'font fnt_d16x16b scaled') $true

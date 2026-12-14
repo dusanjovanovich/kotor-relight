@@ -255,7 +255,7 @@ public static class LastRun
 
         // The start that this very log describes began changing the game and never reported a good
         // end. (A game still running is not judged: it may simply be younger than half a minute.)
-        var began = run.Lines.Contains("applying");
+        var began = run.Has("applying");
         if (run.DiedAfterApplying() && !state.GameRunning)
         {
             // The loader judges the scaler on its own (guard.c, rl_guard_decide): a start that died after
@@ -268,8 +268,11 @@ public static class LastRun
             }
 
             var next = run.Strikes + 1;
+            var how = run.QuickExit() is { } quick
+                ? $"The last start did not finish: the game closed {quick.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s after Relight began changing it, too soon for anyone to have quit it. The game's own runtime closes it that way after a crash, so the crash guard counts it as a crash."
+                : "The last start did not finish: the game ended within half a minute of starting, without a normal exit.";
             return new CheckResult(id, title, next >= 2 ? CheckStatus.Fail : CheckStatus.Warn,
-                "The last start did not finish: the game ended within half a minute of starting, without a normal exit.",
+                how,
                 next >= 2
                     ? "That is the second time in a row. On the next start Relight's crash guard keeps every change out until you run 'relight install'. Before that, run 'relight report' so the log of what happened is kept. If it keeps happening: 'relight install --resolution off', or 'relight uninstall'."
                     : "If you closed the game from Task Manager or Steam's Stop button, this is harmless. Either way the next start runs once without Relight's changes, and the one after tries again. 'relight report' collects the log.");
@@ -370,7 +373,7 @@ public static class LastRun
                 parts.Add($"save fix ON: {save.Freed} buffer(s) given back");
                 // Saving happens long after the first half minute, so "healthy" proves nothing here:
                 // only the loader's "exit" line shows that the game was closed in the ordinary way.
-                if (!run.Lines.Contains("exit") && !state.GameRunning)
+                if (!run.Has("exit") && !state.GameRunning)
                 {
                     worries.Add("the game did not end normally with the save fix on. If it crashed while saving, switch the fix off ('relight install --save-fix off') and check your newest saves; Relight's copy from before the fix is in its data folder");
                 }

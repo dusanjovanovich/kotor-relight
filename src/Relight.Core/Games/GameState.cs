@@ -118,18 +118,73 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     public SaveFixRun? SaveFix { get; init; }
 
     /// <summary>
+    /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
+    /// turns a crash into an orderly close, and nobody quits before the opening logos are over. The loader's
+    /// RL_QUICK_EXIT_MS (native/loader/rl.h).
+    /// </summary>
+    public const uint QuickExitMs = 10_000;
+
+    /// <summary>
     /// The start this log describes began changing the game ("applying") and never reported a good end
-    /// ("healthy" or "exit"): the crash guard's strike. The one copy of that rule in the tool; the install
+    /// ("healthy" or "exit"), or its "exit" came less than <see cref="QuickExitMs"/> after "applying" (loader 6
+    /// writes both with their times; an older log keeps the old meaning): the crash guard's strike. The one copy of
+    /// that rule in the tool, the twin of rl_guard_died (native/loader/guard.c, tests/contract/guard); the install
     /// plan resets the guard on it and verify reports it. A method, so it is not part of status --json.
     /// </summary>
-    public bool DiedAfterApplying() => Lines.Contains("applying") && !Lines.Contains("healthy") && !Lines.Contains("exit");
+    public bool DiedAfterApplying() => Has("applying") && !Lines.Contains("healthy") && (!Has("exit") || QuickExit() is not null);
+
+    /// <summary>
+    /// How long after "applying" the game ended, when its "exit" came less than <see cref="QuickExitMs"/> after it
+    /// (both with their times, as loader 6 writes them); null otherwise, and always for an older log.
+    /// </summary>
+    public TimeSpan? QuickExit()
+    {
+        var applying = Lines.Select(l => TimeOf(l, "applying")).LastOrDefault(t => t is not null);
+        var exit = Lines.Select(l => TimeOf(l, "exit")).LastOrDefault(t => t is not null);
+        if (applying is not { } from || exit is not { } to || unchecked(to - from) >= QuickExitMs)
+        {
+            return null;
+        }
+
+        return TimeSpan.FromMilliseconds(unchecked(to - from));
+    }
+
+    /// <summary>The time on the log's "exit" line: milliseconds from the loader's load (about the process's start) to the close; null without one. A method, so it is not part of status --json.</summary>
+    public uint? ExitTime() => Lines.Select(l => TimeOf(l, "exit")).LastOrDefault(t => t is not null);
+
+    /// <summary>
+    /// True when the log has this word as a whole line. "applying" and "exit" may carry their time since loader 6
+    /// ("applying t=31"), as guard.c reads them.
+    /// </summary>
+    public bool Has(string word) => Lines.Any(l => l == word || TimeOf(l, word) is not null);
+
+    /// <summary>
+    /// The time of a line that is this word, " t=" and one to ten digits making at most 4294967295; null for any
+    /// other line. The loader's line_timed (native/loader/guard.c).
+    /// </summary>
+    public static uint? TimeOf(string line, string word)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        ArgumentNullException.ThrowIfNull(word);
+        var prefix = word + " t=";
+        if (!line.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var digits = line[prefix.Length..];
+        return digits.Length is >= 1 and <= 10 && digits.All(char.IsAsciiDigit)
+            && ulong.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) is var value && value <= uint.MaxValue
+            ? (uint)value
+            : null;
+    }
 
     /// <summary>
     /// The save fix's counts in this log may be old: past the log's size limit the loader writes them only once
     /// more, when the game exits, and this start has no "exit". The one copy of that rule; verify judges nothing
     /// from such a session and the install plan does not switch the save fix on from it (final differential review F1).
     /// </summary>
-    public bool SaveFixCountsStale() => !Lines.Contains("exit") && Lines.Any(l => l.StartsWith("savefix: log size limit reached", StringComparison.Ordinal));
+    public bool SaveFixCountsStale() => !Has("exit") && Lines.Any(l => l.StartsWith("savefix: log size limit reached", StringComparison.Ordinal));
 }
 
 /// <summary>The save fix at the last start of the game (docs/adr/0016).</summary>

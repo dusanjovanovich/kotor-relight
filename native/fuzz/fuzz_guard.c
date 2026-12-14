@@ -14,8 +14,8 @@
 
 /* The meaning of a whole log, written the plain way (the reader of loader version 4, which read
  * each piece whole): a word counts at the start of a line when the line ends right after it (line
- * feed, carriage return or the end of the log); the first line's last "strikes=N" and any "ui=off"
- * count. The decision is written here too, from docs/safety.md rule 9 and guard.c's header, not by
+ * feed, carriage return or the end of the log), and "applying" and "exit" also with " t=" and a time
+ * after them; the first line's last "strikes=N" and any "ui=off" count. The decision is written here too, from docs/safety.md rule 9 and guard.c's header, not by
  * calling rl_guard_decide: a mistake in the loader's own rule then shows as a disagreement (native
  * review, M5c). The loader's reader must agree with it, however the log is cut. */
 static int word_at(const char *text, u32 len, u32 i, const char *word)
@@ -26,11 +26,35 @@ static int word_at(const char *text, u32 len, u32 i, const char *word)
     return word[j] == 0 && (i + j == len || text[i + j] == '\r' || text[i + j] == '\n');
 }
 
+/* "word t=N" at the start of a line, then the line's end; N is one to ten digits, at most 4294967295. */
+static int timed_at(const char *text, u32 len, u32 i, const char *word, u32 *at)
+{
+    u32 j, k, digits = 0;
+    unsigned long long value = 0;
+    for (j = 0; word[j] != 0 && i + j < len && text[i + j] == word[j]; j++) {
+    }
+    if (word[j] != 0 || i + j + 3 > len || text[i + j] != ' ' || text[i + j + 1] != 't' || text[i + j + 2] != '=') {
+        return 0;
+    }
+    for (k = i + j + 3; k < len && text[k] >= '0' && text[k] <= '9'; k++) {
+        digits++;
+        value = value * 10 + (unsigned long long)(text[k] - '0');
+        if (digits > 10) {
+            return 0;
+        }
+    }
+    if (digits == 0 || value > 4294967295ull || !(k == len || text[k] == '\r' || text[k] == '\n')) {
+        return 0;
+    }
+    *at = (u32)value;
+    return 1;
+}
+
 static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
 {
     static const char mark[] = "strikes=";
-    u32 i, j, before = 0;
-    int applying = 0, applying_ui = 0, healthy = 0, exited = 0, ended_well, died;
+    u32 i, j, before = 0, applying_at = 0, exit_at = 0, at = 0;
+    int applying = 0, applying_ui = 0, healthy = 0, exited = 0, applying_timed = 0, exit_timed = 0, quick, ended_well, died;
     *ui_off = 0;
     for (i = 0; i < len && text[i] != '\n'; i++) {
         for (j = 0; mark[j] != 0 && i + j < len && text[i + j] == mark[j]; j++) {
@@ -48,12 +72,24 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
             applying_ui |= word_at(text, len, i, "applying ui");
             healthy |= word_at(text, len, i, "healthy");
             exited |= word_at(text, len, i, "exit");
+            if (timed_at(text, len, i, "applying", &at)) {
+                applying_timed = 1;
+                applying_at = at;
+            }
+            if (timed_at(text, len, i, "exit", &at)) {
+                exit_timed = 1;
+                exit_at = at;
+            }
         }
     }
 
-    /* Rule 9: a start that began applying and reported neither "healthy" nor "exit" died. */
+    /* Rule 9: a start that began applying and reported neither "healthy" nor "exit" died; so did
+     * one whose "exit" came less than ten seconds after "applying", both with their times (M5f). */
+    applying |= applying_timed;
+    exited |= exit_timed;
+    quick = applying_timed && exit_timed && (u32)(exit_at - applying_at) < 10000u;
     ended_well = healthy || exited;
-    died = applying && !ended_well;
+    died = applying && !healthy && (!exited || quick);
     if (died && applying_ui) {
         /* Died with the interface scaler in: only the scaler goes off; the count stands. */
         *ui_off = 1;

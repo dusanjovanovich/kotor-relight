@@ -139,26 +139,32 @@ void rl_build_cdecl_thunk(u8 *buf);
 u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char *name);
 
 /* ---- Crash guard: what the previous start's log says about how that start ended.
- * strikes counts starts in a row that began applying and never reported "healthy" or "exit".
+ * strikes counts starts in a row that began applying and never reported "healthy" or "exit", or
+ * reported "exit" less than RL_QUICK_EXIT_MS after "applying" (both with their times, loader 6).
  * Returns 1 when this start should apply nothing. ui_off is set when the interface scaler is
  * to stay off: a start that died after "applying ui" counts against the scaler alone. */
+#define RL_QUICK_EXIT_MS 10000u
 int rl_guard(const char *previous_log, u32 len, u32 *strikes, int *ui_off);
 
 /* The same, for a log read in pieces (it can be long). The pieces may be cut anywhere. */
 struct rl_guard_seen {
     int applying, applying_ui, healthy, exit;   /* lines seen whole so far */
+    int applying_timed, exit_timed;             /* "applying t=N" and "exit t=N" seen (loader 6) */
+    u32 applying_at, exit_at;                   /* their times, in ms since the loader was loaded */
     u32 strikes;
     int ui_off;
     int first;          /* still in the first line */
     u32 first_len;      /* characters of it so far (counted up to sizeof tail) */
     char tail[9];       /* its last characters */
-    u32 line_len;       /* characters of the current line before a carriage return (counted up to 13) */
+    u32 line_len;       /* characters of the current line before a carriage return (counted up to 22) */
     int line_done;      /* a carriage return has ended the part of the line that counts */
-    char line[12];      /* its first characters */
+    char line[21];      /* its first characters */
 };
 void rl_guard_begin(struct rl_guard_seen *seen);
 void rl_guard_feed(struct rl_guard_seen *seen, const char *text, u32 len);
 u32 rl_guard_whole_lines(const char *text, u32 len);
+/* 1 when the log describes a start that died with Relight's changes in (the rule above). */
+int rl_guard_died(const struct rl_guard_seen *seen);
 int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off);
 
 /* A call into the game that survives the game's function taking more or less off the stack than

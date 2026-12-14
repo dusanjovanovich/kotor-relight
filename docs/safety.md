@@ -351,10 +351,16 @@ ever done that cannot be told afterwards.
 
 The loader also guards against a start that dies with its changes in. Before it changes anything,
 and before it loads Synchro's graphics fix (which applies its own changes as it loads, and the
-game runs with them while the loader waits for its code), it writes `applying` to its log; after
-half a minute `healthy`; on a normal close `exit`. If the previous log has `applying` and neither
-of the others, that start died early. (Up to loader 4, `applying` came only after the graphics fix
-and the wait, so a crash in between was no strike; fixed in loader 5.) Then:
+game runs with them while the loader waits for its code), it writes `applying t=<ms>` to its log;
+after half a minute `healthy`; on a close `exit t=<ms>` (the times are milliseconds since Windows
+loaded the loader, at the start of the game's process). If the previous log has `applying` and
+neither of the others, that start died early. So did a start whose `exit` came less than ten
+seconds after `applying`: the game's 2004 C runtime turns a crash into an orderly close, so the
+loader still writes `exit`, and nobody quits the game before its opening logos are over (the
+owner's PC, M5f: crashes in the graphics driver 1 and 3-4 seconds in, each logged as `exit`). A
+close after ten seconds is no strike, as before. A log without the times (loader 5 and older)
+keeps the old meaning. (Up to loader 4, `applying` came only after the graphics fix and the wait,
+so a crash in between was no strike; fixed in loader 5.) Then:
 
 ```
  one such start        -> this start applies nothing; the game runs as if Relight were not there
@@ -366,25 +372,30 @@ The interface scaler is judged on its own: a start that dies after `applying ui`
 the scaler off, at once, and it stays off until `relight install`. Everything else keeps working.
 
 `relight status`, `doctor` and `verify` say which of these happened and what to do, at once: a
-start that died (`applying`, then neither `healthy` nor `exit`, and the game not running) is a
-warning the first time and a failure the second time in a row, and a guard that has switched
+start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds, and
+the game not running) is a warning the first time and a failure the second time in a row, and a guard that has switched
 Relight off is a failure with "run relight install". When `install` resets the guard it keeps the
 old log as `relight\relight.previous.log` (one generation; the loader never reads it), so the
 evidence survives the repair; `report` includes it and uninstall removes it. Limits, said
 plainly: a crash after the first half minute is not noticed by the guard, and ending the game
 from Task Manager or with Steam's Stop button in its first half minute counts as a strike. A
-start that the game's own C runtime ends (a message box such as "R6025 pure virtual function
-call" or "abnormal program termination", then the game closes) is an orderly close to Windows:
-the loader writes `exit`, and it counts as a good start, not a strike. The loader cannot tell the
-two apart: Windows sets the process's exit code only after every DLL has been told the process is
-ending, so at that moment it still reads "still running" (a known limit). The
+start that the game's own C runtime ends after its first ten seconds (a message box such as
+"R6025 pure virtual function call" or "abnormal program termination", then the game closes) is an
+orderly close to Windows: the loader writes `exit`, and it counts as a good start, not a strike.
+The loader cannot tell that from a quit: Windows sets the process's exit code only after every DLL
+has been told the process is ending, so at that moment it still reads "still running" (a known
+limit). The
 next start replaces the log, so the lines of a start that died are lost unless `relight report`
 is run first: the advice after a crash says so.
 
 *Enforced by:* `rl_guard` (`native/loader/guard.c`) with its cases in `native/tests/host_tests.c`
 (`test_guard`, `test_guard_ui`, `test_guard_long_log`, `test_guard_pieces`: the log read in pieces
-cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the scenario "applying is written
-before the graphics fix is loaded" in `eng/loader-run.ps1` (not yet run);
+cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the shared cases in
+`tests/contract/guard`, read by `test_guard_contract` and by
+`ContractTests.Every_guard_case_is_read_as_the_loader_reads_it` (the tool's `LoaderRun.DiedAfterApplying`
+says what `rl_guard_died` says, the times included); the scenarios "applying is written
+before the graphics fix is loaded" and "an exit three seconds after applying is a start that died" in
+`eng/loader-run.ps1` (not yet run);
 `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and

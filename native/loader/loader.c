@@ -9,7 +9,7 @@
  *
  *   the thread    1. crash guard said no?                                         yes -> stop
  *                 2. is this the Steam game we know?                              no  -> stop
- *                    "applying" goes to the log: from here on a crash is a strike
+ *                    "applying t=<ms>" goes to the log: from here on a crash is a strike
  *                 3. graphics fix: fingerprint the file, load it only if it is the pinned one
  *                 4. wait until Steam has unwrapped the game's code (or the gate is reached)
  *                 5. apply each group of patches, all of its sites or none
@@ -60,6 +60,7 @@ volatile u32 gate_reached_at;
 int guard_skip;
 u32 guard_strikes;
 int guard_ui_off;
+static u32 loaded_at;      /* GetTickCount when Windows loaded this DLL: the log's times count from here */
 
 /* ------------------------------------------------------------------ step 1: the game */
 
@@ -294,8 +295,12 @@ static DWORD WINAPI loader_thread(void *unused)
         /* From here on the game may die because of something Relight did: Synchro's fix applies
          * its own changes inside LoadLibraryW, and the game runs with them during the wait below.
          * So "applying" comes first, before any of it, and the crash guard counts a start that
-         * dies anywhere past this line (finding H-N1). From here on "healthy" is written too. */
-        log_text("applying\r\n");
+         * dies anywhere past this line (finding H-N1). From here on "healthy" is written too.
+         * Its time lets the next start tell an "exit" a few seconds later from a real close: the
+         * game's C runtime turns a crash into an orderly exit (guard.c, M5f). */
+        log_text("applying t=");
+        log_number(GetTickCount() - loaded_at);
+        log_text("\r\n");
         applied = 1;
         if (config.k1dc) {
             load_graphics_fix();
@@ -443,6 +448,7 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
     (void)reserved;
     if (reason == DLL_PROCESS_ATTACH) {
         HANDLE thread;
+        loaded_at = GetTickCount();
         self_module = module;
         if (!find_game_dir()) {
             return 1;
@@ -465,11 +471,15 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
             release_gate();
         }
     } else if (reason == DLL_PROCESS_DETACH && log_file != INVALID_HANDLE_VALUE) {
-        /* The game is closing in an orderly way: the crash guard reads this line next time. */
-        /* On a line of its own even if the thread was stopped in the middle of writing one. */
+        /* The game is closing in an orderly way, or its C runtime is ending it after a crash: the
+         * crash guard reads this line next time, and its time tells the two apart in the first ten
+         * seconds. On a line of its own even if the thread was stopped in the middle of writing one. */
+        u32 lived = GetTickCount() - loaded_at;
         log_text("\r\n");
         flush_savefix(1);       /* the counts of a save made in the last few seconds, whatever the log's size */
-        log_text("exit\r\n");
+        log_text("exit t=");
+        log_number(lived);
+        log_text("\r\n");
     }
     return 1;
 }

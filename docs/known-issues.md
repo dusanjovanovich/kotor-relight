@@ -247,9 +247,11 @@ row end before that, it assumes Relight caused it and keeps everything out on th
 Closing the game from Task Manager or with Steam's Stop button within half a minute counts as
 well. `relight verify` says when this has happened; `relight install` switches Relight back on.
 A crash later than half a minute (while saving, for example) is not caught by it; `relight
-verify` reads Windows' record of such a crash instead. Nor is a start that the game's own runtime
-ends with a message box ("R6025", "abnormal program termination"): to Windows, and so to the
-loader, that is a normal close.
+verify` reads Windows' record of such a crash instead. The game's own runtime turns a crash into
+a normal close (sometimes with a message box such as "R6025" or "abnormal program termination"),
+so the loader cannot see a crash as such; it counts a close less than ten seconds after it began
+changing the game as a crash, since nobody quits that early. A close later than that reads as a
+normal close.
 
 **After a crash, run `relight report` before starting the game again.** The next start writes a
 new log over the old one, and the old one is the record of what happened. (`relight install`

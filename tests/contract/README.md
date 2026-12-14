@@ -12,6 +12,18 @@ Readers: `tests/Relight.Core.Tests/ContractTests.cs` (through `LoaderConfig.Pars
 list the folder, so every case is read by both; both read at most the first 4096 bytes, a
 byte-order mark among them, and skip the mark only after that cut (case 25).
 
+- `guard/NAME.log` is a loader log, byte for byte (the previous start's, as the crash guard reads it at
+  the next start). `guard/NAME.expect` is one line: `died= strikes= ui_off= skip=`, what the guard
+  makes of it (`died=1`: that start died with Relight's changes in; the rest is the next start's
+  count, whether the scaler stays off and whether that start applies nothing). The cases pin the
+  times of loader 6: an `exit t=` less than 10,000 ms after `applying t=` is a start that died; a
+  log without times keeps the old meaning.
+
+Readers of `guard/`: `native/tests/host_tests.c` (`test_guard_contract`, through `rl_guard_died` and
+`rl_guard_decide`, whole and in short pieces) and `ContractTests.Every_guard_case_is_read_as_the_loader_reads_it`
+(through `LoaderRun.DiedAfterApplying` and install's crash-guard reset, which check `died=`). The fuzz
+target `fuzz_guard` starts from these cases too.
+
 To add a case, add the two files. A case that one side reads differently fails that side's tests.
 Write a `.cfg` with a script that writes exact bytes (line ends, a mark, a length past 4096 are
 the point of most cases), never with an editor.

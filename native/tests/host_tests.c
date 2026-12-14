@@ -1235,6 +1235,85 @@ static void test_cfg_contract(const char *folder)
     }
 }
 
+/* The agreement with the tool on how a loader log ends a start: every case in tests/contract/guard
+ * (see the README there), read whole and in short pieces. The tool's twin is
+ * ContractTests.Every_guard_case_is_read_as_the_loader_reads_it. */
+static void test_guard_contract(const char *cfg_folder)
+{
+    static char names[256][128];
+    char folder[1024];
+    unsigned count = 0, i;
+    DIR *dir;
+    struct dirent *entry;
+    snprintf(folder, sizeof folder, "%s/../guard", cfg_folder);
+    dir = opendir(folder);
+    if (dir == NULL) {
+        printf("  FAIL cannot list the contract folder %s\n", folder);
+        failures++;
+        return;
+    }
+    while ((entry = readdir(dir)) != NULL) {
+        size_t len = strlen(entry->d_name);
+        if (len > 4 && len - 4 < sizeof names[0] && strcmp(entry->d_name + len - 4, ".log") == 0 && count < 256) {
+            memcpy(names[count], entry->d_name, len - 4);
+            names[count][len - 4] = 0;
+            count++;
+        }
+    }
+    closedir(dir);
+    qsort(names, count, sizeof names[0], by_name);
+    CHECK("the guard contract folder holds at least its 20 cases", count >= 20);
+    for (i = 0; i < count; i++) {
+        char path[1200], text[4096], expect[256], got[256];
+        struct rl_guard_seen seen;
+        u32 strikes = 0, piece_strikes = 0, cap, most;
+        int ui_off = 0, piece_ui = 0, skip, died, same = 1;
+        size_t n, m;
+        FILE *f;
+        snprintf(path, sizeof path, "%s/%s.log", folder, names[i]);
+        f = fopen(path, "rb");
+        if (f == NULL) {
+            printf("  FAIL guard contract case %s: no file %s\n", names[i], path);
+            failures++;
+            continue;
+        }
+        n = fread(text, 1, sizeof text, f);
+        fclose(f);
+        snprintf(path, sizeof path, "%s/%s.expect", folder, names[i]);
+        f = fopen(path, "rb");
+        if (f == NULL) {
+            printf("  FAIL guard contract case %s: no file %s\n", names[i], path);
+            failures++;
+            continue;
+        }
+        m = fread(expect, 1, sizeof expect - 1, f);
+        fclose(f);
+        while (m > 0 && (expect[m - 1] == '\n' || expect[m - 1] == '\r' || expect[m - 1] == ' ')) {
+            m--;
+        }
+        expect[m] = 0;
+        rl_guard_begin(&seen);
+        rl_guard_feed(&seen, text, (u32)n);
+        died = rl_guard_died(&seen);
+        skip = rl_guard_decide(&seen, &strikes, &ui_off);
+        snprintf(got, sizeof got, "died=%d strikes=%u ui_off=%d skip=%d", died, strikes, ui_off, skip);
+        if (strcmp(got, expect) != 0) {
+            printf("  FAIL guard contract case %s\n    expected %s\n    got      %s\n", names[i], expect, got);
+            failures++;
+        }
+        for (cap = 4; cap <= 64; cap++) {
+            for (most = 1; most <= cap; most++) {
+                int piece_skip = guard_in_reads(text, (u32)n, cap, most, &piece_strikes, &piece_ui);
+                same &= piece_skip == skip && piece_strikes == strikes && piece_ui == ui_off;
+            }
+        }
+        if (!same) {
+            printf("  FAIL guard contract case %s: read in short pieces it says something else\n", names[i]);
+            failures++;
+        }
+    }
+}
+
 /* ---- Ten thousand made-up relight.cfg files, read by both sides (tests/contract/README.md,
  * "The random files"). The C# twin is ContractTests.Ten_thousand_made_up_files_are_read_as_the_loader_reads_them;
  * the two generators must stay identical, pick for pick. The lines this side reads go to
@@ -1458,6 +1537,7 @@ int main(int argc, char **argv)
     if (argc > 2) {
         test_cfg_contract(argv[2]);
         test_cfg_digest(argv[2]);
+        test_guard_contract(argv[2]);
     } else {
         printf("  FAIL the contract folder was not given (second argument)\n");
         failures++;

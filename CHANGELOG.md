@@ -9,6 +9,16 @@ steps; their tags are never pushed.
 
 ## [Unreleased]
 
+### Fixed
+
+- The crash guard counts a start whose game closed less than ten seconds after the loader began
+  changing it as a start that died. The game's 2004 C runtime turns a crash into an orderly close,
+  so the loader wrote `exit` and a crash 1 or 3-4 seconds in counted as a good start (seen on the
+  first PC tests; known limit H-N11). Loader version 6 writes `applying t=<ms>` and `exit t=<ms>`
+  (milliseconds since the loader was loaded); `verify` and install's crash-guard reset read the
+  same rule, and a log of loader 5 or older keeps its old meaning. A close after ten seconds is
+  still no strike. `native/LOADER.lock` is updated.
+
 ## [1.0.0-rc.6] - 2026-12-14
 
 The last test build before publishing: refusals and checks for situations other mods ran into, a

@@ -352,7 +352,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             {
                 missing.Add("the log reached its size limit and the game did not exit normally, so the newest counts are missing");
             }
-            else if (!log.Lines.Contains("exit"))
+            else if (!log.Has("exit"))
             {
                 missing.Add("the observe session did not end with a normal exit, so its newest counts may be missing");
             }

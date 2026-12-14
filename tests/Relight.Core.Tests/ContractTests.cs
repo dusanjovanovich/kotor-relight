@@ -41,6 +41,48 @@ public class ContractTests
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 
+    public static TheoryData<string> GuardCases()
+    {
+        var data = new TheoryData<string>();
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(RepoPaths.Root, "tests", "contract", "guard"), "*.log").Order(StringComparer.Ordinal))
+        {
+            data.Add(Path.GetFileNameWithoutExtension(file));
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// The crash guard's verdict on a loader log (tests/contract/guard): the tool's one rule for a start that died
+    /// (<see cref="Relight.Core.Games.LoaderRun.DiedAfterApplying"/>), and so install's guard reset, says what
+    /// test_guard_contract in native/tests/host_tests.c checks rl_guard_died says.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(GuardCases))]
+    public void Every_guard_case_is_read_as_the_loader_reads_it(string name)
+    {
+        var folder = Path.Combine(RepoPaths.Root, "tests", "contract", "guard");
+        var expected = File.ReadAllText(Path.Combine(folder, name + ".expect")).Trim();
+        var died = expected.Split(' ').Single(w => w.StartsWith("died=", StringComparison.Ordinal)) == "died=1";
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        game.Files.File.WriteAllBytes(game.InGame("relight/relight.log"), File.ReadAllBytes(Path.Combine(folder, name + ".log")));
+        var state = rig.Inspector.Inspect(null);
+
+        Assert.Equal(died, state.Relight.LastRun.DiedAfterApplying());
+        Assert.Equal(died, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
+    }
+
+    [Fact]
+    public void There_are_guard_cases_and_each_has_its_expectation()
+    {
+        var cases = Directory.EnumerateFiles(Path.Combine(RepoPaths.Root, "tests", "contract", "guard"), "*.log").ToList();
+
+        Assert.True(cases.Count >= 20);
+        Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
+    }
+
     /// <summary>
     /// Ten thousand made-up settings files, generated pick for pick as test_cfg_digest in
     /// native/tests/host_tests.c generates them (tests/contract/README.md, "The random files"):

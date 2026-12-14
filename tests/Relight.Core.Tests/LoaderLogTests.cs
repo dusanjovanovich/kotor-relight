@@ -33,6 +33,9 @@ public class LoaderLogTests
     [InlineData("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n", false)]
     [InlineData("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n\r\nexit\r\n", false)]
     [InlineData("relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\n", false)]
+    [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n\r\nexit t=3412\r\n", true)]
+    [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n\r\nexit t=20031\r\n", false)]
+    [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n", true)]
     public void Install_and_verify_read_a_start_that_died_alike(string log, bool died)
     {
         // Pins the one "start that died" rule (began applying, no healthy, no exit) that the install plan's
@@ -46,6 +49,27 @@ public class LoaderLogTests
 
         Assert.Equal(died, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
         Assert.Equal(died, LastRun.Check(state).Detail.StartsWith("The last start did not finish", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_exit_three_seconds_after_applying_is_a_start_that_died_and_verify_says_why()
+    {
+        // M5f: the game's 2004 C runtime turned a crash in the graphics driver into an orderly close, so the loader
+        // wrote "exit" and the start passed. Loader 6 writes the times; an exit this soon is no player's quit.
+        var check = After("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n\r\nexit t=3412\r\n");
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.StartsWith("The last start did not finish: the game closed 3.4 s after Relight began changing it", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("a crash", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("relight report", check.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_quit_after_twenty_seconds_with_times_is_a_normal_start()
+    {
+        var check = After("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\n\r\nexit t=20031\r\n");
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
     }
 
     [Fact]
