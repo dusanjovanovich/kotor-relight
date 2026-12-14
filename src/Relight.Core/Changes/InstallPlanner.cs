@@ -204,13 +204,16 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return Refused(refusals);
         }
 
-        // Interface scaling is retired for 1.0 (ADR 0018): never written; a request for it is refused. Dormant code below.
-        if (options.Interface == InterfaceChoice.Auto && GameFiles.InterfaceScalingRetired)
+        // Interface scaling is retired for 1.0 (ADR 0018): never written; a request for it is refused. The code below
+        // is dormant: the shipped tool never reaches it (the reader's switch is GameFiles.InterfaceScalingRetired); its
+        // tests do, through that switch (DormantScalerPlanTests).
+        var scalingRetired = reader.InterfaceScalingRetired;
+        if (options.Interface == InterfaceChoice.Auto && scalingRetired)
         {
             return Refused([GameFiles.UiScaleRetired]);
         }
 
-        var scaled = !GameFiles.InterfaceScalingRetired && ScaleInterface(state, options, wide, refusals, notes);
+        var scaled = !scalingRetired && ScaleInterface(state, options, wide, refusals, notes);
         if (refusals.Count > 0)
         {
             return Refused(refusals);
@@ -224,7 +227,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         // A switch that was not named keeps its present value, hand-set or not: running a plain
         // 'relight install' (the advice after a crash-guard stop) must not switch a part back on.
         var present = existing is null ? null : reader.ReadConfig(game);
-        if (GameFiles.InterfaceScalingRetired && present is not null && StateReader.RetiredKeys.Where(present.Present.Contains).ToList() is { Count: > 0 } retiredKeys)
+        if (scalingRetired && present is not null && StateReader.RetiredKeys.Where(present.Present.Contains).ToList() is { Count: > 0 } retiredKeys)
         {
             notes.Add($"Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels vanished): this install removes {string.Join(", ", retiredKeys)} from {GameFiles.Config.Replace('/', '\\')}.");
         }

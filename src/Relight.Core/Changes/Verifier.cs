@@ -460,6 +460,7 @@ public static class LastRun
         }
         else if (state.Relight.InterfaceScale != 0 && run.Version >= 3)
         {
+            // Dormant with the scaler: the scale in effect is always 0 while interface scaling is retired.
             worries.Add($"interface x{state.Relight.InterfaceScale} was set up but the loader did not report it");
         }
 

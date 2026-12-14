@@ -22,6 +22,14 @@ public enum OpState
 /// </summary>
 public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals)
 {
+    /// <summary>
+    /// The interface scaler's switch as this reader and the install planner see it. Always
+    /// <see cref="GameFiles.InterfaceScalingRetired"/> (true) in the shipped tool. The one seam through which the
+    /// tests of the dormant scaler code switch it back on (tests/Relight.Core.Tests/DormantScalerPlanTests.cs), as a
+    /// later interface-scaling milestone would.
+    /// </summary>
+    internal bool InterfaceScalingRetired { get; init; } = GameFiles.InterfaceScalingRetired;
+
     /// <summary>The path of a file in the game folder, given with forward slashes.</summary>
     public string InGame(string gamePath, string relative) =>
         files.Path.Combine(gamePath, relative.Replace('/', files.Path.DirectorySeparatorChar));
@@ -164,8 +172,10 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
 
         // What is in effect is what the settings file says; the record only says what install wrote.
         var size = (config is null ? WideOf(journal) : config.Wide)?.ToString();
-        var scale = GameFiles.InterfaceScalingRetired ? 0 : config?.InterfaceScale ?? 0;
-        if (config is not null && GameFiles.InterfaceScalingRetired && RetiredKeys.Any(config.Present.Contains) && !problems.Any(p => p.Contains("interface scaling is retired", StringComparison.Ordinal)))
+        // The interface scaler is dormant (ADR 0018): retired, its scale is never in effect and its settings are only
+        // pointed out; the other branch is what a later scaling milestone switches back on (InterfaceScalingRetired).
+        var scale = InterfaceScalingRetired ? 0 : config?.InterfaceScale ?? 0;
+        if (config is not null && InterfaceScalingRetired && RetiredKeys.Any(config.Present.Contains))
         {
             notes.Add($"{GameFiles.Config.Replace('/', '\\')} still has the interface scaler's settings ({string.Join(", ", RetiredKeys.Where(config.Present.Contains))}). Interface scaling is retired in 1.0 and the loader ignores them; 'relight install' removes them.");
         }
@@ -193,7 +203,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     public LoaderConfig? ReadConfig(string gamePath)
     {
         var path = InGame(gamePath, GameFiles.Config);
-        return files.File.Exists(path) ? LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(files.File.ReadAllBytes(path))) : null;
+        return files.File.Exists(path) ? LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(files.File.ReadAllBytes(path)), InterfaceScalingRetired) : null;
     }
 
     /// <summary>The widescreen size a journal was set up for: it records Width and Height only then.</summary>
@@ -203,9 +213,6 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         var height = journal?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == "Height")?.After;
         return width is null || height is null ? null : ScreenSize.Parse($"{width}x{height}");
     }
-
-    /// <summary>The interface scale the loader's settings file asks for (2 or 4), or 0. Dormant since 1.0.0-rc.9 (ADR 0018).</summary>
-    public int ConfiguredScale(string gamePath) => ReadConfig(gamePath)?.InterfaceScale ?? 0;
 
     /// <summary>The size the game had before an install switched widescreen on, if the journal records one.</summary>
     public static ScreenSize? BeforeWide(Journal? journal)

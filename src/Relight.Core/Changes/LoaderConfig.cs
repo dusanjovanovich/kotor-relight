@@ -66,7 +66,14 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     }
 
     /// <summary>Reads the file's text the way the loader does: line by line, the last value of a key wins.</summary>
-    public static LoaderConfig Parse(string text)
+    public static LoaderConfig Parse(string text) => Parse(text, GameFiles.InterfaceScalingRetired);
+
+    /// <summary>
+    /// <see cref="Parse(string)"/> with the interface scaler's switch given: what is read is the same, only what is
+    /// held against the file (<see cref="Ignored"/>) differs. For <see cref="StateReader"/>, and through it the tests
+    /// of the dormant scaler code.
+    /// </summary>
+    internal static LoaderConfig Parse(string text, bool interfaceScalingRetired)
     {
         var on = new Dictionary<string, bool>(StringComparer.Ordinal);
         var number = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -143,7 +150,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         var asked = number.GetValueOrDefault("ui");
         var scale = asked;
         var fits = scale == 0 || (wide is not null && scale == wide.InterfaceScale);
-        if (asked != 0 && GameFiles.InterfaceScalingRetired)
+        if (asked != 0 && interfaceScalingRetired)
         {
             // Read as the contract reads it, but the loader does nothing with it since 1.0.0-rc.9 (ADR 0018). Not
             // "ignored": an rc.8 install wrote these keys itself, and a file that still has them is in order (the
@@ -155,7 +162,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         }
 
         scale = fits ? scale : 0;
-        if (!GameFiles.InterfaceScalingRetired && scale == 0 && (On("uifonts") || On("uirows")))
+        if (!interfaceScalingRetired && scale == 0 && (On("uifonts") || On("uirows")))
         {
             ignored.Add("uifonts and uirows do nothing without ui");
         }
