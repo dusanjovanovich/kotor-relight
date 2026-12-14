@@ -33,6 +33,7 @@ struct rl_cfg {
     int uifonts;    /* scale font measurements with the interface */
     int uirows;     /* scale the row heights kept in the game's code */
     u32 savefix;    /* the save-buffer fix: 0 = off, 1 = free the buffer, 2 = only observe */
+    int hud;        /* pin the game's HUD to the screen's edges (M5h, docs/adr/0018) */
 };
 
 /* The interface scale that goes with a screen size: 2 for 1920-wide, 4 for 3840-wide. */
@@ -104,7 +105,8 @@ extern const struct rl_group rl_wide;
 extern const struct rl_group rl_ui;         /* menus: centring numbers and the panel-loaded call */
 extern const struct rl_group rl_uifonts;    /* text: the font-settings call */
 extern const struct rl_group rl_uirows;     /* row heights and popup limits kept in the game's code */
-extern const struct rl_group rl_uinames;    /* logging only: which layout a panel loads */
+extern const struct rl_group rl_uinames;    /* which layout a panel loads (the HUD's name; logging) */
+extern const struct rl_group rl_hud;        /* the HUD pinning: the panel-loaded call (M5h) */
 extern const struct rl_group rl_uiwrap;     /* the text line-breaker cannot loop for ever (goes with enlarged text) */
 extern const struct rl_group rl_savefix;    /* the save-buffer call site (docs/adr/0016) */
 

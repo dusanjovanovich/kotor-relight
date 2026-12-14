@@ -13,7 +13,7 @@ Double-click run-all.cmd. It runs five tests and prints one line for each:
 
   1  crash guards and graphics fix ..... PASS
   2  widescreen and the start gate ..... PASS
-  3  interface scaler .................. PASS
+  3  HUD pinned to the screen's edges .. PASS
   4  save fix .......................... PASS
   5  Intel driver workaround ........... PASS
 
@@ -49,7 +49,7 @@ What a pass looks like inside the result files
 Each ends with "fakegame: PASS" and "fakegame exit code: 0", followed by the loader's log.
 
 Test 1, the log:
-  relight-loader 7 strikes=0 ui=on
+  relight-loader 8 strikes=0 ui=on
   applying t=...
   k1dc loaded
   k1dc nul guard in
@@ -61,13 +61,14 @@ Test 1, the log:
 Test 2 adds:
   wide applied 1920x1200
 
-Test 3 adds:
-  applying ui
-  ui applied s=2
-  uiwrap applied
-  uifonts applied
-  uirows applied 16/16
-  ...then lines starting "layout", "panel" and "font"
+Test 3 adds (the HUD pinned to the screen's edges, docs/adr/0018):
+  ui off
+  applying hud
+  uinames applied
+  hud applied
+  hud pinned mipc28x6 800x600 to 1920x1200: moved=2 kept=1
+  hud control 700,10 -> 1820,10
+  (The interface scaler of earlier versions is dormant and never applied.)
 
 Test 4 adds:
   savefix applied mode=on

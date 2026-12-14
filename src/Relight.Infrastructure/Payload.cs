@@ -14,7 +14,7 @@ namespace Relight.Infrastructure;
 public sealed class EmbeddedPayloadStore : IPayloadStore
 {
     /// <summary>The loader's own format number (the first line of its log: "relight-loader 6").</summary>
-    public const string LoaderFormat = "7";
+    public const string LoaderFormat = "8";
 
     private readonly Assembly assembly = typeof(EmbeddedPayloadStore).Assembly;
     private readonly List<PayloadItem> items = [];

@@ -79,30 +79,84 @@ static int settings_match(void)
 }
 
 /* Writes the scaler's notes to the log. Only ever called by the loader's thread. */
+static u32 hud_results;     /* HUD loads that were pinned or refused, as written to the log */
+static int hud_applied;
+
+/* At "healthy": the HUD pinning went in but no HUD layout has loaded yet (say so once). */
+void report_hud_unseen(void)
+{
+    if (hud_applied && hud_results == 0) {
+        log_text("hud: no HUD layout seen\r\n");
+    }
+}
+
+/* A number that may be negative (a HUD control moved up or left). */
+static void log_signed(int value)
+{
+    if (value < 0) {
+        log_text("-");
+        log_number((u32)(-(value + 1)) + 1u);
+    } else {
+        log_number((u32)value);
+    }
+}
+
 void flush_notes(void)
 {
     static struct rl_note notes[32];
     static const char *const why[] = { "", "not 640x480", "the game is not at the configured size", "implausible number of controls",
-        "a control is not as documented", "memory not readable or writable", "the set-rectangle function is not as documented; scaler stopped" };
+        "a control is not as documented", "memory not readable or writable", "the set-rectangle function is not as documented; scaler stopped",
+        "the HUD panel is not at 0,0 or has an implausible size" };
     static u32 written;
     u32 n, i, dropped = 0;
     while ((n = rl_ui_take(notes, 32, &dropped)) != 0) {
         for (i = 0; i < n; i++) {
             const struct rl_note *note = &notes[i];
             /* A long session loads thousands of panels. The log keeps the first few thousand lines,
-             * and none once it has reached its size budget (log.c). */
-            if (written >= 3000 || !log_has_room()) {
+             * and none once it has reached its size budget (log.c). What became of the HUD is
+             * always written while there is room (M5h review): it is one line per HUD load. */
+            if (note->kind == RL_NOTE_HUD || note->kind == RL_NOTE_HUD_LEFT) {
+                hud_results++;
+                if (!log_has_room()) {
+                    continue;
+                }
+            } else if (written >= 3000 || !log_has_room()) {
                 if (written < 3001) {
                     written = 3001;
                     log_text("notes: limit reached, no more panel lines in this log\r\n");
                 }
                 continue;
             }
-            written++;
+            if (note->kind != RL_NOTE_HUD && note->kind != RL_NOTE_HUD_LEFT) {
+                written++;
+            }
             if (note->kind == RL_NOTE_FONT) {
                 log_text("font ");
                 log_text(note->name);
                 log_text(" scaled\r\n");
+            } else if (note->kind == RL_NOTE_HUD) {
+                log_text("hud pinned ");
+                log_text(note->name);
+                log_text(" ");
+                log_size((u32)note->rect[0], (u32)note->rect[1]);
+                log_text(" to ");
+                log_size((u32)note->rect[2], (u32)note->rect[3]);
+                log_text(": moved=");
+                log_number(note->count);
+                log_text(" kept=");
+                log_number(note->kept);
+                log_text("\r\n");
+            } else if (note->kind == RL_NOTE_HUD_CONTROL) {
+                log_text("hud control ");
+                log_signed(note->rect[0]); log_text(","); log_signed(note->rect[1]);
+                log_text(" -> ");
+                log_signed(note->rect[2]); log_text(","); log_signed(note->rect[3]);
+                log_text("\r\n");
+            } else if (note->kind == RL_NOTE_HUD_LEFT) {
+                log_text("hud not pinned: ");
+                log_text(note->why == RL_WHY_CALL ? "the set-rectangle function is not as documented; HUD pinning stopped"
+                    : note->why < 8 ? why[note->why] : "?");
+                log_text("\r\n");
             } else if (note->kind == RL_NOTE_LAYOUT) {
                 log_text("layout 0x");
                 log_hex(note->object, 8);
@@ -138,9 +192,60 @@ void flush_notes(void)
     }
 }
 
-/* The interface scaler: four small groups, each all-or-nothing. Only ever reached when the
- * start gate was reached and widescreen went in, i.e. while the game's thread is held. */
-void apply_interface(void)
+/* The HUD pinning (M5h, docs/adr/0018): two small groups, the panel-loaded call and the layout
+ * names (the HUD is recognised by its layout's name). Only ever reached when the start gate was
+ * reached and widescreen went in, i.e. while the game's thread is held. */
+void apply_hud(void)
+{
+    struct rl_values values;
+    struct rl_ui_config ui;
+
+    values.width = config.width;
+    values.height = config.height;
+    values.scale = 1;
+    values.handlers[RL_HANDLER_PANEL] = (u32)rl_ui_panel_loaded;
+    values.handlers[RL_HANDLER_FONT] = (u32)rl_ui_font_loaded;
+    values.handlers[RL_HANDLER_NAME] = (u32)rl_ui_layout_started;
+    ui.scale = 1;               /* nothing is scaled: the scaler is dormant */
+    ui.width = config.width;
+    ui.height = config.height;
+    ui.image_start = GAME_BASE;
+    ui.image_end = GAME_BASE + GAME_SIZE_OF_IMAGE;
+    ui.code_start = code_start;
+    ui.code_end = code_end;
+    ui.fonts = 0;
+    ui.hud = 1;
+
+    if (!settings_match()) {
+        log_text("hud not pinned: swkotor.ini does not ask for ");
+        log_size(config.width, config.height);
+        log_text("\r\n");
+        return;
+    }
+    if (!make_call_thunk()) {
+        log_text("hud not pinned: no memory\r\n");
+        return;
+    }
+    log_text("applying hud\r\n");
+    rl_ui_start(&ui);
+    /* The names first: the HUD panel is recognised when its layout starts loading. */
+    if (!apply_group(&rl_uinames, &values)) {
+        rl_ui_stop();
+        log_text("hud not pinned: the layout-name call did not go in\r\n");
+        return;
+    }
+    if (!apply_group(&rl_hud, &values)) {
+        rl_ui_stop();   /* the names call stays in, harmless: its function does nothing once stopped */
+        return;
+    }
+    hud_applied = 1;
+    log_text("hud applied\r\n");
+}
+
+/* The interface scaler: four small groups, each all-or-nothing. DORMANT since 1.0.0-rc.9: kept,
+ * built and reviewed, but never called (loader.c; docs/adr/0018). Re-enabling it later is a call
+ * here plus the tool's switch. */
+void apply_scaler(void)
 {
     struct rl_values values;
     struct rl_ui_config ui;
@@ -160,6 +265,7 @@ void apply_interface(void)
     ui.code_start = code_start;
     ui.code_end = code_end;
     ui.fonts = config.uifonts;
+    ui.hud = 0;
 
     if (!settings_match()) {
         log_text("ui not applied: swkotor.ini does not ask for ");

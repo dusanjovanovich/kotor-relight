@@ -72,6 +72,10 @@ const struct rl_group rl_wide = { "wide", wide_sites, 1 };
 
 /* The interface ("ui", "uifonts", "uirows", "uinames"). First wave; see docs/adr/0014.
  *
+ * DORMANT since 1.0.0-rc.9 (docs/adr/0018): "ui", "uifonts", "uirows" and "uiwrap" are kept,
+ * built and unit-tested, but the loader no longer applies them (interface.c, apply_scaler). The
+ * HUD pinning uses "uinames" and its own group "hud" (the same panel-loaded call site as "ui").
+ *
  * The game's menus are laid out for a 640x480 screen and drawn in the middle of a larger one.
  * Relight enlarges them by a whole number s (2 or 4):
  *
@@ -106,6 +110,13 @@ static const struct rl_site ui_sites[] = {
     { 0x0040B8F0, RL_CALL, sizeof stop_load, 0, stop_load, 0, NOFIX, RL_HANDLER_PANEL },
 };
 const struct rl_group rl_ui = { "ui", ui_sites, 7 };
+
+/* The HUD pinning (M5h, docs/adr/0018): only the panel-loaded call site, no scaled numbers. It
+ * shares the site with "ui" (the dormant scaler); the two are never applied together. */
+static const struct rl_site hud_sites[] = {
+    { 0x0040B8F0, RL_CALL, sizeof stop_load, 0, stop_load, 0, NOFIX, RL_HANDLER_PANEL },
+};
+const struct rl_group rl_hud = { "hud", hud_sites, 1 };
 
 static const u8 txi_done[] = { 0x8B, 0x8C, 0x24, 0x14, 0x20, 0x00, 0x00 };     /* mov ecx,[esp+2014h] */
 static const struct rl_site uifonts_sites[] = {

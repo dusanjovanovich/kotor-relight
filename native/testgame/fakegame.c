@@ -23,7 +23,10 @@
  *         observe   expects the save fix in its observing mode: the game's "save" function is
  *                   called, its own instruction still runs, and nothing is freed
  *         savefix   expects the save fix to free each buffer once through the pretend free()
- *         ui        expects the interface scaler: a pretend 640x480 panel with three controls is
+ *         hud       expects the HUD pinned to the screen's edges (M5h): a pretend 800x600 HUD
+ *                   layout named mipc28x6 is spread to 1920x1200
+ *         ui        (dormant since 1.0.0-rc.9: the scaler is never applied; kept for the record)
+ *                   expected the interface scaler: a pretend 640x480 panel with three controls is
  *                   scaled by two exactly once, a pretend font is doubled, the credits font is not,
  *                   and the line-breaker guard runs: a line that progressed goes on, one that did
  *                   not is taken whole, EAX as the game's own first instruction leaves it
@@ -487,6 +490,43 @@ static void check_interface(int ui, int fonts)
     }
 }
 
+/* The HUD pinning (M5h): a pretend HUD laid out for 800x600, named as the game's is, with a
+ * control top left, one top right and one bottom right. Pinned at 1920x1200, the right ones move
+ * right by 1120 and the lower one down by 600; the panel then covers the screen. */
+static u8 hud_panel[0x60], hud_manager[0x80], hud_control[3][0x40];
+static u32 hud_list[3];
+
+static void check_hud(int pinned)
+{
+    static const char name[16] = "mipc28x6";
+    static const int at[3][2] = { { 10, 10 }, { 700, 10 }, { 700, 500 } };
+    u32 i;
+    table[1] = (u32)fake_set_extent;
+    word(hud_panel + 0x0C, 800); word(hud_panel + 0x10, 600);
+    word(hud_panel + 0x18, (u32)hud_manager); word(hud_panel + 0x20, (u32)hud_list); word(hud_panel + 0x24, 3);
+    hud_panel[0x44] = 2;
+    hud_manager[0x6C] = 0x80; hud_manager[0x6D] = 0x07;     /* 1920 */
+    hud_manager[0x6E] = 0xB0; hud_manager[0x6F] = 0x04;     /* 1200 */
+    for (i = 0; i < 3; i++) {
+        hud_list[i] = (u32)hud_control[i];
+        word(hud_control[i], (u32)table);
+        word(hud_control[i] + 0x04, (u32)at[i][0]); word(hud_control[i] + 0x08, (u32)at[i][1]);
+        word(hud_control[i] + 0x0C, 50); word(hud_control[i] + 0x10, 40);
+        word(hud_control[i] + 0x34, (u32)hud_panel);
+    }
+    say(pinned ? "fakegame: expecting the HUD pinned to the screen's edges\r\n" : "fakegame: expecting the HUD as laid out\r\n");
+    ((void (__fastcall *)(void *, void *, const char *))0x0040A680)(hud_panel, 0, name);
+    ((void (__fastcall *)(void *))0x0040B8F0)(hud_panel);
+    expect("HUD: the top-left control stays", read(hud_control[0] + 0x04), 10);
+    expect(pinned ? "HUD: the top-right control moved right to 1820" : "HUD: the top-right control stays at 700", read(hud_control[1] + 0x04), pinned ? 1820u : 700u);
+    expect(pinned ? "HUD: the bottom-right control moved down to 1100" : "HUD: the bottom-right control stays at 500", read(hud_control[2] + 0x08), pinned ? 1100u : 500u);
+    expect("HUD: sizes unchanged", read(hud_control[2] + 0x0C), 50);
+    expect(pinned ? "HUD: the panel covers the screen" : "HUD: the panel keeps its size", read(hud_panel + 0x0C), pinned ? 1920u : 800u);
+    if (pinned) {
+        Sleep(5600);    /* long enough for the loader's thread to write the HUD's notes to the log */
+    }
+}
+
 /* The save fix: "saves" three resources and looks at what happened to their buffers. */
 static void check_savefix(const char *line)
 {
@@ -620,12 +660,14 @@ __declspec(noinline) static void game_main(void)
         expect("free was called four times", free_count, 4);
     }
     {
-        int ui = has(line, "ui"), guarded = ui && !has(line, "badwrap");
-        check_interface(ui, guarded);
-        expect(guarded ? "the line-breaker fix went in with the enlarged text" : "the line-breaker is untouched", (u32)*(const u8 *)0x0045A5E0, guarded ? 0xE9u : 0x8Bu);
+        /* The interface scaler is dormant since 1.0.0-rc.9 (docs/adr/0018): whatever relight.cfg
+         * says, menus, fonts, rows and the line-breaker stay as the game has them. */
+        check_interface(0, 0);
+        expect("the line-breaker is untouched", (u32)*(const u8 *)0x0045A5E0, 0x8Bu);
         if (!has(line, "badwrap")) {
-            check_wrap(guarded);
+            check_wrap(0);
         }
+        check_hud(has(line, "hud"));
     }
     check_savefix(line);
     if (has(line, "gl") || has(line, "glbug") || has(line, "glfallback")) {

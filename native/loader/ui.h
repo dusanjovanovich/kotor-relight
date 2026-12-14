@@ -1,5 +1,11 @@
-/* The interface scaler's functions (ui.c) and the small log ring they write to.
- * See patches.c ("The interface") for what is patched and docs/adr/0014 for why. */
+/* The interface's functions (ui.c) and the small log ring they write to.
+ *
+ * Two parts share the same two hooks (a layout starts loading; a panel has loaded):
+ *   - the HUD pinning (M5h, docs/adr/0018): the game's HUD layout, laid out for 800x600, is
+ *     spread to the screen's edges at its original size. Active since 1.0.0-rc.9.
+ *   - the interface scaler (docs/adr/0014): DORMANT since 1.0.0-rc.9. Kept, built and unit-tested
+ *     for a later interface-scaling milestone, but the loader no longer switches it on.
+ * See patches.c ("The interface") for what is patched. */
 #ifndef RELIGHT_UI_H
 #define RELIGHT_UI_H
 #include "rl.h"
@@ -11,6 +17,7 @@ struct rl_ui_config {
     u32 image_start, image_end; /* the game's image in memory */
     u32 code_start, code_end;   /* its first code section */
     int fonts;                  /* scale font measurements too */
+    int hud;                    /* pin the HUD to the screen's edges (scale may then be 1) */
 };
 
 /* Called by the loader's thread. After rl_ui_start nothing in the config changes. */
@@ -28,6 +35,9 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame);
 #define RL_NOTE_LEFT 2          /* a panel was left alone; reason says why */
 #define RL_NOTE_FONT 3          /* a font's measurements were scaled */
 #define RL_NOTE_LAYOUT 4        /* a panel started loading the named layout */
+#define RL_NOTE_HUD 5           /* the HUD was pinned: rect = layout w, h, screen W, H; count = moved */
+#define RL_NOTE_HUD_CONTROL 6   /* one HUD control moved: rect = old left, top, new left, top */
+#define RL_NOTE_HUD_LEFT 7      /* the HUD was not pinned; why says why */
 
 #define RL_WHY_NOT_640 1        /* its rectangle is not 0,0,640,480 */
 #define RL_WHY_SCREEN 2         /* the game is not running at the size the scale was chosen for */
@@ -36,11 +46,13 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame);
 #define RL_WHY_MEMORY 5         /* something that should be readable (or writable) was not */
 #define RL_WHY_CALL 6           /* the game's set-rectangle function did not behave as documented:
                                    the scaler has switched itself off for this run */
+#define RL_WHY_HUD_RECT 7       /* the HUD panel is not at 0,0 or has an implausible size */
 
 struct rl_note {
     u8 kind;
     u8 why;
-    u16 count;      /* controls */
+    u16 count;      /* controls (moved controls for RL_NOTE_HUD) */
+    u16 kept;       /* RL_NOTE_HUD: controls left where they were */
     u32 object;     /* the panel or texture */
     int rect[4];
     char name[17];

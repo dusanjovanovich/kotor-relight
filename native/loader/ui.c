@@ -1,4 +1,11 @@
-/* The interface scaler: what happens inside the three call sites.
+/* The interface: what happens inside the three call sites.
+ *
+ * Two parts. The HUD pinning (pin_hud, M5h, docs/adr/0018) is active since 1.0.0-rc.9. The
+ * interface scaler (everything else in the panel hook, the font hook) is DORMANT since
+ * 1.0.0-rc.9: it enlarged the text everywhere but only the 640x480 screens, so labels that no
+ * longer fitted vanished (the rc.8 PC test). It is kept, built and unit-tested for a later
+ * interface-scaling milestone; the loader no longer switches it on (interface.c).
+ *
  *
  * These functions run on the game's own thread, in the middle of the game's own functions.
  * The rules they keep:
@@ -24,6 +31,10 @@ static volatile u32 ready;      /* set last by rl_ui_start; every hook checks it
 static volatile u32 busy;       /* a hook is at work: a call that arrives from inside it is ignored */
 static volatile u32 owner;      /* the first thread to call a hook; others are ignored */
 
+static volatile u32 hud_panel;  /* the panel that started loading a HUD layout, until it has loaded */
+static char hud_name[17];
+static u32 hud_told;            /* HUD control notes written this run: at most 64 in all (the log's budget) */
+
 static struct rl_note ring[RL_RING];
 static volatile u32 ring_written, ring_taken, ring_dropped;
 
@@ -44,7 +55,16 @@ static void set32(u32 address, u32 value)
     p[0] = (u8)value; p[1] = (u8)(value >> 8); p[2] = (u8)(value >> 16); p[3] = (u8)(value >> 24);
 }
 
+static void note_kept(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, const char *name);
+
 static void note(u8 kind, u8 why, u32 object, const int *rect, u32 count, const char *name)
+{
+    note_kept(kind, why, object, rect, count, 0, name);
+}
+
+/* Every field is filled before the note is published (ring_written++), so the loader's thread
+ * never copies a half-written note (M5h review). */
+static void note_kept(u8 kind, u8 why, u32 object, const int *rect, u32 count, u32 kept, const char *name)
 {
     struct rl_note *n;
     u32 i;
@@ -56,6 +76,7 @@ static void note(u8 kind, u8 why, u32 object, const int *rect, u32 count, const 
     n->kind = kind;
     n->why = why;
     n->count = (u16)(count > 0xFFFF ? 0xFFFF : count);
+    n->kept = (u16)(kept > 0xFFFF ? 0xFFFF : kept);
     n->object = object;
     for (i = 0; i < 4; i++) {
         n->rect[i] = rect == 0 ? 0 : rect[i];
@@ -86,7 +107,9 @@ void rl_ui_start(const struct rl_ui_config *config)
     font_count = 0;
     owner = 0;
     busy = 0;
-    ready = cfg.scale == 2 || cfg.scale == 4;
+    hud_panel = 0;
+    hud_told = 0;
+    ready = cfg.scale == 2 || cfg.scale == 4 || cfg.hud;
 }
 
 void rl_ui_stop(void)
@@ -129,6 +152,132 @@ static int fits(int l, int t, int w, int h)
     return l >= 0 && t >= 0 && w >= 0 && h >= 0 && l <= 640 && t <= 480 && w <= 640 && h <= 480 && l + w <= 640 && t + h <= 480;
 }
 
+/* ------------------------------------------------------------------ the HUD (M5h) */
+
+/* A HUD control's numbers must be small enough that moving them cannot overflow. */
+static int plausible(int l, int t, int w, int h)
+{
+    return l >= -8192 && l <= 8192 && t >= -8192 && t <= 8192 && w >= 0 && w <= 8192 && h >= 0 && h <= 8192;
+}
+
+static void hud_left(u32 panel, u8 why, const int *rect, u32 count)
+{
+    note(RL_NOTE_HUD_LEFT, why, panel, rect, count, hud_name);
+}
+
+/* Spreads the HUD to the screen's edges, at its original size. The game lays its HUD out for one
+ * of four 4:3 sizes (at any width other than 1024, 1280 and 1600: 800x600) and draws it from the
+ * top-left corner. Each control left of the layout's middle stays; right of it, it moves right
+ * by the screen's extra width; above the middle it stays, below it moves down by the extra
+ * height (the open-source reone engine's rule). Same checks as the scaler: read everything first,
+ * change nothing unless every control passes, each control moved by its own set-rectangle
+ * function. */
+static void pin_hud(u32 panel)
+{
+    static u32 controls[MAX_CONTROLS], functions[MAX_CONTROLS];
+    u32 manager, list, count, i, found = 0, moved = 0, kept = 0;
+    int rect[4], dx, dy, sizes[4];
+
+    for (i = 0; i < 4; i++) {
+        rect[i] = (int)get32(panel + 0x04 + i * 4);
+    }
+    count = get32(panel + 0x24);
+    if (rect[0] != 0 || rect[1] != 0 || rect[2] <= 0 || rect[3] <= 0 || rect[2] > 4096 || rect[3] > 4096) {
+        hud_left(panel, RL_WHY_HUD_RECT, rect, count);
+        return;
+    }
+    manager = get32(panel + 0x18);
+    if (!rl_ui_readable(manager, 0x70)) {
+        hud_left(panel, RL_WHY_MEMORY, rect, count);
+        return;
+    }
+    if (((u32)rl_ui_at(manager + 0x6C)[0] | ((u32)rl_ui_at(manager + 0x6C)[1] << 8)) != cfg.width
+        || ((u32)rl_ui_at(manager + 0x6E)[0] | ((u32)rl_ui_at(manager + 0x6E)[1] << 8)) != cfg.height) {
+        hud_left(panel, RL_WHY_SCREEN, rect, count);
+        return;
+    }
+    if (!rl_ui_writable(panel + 0x0C, 8)) {
+        hud_left(panel, RL_WHY_MEMORY, rect, count);
+        return;
+    }
+    list = get32(panel + 0x20);
+    if (count > MAX_CONTROLS || (count != 0 && !rl_ui_readable(list, count * 4))) {
+        hud_left(panel, RL_WHY_COUNT, rect, count);
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        u32 control = get32(list + i * 4);
+        u32 table, function;
+        if (control == 0) {
+            continue;
+        }
+        if (!rl_ui_readable(control, 0x38)) {
+            hud_left(panel, RL_WHY_MEMORY, rect, count);
+            return;
+        }
+        table = get32(control);
+        if (!in_image(table) || in_code(table) || !rl_ui_readable(table, 8)) {
+            hud_left(panel, RL_WHY_CONTROL, rect, count);
+            return;
+        }
+        function = get32(table + 4);
+        if (!in_code(function) || get32(control + 0x34) != panel
+            || !plausible((int)get32(control + 0x04), (int)get32(control + 0x08), (int)get32(control + 0x0C), (int)get32(control + 0x10))) {
+            hud_left(panel, RL_WHY_CONTROL, rect, count);
+            return;
+        }
+        functions[found] = function;
+        controls[found++] = control;
+    }
+
+    dx = (int)cfg.width - rect[2];
+    dy = (int)cfg.height - rect[3];
+    for (i = 0; i < found; i++) {
+        u32 control = controls[i];
+        int now[4], k;
+        if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel) {
+            continue;
+        }
+        for (k = 0; k < 4; k++) {
+            now[k] = (int)get32(control + 0x04 + (u32)k * 4);
+        }
+        if (!plausible(now[0], now[1], now[2], now[3])) {
+            continue;
+        }
+        {
+            int at[4];
+            at[0] = now[0] + (2 * now[0] >= rect[2] ? dx : 0);
+            at[1] = now[1] + (2 * now[1] >= rect[3] ? dy : 0);
+            at[2] = now[2];
+            at[3] = now[3];
+            if (at[0] == now[0] && at[1] == now[1]) {
+                kept++;
+                continue;
+            }
+            if (rl_ui_set_extent(functions[i], control, at) != 0) {
+                ready = 0;
+                hud_left(panel, RL_WHY_CALL, rect, i);
+                return;
+            }
+            moved++;
+            if (hud_told < 64) {
+                int where[4];
+                where[0] = now[0]; where[1] = now[1]; where[2] = at[0]; where[3] = at[1];
+                note(RL_NOTE_HUD_CONTROL, 0, control, where, 0, 0);
+                hud_told++;
+            }
+        }
+    }
+    /* The panel now covers the screen, so the moved controls are inside it (drawing and the mouse). */
+    set32(panel + 0x0C, cfg.width);
+    set32(panel + 0x10, cfg.height);
+    sizes[0] = rect[2];
+    sizes[1] = rect[3];
+    sizes[2] = (int)cfg.width;
+    sizes[3] = (int)cfg.height;
+    note_kept(RL_NOTE_HUD, 0, panel, sizes, moved, kept, hud_name);
+}
+
 /* ------------------------------------------------------------------ a panel has loaded */
 
 void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
@@ -144,6 +293,16 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
     }
     if (!rl_ui_readable(panel, 0x48) || (rl_ui_at(panel + 0x44)[0] & 2) == 0) {
         busy = 0;       /* not a panel that has just loaded (this function also runs on other occasions) */
+        return;
+    }
+    if (cfg.hud && panel != 0 && panel == hud_panel) {
+        hud_panel = 0;  /* once: a second call for the same panel changes nothing */
+        pin_hud(panel);
+        busy = 0;
+        return;
+    }
+    if (cfg.scale != 2 && cfg.scale != 4) {
+        busy = 0;       /* the scaler is dormant: other panels are left as they are, without a note */
         return;
     }
     for (i = 0; i < 4; i++) {
@@ -365,6 +524,11 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame)
         return;
     }
     text = stack[1];
+    /* This panel starts a new layout: whatever it was, it is not a HUD still to be pinned unless
+     * this layout is one (a freed HUD's address reused by a menu must not be pinned; M5h review). */
+    if (frame->ecx == hud_panel) {
+        hud_panel = 0;
+    }
     if (rl_ui_readable(text, 16)) {
         for (i = 0; i < 16; i++) {
             int c = rl_ui_at(text + i)[0];
@@ -376,6 +540,14 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame)
         name[i] = 0;
         if (i > 0) {
             note(RL_NOTE_LAYOUT, 0, frame->ecx, 0, 0, name);
+            /* The HUD's layouts are called mipc...: the HUD panel is remembered until it has loaded. */
+            if (cfg.hud && i >= 4 && lower(name[0]) == 'm' && lower(name[1]) == 'i' && lower(name[2]) == 'p' && lower(name[3]) == 'c') {
+                u32 k;
+                for (k = 0; k <= i; k++) {
+                    hud_name[k] = name[k];
+                }
+                hud_panel = frame->ecx;
+            }
         }
     }
     busy = 0;

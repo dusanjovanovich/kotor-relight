@@ -715,6 +715,7 @@ static void start_ui(u32 scale, int fonts)
 {
     struct rl_ui_config c;
     struct rl_note drain[RL_RING];
+    memset(&c, 0, sizeof c);
     c.scale = scale; c.width = 1920; c.height = 1080;
     c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
     c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
@@ -1247,8 +1248,8 @@ static void test_cfg_contract(const char *folder)
         }
         expect[m] = 0;
         rl_cfg_parse(text, (u32)(n > RL_CFG_MAX ? RL_CFG_MAX : n), &c);   /* the loader reads no more */
-        snprintf(got, sizeof got, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u",
-            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix);
+        snprintf(got, sizeof got, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u hud=%d",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix, c.hud);
         if (strcmp(got, expect) != 0) {
             printf("  FAIL contract case %s\n    expected %s\n    got      %s\n", names[i], expect, got);
             failures++;
@@ -1470,8 +1471,8 @@ static void test_cfg_digest(const char *folder)
         past += gen_len > RL_CFG_MAX;
         marked += gen_len >= 3 && gen_out[0] == 0xEF && gen_out[1] == 0xBB && gen_out[2] == 0xBF;
         rl_cfg_parse((const char *)gen_out, gen_len > RL_CFG_MAX ? RL_CFG_MAX : gen_len, &c);
-        snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u",
-            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix);
+        snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u hud=%d",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix, c.hud);
         if (i != 0) {
             rl_sha256_update(&sha, (const u8 *)"\n", 1);
         }
@@ -2000,6 +2001,174 @@ static void test_glwrap_e2e(void)
     }
 }
 
+/* ---- The HUD pinning (M5h, docs/adr/0018): the game's HUD layout spread to the screen's edges. */
+static void hud_world(int w, int h, u32 W, u32 H)
+{
+    static const int at[6][2] = { { 10, 10 }, { 700, 10 }, { 10, 500 }, { 700, 500 }, { 399, 299 }, { 400, 300 } };
+    struct rl_ui_config c;
+    struct rl_note drain[RL_RING];
+    u32 i;
+    fake_panel(6);
+    w32(PANEL + 0x0C, (u32)w); w32(PANEL + 0x10, (u32)h);
+    mem[MANAGER + 0x6C - MEM_BASE] = (u8)W; mem[MANAGER + 0x6D - MEM_BASE] = (u8)(W >> 8);
+    mem[MANAGER + 0x6E - MEM_BASE] = (u8)H; mem[MANAGER + 0x6F - MEM_BASE] = (u8)(H >> 8);
+    for (i = 0; i < 6; i++) {
+        /* placed in the same quadrant of a layout of any size */
+        w32(CONTROL(i) + 0x04, (u32)(at[i][0] * w / 800)); w32(CONTROL(i) + 0x08, (u32)(at[i][1] * h / 600));
+        w32(CONTROL(i) + 0x0C, 50); w32(CONTROL(i) + 0x10, 40);
+    }
+    memset(&c, 0, sizeof c);
+    c.scale = 1; c.width = W; c.height = H; c.hud = 1;
+    c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
+    c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
+    rl_ui_start(&c);
+    (void)rl_ui_take(drain, RL_RING, 0);
+}
+
+/* The layout starts loading under a name, then the panel has loaded. Returns the notes. */
+static u32 hud_load(const char *name, struct rl_note *notes, u32 max)
+{
+    struct { struct rl_frame f; u32 stack[2]; } s;
+    struct rl_frame f;
+    memset(&s, 0, sizeof s);
+    memset(mem + 0x9000, 0, 32);
+    memcpy(mem + 0x9000, name, strlen(name));
+    s.f.ecx = PANEL;
+    s.stack[1] = MEM_BASE + 0x9000;
+    rl_ui_layout_started(&s.f);
+    memset(&f, 0, sizeof f);
+    f.ecx = PANEL;
+    rl_ui_panel_loaded(&f);
+    return rl_ui_take(notes, max, 0);
+}
+
+static const struct rl_note *hud_result(const struct rl_note *notes, u32 n)
+{
+    u32 i;
+    for (i = 0; i < n; i++) {
+        if (notes[i].kind == RL_NOTE_HUD || notes[i].kind == RL_NOTE_HUD_LEFT) {
+            return &notes[i];
+        }
+    }
+    return 0;
+}
+
+static int at_xy(u32 i, int x, int y)
+{
+    return (int)r32(CONTROL(i) + 0x04) == x && (int)r32(CONTROL(i) + 0x08) == y && r32(CONTROL(i) + 0x0C) == 50 && r32(CONTROL(i) + 0x10) == 40;
+}
+
+static void test_hud(void)
+{
+    struct rl_note notes[RL_RING];
+    const struct rl_note *r;
+    u32 n, i, moves = 0;
+
+    /* 800x600 at 1920x1080: right half moves right by 1120, lower half down by 480. */
+    hud_world(800, 600, 1920, 1080);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("the HUD is pinned", r != 0 && r->kind == RL_NOTE_HUD && strcmp(r->name, "mipc28x6") == 0
+        && r->rect[0] == 800 && r->rect[1] == 600 && r->rect[2] == 1920 && r->rect[3] == 1080 && r->count == 4 && r->kept == 2);
+    CHECK("top left stays", at_xy(0, 10, 10));
+    CHECK("top right moves right", at_xy(1, 1820, 10));
+    CHECK("bottom left moves down", at_xy(2, 10, 980));
+    CHECK("bottom right moves right and down", at_xy(3, 1820, 980));
+    CHECK("just left of and above the middle stays", at_xy(4, 399, 299));
+    CHECK("the middle itself counts as right and below", at_xy(5, 1520, 780));
+    CHECK("the HUD panel now covers the screen", r32(PANEL + 0x04) == 0 && r32(PANEL + 0x08) == 0 && r32(PANEL + 0x0C) == 1920 && r32(PANEL + 0x10) == 1080);
+    for (i = 0; i < n; i++) {
+        moves += notes[i].kind == RL_NOTE_HUD_CONTROL;
+    }
+    CHECK("each moved control is noted", moves == 4);
+    CHECK("a note says where a control came from and went", notes[1].kind == RL_NOTE_HUD_CONTROL || notes[2].kind == RL_NOTE_HUD_CONTROL);
+
+    /* Loaded again (a second call for the same panel): nothing changes. */
+    {
+        struct rl_frame f;
+        memset(&f, 0, sizeof f);
+        f.ecx = PANEL;
+        mem[PANEL + 0x44 - MEM_BASE] = 2;
+        rl_ui_panel_loaded(&f);
+        CHECK("a second call changes nothing", rl_ui_take(notes, RL_RING, 0) == 0 && at_xy(1, 1820, 10));
+    }
+
+    /* 4K: by 3040 and 1560. */
+    hud_world(800, 600, 3840, 2160);
+    n = hud_load("MIPC28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("at 4K, any case of the name", r != 0 && r->kind == RL_NOTE_HUD && at_xy(3, 3740, 2060) && at_xy(0, 10, 10));
+
+    /* The 1600x1200 layout (width 1600) on a 1600x900 screen: the lower half moves UP by 300. */
+    hud_world(1600, 1200, 1600, 900);
+    n = hud_load("mipc216x12", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a layout taller than the screen: the lower half moves up", r != 0 && r->kind == RL_NOTE_HUD
+        && at_xy(3, 1400, 700) && at_xy(1, 1400, 20) && r->count == 3 && r->kept == 3);
+
+    /* A HUD that started loading but never finished, its address then reused by a menu: the menu
+     * starts its own layout, so it is not pinned (M5h review). */
+    hud_world(800, 600, 1920, 1080);
+    {
+        struct { struct rl_frame f; u32 stack[2]; } s;
+        memset(&s, 0, sizeof s);
+        memcpy(mem + 0x9000, "mipc28x6", 9);
+        s.f.ecx = PANEL;
+        s.stack[1] = MEM_BASE + 0x9000;
+        rl_ui_layout_started(&s.f);     /* the HUD starts... and is never finished */
+    }
+    n = hud_load("inventory", notes, RL_RING);
+    CHECK("a reused address of an unfinished HUD is not pinned", hud_result(notes, n) == 0 && at_xy(1, 700, 10));
+
+    /* Another layout: left alone, without a note (the scaler is dormant). */
+    hud_world(800, 600, 1920, 1080);
+    n = hud_load("mainmenu", notes, RL_RING);
+    CHECK("another panel is left alone", hud_result(notes, n) == 0 && at_xy(1, 700, 10) && r32(PANEL + 0x0C) == 800);
+
+    /* A control that is not as documented: nothing moves. */
+    hud_world(800, 600, 1920, 1080);
+    w32(CONTROL(4), CONTROL(4));
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("an odd control: not pinned, nothing moved", r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_CONTROL && at_xy(1, 700, 10) && calls == 0);
+
+    /* The game is not at the configured size. */
+    hud_world(800, 600, 1920, 1080);
+    mem[MANAGER + 0x6C - MEM_BASE] = 0x00; mem[MANAGER + 0x6D - MEM_BASE] = 0x05;   /* 1280 */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("another screen size: not pinned", r != 0 && r->why == RL_WHY_SCREEN && at_xy(3, 700, 500));
+
+    /* A panel not at 0,0. */
+    hud_world(800, 600, 1920, 1080);
+    w32(PANEL + 0x04, 5);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a HUD panel not at 0,0: not pinned", r != 0 && r->why == RL_WHY_HUD_RECT && at_xy(3, 700, 500));
+
+    /* The game's function misbehaves: stop for good. */
+    hud_world(800, 600, 1920, 1080);
+    misbehave_at = 0;
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a misbehaving set-rectangle stops the pinning", r != 0 && r->why == RL_WHY_CALL);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    CHECK("... for the rest of the run", n == 0);
+
+    /* With the HUD off, a mipc layout is not pinned. */
+    {
+        struct rl_ui_config c;
+        hud_world(800, 600, 1920, 1080);
+        memset(&c, 0, sizeof c);
+        c.scale = 2; c.width = 1920; c.height = 1080; c.hud = 0;
+        c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
+        c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
+        rl_ui_start(&c);
+        n = hud_load("mipc28x6", notes, RL_RING);
+        CHECK("hud off: the HUD is not pinned", hud_result(notes, n) == 0 && at_xy(1, 700, 10));
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_sha256();
@@ -2021,6 +2190,7 @@ int main(int argc, char **argv)
     test_fonts();
     test_ring();
     test_layout_names();
+    test_hud();
     test_disjoint();
     test_uiwrap();
     test_cdecl_thunk();

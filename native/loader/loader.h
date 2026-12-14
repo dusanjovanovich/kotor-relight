@@ -3,7 +3,7 @@
  *   log.c        the log and the paths
  *   gate.c       the start gate
  *   apply.c      applying a group of patches, all or nothing
- *   interface.c  the interface scaler's surroundings (ui.c holds its logic)
+ *   interface.c  the interface's surroundings: the HUD pinning and the dormant scaler (ui.c holds their logic)
  *   save.c       the save fix's surroundings (savefix.c holds its logic)
  *   k1dc.c       the graphics fix's surroundings: the workaround for Intel's driver (glwrap.c holds its logic)
  *   diag.c       the diagnostic variant only
@@ -18,7 +18,7 @@
 
 /* The loader's own version. It changes only when the loader's behaviour or log format does, so
  * that the DLL's fingerprint stays the same from one release of the tool to the next. */
-#define RELIGHT_LOADER_VERSION "7"
+#define RELIGHT_LOADER_VERSION "8"
 #define PATH_MAX_CHARS 600
 #define POLL_MS 5
 #define WAIT_LIMIT_MS 10000
@@ -107,7 +107,9 @@ void log_bad_sites(const struct rl_group *group);
 int apply_group(const struct rl_group *group, const struct rl_values *values);
 
 /* ---- interface.c */
-void apply_interface(void);
+void apply_hud(void);         /* the HUD pinning (M5h) */
+void report_hud_unseen(void); /* at "healthy": no HUD layout loaded yet */
+void apply_scaler(void);      /* the interface scaler: DORMANT since 1.0.0-rc.9, never called (docs/adr/0018) */
 void flush_notes(void);
 
 /* ---- save.c */

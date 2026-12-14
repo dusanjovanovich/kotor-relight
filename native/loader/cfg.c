@@ -85,6 +85,7 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
     out->uifonts = 0;
     out->uirows = 0;
     out->savefix = 0;
+    out->hud = 0;
     /* A byte-order mark that an editor may have put in front. */
     if (len >= 3 && (u8)text[0] == 0xEF && (u8)text[1] == 0xBB && (u8)text[2] == 0xBF) {
         start = 3;
@@ -128,6 +129,8 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
                 out->width = value_number(value, value_len);
             } else if (key_is(key, key_len, "height")) {
                 out->height = value_number(value, value_len);
+            } else if (key_is(key, key_len, "hud")) {
+                out->hud = value_on(value, value_len);
             } else if (key_is(key, key_len, "savefix")) {
                 out->savefix = value_number(value, value_len);
             }

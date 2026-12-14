@@ -117,7 +117,8 @@ static void line_ended(struct rl_guard_seen *seen)
     u32 at = 0;
     int applying_line = line_is(seen, "applying");
     seen->applying |= applying_line;
-    seen->applying_ui |= line_is(seen, "applying ui");
+    /* The interface step: the dormant scaler ("applying ui") or the HUD pinning ("applying hud", M5h). */
+    seen->applying_ui |= line_is(seen, "applying ui") || line_is(seen, "applying hud");
     seen->healthy |= line_is(seen, "healthy");
     seen->exit |= line_is(seen, "exit");
     if (line_is(seen, "gate reached") && (seen->applying || seen->applying_timed)) {
@@ -239,8 +240,9 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
     ended = all.healthy || all.exit || all.exit_timed;
     died = died_in(&all);
 
-    /* The interface scaler is the newest and riskiest part, so it is judged on its own and
-     * more strictly: one start that dies after "applying ui" switches the scaler off, and it
+    /* The interface step (the dormant scaler, or since M5h the HUD pinning) is the newest and
+     * riskiest part, so it is judged on its own and more strictly: one start that dies after
+     * "applying ui" or "applying hud" switches that step off, and it
      * stays off ("ui=off" on the first line carries that forward) until `relight install`
      * removes the log. Such a start is not held against the rest. */
     *ui_off = seen->ui_off;
