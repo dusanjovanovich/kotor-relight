@@ -74,7 +74,7 @@ Scenario 'an exit three seconds after applying is a start that died' 'vanilla' {
 # Without "gate reached" the game's own code never ran: Steam's wrapper handed the start on to Steam. No strike.
 Scenario 'a quick exit before the gate (a Steam relaunch) is no strike' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=40`r`nk1dc loaded`r`n`r`nexit t=600`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
 # M5g: the workaround for Intel's driver. The stand-in GL driver reads programs like Intel's (to the first zero byte).
-Scenario 'the stand-in fix's programs reach an Intel-like driver terminated, in each context' 'patched gl' { } @('k1dc nul guard in', 'k1dc nul guard handed=2 calls=30 terminated=30 passed=0 nomem=0 missing=0') $true
+Scenario 'the stand-in fix''s programs reach an Intel-like driver terminated, in each context' 'patched gl' { } @('k1dc nul guard in', 'k1dc nul guard handed=2 calls=30 terminated=30 passed=0 nomem=0 missing=0') $true
 Scenario 'with wglGetProcAddress answering nothing, the fallback export is wrapped too' 'patched glfallback' { } @('k1dc nul guard in', 'k1dc nul guard handed=2 calls=30 terminated=30') $true
 Scenario 'without the workaround the same programs are misread (the stand-in can tell)' 'patched glbug' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-nowrap.dll') "$work/binkw32.dll" -Force } @('k1dc nul guard off (test build)') $true -LogLacks @('k1dc nul guard in')
 Scenario 'an exit twenty seconds after applying is a close' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=20031`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
