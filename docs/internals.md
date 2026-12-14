@@ -100,7 +100,7 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game path |
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
 | `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `hud` 0/1 (since 1.0.0-rc.9; acted on only with widescreen), a `ui` line ignored by the loader since 1.0.0-rc.9 (the interface scaler is retired) and reported as such, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
-| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7) the lines of the workaround for Intel's driver and (version 8 and 9) the `hud` lines |
+| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7 and later) the lines of the workaround for Intel's driver, with and without version 10's `declined=`, and (version 8 and later) the `hud` lines |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. Takes each old compatibility mode off the exe's per-user flags as its own `RegistryTokenRemoved` step (before the `HIGHDPIAWARE` step, which is worked out from the value without them); a record with such a step is written as format 2 (`Journal.SchemaFor`) |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
 | `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
@@ -411,9 +411,11 @@ panel 0xPANEL l,t,w,h controls=N scaled | left: <why>   (scaler, up to version 7
 font <name> scaled                                      (scaler, up to version 7)
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
 savefix freed= saves= hits= refused= disarmed=0|1                    (on, when it changed)
-k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N
+k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N [declined=N]
                                          (when it changed, and at exit; written by the loader's thread,
-                                         never by the game's, under the save fix's log-size rule)
+                                         never by the game's, under the save fix's log-size rule.
+                                         "declined=N" is the new last count of version 10: lookups that got
+                                         the driver's own function; versions 7 to 9 end at "missing=N")
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
                                          repeating lines stop. "hud pinned" stops only at the size limit;
                                          "applying hud", healthy, exit and the counts at exit never stop)
@@ -443,7 +445,8 @@ first line's `strikes=`, `exit` and the newest save-fix counts are always seen. 
 file; 5: no access), says when the panel notes stopped at the size limit, and calls the save-fix
 counts missing when the size limit was reached and the game did not exit normally. With a log of version 7
 and the fix loaded, `verify`'s last-run row says "Intel driver workaround in: N program(s) handed over
-terminated" (N from `terminated=`), or names the reason it is not in. With a log of version 8 or 9 and
+terminated" (N from `terminated=`), or names the reason it is not in; a `declined=` count that is not 0 (version 10)
+is a worry of its own, "N lookup(s) declined", and keeps doctor's graphics-card row from calling the workaround seen at work. With a log of version 8 or 9 and
 widescreen, it says "HUD pinned to WxH (N element(s) moved)" from the `hud pinned` line, or gives the reason
 from `hud not pinned:`. `status --json` and `verify --json` carry the same as `relight.lastRun.hud`, and the
 setting as `relight.hud` ([json.md](json.md)).

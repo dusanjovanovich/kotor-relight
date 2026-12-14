@@ -314,10 +314,13 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return lines.Contains("hud off in relight.cfg") ? new HudRun(false, null, null, null, 0, 0, HudRun.OffInSettings) : null;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^k1dc nul guard handed=([0-9]{1,10}) calls=([0-9]{1,10}) terminated=([0-9]{1,10}) passed=([0-9]{1,10}) nomem=([0-9]{1,10}) missing=([0-9]{1,10})$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^k1dc nul guard handed=([0-9]{1,10}) calls=([0-9]{1,10}) terminated=([0-9]{1,10}) passed=([0-9]{1,10}) nomem=([0-9]{1,10}) missing=([0-9]{1,10})(?: declined=([0-9]{1,10}))?$")]
     private static partial System.Text.RegularExpressions.Regex NulGuardCounts();
 
-    /// <summary>Loader 7's nul guard (M5g): one exact line on whether it went in, then its counts, written again whenever they grow.</summary>
+    /// <summary>
+    /// Loader 7's nul guard (M5g): one exact line on whether it went in, then its counts, written again whenever they
+    /// grow. Loader 10 adds a last count, " declined=N"; a line of loaders 7 to 9 ends at "missing=N" and reads as 0 declined.
+    /// </summary>
     private static NulGuardRun? ReadNulGuard(List<string> lines)
     {
         const string notIn = "k1dc nul guard not in: ";
@@ -329,8 +332,8 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return null;
         }
 
-        // The newest line whose six counts all fit in 32 bits (a count past 4294967295 is no count the loader wrote, and
-        // such a line is skipped whole).
+        // The newest line whose counts all fit in 32 bits (a count past 4294967295 is no count the loader wrote, and
+        // such a line is skipped whole). Six counts, and loader 10's seventh when the line has it.
         static uint[]? Counts(string line)
         {
             var match = NulGuardCounts().Match(line);
@@ -339,10 +342,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
                 return null;
             }
 
-            var values = new uint[6];
-            for (var i = 0; i < 6; i++)
+            var values = new uint[7];
+            for (var i = 0; i < values.Length; i++)
             {
-                if (!uint.TryParse(match.Groups[i + 1].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out values[i]))
+                var group = match.Groups[i + 1];
+                if (group.Success && !uint.TryParse(group.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out values[i]))
                 {
                     return null;
                 }
@@ -351,8 +355,8 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return values;
         }
 
-        var c = lines.AsEnumerable().Reverse().Select(Counts).FirstOrDefault(v => v is not null) ?? new uint[6];
-        return new NulGuardRun(went, went ? null : problem, c[0], c[1], c[2], c[3], c[4], c[5]);
+        var c = lines.AsEnumerable().Reverse().Select(Counts).FirstOrDefault(v => v is not null) ?? new uint[7];
+        return new NulGuardRun(went, went ? null : problem, c[0], c[1], c[2], c[3], c[4], c[5], c[6]);
     }
 
     private const string LoaderName = "relight-loader ";

@@ -624,6 +624,12 @@ public static class LastRun
         {
             worries.Add($"the Intel driver workaround passed {guard.NoMem} program(s) on unterminated for lack of memory and had no driver function for {guard.Missing} call(s), which matters on Intel Arc graphics");
         }
+
+        if (guard.Declined != 0)
+        {
+            // Loader 10: a later lookup of a name returned another address, and the fix got the driver's own function.
+            worries.Add($"the Intel driver workaround had {guard.Declined} lookup(s) declined (the graphics fix got the driver's own function there, unwrapped), which matters on Intel Arc graphics");
+        }
     }
 
     private static void Note(IReadOnlyList<string> lines, string prefix, bool good, string goodText, List<string> parts, List<string> worries)

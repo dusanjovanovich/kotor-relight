@@ -164,6 +164,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `passed` | number | Passed on unchanged (another target or format, a negative length, no text, too long) |
 | `noMem` | number | No memory for a copy: passed on unchanged |
 | `missing` | number | No driver function to call: nothing done |
+| `declined` | number | Lookups the workaround declined to wrap (a later lookup of a name that returned another address): the graphics fix got the driver's own function there. The loader's last count, written from log version 10 on; `0` for a log of version 7 to 9, which has no such count. Added after 1.0.0 |
 
 `relight.lastRun.hud` (docs/adr/0018):
 

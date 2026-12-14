@@ -235,6 +235,7 @@ public class GraphicsCardTests
     [InlineData("closed early", CheckStatus.Pass, false)]        // closed after 15 s, never healthy: not seen at work
     [InlineData("no memory", CheckStatus.Pass, false)]           // two went over unterminated (verify's row says so)
     [InlineData("no function", CheckStatus.Pass, false)]         // one had no driver function (verify's row says so)
+    [InlineData("declined", CheckStatus.Pass, false)]            // loader 10: a lookup got the driver's own function (verify's row says so)
     [InlineData("older loader", CheckStatus.Pass, false)]        // loader 6: nothing to see
     public void Doctor_on_intel_arc_with_the_fix_on_passes_and_warns_only_when_a_start_died(string kind, CheckStatus status, bool atWork)
     {
@@ -248,6 +249,7 @@ public class GraphicsCardTests
             "closed early" => Guarded.NulGuardCounts(1, 3, 3).Exit(15000),
             "no memory" => Guarded.NulGuardCounts(1, 5, 3, noMem: 2).Healthy().Exit(95000),
             "no function" => Guarded.NulGuardCounts(1, 4, 3, missing: 1).Healthy().Exit(95000),
+            "declined" => LoaderLogBuilder.V10().NulGuardCounts(2, 3, 3, declined: 1).Healthy().Exit(95000),
             _ => "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n",
         };
 

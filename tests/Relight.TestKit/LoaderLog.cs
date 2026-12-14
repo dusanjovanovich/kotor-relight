@@ -86,7 +86,8 @@ public static partial class LoaderLog
         log.Append("healthy\r\n");
         if (graphicsFix && version >= Rc8)
         {
-            log.Append("k1dc nul guard handed=1 calls=67 terminated=67 passed=0 nomem=0 missing=0\r\n");
+            // Loader 10 ends the counts with the lookups it declined.
+            log.Append("k1dc nul guard handed=1 calls=67 terminated=67 passed=0 nomem=0 missing=0").Append(version >= 10 ? " declined=0\r\n" : "\r\n");
         }
 
         return log.Append("\r\nexit t=95000\r\n").ToString();

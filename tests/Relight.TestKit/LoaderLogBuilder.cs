@@ -5,8 +5,8 @@ namespace Relight.TestKit;
 
 /// <summary>
 /// Writes a loader log (relight\relight.log) the way the loader writes it: the lines of native/loader (loader.c,
-/// interface.c, k1dc.c, save.c, apply.c) in the loader's own order and wording, for loader 8 (1.0.0-rc.9) and
-/// loader 9. A test says what happened on that start; the order, the line ends and the lines that are always there
+/// interface.c, k1dc.c, save.c, apply.c) in the loader's own order and wording, for loader 8 (1.0.0-rc.9),
+/// loader 9 and loader 10. A test says what happened on that start; the order, the line ends and the lines that are always there
 /// come from here, so a fixture cannot be a log the loader would never write (test review T1).
 ///
 /// The start itself (everything up to "done") is set with the methods of the first group, in any order: it is
@@ -47,6 +47,9 @@ public sealed class LoaderLogBuilder
 
     /// <summary>A start of loader 9: "hud pinned ... stretched=K", "hud stretch" lines, "applying hud" before the HUD's lines.</summary>
     public static LoaderLogBuilder V9() => new(9);
+
+    /// <summary>A start of loader 10: as loader 9, and the counts of the workaround for Intel's driver end in "declined=N".</summary>
+    public static LoaderLogBuilder V10() => new(10);
 
     // ---------------------------------------------------------------- the start, up to "done"
 
@@ -258,10 +261,16 @@ public sealed class LoaderLogBuilder
     }
 
     /// <summary>The counts of the workaround for Intel's driver, written when they have changed.</summary>
-    public LoaderLogBuilder NulGuardCounts(uint handed, uint calls, uint terminated, uint passed = 0, uint noMem = 0, uint missing = 0)
+    /// <param name="declined">Loader 10: lookups that got the driver's own function, unwrapped; the line's new last count. Loaders 7 to 9 have none.</param>
+    public LoaderLogBuilder NulGuardCounts(uint handed, uint calls, uint terminated, uint passed = 0, uint noMem = 0, uint missing = 0, uint declined = 0)
     {
         Before();
-        session.Add($"k1dc nul guard handed={handed} calls={calls} terminated={terminated} passed={passed} nomem={noMem} missing={missing}");
+        if (version < 10 && declined != 0)
+        {
+            throw new InvalidOperationException("Only loader 10 and later count declined lookups.");
+        }
+
+        session.Add($"k1dc nul guard handed={handed} calls={calls} terminated={terminated} passed={passed} nomem={noMem} missing={missing}" + (version >= 10 ? $" declined={declined}" : string.Empty));
         return this;
     }
 

@@ -42,11 +42,11 @@ public static partial class LoaderWords
     }
 
     /// <summary>
-    /// A line the native lane has announced for loader 9 and this branch's loader does not write yet: the time on
-    /// "applying hud". Allowed in a built log until the source has it; LoaderLogWordingTests fails when both are true,
-    /// so this list is emptied then.
+    /// Pieces of lines the native lane has announced and this branch's loader does not write yet: for loader 10, the
+    /// new last count of the Intel workaround's line (" declined="). Allowed in a built log until the source has it;
+    /// LoaderLogWordingTests fails when both are true, so this list is emptied then.
     /// </summary>
-    public static IReadOnlyList<string> Announced { get; } = [];
+    public static IReadOnlyList<string> Announced { get; } = [" declined="];
 
     /// <summary>
     /// True when the loader can write this piece of a line: it is part of one text, or it runs over several texts

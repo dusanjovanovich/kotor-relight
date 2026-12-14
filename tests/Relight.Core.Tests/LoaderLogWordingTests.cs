@@ -70,6 +70,10 @@ public partial class LoaderLogWordingTests
             Assert.Contains(piece, reader, StringComparison.Ordinal);
             Assert.True(LoaderWords.Logs(piece), piece);
         }
+
+        // Loader 10's last count: read already, and written by the loader's source or still only announced for it.
+        Assert.Contains(" declined=", reader, StringComparison.Ordinal);
+        Assert.True(LoaderWords.Logs(" declined=") || LoaderWords.Announced.Contains(" declined="));
     }
 
     [GeneratedRegex("const struct rl_group rl_(\\w+) = \\{ \"(\\w+)\"")]
@@ -156,8 +160,8 @@ public partial class LoaderLogWordingTests
     [Fact]
     public void A_line_announced_for_the_loader_is_allowed_only_until_the_loader_writes_it()
     {
-        // "applying hud t=N" is coming with loader 9 (the tool reads both forms already). Once native/loader writes
-        // it, LoaderWords.Announced must be emptied, and LoaderLogBuilder.V9 should write the time by default.
+        // "applying hud t=N" came with loader 9 this way; " declined=" is coming with loader 10 (the tool reads both
+        // forms of the counts line already). Once native/loader writes an announced text, it must leave LoaderWords.Announced.
         Assert.All(LoaderWords.Announced, text => Assert.False(LoaderWords.Logs(text), $"native/loader now writes \"{text}\": take it out of LoaderWords.Announced"));
         Assert.True(LoaderLogBuilder.V9().Wide("1920x1200").HudChangedAt(41250).HudPinned().Text().Contains("\r\napplying hud t=41250\r\n", StringComparison.Ordinal));
     }

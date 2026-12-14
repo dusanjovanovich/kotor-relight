@@ -338,7 +338,11 @@ public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Fre
 /// <param name="Passed">Calls passed on unchanged (other targets or formats, a negative length, no text).</param>
 /// <param name="NoMem">Copies that could not be made; those calls went on unchanged.</param>
 /// <param name="Missing">Calls with no driver function to pass them to.</param>
-public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Calls, uint Terminated, uint Passed, uint NoMem, uint Missing);
+/// <param name="Declined">
+/// Loader 10: lookups the guard declined to wrap (a later lookup of a name that returned another address than the
+/// first), so the fix got the driver's own function there. The line's last count; 0 for loaders 7 to 9, which do not write it.
+/// </param>
+public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Calls, uint Terminated, uint Passed, uint NoMem, uint Missing, uint Declined = 0);
 
 /// <summary>
 /// The game's HUD at the last start (loader 8 and later): pinned to the screen's edges at its original size, or why not.

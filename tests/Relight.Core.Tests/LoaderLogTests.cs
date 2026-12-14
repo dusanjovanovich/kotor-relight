@@ -289,6 +289,59 @@ public class LoaderLogTests
     }
 
     [Fact]
+    public void Loader_10_adds_the_lookups_it_declined_as_the_last_count_and_older_logs_have_none()
+    {
+        // Loader 10: "... missing=N declined=N" (a later lookup of a name that returned another address got the
+        // driver's own function, unwrapped). Loaders 7 to 9 end at "missing=".
+        var ten = Read(LoaderLogBuilder.V10().NulGuardCounts(1, 67, 67).Healthy().NulGuardCounts(2, 70, 67, declined: 3).Exit(95000));
+        Assert.Equal(10, ten.Version);
+        Assert.Equal(new NulGuardRun(true, null, 2, 70, 67, 0, 0, 0, 3), ten.NulGuard);
+        Assert.Contains("k1dc nul guard handed=2 calls=70 terminated=67 passed=0 nomem=0 missing=0 declined=3", ten.Lines);
+
+        var nine = Read(LoaderLogBuilder.V9().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
+        Assert.Equal(new NulGuardRun(true, null, 1, 67, 67, 0, 0, 0), nine.NulGuard);
+        Assert.Equal(0u, nine.NulGuard!.Declined);
+        Assert.DoesNotContain("declined", LoaderLogBuilder.V9().NulGuardCounts(1, 67, 67).Text(), StringComparison.Ordinal);
+        Assert.DoesNotContain("declined", LoaderLogBuilder.V8().NulGuardCounts(1, 67, 67).Text(), StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => LoaderLogBuilder.V9().NulGuardCounts(1, 67, 67, declined: 1));
+
+        // The new count is the LAST field and a whole number of 32 bits: anything else is no counts line, and the one before it stands.
+        var odd = Read(V7("k1dc nul guard in\r\n", "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0 declined=1\r\nhealthy\r\n"
+            + "k1dc nul guard handed=2 calls=9 terminated=9 passed=0 nomem=0 missing=0 declined=9999999999\r\n"
+            + "k1dc nul guard handed=2 calls=9 terminated=9 passed=0 nomem=0 missing=0 declined=2 more=1\r\n"
+            + "k1dc nul guard handed=2 calls=9 terminated=9 passed=0 nomem=0 declined=2 missing=0\r\n\r\nexit t=95000\r\n"));
+        Assert.Equal(new NulGuardRun(true, null, 1, 3, 3, 0, 0, 0, 1), odd.NulGuard);
+    }
+
+    [Fact]
+    public void A_nul_guard_that_declined_a_lookup_is_a_worry_and_none_is_not_mentioned()
+    {
+        var declined = After(LoaderLogBuilder.V10().NulGuardCounts(1, 67, 67).Healthy().NulGuardCounts(2, 70, 67, declined: 3).Exit(95000));
+        Assert.Equal(CheckStatus.Warn, declined.Status);
+        Assert.Contains("the Intel driver workaround had 3 lookup(s) declined (the graphics fix got the driver's own function there, unwrapped), which matters on Intel Arc graphics", declined.Detail, StringComparison.Ordinal);
+
+        var none = After(LoaderLogBuilder.V10().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
+        Assert.Equal(CheckStatus.Pass, none.Status);
+        Assert.DoesNotContain("declined", none.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_reason_the_tool_has_never_seen_after_hud_not_pinned_is_shown_as_it_is()
+    {
+        // Loader 10 may leave the HUD with new reasons after the same prefix: the tool shows the loader's words, whatever they are.
+        var log = LoaderLogBuilder.V9().Wide("1920x1200").Healthy().Exit(95000).Text()
+            .Replace("hud: no HUD layout seen\r\n", "hud: no HUD layout seen\r\nlayout 0x0A3F1C20 mipc28x6\r\nhud not pinned: a reason of a later loader (7 of 9)\r\n", StringComparison.Ordinal);
+        Assert.Contains("(7 of 9)", log, StringComparison.Ordinal);
+
+        var check = After(log, new InstallOptions(Resolution: ResolutionChoice.Native));
+        var run = Read(log);
+
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, "a reason of a later loader (7 of 9)"), run.Hud);
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("HUD not pinned: a reason of a later loader (7 of 9)", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_loader_7_log_without_the_nul_guard_is_a_worry()
     {
         var log = V7(string.Empty, "healthy\r\n\r\nexit t=95000\r\n");

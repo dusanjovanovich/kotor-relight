@@ -1439,8 +1439,17 @@ public class BehaviourTests
             var guard = status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard");
             Assert.True(guard.GetProperty("in").GetBoolean());
             Assert.Equal(JsonValueKind.Null, guard.GetProperty("problem").ValueKind);
-            Assert.Equal([1u, 4u, 3u, 1u, 0u, 0u], new[] { "handed", "calls", "terminated", "passed", "noMem", "missing" }.Select(n => guard.GetProperty(n).GetUInt32()));
+            Assert.Equal([1u, 4u, 3u, 1u, 0u, 0u, 0u], new[] { "handed", "calls", "terminated", "passed", "noMem", "missing", "declined" }.Select(n => guard.GetProperty(n).GetUInt32()));
         }
+
+        // Loader 10's last count, the lookups it declined: in the JSON beside the others (additive).
+        game.Add("relight/relight.log", LoaderLogBuilder.V10().NulGuardCounts(1, 4, 3, passed: 1, declined: 2).Healthy().Exit(95000));
+        using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        {
+            Assert.Equal(2u, status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("nulGuard").GetProperty("declined").GetUInt32());
+        }
+
+        game.Add("relight/relight.log", Head + "k1dc nul guard in\r\n" + Rest + "k1dc nul guard handed=1 calls=4 terminated=3 passed=1 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
 
         var verify = await CliRunner.Run(game, ["verify", "--json"]);
         Assert.Equal(0, verify.ExitCode);
