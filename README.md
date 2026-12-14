@@ -1,207 +1,320 @@
-# Relight
+# Relight: KOTOR 1 fix for Windows 10 and 11
 
-Relight is a small command-line tool for Windows 11 that prepares the Steam version of *Star Wars:
-Knights of the Old Republic* (2003) for modern PCs. It installs a graphics fix for current
-drivers (Synchro's K1 Modern Driver Compatibility 2.0.1), four crash guards and, if you ask for
-them, widescreen and an experimental fix for the memory the game loses every time it saves. It is one portable exe: no installer, no network use, no
-administrator rights, no change to the game's exe on disk, and one command undoes everything.
+**Star Wars: Knights of the Old Republic (KOTOR 1) for Windows 10 and 11: widescreen, crash fixes,
+the Intel/AMD graphics fix, fully reversible.**
+
+[![Licence: GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE)
+<!-- Switched on with the first published release:
+[![ci](https://github.com/dusanjovanovich/kotor-relight/actions/workflows/ci.yml/badge.svg)](https://github.com/dusanjovanovich/kotor-relight/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dusanjovanovich/kotor-relight?include_prereleases)](https://github.com/dusanjovanovich/kotor-relight/releases)
+-->
+
+Relight is a small, portable command-line tool that makes the Steam version of *Star Wars: Knights
+of the Old Republic* (2003) run properly on a modern Windows PC. It installs Synchro's graphics fix
+for current Intel and AMD drivers, four crash guards and, if you ask for them, widescreen and two
+experimental extras. It shows a plan and asks before it changes anything, records every change,
+never edits the game's exe on disk, needs no administrator rights and no internet, and one
+command puts everything back.
 
 ![The relight start screen](docs/screens/home.png)
 
-## Status: release candidate, not yet run on a real PC
+> **Status: release candidate, not published yet.** Version 1.0.0-rc.5 was tried on one real PC
+> (2026-12-13): install, verify and a byte-exact restore worked on a copy of the game, and the game
+> ran with Relight's graphics fix and crash guards installed. **Widescreen did not work in that test** and is being
+> fixed. The interface scaler and the save fix have not been tried in the game yet. Until version
+> 1.0.0, Relight is for people who want to help test: run `relight doctor` first, send a report,
+> and undo everything if something looks wrong.
 
-> **Version 1.0.0-rc.5 (2026-12-13) is built. A first PC test of rc.4 found two blockers, fixed in
-> rc.5; the loader has not yet run in the real game.**
->
-> - The tool (`relight.exe`) is checked by unit tests on a simulated PC, and whole install and
->   uninstall cycles run as real processes on a real disk, on macOS only.
-> - The part that runs inside the game (the loader) has never been executed anywhere: not in
->   the game, not on Windows, not in automated builds.
-> - Nothing is published yet. The first test on a real PC is the project owner's
->   ([docs/testing.md](docs/testing.md#first-run-on-a-real-pc)).
->
-> **Who should try it now:** only someone who wants to help test, and is ready to run the
-> self-test first, to send a report, and to undo everything if something looks wrong.
->
-> **Who should wait:** everyone who simply wants to play. Wait for version 1.0.0.
+**Contents:** [What it fixes](#what-it-fixes) · [Who it is for](#who-it-is-for) ·
+[Quick start](#quick-start) · [How to](#how-to) · [Safety and undo](#safety-and-undo) ·
+[Compatibility](#compatibility) · [Known limits](#known-limits) · [FAQ](#faq) ·
+[Credits and licence](#credits-and-licence) · [Technical details](#technical-details)
 
-This box stays until the first test on a real PC is done.
+## What it fixes
 
-## What it does
-
-| Part | What it is for | When |
+| Problem in the original game | What Relight does | When |
 |---|---|---|
-| Graphics fix | Lighting, fog, reflections and grass on modern Intel and AMD drivers. Synchro's fix, shipped unmodified | On, unless `--graphics-fix off` |
-| Crash guards | Four guards against known crashes in the game's memory handling | On, unless `--crash-fixes off` |
-| Widescreen | The game at 1920x1080, 1920x1200 or 3840x2160 | Only with `--resolution` |
-| Interface scaler | The game's full-screen menus and text enlarged by two or four, with a guard against the text loop that enlarged text can cause. **Experimental** | Only with `--ui-scale auto` |
-| Save fix | The game forgets a little memory every time it saves; in long sessions, mostly at 3840x2160, that can end in a crash while saving. `observe` only watches what the game does there; `on` frees that memory. **Experimental: if it is wrong for this game it can damage saves** ([why, and how it is tried](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix observe` or `--save-fix on` |
+| Dark, flat or broken lighting, fog, reflections and grass streaks on current Intel and AMD drivers | Installs Synchro's K1 Modern Driver Compatibility 2.0.1, unmodified | On, unless `--graphics-fix off` |
+| Known crashes in the game's memory handling (texture buckets, grass buffers) | Four crash guards by VexFlint, applied in memory, byte for byte | On, unless `--crash-fixes off` |
+| The game accepts only a few old screen sizes, none of them wide | Widescreen at 1920x1080, 1920x1200 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
+| Menus and text are tiny at large sizes | The full-screen menus and their text enlarged by two or four. **Experimental** | Only with `--ui-scale auto` |
+| The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental: if it is wrong for this game it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
 
-## Known limits
+It also checks the PC before it touches anything (`relight doctor`: eighteen checks, from the
+game's exe to Windows' compatibility modes, VirtualStore and other mods), takes old compatibility
+modes off the game's exe, sets V-Sync and the high-DPI flag, and after each game start tells you
+what happened (`relight verify`), including what Windows recorded if the game crashed.
 
-- Three screen sizes only: 1920x1080, 1920x1200, 3840x2160, and only if your screen offers them.
-- Without the scaler, menus and HUD keep their original size: small and centred, tiny at 3840x2160.
-- The interface scaler is experimental. It enlarges only the full-screen 640x480 menus. The main
-  menu, the in-game HUD, popups, tooltips and dialogue are not enlarged and look mismatched
-  next to it (large text in small boxes).
-- No full-size movies: the game still switches the screen to 640x480 for each movie.
-- No sharp fonts: enlarged text is the game's own font, pixel for pixel.
-- While widescreen or the scaler is on, do not change the screen size in the game's own options.
-  Use `relight install --resolution <size>` instead.
-- The Steam version only. No GOG or disc copies, no Knights of the Old Republic II.
-- Known problems of the game itself that Relight does not fix (the mouse leaving the game on a
-  second monitor, input lost after the intro movies, Alt-Tab reloading everything):
-  [docs/known-issues.md](docs/known-issues.md). Other mods: [docs/compatibility.md](docs/compatibility.md).
-- The tool speaks English only.
+## Who it is for
 
-## Requirements
+- You own *Knights of the Old Republic* (KOTOR 1) **on Steam** and play on Windows 10 or 11.
+- You want the game to look right on a current Intel (Arc, Iris Xe) or AMD graphics chip, to crash
+  less, or to fill a widescreen monitor, without a modified exe.
+- You want to be able to undo it exactly, at any time.
 
-Windows 11 (64-bit) and *Star Wars: Knights of the Old Republic* installed from Steam, without
-other mods that change the same things (`relight doctor` names them). Nothing else: no .NET
-install, no administrator rights, no internet connection.
+Not for: the GOG or disc versions, KOTOR II, or a game that already has another mod that patches
+the engine (KMRP, KotOR Patch Manager, UniWS). `relight doctor` tells you which applies.
 
-## Download and check
+## Quick start
 
-Nothing is published yet. When it is, releases will be at
-https://github.com/dusanjovanovich/kotor-relight/releases . Download `relight-<version>-win-x64.zip` and
-`SHA256SUMS.txt`, then check the zip before you unpack it. In PowerShell:
+You need Windows 10 or 11 (64-bit; made and tried on Windows 11) and the game installed from
+Steam and started once. Nothing else: no .NET install, no administrator rights, no internet
+connection.
 
-```
-Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
-```
+1. **Download** `relight-<version>-win-x64.zip` and `SHA256SUMS.txt` from the
+   [releases page](https://github.com/dusanjovanovich/kotor-relight/releases) (nothing is
+   published yet).
+2. **Verify the hash** in PowerShell, in the download folder. The number must equal the zip's line
+   in `SHA256SUMS.txt`:
+   ```
+   Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
+   ```
+3. **Unzip it outside the Steam folder**, for example into a folder in Documents. There is nothing
+   to install. In that folder, right-click an empty place and choose "Open in Terminal" (a normal
+   one, not "Run as administrator").
+4. **Check first:** `.\relight doctor` looks at the game and the PC and changes nothing.
 
-The long number must equal the line for that zip in `SHA256SUMS.txt` (capital or small letters
-make no difference). For a published release you can also check where it was built, with
-GitHub's command-line tool:
+   ![relight doctor: every check passes](docs/screens/doctor.png)
 
-```
-gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight
-```
+5. **Install:** `.\relight install` shows exactly what it will change, asks, and only then does it.
 
-## How to use
+   ![relight install: the plan, then what was done](docs/screens/install.png)
 
-**1. Unzip, and open a terminal there.** Unzip anywhere, for example into a folder in Documents;
-there is nothing to install. In File Explorer, right-click an empty place in that folder and
-choose "Open in Terminal". Typing `.\relight` shows the start screen above. (Double-clicking
-`relight.exe` only shows that screen and how to open a terminal.)
+6. **Run:** start the game from Steam as always, or with `.\relight run`, which starts it, waits
+   until you close it, and then shows what Relight did in that session.
 
-**2. Look first.** `.\relight doctor` checks the game and this PC and changes nothing.
+   ![relight verify: the install is whole and the last start went well](docs/screens/verify.png)
 
-![relight doctor: every check passes](docs/screens/doctor.png)
+Windows may say "Windows protected your PC" the first time, because Relight is not code-signed:
+check the hash as above, then "More info" and "Run anyway". See the [FAQ](#faq) for antivirus
+programs and Smart App Control.
 
-**3. Install.** `.\relight install` shows exactly what it will change, asks, and only then does
-it. Add `--resolution 1920x1200` (or `native`, or another of the three sizes) for widescreen.
+## How to
 
-![relight install: the plan, then what was done](docs/screens/install.png)
+The [user guide](docs/user-guide.md) has every option and a troubleshooting section by symptom.
+The common tasks:
 
-**4. Play.** Start the game from Steam as always, or let Relight do it and report afterwards:
-`.\relight run` starts the game, waits until you have closed it, and then shows what Relight did
-in that session. `.\relight verify` shows the same at any time.
+**Widescreen.** `.\relight install --resolution 1920x1200` (or `1920x1080`, `3840x2160`, or
+`native` for the size the screen runs at now; `off` switches it back). Only sizes your screen
+offers are accepted. Menus and HUD keep their original size, small and centred. *Widescreen did
+not work in the latest PC test; it is being fixed. Try it only if you want to help test.*
 
-![relight run: the game was started, closed, and every check passed](docs/screens/run.png)
+**Switching screens.** On a laptop with a monitor, let Relight set the size for the screen you are
+on and start the game in one command: `.\relight run --resolution 1920x1080` on the monitor,
+`.\relight run --resolution 1920x1200` on the laptop panel. When the size is already right it
+says so in one line; otherwise it shows the plan and asks first. Do not change the size in the
+game's own options while widescreen is on.
 
-**5. If something is wrong, collect a report.** `.\relight report` writes one zip with the logs
-and the state of the game, with your user name and PC name taken out. Nothing is sent anywhere:
-you look inside, then attach it to a bug report.
+**The interface scaler (experimental).** `.\relight install --resolution native --ui-scale auto`
+enlarges the full-screen menus (inventory, character, journal, map, options) by two, or by four at
+3840x2160. The main menu, the HUD, popups and dialogue are **not** enlarged and look mismatched
+next to it. If the game crashes with it, the crash guard switches only the scaler off.
+`--ui-scale off` removes it.
 
-![relight report: what went into the zip](docs/screens/report.png)
+**The save fix (experimental).** Start with `.\relight install --save-fix observe`: it changes
+nothing about saving and only logs what the game does with the memory it loses. `--save-fix on`,
+which frees that memory, is refused until an observe run over two saves or more saw nothing
+wrong, and **can damage saves if it is wrong for this game**; it makes a fresh copy of your saves
+first. Read [ADR 0016](docs/adr/0016-fixes-from-kmrp-research.md) before switching it on.
 
-**6. Undo.** `.\relight uninstall` puts everything back. With `--purge --delete-saves-backup`
-nothing of Relight is left on the PC, not even its logs or its copy of your saves.
+**Uninstall and restore.** `.\relight uninstall` puts back what install changed and keeps
+settings you changed yourself since. `.\relight restore` also puts `swkotor.ini` back byte for
+byte. Add `--purge --delete-saves-backup` and nothing of Relight is left on the PC.
 
 ![relight uninstall --purge: everything put back and removed](docs/screens/uninstall-purge.png)
 
-The full walk-through, with every option, the experimental parts and what to do when something
-looks wrong, is the [user guide](docs/user-guide.md).
+**Report a problem.** `.\relight report` writes one zip with the logs and the state of the game,
+with your user name, home folder and PC name replaced. Nothing is sent anywhere: look inside, then
+attach it to the "Something does not work" form on the
+[issues page](https://github.com/dusanjovanovich/kotor-relight/issues/new/choose). After a crash,
+make the report before starting the game again.
 
-### What Windows may show
-
-- **"Windows protected your PC" (SmartScreen).** Relight is not code-signed, so Windows does not
-  know its publisher. Check the download as above, then choose "More info" and "Run anyway".
-- **Smart App Control.** Where it is switched on, Windows may block unsigned files outright,
-  with no "run anyway". Relight then cannot run, and offers no way around it.
-- **Antivirus.** Relight puts a small DLL into the game folder that loads one more file. Some
-  antivirus programs question that shape. Relight never asks you to switch protection off or to
-  add an exclusion. If a file is removed, see the user guide.
-
-Why version 1 is unsigned, and what is planned: [ADR 0015](docs/adr/0015-signing.md).
-
-## Commands
+<details>
+<summary>All commands</summary>
 
 | Command | What it does | Changes anything? |
 |---|---|---|
 | `relight` | Start screen | no |
 | `relight status` | The game, its exe, other mods, settings, Relight's own state | no |
-| `relight doctor` | Fifteen health checks, with advice for each problem | no |
-| `relight install` | Shows a plan, asks, then installs. Also repairs and updates | yes |
-| `relight install --resolution native` | The same, with the game at the screen's size (or name a size, such as `1920x1200`; `off` switches it back) | yes |
-| `relight install --resolution native --ui-scale auto` | And the full-screen menus enlarged (experimental; `--ui-scale off` switches it back) | yes |
-| `relight install --save-fix observe` | Watches what the game does with the memory it loses when saving; changes nothing about saving (`on` frees it, experimental, refused until an observe run over two saves saw nothing wrong; `off` switches it off) | yes |
-| `relight run` | Starts the game, waits until it is closed, then shows what `verify` shows | no (starts the game) |
-| `relight verify` | Checks an install, reads what happened the last time the game started, and what Windows recorded if the game crashed | no |
+| `relight doctor` | Eighteen health checks, with advice for each problem | no |
+| `relight install` | Shows a plan, asks, then installs. Also repairs and updates. Options: `--resolution`, `--ui-scale`, `--save-fix`, `--graphics-fix`, `--crash-fixes` | yes |
+| `relight run` | Starts the game, waits until it is closed, then shows what `verify` shows; with `--resolution` it first sets that size | only with `--resolution` |
+| `relight verify` | Checks an install, reads what happened the last time the game started, and what Windows recorded if it crashed | no |
 | `relight uninstall` | Puts back what install changed | yes |
-| `relight restore` | Uninstall, and the game's settings file back exactly as it was | yes |
+| `relight restore` | Uninstall, and `swkotor.ini` back exactly as it was | yes |
 | `relight report` | Collects logs into one zip for a bug report; sends nothing | writes that zip only |
 | `relight about` | Version, bundled files with their fingerprints, credits; `--licenses` prints licence texts | no |
 
-Options: `--game-dir <folder>` and `--no-color` everywhere; `--json` for scripts
-([docs/json.md](docs/json.md)); `--dry-run`, `--yes`, `--no-input`, `--verbosity` (or `-q`, `-v`)
-on the three commands that change things. `relight --help` lists the exit codes.
+Everywhere: `--game-dir <folder>`, `--no-color`; `--json` for scripts ([docs/json.md](docs/json.md));
+`--dry-run`, `--yes`, `--no-input`, `--verbosity` on the commands that change things. Option
+words are accepted in any case. `relight --help` lists the exit codes.
 
-## Undo
+</details>
 
-- `relight uninstall` removes Relight and puts back what it changed. Settings you changed
-  yourself since install stay as they are.
-- `relight restore` does the same and also puts `swkotor.ini` back byte for byte.
-- Both keep the copies of your saves Relight made (before install, and before the save fix was
-  switched on) and Relight's logs in
-  `%LOCALAPPDATA%\Relight`, and say where. `--purge` also removes Relight's record of the game;
-  `--purge --delete-saves-backup` removes that copy of the saves too, and then nothing of
-  Relight is left on the PC. Your saves in the game folder are never touched.
-- If the tool itself cannot run: Steam > the game > Properties > Installed Files > "Verify
-  integrity of game files", then delete `relight_bink.dll` and the `relight` folder from the
-  game folder.
+## Safety and undo
 
-## What Relight will never do
+- **Plan, ask, apply.** Every changing command shows its numbered plan first and changes nothing
+  without a "y" (or `--yes`). `--dry-run` only shows the plan.
+- **A journal of every change.** Before each change Relight writes down what it will do, with
+  fingerprints, and keeps backups of every file it replaces in `%LOCALAPPDATA%\Relight`. Undo
+  works through that record step by step; a cut-off install can always be finished or undone.
+- **Never edits the exe on disk.** `swkotor.exe` stays Steam's own file. The changes are made in
+  the game's memory at each start, and only where the original bytes are exactly as expected.
+- **Never runs elevated.** It needs no administrator rights and refuses to change anything when
+  started with "Run as administrator", because an elevated run can keep its record in another
+  profile, where a later uninstall would not find it.
+- **Refuses what it does not recognise.** An exe that is not Steam's build, another mod's loader,
+  a video library with functions it does not pass on, the game running: nothing is changed.
+- **No network.** The tool has no network code at all; it never downloads, updates or reports
+  anything.
+- **A way out of every state.** If the tool itself cannot run: Steam > the game > Properties >
+  Installed Files > "Verify integrity of game files", then delete `relight_bink.dll` and the
+  `relight` folder from the game folder.
 
-Edit `swkotor.exe` on disk; use the network; ask for administrator rights; write outside the
-game folder, one of your own registry settings and its own data folder; change a game it cannot
-identify exactly; or change anything before showing the plan and getting a yes. The full list,
-and what enforces each promise, is in [docs/safety.md](docs/safety.md).
+The full list of promises, and the test that enforces each one: [docs/safety.md](docs/safety.md).
+Exactly what is changed on a PC, file by file: [how it works, chapter 9](docs/how-it-works/09-what-relight-changes-on-your-pc.md).
 
-## Getting help
+## Compatibility
 
-Run `relight doctor` and `relight verify` first; they change nothing and give advice. For a
-fault, run `relight report`: it writes one zip with the logs and the state of the game, with
-your user name, home folder and PC name replaced. Look inside, then attach it to the
-"Something does not work" form at https://github.com/dusanjovanovich/kotor-relight/issues/new/choose .
-Where to ask what, and what is out of scope: [SUPPORT.md](SUPPORT.md). Security problems:
-[SECURITY.md](SECURITY.md).
+- **Steam version 1.03 only.** Relight identifies the exe by its fingerprint and refuses any
+  other: the GOG and disc versions are not supported, and neither is KOTOR II.
+- **Other mods.** Content mods (textures, models, the KOTOR 1 Community Patch) should work; K1CP is
+  recommended with widescreen. Mods that patch the engine or replace `binkw32.dll` (KMRP, KotOR
+  Patch Manager, UniWS, a hand-installed copy of Synchro's fix) cannot be combined, and Relight
+  refuses next to them. Flawless Widescreen should not run alongside. The full table:
+  [docs/compatibility.md](docs/compatibility.md).
+- **Windows.** Made for Windows 11 (64-bit), where it was tried; Windows 10 (64-bit) should work
+  but has not been tried.
 
-## How it works
+## Known limits
 
-[docs/how-it-works](docs/how-it-works/README.md) explains it in ten chapters with diagrams, for
-someone who has never modded a game: from "what is an exe" to how this game was reverse
-engineered. [Chapter 9](docs/how-it-works/09-what-relight-changes-on-your-pc.md) lists exactly
-what Relight changes on a PC and how each change is undone.
+- Three widescreen sizes only (1920x1080, 1920x1200, 3840x2160), and only if your screen offers
+  them.
+- Without the scaler, menus and HUD keep their original size: small and centred, tiny at
+  3840x2160. The scaler is experimental and covers only the full-screen menus.
+- No full-size movies: the game still switches the screen to 640x480 for each movie. No sharp
+  fonts: enlarged text is the game's own font, pixel for pixel.
+- While widescreen is on, change the size with `relight install --resolution`, not in the game's
+  own options.
+- English only.
 
-## Building from source
+Problems the game has with or without Relight (black movies, the "fullscreen bug", Alt-Tab, the
+mouse on a second monitor, NVIDIA's present method, saving in long sessions) and what to do about
+each: [docs/known-issues.md](docs/known-issues.md).
 
-You need the .NET 10 SDK, PowerShell 7 and LLVM 23.1.7 (clang, lld). It builds on macOS and
-Windows; `pwsh eng/check.ps1` is the fast gate, `pwsh eng/verify.ps1` the full one. The details
-are in [docs/contributing.md](docs/contributing.md), the map of the code in
-[ARCHITECTURE.md](ARCHITECTURE.md), and how to take part in [CONTRIBUTING.md](CONTRIBUTING.md).
+## FAQ
+
+**My antivirus or SmartScreen warns about it.** Relight is not code-signed, and it puts a small
+DLL into the game folder that loads one more file, a shape some antivirus programs question.
+Check the download's hash (above, and [how to verify a download](#verify-a-download)). For
+SmartScreen: "More info", then "Run anyway". If an antivirus program removes a file, report the
+false positive to its vendor and to us; `relight install` puts the file back. Where Smart App
+Control blocks Relight, it cannot be used on that PC; Relight never asks you to switch protection
+off or to add an exclusion. Why version 1 is unsigned: [ADR 0015](docs/adr/0015-signing.md).
+
+**Steam's "Verify integrity of game files" undid it.** That is expected: Steam puts its own
+`binkw32.dll` back, and Relight's loader no longer loads. `relight status` says so, and
+`relight install` puts the loader back. Nothing breaks either way.
+
+**Does it touch my saves or Steam Cloud?** It never writes into your saves. Before the first
+install (and before the save fix is switched on) it copies them to its data folder. Steam Cloud
+keeps working as before, but it is not a full backup for this game: once the saves pass 10 MB it
+stops syncing ([details](docs/known-issues.md#steam-cloud-is-not-a-full-backup)).
+
+**Can I use it with the KOTOR 1 Community Patch (K1CP)?** Yes, as far as anyone knows (not tried
+together yet): K1CP changes the game's data files, Relight the game's code in memory, and they
+touch no file in common. With widescreen it is
+recommended, as it fixes where party members stand in some cutscenes that a wider picture shows.
+
+**Why not patch the exe on disk, as other widescreen guides do?** Steam's copy protection wraps
+`swkotor.exe`, so an on-disk patch needs an exe with that wrapper taken off, which breaks Steam's file check and
+updates and cannot be undone exactly. Relight changes the game in memory at each start instead,
+with every change checked against the original bytes and recorded for undo. On-disk patches can
+do some things Relight cannot (any size, the 4 GB patch, the GOG version); the comparison is in
+[docs/compatibility.md](docs/compatibility.md#relight-and-on-disk-exe-patches).
+
+**Where do I get help?** Run `relight doctor` and `relight verify` first; both change nothing and
+give advice. Then [SUPPORT.md](SUPPORT.md). Security problems: [SECURITY.md](SECURITY.md).
 
 ## Credits and licence
 
-Relight is derived from [KMRP](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch)
-by RaymanGT (its research and documented addresses, not its code) and builds on work by Lane
-Dibello and the KotOR Patch Manager contributors, VexFlint, Synchro and ndix UR. See
-[CREDITS.md](CREDITS.md).
+Relight builds on the research and work of others, credited in full in [CREDITS.md](CREDITS.md):
+[KMRP](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch) by RaymanGT, the
+research Relight rests on (which places in the game to change, and why); Lane Dibello and the
+[KotOR Patch Manager](https://github.com/LaneDibello/Kotor-Patch-Manager) contributors (the proxy
+idea and the crash guards' home); VexFlint (the four crash guards);
+[Synchro](https://codeberg.org/Synchro/kotor-modern-driver-compatibility) (the graphics fix,
+bundled unmodified); and ndix UR (the first account of the menu layout at other sizes).
 
-GNU General Public License, version 3 only ([LICENSE](LICENSE)). Third-party terms are in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Relight is licensed under the GNU General Public License, version 3 only ([LICENSE](LICENSE)).
+Third-party terms are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
+[docs/credits-and-licences.md](docs/credits-and-licences.md).
 
 Relight contains no game files; you need your own copy of the game from Steam. It is not
-affiliated with or endorsed by Lucasfilm, Disney, BioWare, Aspyr or Valve. Star Wars and
-Knights of the Old Republic are trademarks of their owners.
+affiliated with or endorsed by Lucasfilm, Disney, BioWare, Aspyr or Valve. Star Wars and Knights
+of the Old Republic are trademarks of their owners.
+
+## Technical details
+
+### How it works
+
+- **A proxy video library.** The game loads `binkw32.dll`, the Bink video library, at start.
+  Relight keeps the game's own file as `relight_bink.dll` and puts a small loader in its place
+  that forwards all 85 functions of the original, each under its own name and ordinal, so the
+  game's movies work as before. Install refuses a video library whose functions the loader does
+  not all forward.
+- **In-memory patches with original-byte checks.** Once Steam's wrapper has unpacked the game's
+  code, the loader patches it in memory. Every site is checked against its expected original
+  bytes first, and each group (the crash guards, widescreen, the scaler) goes in whole or not at
+  all; a mismatch leaves the game untouched and says why in the log.
+- **Crash guards.** Besides the four memory-safety guards, the loader remembers whether the game
+  survived its first half minute: a start that died makes the next start run without Relight's
+  changes, and two in a row switch them off until `relight install`.
+- **The start gate.** Widescreen must be in place before the game reads its settings. With
+  widescreen on, the loader borrows a few of the game's import slots and makes its change on the
+  first call from the game's own code; if it would be too late, it leaves the size alone and says
+  so.
+- **The graphics fix** is loaded by the loader only if its SHA-256 matches the pinned file.
+- **The journal.** The tool writes a record before each change, with fingerprints of every file
+  it replaces and every setting it changes, and undoes from that record in reverse.
+
+The whole story, for someone who has never modded a game, is in ten chapters with diagrams:
+[docs/how-it-works](docs/how-it-works/README.md). The map of the code: [ARCHITECTURE.md](ARCHITECTURE.md)
+and [docs/internals.md](docs/internals.md). Security model and threat model:
+[docs/security.md](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md).
+
+### Build from source
+
+You need the .NET SDK named in [`global.json`](global.json) (10.0.404), PowerShell 7 (`pwsh`), and
+LLVM (clang and lld) at the version recorded in [`native/LOADER.lock`](native/LOADER.lock)
+(23.1.7) for the loader. It builds on macOS and Windows:
+
+```
+pwsh eng/check.ps1     the fast gate: build, format, tests
+pwsh eng/verify.ps1    the full gate, as CI runs it
+pwsh eng/pack.ps1      the release zips, into artifacts/
+```
+
+The released loader must match the fingerprint in `native/LOADER.lock` byte for byte, so a build
+from the same commit with the same LLVM gives the same file. Details:
+[docs/contributing.md](docs/contributing.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Verify a download
+
+Each release has `SHA256SUMS.txt` next to the zips, and a build-provenance attestation made by
+GitHub when the release workflow built them. In PowerShell, compare the hash with the zip's line
+in `SHA256SUMS.txt` (capital or small letters make no difference):
+
+```
+Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
+```
+
+With GitHub's command-line tool, check that the zip was built by this repository's release
+workflow from a tagged commit:
+
+```
+gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight
+```
+
+`relight about` lists the bundled files with their SHA-256, and `SOURCE.txt` in the zip names the
+exact commit. How releases are made and checked: [docs/releasing.md](docs/releasing.md).
