@@ -44,8 +44,8 @@ public class BehaviourTests
 
         using var json = JsonDocument.Parse(result.Out);
         var checks = json.RootElement.GetProperty("result").GetProperty("checks");
-        Assert.Equal(18, checks.GetArrayLength());
-        Assert.All(checks.EnumerateArray(), c => Assert.Equal(c.GetProperty("id").GetString() == "last-run" ? "Skip" : "Pass", c.GetProperty("status").GetString()));
+        Assert.Equal(19, checks.GetArrayLength());
+        Assert.All(checks.EnumerateArray(), c => Assert.Equal(c.GetProperty("id").GetString() is "last-run" or "graphics-card" ? "Skip" : "Pass", c.GetProperty("status").GetString()));
         Assert.True(json.RootElement.GetProperty("result").GetProperty("healthy").GetBoolean());
     }
 

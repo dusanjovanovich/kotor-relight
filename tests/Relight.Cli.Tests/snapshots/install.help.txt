@@ -5,7 +5,7 @@ Usage:
   Relight.Cli.Tests install [options]
 
 Options:
-  --graphics-fix <on|off>              The graphics fix for current drivers: 'on' or 'off'. Not given: keep what is set up (on for a first install).
+  --graphics-fix <auto|on|off>         The graphics fix for current drivers: 'auto' (on, but off on Intel Arc graphics, whose current OpenGL driver it crashes), 'on' (also on Intel Arc) or 'off'. Not given: keep what is set up ('auto' for a first install).
   --crash-fixes <on|off>               The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).
   --without-graphics-fix               The same as --graphics-fix off.
   --without-crash-fixes                The same as --crash-fixes off.

@@ -15,6 +15,7 @@ HEALTH CHECKS
   [ok]   Folder location              Nothing unusual about the folder.
   [ok]   VirtualStore                 No copies of the game's files in Windows' VirtualStore.
   [ok]   Screen                       1280x960 is offered by this screen.
+  [skip] Graphics card                The graphics adapters cannot be read here.
   [ok]   Relight                      Not installed.
   [skip] Last game start              Relight is not installed.
 

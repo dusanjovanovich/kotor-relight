@@ -51,13 +51,16 @@ public enum SaveFixChoice
 }
 
 /// <summary>Which parts to switch on.</summary>
-/// <param name="GraphicsFix">Synchro's graphics fix. Null: keep what is set up now (on for a first install).</param>
+/// <param name="GraphicsFix">Synchro's graphics fix. Null: keep what is set up now (for a first install: on, except off on
+/// Intel Arc graphics, where its shader programs crash Intel's current OpenGL driver).</param>
 /// <param name="CrashFixes">The four crash guards. Null: keep what is set up now (on for a first install).</param>
 /// <param name="Resolution">What to do about the screen size.</param>
 /// <param name="Size">The size, for <see cref="ResolutionChoice.Exact"/>.</param>
 /// <param name="Interface">What to do about the size of menus and text.</param>
 /// <param name="SaveFix">What to do about the save fix.</param>
-public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep, SaveFixChoice SaveFix = SaveFixChoice.Keep);
+/// <param name="GraphicsFixAuto">'--graphics-fix auto': decide from the graphics hardware now (on, off on Intel Arc), whatever is
+/// set up. Ignored when <paramref name="GraphicsFix"/> is given.</param>
+public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep, SaveFixChoice SaveFix = SaveFixChoice.Keep, bool GraphicsFixAuto = false);
 
 /// <summary>One line of a plan, as shown to the user.</summary>
 /// <param name="Text">What will be done.</param>
@@ -199,7 +202,21 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var present = existing is null ? null : reader.ReadConfig(game);
         // A switch the file does not mention (an empty or unreadable file) is repaired to its default, on;
         // one it mentions keeps its value, a deliberate k1dc=0 included (H-C5).
-        var graphicsFix = options.GraphicsFix ?? (present?.Present.Contains("k1dc") == true ? present.GraphicsFix : true);
+        // The graphics fix by default: on, except on Intel Arc graphics (M5f: its shader programs crash Intel's current
+        // OpenGL driver a few seconds after start; docs/known-issues.md). Named on or off always wins.
+        var arc = GraphicsAdapters.IntelArc(registry);
+        var byHardware = arc is null;
+        var keepPresent = options.GraphicsFix is null && !options.GraphicsFixAuto && present?.Present.Contains("k1dc") == true;
+        var graphicsFix = options.GraphicsFix ?? (keepPresent ? present!.GraphicsFix : byHardware);
+        if (arc is not null && !graphicsFix && options.GraphicsFix is null)
+        {
+            notes.Add($"Intel Arc graphics found ({arc.Name}): the graphics fix is left off. With it, Intel's current OpenGL driver crashes the game a few seconds after start. The game runs with its own, plainer drawing. '--graphics-fix on' switches it on anyway.");
+        }
+        else if (arc is not null && graphicsFix)
+        {
+            notes.Add($"Intel Arc graphics found ({arc.Name}): with the graphics fix on, Intel's current OpenGL driver is known to crash the game a few seconds after start. If that happens: 'relight install --graphics-fix auto' (off on this PC).");
+        }
+
         var crashFixes = options.CrashFixes ?? (present?.Present.Contains("memfix") == true ? present.CrashFixes : true);
         if (present is { Enabled: false })
         {

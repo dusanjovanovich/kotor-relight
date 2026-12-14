@@ -1,0 +1,54 @@
+using Relight.Core.Ports;
+
+namespace Relight.Core.Games;
+
+/// <summary>One graphics adapter as Windows lists it under the display class key.</summary>
+/// <param name="Name">What Windows calls it (DriverDesc), e.g. "Intel(R) Arc(TM) 140V GPU (16GB)".</param>
+/// <param name="Provider">Who made the driver (ProviderName), e.g. "Intel Corporation"; null if not given.</param>
+/// <param name="OpenGlDriver">The 32-bit OpenGL driver the game loads (OpenGLDriverNameWoW); null if not given.</param>
+public sealed record GraphicsAdapter(string Name, string? Provider, string? OpenGlDriver)
+{
+    /// <summary>
+    /// Intel Arc graphics, or another adapter on Intel's Xe2 OpenGL driver. With its 32-bit OpenGL driver the graphics
+    /// fix's shader programs crash the game about four seconds after start (M5f: full crash dumps of the owner's
+    /// Arc 140V, driver 32.0.101.8991: inside glProgramStringARB, at a different program each start). No other
+    /// GPU is affected; the full graphics fix stays the default everywhere else.
+    /// </summary>
+    public bool IsIntelArc =>
+        (Contains(Provider, "Intel") || Contains(Name, "Intel"))
+        && (Contains(Name, "Arc") || Contains(OpenGlDriver, "igxe2"));
+
+    private static bool Contains(string? text, string word) => text?.Contains(word, StringComparison.OrdinalIgnoreCase) == true;
+}
+
+/// <summary>
+/// The graphics adapters of this PC, read from the machine-wide registry (read only). Windows numbers them 0000,
+/// 0001, ... under the display class; a removed adapter can leave a gap, so a few numbers past the last one are
+/// still tried.
+/// </summary>
+public static class GraphicsAdapters
+{
+    /// <summary>The display adapter class key (GUID_DEVCLASS_DISPLAY).</summary>
+    public const string ClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+
+    private const int Slots = 16;
+
+    /// <summary>Every adapter with a name; empty when nothing can be read (not on Windows, not allowed).</summary>
+    public static IReadOnlyList<GraphicsAdapter> Read(IRegistryStore registry)
+    {
+        var found = new List<GraphicsAdapter>();
+        for (var i = 0; i < Slots; i++)
+        {
+            var key = ClassKey + @"\" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
+            if (registry.ReadMachineString(key, "DriverDesc") is { Length: > 0 } name)
+            {
+                found.Add(new GraphicsAdapter(name.Trim(), registry.ReadMachineString(key, "ProviderName"), registry.ReadMachineString(key, "OpenGLDriverNameWoW")));
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>The first Intel Arc adapter (<see cref="GraphicsAdapter.IsIntelArc"/>), or null.</summary>
+    public static GraphicsAdapter? IntelArc(IRegistryStore registry) => Read(registry).FirstOrDefault(a => a.IsIntelArc);
+}

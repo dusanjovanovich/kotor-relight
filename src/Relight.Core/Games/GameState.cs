@@ -225,6 +225,9 @@ public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnly
     /// <summary>The save fix as set up: 0 off, 1 on, 2 observing.</summary>
     public int SaveFix { get; init; }
 
+    /// <summary>The graphics fix as the loader's settings file sets it (k1dc=1); false when off or unknown.</summary>
+    public bool GraphicsFix { get; init; }
+
     /// <summary>Things worth knowing that are not problems, such as settings changed by hand.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 }

@@ -9,7 +9,7 @@ namespace Relight.Core.Changes;
 /// `relight verify`: compares an install with its journal, its backups and this tool's own
 /// payload, and reads what the loader reported the last time the game started. It only reads.
 /// </summary>
-public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles, ICrashLog crashes, TimeProvider clock)
+public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles, ICrashLog crashes, TimeProvider clock, IRegistryStore? registry = null)
 {
     /// <summary>Runs every check. The report is healthy when none failed.</summary>
     public DoctorReport Verify(GameState state)
@@ -44,6 +44,11 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         checks.Add(Backups(journal));
         checks.Add(Exe(state, journal));
         checks.Add(Settings(journal));
+        if (registry is not null && Doctor.GraphicsCardCheck.Check(registry, state) is { Status: Doctor.CheckStatus.Warn } card)
+        {
+            checks.Add(card); // only when the graphics fix is on where it crashes the game
+        }
+
         checks.Add(CrashedDespiteExit(state) ?? LastRun.Check(state));
         checks.Add(WindowsRecord(state));
         return new DoctorReport(checks);

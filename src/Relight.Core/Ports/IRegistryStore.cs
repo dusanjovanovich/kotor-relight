@@ -12,8 +12,8 @@ public interface IRegistryStore
     string? ReadString(string keyPath, string valueName);
 
     /// <summary>
-    /// Reads a string value from the machine-wide registry (HKEY_LOCAL_MACHINE), or null. Read only:
-    /// there is deliberately no way to write there.
+    /// Reads a string value from the machine-wide registry (HKEY_LOCAL_MACHINE), or null; a list value
+    /// (REG_MULTI_SZ) as its entries, one per line. Read only: there is deliberately no way to write there.
     /// </summary>
     string? ReadMachineString(string keyPath, string valueName) => null;
 

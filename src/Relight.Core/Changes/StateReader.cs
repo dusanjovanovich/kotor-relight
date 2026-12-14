@@ -178,7 +178,7 @@ public sealed class StateReader(IFileSystem files, Ports.IRegistryStore registry
         return (problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size, scale)
             : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder, size, scale)
             : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size, scale)) with
-        { Notes = notes, SaveFix = config?.SaveFix ?? 0 };
+        { Notes = notes, SaveFix = config?.SaveFix ?? 0, GraphicsFix = config?.GraphicsFix ?? false };
     }
 
     /// <summary>The loader's settings file in the game folder as the loader will read it, or null if there is none.</summary>

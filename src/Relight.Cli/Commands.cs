@@ -31,8 +31,8 @@ public static partial class RelightApp
         Command Changing(Command command) => kit.Changing(command);
 
         // Every part follows one rule: named = set it; not named = keep what is set up (on for a first install).
-        var graphicsFix = new Option<string?>("--graphics-fix") { Description = "The graphics fix for current drivers: 'on' or 'off'. Not given: keep what is set up (on for a first install).", HelpName = "on|off" };
-        CommandKit.OneOf(graphicsFix, "on", "off");
+        var graphicsFix = new Option<string?>("--graphics-fix") { Description = "The graphics fix for current drivers: 'auto' (on, but off on Intel Arc graphics, whose current OpenGL driver it crashes), 'on' (also on Intel Arc) or 'off'. Not given: keep what is set up ('auto' for a first install).", HelpName = "auto|on|off" };
+        CommandKit.OneOf(graphicsFix, "auto", "on", "off");
         var crashFixes = new Option<string?>("--crash-fixes") { Description = "The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).", HelpName = "on|off" };
         CommandKit.OneOf(crashFixes, "on", "off");
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "The same as --graphics-fix off." };
@@ -53,14 +53,14 @@ public static partial class RelightApp
             var interfaceChoice = CommandKit.Choice(parsed, uiScale) switch { "auto" => InterfaceChoice.Auto, "off" => InterfaceChoice.Off, _ => InterfaceChoice.Keep };
             var graphicsWanted = CommandKit.Choice(parsed, graphicsFix);
             var crashWanted = CommandKit.Choice(parsed, crashFixes);
-            static bool? Switch(string? named, bool without) => without ? false : named is null ? null : named == "on";
-            if ((parsed.GetValue(withoutGraphics) && graphicsWanted == "on") || (parsed.GetValue(withoutCrashFixes) && crashWanted == "on"))
+            static bool? Switch(string? named, bool without) => without ? false : named is null or "auto" ? null : named == "on";
+            if ((parsed.GetValue(withoutGraphics) && graphicsWanted is "on" or "auto") || (parsed.GetValue(withoutCrashFixes) && crashWanted == "on"))
             {
                 host.Error.WriteLine("A part cannot be switched on and off in one command.");
                 return (int)ExitCode.Usage;
             }
 
-            var options = new InstallOptions(Switch(graphicsWanted, parsed.GetValue(withoutGraphics)), Switch(crashWanted, parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice, CommandKit.Choice(parsed, saveFix) switch { "observe" => SaveFixChoice.Observe, "on" => SaveFixChoice.On, "off" => SaveFixChoice.Off, _ => SaveFixChoice.Keep });
+            var options = new InstallOptions(Switch(graphicsWanted, parsed.GetValue(withoutGraphics)), Switch(crashWanted, parsed.GetValue(withoutCrashFixes)), choice, size, interfaceChoice, CommandKit.Choice(parsed, saveFix) switch { "observe" => SaveFixChoice.Observe, "on" => SaveFixChoice.On, "off" => SaveFixChoice.Off, _ => SaveFixChoice.Keep }, GraphicsFixAuto: graphicsWanted == "auto");
             InstallPlan? plan = null;
             Proposal Propose()
             {

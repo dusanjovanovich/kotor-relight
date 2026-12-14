@@ -27,7 +27,14 @@ public sealed class WindowsRegistryStore : IRegistryStore
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(keyPath, writable: false);
-            return key?.GetValue(valueName) as string;
+            // A list value (REG_MULTI_SZ, as some graphics drivers write their OpenGL driver's name) is read as its
+            // entries, one per line.
+            return key?.GetValue(valueName) switch
+            {
+                string text => text,
+                string[] list => string.Join('\n', list),
+                _ => null,
+            };
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {

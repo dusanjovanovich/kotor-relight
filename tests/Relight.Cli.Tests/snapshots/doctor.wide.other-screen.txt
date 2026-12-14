@@ -19,6 +19,7 @@ HEALTH CHECKS
                                       Connect the screen it was set up for, or set a size for this
                                       one. Run 'relight install --resolution 3840x2160' (this screen
                                       also offers 1920x1080).
+  [skip] Graphics card                The graphics adapters cannot be read here.
   [ok]   Relight                      Installed.
   [ok]   Last game start              Graphics fix loaded; crash guards applied; widescreen
                                       1920x1200 in place; the fix reports: hooks installed=28/28

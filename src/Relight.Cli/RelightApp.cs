@@ -127,6 +127,7 @@ public static partial class RelightApp
         services.AddSingleton<IDoctorCheck, GamePathCheck>();
         services.AddSingleton<IDoctorCheck, VirtualStoreCheck>();
         services.AddSingleton<IDoctorCheck, ScreenCheck>();
+        services.AddSingleton<IDoctorCheck, GraphicsCardCheck>();
         services.AddSingleton<IDoctorCheck, RelightInstallCheck>();
         services.AddSingleton<IDoctorCheck, LastRunCheck>();
         services.AddSingleton<DoctorRunner>();
