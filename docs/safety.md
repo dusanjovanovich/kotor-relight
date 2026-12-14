@@ -384,7 +384,9 @@ start that the game's own C runtime ends after its first ten seconds (a message 
 orderly close to Windows: the loader writes `exit`, and it counts as a good start, not a strike.
 The loader cannot tell that from a quit: Windows sets the process's exit code only after every DLL
 has been told the process is ending, so at that moment it still reads "still running" (a known
-limit). The
+limit). `verify` closes part of that gap afterwards: a Windows crash record of the game between
+the log's start (its last write minus the time on `exit`) and its `exit` makes "Last game start"
+say the start crashed, whatever the log ends with; the guard's count does not change. The
 next start replaces the log, so the lines of a start that died are lost unless `relight report`
 is run first: the advice after a crash says so.
 
@@ -399,7 +401,9 @@ before the graphics fix is loaded" and "an exit three seconds after applying is 
 `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and
-`A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`;
+`A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`,
+`A_windows_crash_record_during_the_last_start_makes_it_a_crash_though_the_log_ends_in_exit` and
+`A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was`;
 `BehaviourTests.Editing_the_settings_file_as_the_guide_says_is_not_damage_and_install_keeps_it`;
 `ContractTests` and `test_cfg_contract`.
 

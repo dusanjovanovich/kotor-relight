@@ -1054,6 +1054,58 @@ public class BehaviourTests
         Assert.DoesNotContain("neither Relight's nor the game's", result.Out, StringComparison.Ordinal);
     }
 
+    private static async Task<(string Status, string Detail)> LastRunAfter(FakeGame game, string log, DateTime logWritten, params Relight.Core.Ports.CrashRecord[] records)
+    {
+        game.Add("relight/relight.log", log);
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten);
+        game.Crashes.Records.AddRange(records);
+        var result = await CliRunner.Run(game, ["verify", "--json"]);
+        using var json = JsonDocument.Parse(result.Out);
+        var check = json.RootElement.GetProperty("result").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "last-run");
+        return (check.GetProperty("status").GetString()!, check.GetProperty("detail").GetString()!);
+    }
+
+    private const string TimedLog = "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n";
+
+    [Fact]
+    public async Task A_windows_crash_record_during_the_last_start_makes_it_a_crash_though_the_log_ends_in_exit()
+    {
+        // M5f: the game's C runtime closes the game in an orderly way after a crash, so its log ends in "exit".
+        // The log's start is its last write minus the exit's time; a crash of the game in between is this start's.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var closed = DateTime.UtcNow.AddMinutes(-5);
+        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" };
+
+        var (status, detail) = await LastRunAfter(game, TimedLog, closed, crash);
+
+        Assert.Equal("Warn", status);
+        Assert.StartsWith("The last start crashed: Windows recorded a crash of the game 94 s after it started, in igxe2lpgicd32.dll (the graphics driver) at 0x000e10ed, code c0000005", detail, StringComparison.Ordinal);
+        Assert.Contains("ends in an ordinary close", detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was()
+    {
+        var closed = DateTime.UtcNow.AddMinutes(-5);
+        var earlier = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddHours(-1)), false, "igxe2lpgicd32.dll", "c0000005");
+        var otherProcess = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005") { ProcessStarted = new DateTimeOffset(closed.AddMinutes(-30)) };
+        var inside = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005");
+
+        var first = FakeGame.Create();
+        first.Rig().Install();
+        Assert.Equal("Pass", (await LastRunAfter(first, TimedLog, closed, earlier)).Status);
+
+        var second = FakeGame.Create();
+        second.Rig().Install();
+        Assert.Equal("Pass", (await LastRunAfter(second, TimedLog, closed, otherProcess)).Status);
+
+        var old = FakeGame.Create();
+        old.Rig().Install();
+        Assert.Equal("Pass", (await LastRunAfter(old, GoodLog, closed, inside)).Status); // loader 4: no times, so no start to compare with
+    }
+
     [Fact]
     public async Task A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice()
     {

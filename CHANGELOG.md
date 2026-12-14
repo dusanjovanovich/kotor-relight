@@ -24,6 +24,9 @@ steps; their tags are never pushed.
   process (matched by process number and start), and the advice to run `relight report`; exit
   code 1. `run --json` has the outcome `ended-early` and the fields `seconds`, `exitCode` and
   `crash`.
+- `verify` checks the last start against Windows' crash record: a crash of the game between the
+  log's start and its `exit` (loader 6 writes the times) makes "Last game start" say "The last
+  start crashed", though the log ends in an ordinary close.
 - `verify` words a crash in a module Windows could not name ("unknown" in its record) as such,
   with the address, instead of "a file that is neither Relight's nor the game's".
 

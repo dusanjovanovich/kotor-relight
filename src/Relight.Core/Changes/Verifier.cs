@@ -44,9 +44,39 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         checks.Add(Backups(journal));
         checks.Add(Exe(state, journal));
         checks.Add(Settings(journal));
-        checks.Add(LastRun.Check(state));
+        checks.Add(CrashedDespiteExit(state) ?? LastRun.Check(state));
         checks.Add(WindowsRecord(state));
         return new DoctorReport(checks);
+    }
+
+    /// <summary>
+    /// The last start, when its log ends in an ordinary close but Windows recorded a crash of the game between the
+    /// log's start and that close: the game's 2004 C runtime closes the game in an orderly way after a crash, so the
+    /// loader writes "exit" (M5f). The log's start is its last write (the "exit" line) minus the time on that line,
+    /// which loader 6 writes; an older log has no time, and is left to <see cref="LastRun"/>. Null: nothing to add.
+    /// </summary>
+    private CheckResult? CrashedDespiteExit(GameState state)
+    {
+        var run = state.Relight.LastRun;
+        var game = state.Location.Path;
+        if (!crashes.Available || state.GameRunning || game is null || !run.Has("applying") || run.DiedAfterApplying() || run.ExitTime() is not { } lived
+            || LastWrite(reader.InGame(game, GameFiles.LoaderLog)) is not { } closed)
+        {
+            return null;
+        }
+
+        var started = closed - TimeSpan.FromMilliseconds(lived);
+        var exe = profiles.Profile.ExeName;
+        var crash = crashes.Recent(exe, GameFiles.Proxy, started.AddMinutes(-1)).FirstOrDefault(r => r.IsOf(null, started, closed));
+        if (crash is null)
+        {
+            return null;
+        }
+
+        var after = Math.Max(0, (crash.When - started).TotalSeconds);
+        return new CheckResult("last-run", "Last game start", CheckStatus.Warn,
+            $"The last start crashed: Windows recorded a crash of the game {after.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} s after it started, in {GameLifetime.Describe(crash, exe)}. The loader's log ends in an ordinary close: the game's own runtime closes it that way after a crash, so Relight's crash guard did not count it.",
+            "Run 'relight report' and send the zip. If it happens again at the same place: 'relight install --graphics-fix off' to try without the graphics fix, or 'relight uninstall' to compare without Relight.");
     }
 
     /// <summary>The newest thing Windows itself recorded about the game crashing, or about refusing Relight's loader.</summary>

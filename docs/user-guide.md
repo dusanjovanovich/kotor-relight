@@ -322,6 +322,7 @@ happened in and whose it is:
 | `swkotor.exe` | the game's own code |
 | `ig*`, `nvogl*`, `atio*`, `atig*` | the graphics driver |
 | `ntdll.dll`, `kernelbase.dll`, `kernel32.dll` | Windows; the fault only surfaced there |
+| `unknown` | a module Windows could not name: often code loaded or made at run time; the address is given |
 
 A crash is a `[warn]` with advice. Code `c0000374` means Windows found its memory bookkeeping
 damaged; with the save fix on, verify says to switch it off now, unless the crash came before
@@ -330,6 +331,11 @@ install"). Windows refusing the loader or the graphics fix is a `[FAIL]` (see "W
 loader" below) until it is over: for the loader, once the loader has started after it; for the
 graphics fix, once a later start's log says the fix loaded. From then on it is named as over.
 Relight only reads this record.
+
+The game's own runtime closes the game in an orderly way after a crash, so the loader's log can
+end in `exit` for a start that crashed. When Windows recorded a crash of the game between that
+log's start and its `exit` (the loader writes the times since version 6), "Last game start" says
+"The last start crashed" with what Windows recorded, whatever the log ends with.
 
 ## 7. The options
 
