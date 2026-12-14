@@ -61,6 +61,44 @@ public sealed class EndToEndTests : IDisposable
     }
 
     [Fact]
+    public async Task Version_prints_a_version_a_plus_and_the_commit_it_was_built_from()
+    {
+        // M6/T8: nothing on the build machine checked what 'relight --version' prints (eng/pack.ps1 compares the packed
+        // exe's on Windows only). The shape: MinVer's version from the git tags, '+', the commit (the SDK adds it in a
+        // clone; Program.cs shows the first part to people and keeps the second for reports).
+        var (exit, output, error) = await Run("--version");
+
+        Assert.Equal(0, exit);
+        Assert.Empty(error);
+        var match = System.Text.RegularExpressions.Regex.Match(output, @"\A(?<version>[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)\+(?<commit>[0-9a-f]{40})\r?\n\z");
+        Assert.True(match.Success, $"relight --version printed \"{output}\"");
+
+        // The same version, without the commit, is what every --json result names.
+        using var about = JsonDocument.Parse((await Run("about", "--json")).Out);
+        Assert.Equal(match.Groups["version"].Value, about.RootElement.GetProperty("relightVersion").GetString());
+    }
+
+    [Fact]
+    public async Task Help_of_the_real_program_calls_it_relight()
+    {
+        // M6/T8: the help snapshots of Relight.Cli.Tests show their test host's name on the "Usage:" line, because
+        // System.CommandLine takes the running program's. Here it is the real program, built under its real name.
+        var (exit, output, error) = await Run("--help");
+
+        Assert.Equal(0, exit);
+        Assert.Empty(error);
+        var lines = output.ReplaceLineEndings("\n").Split('\n');
+        Assert.Equal("Description:", lines[0]);
+        Assert.Equal("  Relight - Knights of the Old Republic (Steam), reforged for modern Windows.", lines[1]);
+        Assert.StartsWith("  Exit codes: 0 done; 1 a check failed", lines[3], StringComparison.Ordinal);
+        Assert.Equal(["Usage:", "  relight [command] [options]"], lines.SkipWhile(l => l != "Usage:").Take(2));
+
+        // ... and a command's own help: the same name before the command's.
+        var install = (await Run("install", "--help")).Out.ReplaceLineEndings("\n").Split('\n');
+        Assert.Equal(["Usage:", "  relight install [options]"], install.SkipWhile(l => l != "Usage:").Take(2));
+    }
+
+    [Fact]
     public async Task Usage_errors_exit_two_and_write_to_stderr_only()
     {
         var (exit, output, error) = await Run("remove-everything");
