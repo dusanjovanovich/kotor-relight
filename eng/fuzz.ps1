@@ -3,8 +3,17 @@
 # fixed time per target (native/fuzz/*.c, one program each):
 #   cfg      rl_cfg_parse: the result is always one the loader may act on
 #   ini      rl_ini_size: never reads outside swkotor.ini's bytes
-#   imports  rl_find_import: never reads outside the image, a slot it finds lies inside it
-#   guard    the crash guard: the log read in pieces, as the loader does, says what it says whole
+#   imports  rl_find_import: never reads outside the image, a slot it finds lies inside it; with pages
+#            of the image unreadable (as the loader asks about the game's own) none of them is read;
+#            the game's headers never give a code section outside the image
+#   guard    the crash guard: the log read in pieces by the loader's own loop says what it says whole
+#   ui       the hooks on the game's thread (HUD pinning, dormant scaler, fonts, layout names) over a
+#            pretend memory with a moving unreadable window: no access that was not asked about, no
+#            control with a negative size, every note's name ends in a zero byte
+#   glwrap   the Intel workaround's wrappers: the text's byte at [len] is never read, the driver gets
+#            a copy that ends exactly there, every block is given back
+#   savefix  the save fix's handler over a pretend heap with a moving unreadable window, and the
+#            count of callers over code with unreadable pages
 # Each runs with the address and undefined-behaviour checkers, every report fatal. Seeds come from
 # tests/contract/cfg and a few lines written here; what the fuzzer learns and anything it finds go
 # to artifacts/fuzz/<target>/ (crash-* files: run the target's program on one to see it again).
@@ -12,7 +21,7 @@
 # only about the C, which is the same. Needs Homebrew's LLVM (Apple's compiler has no libFuzzer);
 # without it the step says SKIPPED and why.
 #   pwsh eng/fuzz.ps1 [-Seconds 25] [-Target cfg,guard]
-param([int]$Seconds = 25, [string[]]$Target = @('cfg', 'ini', 'imports', 'guard'))
+param([int]$Seconds = 25, [string[]]$Target = @('cfg', 'ini', 'imports', 'guard', 'ui', 'glwrap', 'savefix'))
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 
@@ -29,6 +38,9 @@ $sources = @{
     ini     = @("$loader/cfg.c")
     imports = @("$loader/imports.c")
     guard   = @("$loader/guard.c")
+    ui      = @("$loader/ui.c")
+    glwrap  = @("$loader/glwrap.c", "$loader/imports.c", "$loader/patches.c", "$loader/cfg.c")
+    savefix = @("$loader/savefix.c")
 }
 $sdk = if (Get-Command xcrun -ErrorAction SilentlyContinue) { (xcrun --show-sdk-path).Trim() } else { $null }
 $out = Join-Path $RepoRoot 'artifacts/fuzz'
@@ -47,6 +59,22 @@ Seed 'guard' 'quick-exit.log' ("`u{0}`u{0}relight-loader 6 strikes=0 ui=on`r`nap
 Seed 'guard' 'relaunch.log' ("`u{0}`u{0}relight-loader 6 strikes=1 ui=on`r`napplying t=40`r`nk1dc loaded`r`n`r`nexit t=600`r`n")
 Seed 'guard' 'gate-quick.log' ("`u{0}`u{0}relight-loader 6 strikes=0 ui=on`r`ngate reached`r`napplying t=31`r`ngate missed`r`ngate reached`r`napplying t=40`r`nexit t=900`r`ngate reached`r`n")
 Seed 'guard' 'timed.log' ("`u{20}`u{8}relight-loader 6 strikes=1 ui=on`r`napplying t=4294967290`r`nhealthy`r`nexit t=0000020031`r`n")
+# The game-thread handlers: a few starts each (the first bytes are switches, see each target's header).
+function SeedBytes { param([string]$Name, [string]$File, [byte[]]$Bytes) $dir = "$out/seeds/$Name"; New-Item -ItemType Directory -Force $dir | Out-Null; [IO.File]::WriteAllBytes("$dir/$File", $Bytes) }
+SeedBytes 'ui' 'hud.bin' ([byte[]](1, 3, 6, 0, 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+SeedBytes 'ui' 'hud-part.bin' ([byte[]](1, 3, 40, 0x82, 2, 0x31, 0x40, 0x10, 8, 0, 0, 0, 0, 1, 0, 0x10, 4, 1, 0, 2))
+SeedBytes 'ui' 'scaler.bin' ([byte[]](6, 2, 12, 0, 0, 0x30, 0, 0, 0, 0, 0, 0, 0, 3, 2, 3))
+SeedBytes 'ui' 'ring-full.bin' ([byte[]](@(1, 3, 6, 0, 0, 0xF0, 0, 0, 0, 0, 0, 0) + @(0x81) * 15 + @(0)))
+SeedBytes 'glwrap' 'fragment.bin' ([byte[]](@(7, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('!!ARBfp1.0 MOV result.color, fragment.color; END')))
+SeedBytes 'glwrap' 'export-nested.bin' ([byte[]](@(22, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('!!ARBfp1.0 END')))
+SeedBytes 'glwrap' 'vertex.bin' ([byte[]](1, 0, 0, 0, 65, 66))
+SeedBytes 'glwrap' 'edge-32767.bin' ([byte[]](7, 0x83, 0, 0, 65))
+SeedBytes 'glwrap' 'edge-32768-nomem.bin' ([byte[]](15, 0x80 + 4, 0, 0, 65))
+SeedBytes 'savefix' 'observe.bin' ([byte[]](0, 4, 1, 0x00, 0x01, 0, 0, 1, 1, 0x00, 0x02, 0, 0, 1, 1, 0x00, 0x01, 0, 0, 90))
+SeedBytes 'savefix' 'on.bin' ([byte[]](6, 4, 1, 0x00, 0x01, 0, 0, 1, 1, 0x00, 0x02, 0, 0, 1, 9, 0x08, 0x01, 0x00, 0x02, 16))
+SeedBytes 'savefix' 'not-free.bin' ([byte[]](2, 8, 1, 0x00, 0x01, 0, 0, 1, 1, 0x00, 0x02, 0, 0, 1))
+SeedBytes 'savefix' 'callers.bin' ([byte[]](1, 0, 0, 0, 0xFF, 0x2F, 0xE8, 1, 0, 0, 0, 0x90, 0x90, 0xE8, 3))
+SeedBytes 'savefix' 'callers-unreadable.bin' ([byte[]](5, 0, 0, 0, 0xFF, 0x2F, 0x90, 0xE8, 1, 0, 0, 0, 0x90))
 # The guard's contract cases (tests/contract/guard), each behind two bytes that pick the buffer and the reads.
 foreach ($case in Get-ChildItem (Join-Path $RepoRoot 'tests/contract/guard/*.log')) {
     New-Item -ItemType Directory -Force "$out/seeds/guard" | Out-Null
