@@ -14,3 +14,4 @@ native/testgame/SELFTEST-README.txt text eol=crlf
 third_party/** -text
 # Contract files are compared byte for byte: line ends and a BOM are part of the test.
 tests/contract/cfg/*.cfg -text
+tests/contract/guard/*.log -text
