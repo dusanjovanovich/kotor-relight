@@ -66,6 +66,10 @@ public static class GameFiles
     public static bool IsCompatibilityMode(string word) =>
         word is not null && (ModePrefixes.Any(p => word.StartsWith(p, StringComparison.OrdinalIgnoreCase)) || ModeWords.Contains(word, StringComparer.OrdinalIgnoreCase));
 
+    /// <summary>True for a compatibility mode that names a Windows version (WINXPSP3, VISTASP2, NT4SP5): two at once contradict each other.</summary>
+    public static bool IsWindowsVersionMode(string word) =>
+        word is not null && ModePrefixes.Any(p => word.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
     private static readonly string[] ModePrefixes = ["WIN", "VISTA", "NT4"];
 
     private static readonly string[] ModeWords = ["640X480", "256COLOR", "16BITCOLOR"];

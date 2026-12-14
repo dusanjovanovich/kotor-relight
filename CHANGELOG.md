@@ -90,6 +90,9 @@ steps; their tags are never pushed.
   Before, `install` ended with exit 70, or wrote a record that every later command called
   damaged. A record is now checked as it will be read back before it is written: an install
   whose record would not be believed is refused, with nothing changed.
+- `uninstall` and `restore` leave an older Windows mode Relight took off (`WINXPSP3`) off when
+  another Windows version was chosen for the game since (`WIN7RTM`), and say so in the plan and
+  the report; before, both ended up in the value, contradicting each other.
 - `relight report` reads only the last 4 MB of a long log (a graphics fix log of hundreds of
   megabytes could end it with exit 70, out of memory), and a cut file starts at a line.
 - Two Relight commands in quick succession with a scanner holding the first one's lock file no

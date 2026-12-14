@@ -76,7 +76,10 @@ done is read from the disk, so a run cut off at any instant can be finished or u
 ([ADR 0010](adr/0010-journal.md)). At every instant `binkw32.dll` is either the game's own file,
 or Relight's loader with the game's own file beside it, so the game can always start. Undo never
 guesses: a file is removed only if it is still exactly what Relight wrote, a setting is put back
-only if it still holds Relight's value. The journal itself is not trusted blindly: one that names
+only if it still holds Relight's value. A compatibility mode Relight took off goes back beside
+the words the value holds now, but an older Windows (`WINXPSP3`) stays off when another Windows
+version was chosen for the game since: two at once contradict each other, so the later choice
+stays, and the plan and the report say so. The journal itself is not trusted blindly: one that names
 another folder, or any file that is not one of Relight's own, is rejected; so is one with an empty
 entry, a fingerprint that is not a SHA-256, or an ini change outside `swkotor.ini` or with a line
 break, `]` or `=` in a section or key name, a registry change for any value but the one named
@@ -93,7 +96,8 @@ and a read-only flag the user set on the file stays set.
 `A_setting_the_user_changed_after_install_is_left_alone`,
 `A_crash_at_any_moment_of_an_update_can_still_be_undone_exactly`,
 `A_journal_that_names_anything_but_relights_own_files_is_not_believed`,
-`CompatibilityModeTests.A_plan_whose_record_could_not_be_read_back_is_refused_and_nothing_is_written`, `RealDiskTests`;
+`CompatibilityModeTests.A_plan_whose_record_could_not_be_read_back_is_refused_and_nothing_is_written`,
+`A_mode_is_not_put_back_beside_another_windows_version_the_player_chose_since`, `RealDiskTests`;
 `UndoPropertyTests` (install then restore returns the exact starting PC on 300 seeded random
 cases, half of them with the install cut off at a random step).
 

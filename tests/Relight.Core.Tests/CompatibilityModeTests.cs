@@ -141,6 +141,40 @@ public class CompatibilityModeTests
     }
 
     [Fact]
+    public void A_mode_is_not_put_back_beside_another_windows_version_the_player_chose_since()
+    {
+        // Two Windows versions at once is not a setting anyone chose: the player's later choice wins, and the plan
+        // and the report say so (final M5e safety review L1, rule 4).
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ WINXPSP3 RUNASADMIN" });
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        game.Registry.Set(Layers, game.InGame("swkotor.exe"), "~ WIN7RTM RUNASADMIN HIGHDPIAWARE");
+
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(RestoreSettingsFile: false), "t");
+        Assert.Contains(plan.Steps, s => s.Text.Contains("WINXPSP3", StringComparison.Ordinal) && s.Text.Contains("unless", StringComparison.Ordinal));
+        var result = rig.Engine.Remove(plan.Journal!, restoreSettingsFile: false);
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal("~ WIN7RTM RUNASADMIN", Flags(game));
+        Assert.Contains(result.Done, d => d.Contains("WINXPSP3", StringComparison.Ordinal) && d.Contains("WIN7RTM", StringComparison.Ordinal) && d.Contains("left", StringComparison.OrdinalIgnoreCase));
+        Assert.Null(rig.Journals.Read(game.GameFolder));
+    }
+
+    [Fact]
+    public void A_colour_mode_goes_back_beside_a_windows_version_chosen_since()
+    {
+        // 256COLOR is not a Windows version: next to WIN7RTM it is a setting that makes sense, so it goes back.
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ 256COLOR" });
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        game.Registry.Set(Layers, game.InGame("swkotor.exe"), "~ WIN7RTM HIGHDPIAWARE");
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+
+        Assert.Equal("~ 256COLOR WIN7RTM", Flags(game));
+    }
+
+    [Fact]
     public void A_mode_for_all_users_is_only_warned_about_and_never_written()
     {
         var game = FakeGame.Create();

@@ -525,6 +525,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         OpKind.File when op.Target == GameFiles.Proxy => $"Put the game's own {GameFiles.Proxy} back (first, in one step)",
         OpKind.File => $"Remove {op.Target.Replace('/', '\\')}",
         OpKind.IniKey => op.Before is null ? $"Remove {op.Key} from {op.Target} (if it is still {op.After})" : $"Set {op.Key} back to {op.Before} in {op.Target} (if it is still {op.After})",
+        OpKind.RegistryTokenRemoved when GameFiles.IsWindowsVersionMode(op.Key!) => $"Put the compatibility mode {op.Key} back (unless another Windows version was chosen for the game since)",
         OpKind.RegistryTokenRemoved => $"Put the compatibility mode {op.Key} back",
         _ => $"Remove the compatibility flag {op.Key}",
     };
@@ -911,6 +912,14 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 // The value as Relight left it gets back exactly what it was; one changed since keeps its words and
                 // gets the mode back where it stood.
                 var value = registry.ReadString(GameFiles.LayersKey, op.Target);
+                if ((value ?? string.Empty) != op.After && OtherWindowsVersion(journal, value, op) is { } chosen)
+                {
+                    // Undo never guesses (rule 4): a Windows version chosen since is the player's, and two at once
+                    // contradict each other. Not a problem to report: the player's choice is what stays (safety L1).
+                    done.Add($"Left the compatibility mode {op.Key} off: {chosen} was chosen for the game since install, and two Windows versions at once contradict each other");
+                    break;
+                }
+
                 registry.WriteString(GameFiles.LayersKey, op.Target, (value ?? string.Empty) == op.After ? op.Before! : WithWordBack(value, op));
                 if (!StateReader.HasToken(registry.ReadString(GameFiles.LayersKey, op.Target), op.Key!))
                 {
@@ -924,6 +933,22 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             default:
                 break; // a setting someone changed since install is theirs now
         }
+    }
+
+    /// <summary>
+    /// For a removed Windows-version mode: another Windows-version mode in the value now that this record did not take off
+    /// itself (one it did is Relight's to put back, too), or null.
+    /// </summary>
+    private static string? OtherWindowsVersion(Journal journal, string? value, JournalOp op)
+    {
+        if (!GameFiles.IsWindowsVersionMode(op.Key!))
+        {
+            return null;
+        }
+
+        var ours = journal.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved).Select(o => o.Key!).ToList();
+        return (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(w => GameFiles.IsWindowsVersionMode(w) && !ours.Contains(w, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>A compatibility-flags value with a removed word put back at the place it had in the value it was taken from.</summary>
