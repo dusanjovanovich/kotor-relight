@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
 # Builds and checks the native side:
-#   1. unit tests of the loader's portable parts, on this machine;
+#   1. unit tests of the loader's portable parts and of its log writer, on this machine;
 #   2. the loader (binkw32.dll) for 32-bit Windows with clang + lld-link, no Windows SDK, no C runtime;
 #   3. a stand-in game, video library and graphics fix for testing the loader (eng/loader-run.ps1);
 #   4. inspection: exactly the exports and imports we wrote, its version information, and nothing else.
@@ -48,6 +48,12 @@ if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
     Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
         "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$loader/savefix.c", "$loader/glwrap.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
     Run "$hostOut/host_tests" @($pinned, (Join-Path $RepoRoot 'tests/contract/cfg'))
+    # The log writer (log.c) is one of the loader's Windows files. It is compiled here as it is, against a
+    # pretend WriteFile, for its size budget (finding H-T27): __declspec and __stdcall mean nothing on
+    # this machine and are let through.
+    Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+        "$loader/log.c", "$RepoRoot/native/tests/host_log_tests.c", '-o', "$hostOut/host_log_tests")
+    Run "$hostOut/host_log_tests" @()
 } else {
     Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run on the macOS job)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
 }
