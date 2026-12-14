@@ -356,7 +356,9 @@ stopped: <why>                          (then nothing else but "done"; among the
                                          "relight\relight.cfg is missing", "... cannot be read (error N)",
                                          and since version 9 "the last start's log could not be read (error N);
                                          nothing is applied this time": a previous log that exists but cannot be
-                                         opened or read is not taken for a good start)
+                                         opened or read is not taken for a good start; rare, since a log that
+                                         cannot be read can usually not be replaced either, and then nothing
+                                         is applied and nothing is logged)
 applying t=N                            (before the graphics fix: from here on a crash is a strike; N = ms since load)
 k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg   (refused: path too long, file missing or unreadable,
                                          read error, fingerprint mismatch, Windows could not load it, and since

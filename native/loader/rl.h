@@ -141,7 +141,7 @@ struct rl_patch {
 u32 rl_build_group(const struct rl_group *group, const struct rl_values *values, u8 *buf, u32 cap, u32 buf_va, struct rl_patch out[RL_GROUP_MAX]);
 
 /* The same for a plain C function of the game's that takes one argument and leaves it on the
- * stack for its caller: int __cdecl thunk(function, argument), 23 bytes. Returns how many bytes
+ * stack for its caller: int __cdecl thunk(function, argument), 24 bytes. Returns how many bytes
  * the function left on the stack: 4 when it behaved as expected. */
 #define RL_CDECL_THUNK_BYTES 24
 void rl_build_cdecl_thunk(u8 *buf);

@@ -72,7 +72,9 @@ public class ContractTests
 
         var run = state.Relight.LastRun;
         Assert.Equal(died, run.DiedAfterApplying());
-        Assert.Equal(died, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
+        // Install resets the guard whenever this log would make the next start hold something back: a start that
+        // died, or (loader 9) a game that ended within five seconds of the HUD's first change.
+        Assert.Equal(died || run.HudEndedEarly(), rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
 
         // The interface step (rl_guard_decide): a start that died after "applying hud" or "applying ui" switches that
         // step off, where the log's first line did not say so already. The tool reads the same lines the same way.

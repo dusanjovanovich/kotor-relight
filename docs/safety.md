@@ -460,7 +460,9 @@ old log as `relight\relight.previous.log`, and moves the one kept before to
 `relight\relight.previous2.log` (two generations; the loader reads neither), so the evidence
 survives the repair and the next one; `report` includes both and uninstall removes them. Limits, said
 plainly: a crash after the first half minute is not noticed by the guard, with one exception for the HUD.
-A crash within five seconds of the HUD's first change is noticed at any time, for the HUD pinning alone.
+A game that ends within five seconds of the HUD's first change is noticed at any time, for the HUD pinning alone.
+"Ends" means the process: a crash that leaves an error window open for longer is not seen by this rule, and a
+game the player closes in those five seconds counts too (`relight install` switches the pinning back on).
 So a crash more than five seconds after the HUD first appeared, and after the first 30 seconds, is not counted.
 `verify` then reads Windows' crash record, and with the HUD pinned it advises `relight install --hud original`.
 Ending the game

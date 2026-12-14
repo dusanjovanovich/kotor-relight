@@ -544,7 +544,7 @@ public static partial class RelightApp
                     // L2: the crash guard skipped this start (or Relight is switched off): the game ran without Relight's changes.
                     screen.Line(Spectre.Console.Markup.Escape($"Relight had applied nothing on that start: the loader {stopped}.{(viaSteam ? string.Empty : " If Steam is starting the game now, run 'relight verify' after you have closed it.")}"));
                 }
-                else if (!crashed && ownLog && after.Relight.LastRun.Has("exit"))
+                else if (!crashed && ownLog && after.Relight.LastRun.ExitTime() is not null && after.Relight.LastRun.QuickExit() is null && after.Relight.LastRun.GateReached && !after.Relight.LastRun.HudEndedEarly())
                 {
                     screen.Line($"Relight's crash guard does not count this start: its log ends in an ordinary close {(Relight.Core.Games.LoaderRun.QuickExitMs / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture)} s or more after Relight began changing the game. The next start applies everything again.");
                 }

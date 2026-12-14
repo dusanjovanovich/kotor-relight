@@ -491,8 +491,9 @@ static void check_interface(int ui, int fonts)
 }
 
 /* The HUD pinning (M5h): a pretend HUD laid out for 800x600, named as the game's is, with a
- * control top left, one top right and one bottom right. Pinned at 1920x1200, the right ones move
- * right by 1120 and the lower one down by 600; the panel then covers the screen. */
+ * control top left, one top right, one bottom right, one from the middle of the bottom row and
+ * one that reaches across. Pinned at 1920x1200, the right ones move right by 1120, the middle one
+ * by 560, the lower ones down by 600, and the last is stretched; the panel then covers the screen. */
 static u8 hud_panel[0x60], hud_manager[0x80], hud_control[5][0x40];
 static u32 hud_list[5];
 

@@ -381,7 +381,7 @@ public static class LastRun
         // The start that this very log describes began changing the game and never reported a good
         // end. (A game still running is not judged: it may simply be younger than half a minute.)
         var began = run.Has("applying");
-        if (run.HudEndedEarly() && !run.DiedAfterApplying() && !state.GameRunning)
+        if (state.Relight.Hud && run.HudEndedEarly() && !run.DiedAfterApplying() && !state.GameRunning)
         {
             // Loader 9's second HUD rule: the game ended within five seconds of the HUD's first change, after a good
             // start ("healthy") or with an orderly "exit". The next start leaves the HUD pinning off.
@@ -411,7 +411,7 @@ public static class LastRun
 
             var next = run.Strikes + 1;
             var how = run.QuickExit() is { } quick
-                ? $"The last start did not finish: the game closed {quick.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s after Relight began changing it, too soon for anyone to have quit it. The game's own runtime closes it that way after a crash, so the crash guard counts it as a crash."
+                ? $"The last start did not finish: the game closed {Math.Min(quick.TotalSeconds, 9.94).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} s after Relight began changing it, too soon for anyone to have quit it. The game's own runtime closes it that way after a crash, so the crash guard counts it as a crash."
                 : "The last start did not finish: the game ended within half a minute of starting, without a normal exit.";
             return new CheckResult(id, title, next >= 2 ? CheckStatus.Fail : CheckStatus.Warn,
                 how,

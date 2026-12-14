@@ -245,7 +245,8 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
             return 0;       /* no log (file or folder not found): the first start, or after 'relight install' */
         }
         /* There is a log and it cannot be opened: what the last start left is unknown. Not knowing
-         * is not "all was well": this one start applies nothing (formal C review, M6). */
+         * is not "all was well": this one start applies nothing (formal C review, M6). What that
+         * log carried (a count, ui=off) is lost with it all the same: the new log starts afresh. */
         guard_unreadable = error;
         return 1;
     }
@@ -492,13 +493,16 @@ static DWORD WINAPI loader_thread(void *unused)
          * interface's notes and the counts to the log every five seconds, and say within a
          * quarter of a second that the HUD has been changed, and five seconds later that it
          * held (the crash guard reads both). */
-        u32 alive = 0;
+        u32 alive = 0, ticks = 0;
         for (;;) {
             Sleep(TICK_MS);
-            alive += TICK_MS;
             hud_tick();
-            if (alive % 5000 != 0) {
+            if (++ticks < 5000 / TICK_MS) {
                 continue;
+            }
+            ticks = 0;
+            if (alive <= HEALTHY_MS) {
+                alive += 5000;      /* only counted up to "healthy": it can never wrap */
             }
             flush_notes();
             flush_savefix(0);

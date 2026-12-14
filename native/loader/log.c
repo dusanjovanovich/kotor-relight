@@ -60,6 +60,9 @@ void log_hex(u32 value, int nibbles)
     static const char table[] = "0123456789ABCDEF";
     char out[9];
     int i;
+    if (nibbles < 0) {
+        nibbles = 0;
+    }
     if (nibbles > 8) {
         nibbles = 8;        /* the buffer holds eight digits; every caller asks for two or eight */
     }

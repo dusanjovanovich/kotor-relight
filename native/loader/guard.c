@@ -31,7 +31,9 @@
  * rl_guard_decide. For the HUD pinning it reaches past the first half minute, because the HUD
  * loads when a game is loaded, usually later than that: loader 9 writes "applying hud t=<ms>" the
  * moment it first changes the HUD and "hud held" five seconds later; the first without the second
- * means the game ended in those five seconds (M6). Loader 8 wrote "applying hud" without a time,
+ * means the game ended in those five seconds (M6). "Ended" is the process: a crash that keeps the
+ * process alive for longer (an error window) is not seen by this rule, as it is not by "healthy";
+ * and a game the player closes in those five seconds counts too ('relight install' resets it). Loader 8 wrote "applying hud" without a time,
  * together with its notes; that form keeps the old meaning only. */
 #include "rl.h"
 
@@ -263,7 +265,7 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
     if (all.hud_watch) {
         /* The game ended within five seconds of the HUD's first change (loader 9), even after
          * "healthy" or with an "exit": the HUD pinning goes off; nothing else is held against
-         * the start (the rules below decide the count as if the HUD were not there). */
+         * the start (a death before "healthy" takes the interface branch below: the count stands). */
         *ui_off = 1;
     }
     if (died && all.applying_ui) {

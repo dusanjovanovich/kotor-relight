@@ -2,7 +2,7 @@
 rem Runs the five loader self-tests one after another and says PASS or FAIL for each.
 rem Nothing outside this folder is touched. The full output of each test is kept in a text file.
 cd /d "%~dp0"
-echo Relight loader self-test (this takes about twenty seconds)
+echo Relight loader self-test (this takes about half a minute)
 echo.
 call run-selftest.cmd nopause > result-1-basic.txt 2>&1
 if errorlevel 1 (echo   1  crash guards and graphics fix ..... FAIL) else (echo   1  crash guards and graphics fix ..... PASS)
