@@ -41,7 +41,7 @@ public sealed class GameInspector(
                 new BinkInfo(BinkKind.Missing, null, 0, []),
                 new RelightInfo(RelightStatus.NotInstalled, "Not installed.", [], new LoaderRun(false, false, false, null, false, []), null),
                 new DisplayInfo(display.Current, display.Modes))
-            { Elevated = token.IsElevated };
+            { Elevated = token.Elevation == TokenElevation.Full }; // not Default: UAC off has no other profile (M5e audit M5)
         }
 
         var folder = location.Path;
@@ -70,7 +70,7 @@ public sealed class GameInspector(
             bink,
             info,
             new DisplayInfo(display.Current, display.Modes))
-        { Elevated = token.IsElevated };
+        { Elevated = token.Elevation == TokenElevation.Full }; // not Default: UAC off has no other profile (M5e audit M5)
     }
 
     /// <summary>Reads the game's exe in a folder and its fingerprint afresh: `run` looks again just before it starts the game.</summary>

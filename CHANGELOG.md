@@ -60,6 +60,11 @@ their tags are never pushed.
 - `run` without `--resolution` warns, with advice, when Relight runs as administrator: a copy of
   the game started directly would run as administrator too. Starting the game changes nothing,
   so it is not refused.
+- The refusal of an elevated run applies only to a run elevated with UAC on (a full token,
+  `TokenElevationTypeFull`). With UAC off, every program an administrator starts counts as
+  elevated, and `install`, `uninstall` and `restore` refused with advice that could not be
+  followed; such a run now counts as a normal one. When the token cannot be read, nothing is
+  refused, as before.
 
 ### Fixed
 

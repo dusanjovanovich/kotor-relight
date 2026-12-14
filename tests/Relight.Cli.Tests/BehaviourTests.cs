@@ -60,7 +60,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
         var before = game.Snapshot();
-        game.Token.IsElevated = true;
+        game.Token.Elevation = Relight.Core.Ports.TokenElevation.Full;
 
         var result = await CliRunner.Run(game, args);
 
@@ -1104,7 +1104,7 @@ public class BehaviourTests
         // M5e audit L6: starting the game changes nothing, so it is not refused; but a copy started directly runs elevated too.
         var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--game-dir", game.GameFolder])).ExitCode);
-        game.Token.IsElevated = true;
+        game.Token.Elevation = Relight.Core.Ports.TokenElevation.Full;
 
         var result = await CliRunner.Run(game, ["run", "--no-wait", "--game-dir", game.GameFolder]);
 

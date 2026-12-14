@@ -203,6 +203,6 @@ public sealed record GameState(
     RelightInfo Relight,
     DisplayInfo Display)
 {
-    /// <summary>True when Relight itself runs elevated (as administrator): the changing commands refuse then.</summary>
+    /// <summary>True when Relight itself runs elevated with UAC on (a full token, TokenElevationTypeFull): the changing commands refuse then.</summary>
     public bool Elevated { get; init; }
 }
