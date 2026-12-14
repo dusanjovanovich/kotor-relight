@@ -18,6 +18,11 @@ public sealed record GraphicsAdapter(string Name, string? Provider, string? Open
         (Contains(Provider, "Intel") || Contains(Name, "Intel"))
         && (Contains(Name, "Arc") || Contains(OpenGlDriver, "igxe2"));
 
+    /// <summary>An AMD or NVIDIA adapter: a separate graphics card the game usually runs on when it is there.</summary>
+    public bool IsAmdOrNvidia =>
+        Contains(Provider, "Advanced Micro Devices") || Contains(Provider, "AMD") || Contains(Provider, "NVIDIA")
+        || Contains(Name, "Radeon") || Contains(Name, "NVIDIA") || Contains(Name, "GeForce");
+
     private static bool Contains(string? text, string word) => text?.Contains(word, StringComparison.OrdinalIgnoreCase) == true;
 }
 
@@ -51,4 +56,15 @@ public static class GraphicsAdapters
 
     /// <summary>The first Intel Arc adapter (<see cref="GraphicsAdapter.IsIntelArc"/>), or null.</summary>
     public static GraphicsAdapter? IntelArc(IRegistryStore registry) => Read(registry).FirstOrDefault(a => a.IsIntelArc);
+
+    /// <summary>
+    /// What '--graphics-fix auto' looks at: the Intel Arc adapter, and the AMD or NVIDIA card beside it if there is one
+    /// (a PC whose Intel processor has Arc graphics built in, with a separate Radeon or GeForce the screen is on). Only
+    /// Intel Arc on its own switches the graphics fix off.
+    /// </summary>
+    public static (GraphicsAdapter? Arc, GraphicsAdapter? Other) ArcAndOther(IRegistryStore registry)
+    {
+        var all = Read(registry);
+        return (all.FirstOrDefault(a => a.IsIntelArc), all.FirstOrDefault(a => a.IsAmdOrNvidia));
+    }
 }

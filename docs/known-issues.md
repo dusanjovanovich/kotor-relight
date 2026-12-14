@@ -177,10 +177,10 @@ Radeon card:
 - Install for the screen's size, for example `.\relight install --resolution 2560x1440`. That is
   widescreen; at 2560x1440 the interface keeps its original size (the scaler works only at the
   1920-wide sizes and at 3840x2160).
-- The graphics fix stays on for AMD: `--graphics-fix auto` switches it off only on Intel Arc
-  graphics. (If the processor also has Intel Arc graphics built in, Relight leaves the fix off
-  there too; `relight doctor`'s "Graphics card" check names the adapters, and
-  `--graphics-fix on` switches it on.)
+- The graphics fix stays on for AMD: `--graphics-fix auto` switches it off only when Intel Arc is the
+  only graphics. If the processor also has Intel Arc graphics built in, the fix stays on for the
+  Radeon, and install and `relight doctor`'s "Graphics card" check say so; if the game should run on
+  the Intel Arc instead and close a few seconds after start, `--graphics-fix off`.
 - If the game crashes or looks broken, try `Frame Buffer=0` first (above), then
   `.\relight install --graphics-fix off`. After a crash, run `.\relight report` before the next
   start.

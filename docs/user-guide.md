@@ -175,7 +175,7 @@ starts off, because Intel's current OpenGL driver crashes with it, see
 
 ```
 .\relight install --graphics-fix off      Synchro's graphics fix off (on switches it back)
-.\relight install --graphics-fix auto     on, but off on Intel Arc graphics (the first-install choice)
+.\relight install --graphics-fix auto     on, but off where Intel Arc is the only graphics (first install)
 .\relight install --crash-fixes off       the four crash guards off
 ```
 
@@ -362,7 +362,7 @@ log's start and its `exit` (the loader writes the times since version 6), "Last 
 | `--no-input` | install, uninstall, restore, run | Never ask; refuse instead |
 | `--verbosity quiet\|normal\|detailed` | install, uninstall, restore | `detailed` adds an "Exactly" block: every recorded change with its fingerprints. The short forms `q`, `n`, `d`, `m` and `diag` and the names `minimal` and `diagnostic` are understood too |
 | `-q`, `--quiet` / `-v`, `--verbose` | install, uninstall, restore | The same as `--verbosity quiet` / `detailed` |
-| `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, but off on Intel Arc graphics); not given = keep what is set up |
+| `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, but off where Intel Arc is the only graphics); not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
 | `--resolution`, `--ui-scale`, `--save-fix` | install (`--resolution` also run) | See above |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |

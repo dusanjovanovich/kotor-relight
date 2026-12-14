@@ -407,6 +407,12 @@ public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCh
         }
 
         var arc = adapters.FirstOrDefault(a => a.IsIntelArc);
+        var other = adapters.FirstOrDefault(a => a.IsAmdOrNvidia);
+        if (arc is not null && other is not null)
+        {
+            return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"{other.Name}, with Intel Arc graphics ({arc.Name}) beside it: the graphics fix is meant for {other.Name}. Intel's current OpenGL driver crashes with it, so if the game runs on the Intel Arc and closes a few seconds after start, switch it off ('relight install --graphics-fix off').");
+        }
+
         if (arc is null)
         {
             return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, string.Join(", ", adapters.Select(a => a.Name).Distinct()) + ": nothing known against the graphics fix.");

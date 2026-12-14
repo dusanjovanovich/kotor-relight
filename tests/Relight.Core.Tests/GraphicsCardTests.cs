@@ -163,4 +163,21 @@ public class GraphicsCardTests
         Assert.Equal(CheckStatus.Pass, result.Status);
         Assert.Equal("AMD Radeon RX 7800 XT: nothing known against the graphics fix.", result.Detail);
     }
+    [Fact]
+    public void Intel_arc_beside_a_radeon_keeps_the_graphics_fix_on_with_a_note()
+    {
+        var game = FakeGame.Create();
+        Adapter(game, 0, "Intel(R) Arc(TM) Graphics", "Intel Corporation");
+        Adapter(game, 1, "AMD Radeon RX 7800 XT", "Advanced Micro Devices, Inc.");
+        var rig = game.Rig();
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+
+        Assert.Contains(plan.Notes, n => n.Contains("the graphics fix stays on for AMD Radeon RX 7800 XT", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\n", Config(game));
+        var check = new GraphicsCardCheck(game.Registry).Run(rig.Inspector.Inspect(null));
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.StartsWith("AMD Radeon RX 7800 XT, with Intel Arc graphics", check.Detail, StringComparison.Ordinal);
+    }
 }
