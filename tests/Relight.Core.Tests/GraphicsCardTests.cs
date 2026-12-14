@@ -216,6 +216,9 @@ public class GraphicsCardTests
     [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=3412\r\n", CheckStatus.Warn)]  // died within seconds
     [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n", CheckStatus.Warn)]                         // no good end
     [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=0 terminated=0 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Warn)] // nothing terminated yet
+    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=15000\r\n", CheckStatus.Warn)]  // closed after 15 s, never healthy: may be a crash
+    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=5 terminated=3 passed=0 nomem=2 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Warn)] // two went over unterminated
+    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=4 terminated=3 passed=0 nomem=0 missing=1\r\n\r\nexit t=95000\r\n", CheckStatus.Warn)] // one had no driver function
     [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", CheckStatus.Warn)]
     public void Doctor_passes_on_intel_arc_with_the_fix_on_once_a_start_shows_the_nul_guard_at_work(string log, CheckStatus status)
     {

@@ -255,10 +255,30 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return null;
         }
 
-        // The last line is the newest; a count past 4294967295 is no count the loader wrote.
-        var counts = lines.Select(l => NulGuardCounts().Match(l)).LastOrDefault(m => m.Success);
-        uint Count(int group) => counts is not null && uint.TryParse(counts.Groups[group].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
-        return new NulGuardRun(went, went ? null : problem, Count(1), Count(2), Count(3), Count(4), Count(5), Count(6));
+        // The newest line whose six counts all fit in 32 bits (a count past 4294967295 is no count the loader wrote, and
+        // such a line is skipped whole).
+        static uint[]? Counts(string line)
+        {
+            var match = NulGuardCounts().Match(line);
+            if (!match.Success)
+            {
+                return null;
+            }
+
+            var values = new uint[6];
+            for (var i = 0; i < 6; i++)
+            {
+                if (!uint.TryParse(match.Groups[i + 1].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out values[i]))
+                {
+                    return null;
+                }
+            }
+
+            return values;
+        }
+
+        var c = lines.AsEnumerable().Reverse().Select(Counts).FirstOrDefault(v => v is not null) ?? new uint[6];
+        return new NulGuardRun(went, went ? null : problem, c[0], c[1], c[2], c[3], c[4], c[5]);
     }
 
     private const string LoaderName = "relight-loader ";

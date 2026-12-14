@@ -195,6 +195,14 @@ public class LoaderLogTests
         Assert.Equal(new NulGuardRun(true, null, 2, 9, 7, 1, 1, 4294967295), run.NulGuard);
     }
 
+    [Fact]
+    public void A_counts_line_with_a_number_past_32_bits_is_skipped_whole()
+    {
+        var run = Read(V7("k1dc nul guard in\r\n", "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\nhealthy\r\nk1dc nul guard handed=2 calls=9999999999 terminated=7 passed=1 nomem=0 missing=0\r\n\r\nexit t=95000\r\n"));
+
+        Assert.Equal(new NulGuardRun(true, null, 1, 3, 3, 0, 0, 0), run.NulGuard);
+    }
+
     [Theory]
     [InlineData("k1dc nul guard not in: the fix's image cannot be read", "the fix's image cannot be read")]
     [InlineData("k1dc nul guard not in: the fix does not import GetProcAddress by name", "the fix does not import GetProcAddress by name")]
@@ -227,6 +235,15 @@ public class LoaderLogTests
 
         Assert.Equal(CheckStatus.Pass, check.Status);
         Assert.Contains("Intel driver workaround in: the fix had not compiled its programs yet", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_nul_guard_that_terminated_none_of_its_calls_is_a_worry()
+    {
+        var check = After(V7("k1dc nul guard in\r\n", "healthy\r\nk1dc nul guard handed=1 calls=4 terminated=0 passed=4 nomem=0 missing=0\r\n\r\nexit t=95000\r\n"));
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("the Intel driver workaround saw 4 program call(s) and terminated none of them, which matters on Intel Arc graphics", check.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

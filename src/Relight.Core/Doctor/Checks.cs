@@ -427,7 +427,10 @@ public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCh
         }
 
         var run = state.Relight.LastRun;
-        if (run.NulGuard is { In: true, Terminated: > 0 } guard && (run.Lines.Contains("healthy") || run.Has("exit")) && !run.DiedAfterApplying())
+        // Only a start that was still running after half a minute ("healthy") proves it: the game's C runtime turns a
+        // crash into an orderly close, which the crash guard only calls a death in the first ten seconds. And every
+        // program must have gone over terminated (M5g review).
+        if (run.NulGuard is { In: true, Terminated: > 0, NoMem: 0, Missing: 0 } guard && run.Lines.Contains("healthy") && !run.DiedAfterApplying())
         {
             return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}) with the graphics fix on: Relight's workaround for Intel's OpenGL driver was in at the last start ({guard.Terminated} program(s) handed over terminated) and the game ran on normally.");
         }

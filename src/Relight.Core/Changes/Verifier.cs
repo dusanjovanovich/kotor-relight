@@ -498,6 +498,11 @@ public static class LastRun
         parts.Add(guard.Calls == 0
             ? "Intel driver workaround in: the fix had not compiled its programs yet"
             : $"Intel driver workaround in: {guard.Terminated} program(s) handed over terminated");
+        if (guard.Calls != 0 && guard.Terminated == 0)
+        {
+            worries.Add($"the Intel driver workaround saw {guard.Calls} program call(s) and terminated none of them, which matters on Intel Arc graphics");
+        }
+
         if (guard.NoMem != 0 || guard.Missing != 0)
         {
             worries.Add($"the Intel driver workaround passed {guard.NoMem} program(s) on unterminated for lack of memory and had no driver function for {guard.Missing} call(s), which matters on Intel Arc graphics");
