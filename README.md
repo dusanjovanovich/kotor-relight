@@ -18,7 +18,7 @@ rights and no internet, and one command puts everything back.
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Status: 1.0.0.** Tried on one real PC (an Intel Arc laptop, Windows 11; candidates rc.8 to rc.10, December 2026). <!-- RC10-CHECK -->
+> **Status: 1.0.0.** Tried on one real PC (an Intel Arc laptop, Windows 11; candidates rc.8 to rc.10, December 2026).
 > Not yet tried on AMD or NVIDIA graphics. On that PC no start crashed, the graphics fix ran with its
 > lighting, widescreen worked at four sizes, the HUD was pinned to the screen's edges, and combat, dialogue,
 > saving and loading worked. What exactly was tried is under [What is tested](#what-is-tested); what 1.0.0 does

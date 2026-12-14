@@ -53,8 +53,9 @@ the Steam game. Each test used a local candidate of this version.
   Combat, dialogue, saving and loading worked. `relight verify` and `relight doctor` were fully green. The
   self-test kit passed (five PASS). One flaw: the largest circle of the combat queue was empty, because its icon
   had been moved to the right edge of the screen. The new HUD rule below answers it.
-- **1.0.0-rc.10:** the same code as 1.0.0, checked on the PC with 1.0.0-rc.10. <!-- RC10-CHECK -->
-  The combat queue sat together in the middle of the bottom row, its icon in its circle. <!-- RC10-CHECK -->
+- **1.0.0-rc.10 (2026-12-15):** the same code as 1.0.0, at 2560x1440 and 1920x1200. With the new HUD rule the
+  combat queue sat together in the middle of the bottom row, its icon in its circle, and everything else worked
+  as with 1.0.0-rc.9.
 
 Also checked, on the development machine, against the real game's code as the PC's crash dumps hold it
 (unpacked): all 33 places Relight can patch hold exactly the bytes Relight expects; the start gate's functions

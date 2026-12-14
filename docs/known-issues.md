@@ -4,7 +4,7 @@ Problems a player may meet with Relight installed. Most belong to the game itsel
 without Relight too; the last group is Relight's own limits. Each says what to do.
 
 Status: version 1.0.0. Relight has been tried on one real PC: an Intel Arc laptop with Windows 11 and the
-Steam game, with the candidates 1.0.0-rc.8 to 1.0.0-rc.10 (December 2026). <!-- RC10-CHECK -->
+Steam game, with the candidates 1.0.0-rc.8 to 1.0.0-rc.10 (December 2026).
 It has not been tried on AMD or NVIDIA graphics. So most of this list comes from the game's history, from
 [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic),
 from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
@@ -121,7 +121,7 @@ halves: a part in the lower half moves down by the difference in height. A part 
 layout (the combat message, the box the target arrows move in) is made wider instead of moved. Applied to the
 game's 800x600 layout, this rule puts all 108 parts of the HUD within a few pixels of where the game's own
 layouts for 1024x768, 1280x960 and 1600x1200 have them (checked against the game's files).
-With this rule the combat queue's icon is in its circle: checked on the PC with 1.0.0-rc.10. <!-- RC10-CHECK -->
+With this rule the combat queue's icon is in its circle: checked on the PC with 1.0.0-rc.10.
 
 - `.\relight install --hud original` leaves the HUD as the game lays it out; `--hud pinned` switches the
   pinning back on.

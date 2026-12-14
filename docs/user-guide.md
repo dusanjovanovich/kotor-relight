@@ -3,7 +3,7 @@
 From download to uninstall, with the exact commands and what each screen means.
 
 Status: this guide describes version 1.0.0. Relight has been tried on one real PC (an Intel Arc laptop,
-Windows 11; candidates rc.8 to rc.10, December 2026). <!-- RC10-CHECK -->
+Windows 11; candidates rc.8 to rc.10, December 2026).
 It has not been tried on AMD or NVIDIA graphics yet. On that PC no start crashed, the graphics fix ran with its
 lighting, widescreen worked at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD was pinned to the
 screen's edges, and saving and loading worked ([known issues](known-issues.md#what-the-pc-tests-found)). What

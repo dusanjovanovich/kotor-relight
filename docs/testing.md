@@ -230,7 +230,7 @@ step was seen with. "Open" means nobody has done it, or no result is on record.
 | Steps 31 to 34, the crash guard by hand | Open in this form. In the test of 1.0.0-rc.5 the guard counted a real crash and kept everything out of the next start | |
 | Step 35, a direct start of `swkotor.exe` without Steam | Open: not tried | |
 | The save fix, steps 37 to 41 (observe) | Open: the save fix has never been applied in the real game | |
-| Stage C, the HUD, steps 42 and 43 | Done with the first rule (two halves): pinned at 1920x1080, 1920x1200 and 2560x1440, combat and dialogue fine, one flaw (the combat queue's icon alone at the right edge). The three-column rule of 1.0.0: see the changelog's 1.0.0 section | 1.0.0-rc.9; 1.0.0-rc.10 |
+| Stage C, the HUD, steps 42 and 43 | Done with the first rule (two halves): pinned at 1920x1080, 1920x1200 and 2560x1440, combat and dialogue fine, one flaw (the combat queue's icon alone at the right edge). The three-column rule of 1.0.0: seen on the same PC at 2560x1440 and 1920x1200, the combat queue whole in the middle | 1.0.0-rc.9; 1.0.0-rc.10 |
 | Stage C, steps 44 and 45 (`--hud original`; 1920x1080 on a 4K screen) | Open: no result on record | |
 | Sending the results (steps 46 to 48) | Done: the report zips and notes of the tests are what these docs cite | 1.0.0-rc.8, rc.9 |
 | Taking it out again (steps 49 to 52) on the Steam install | Open: no result on record (the restore of stage 1 was on a copy) | |

@@ -121,5 +121,6 @@ are unchanged: every control is checked first, each is placed through its own se
 refused control leaves the panel as it was.
 
 **What is proven.** Host tests on made-up HUD panels, the comparison with the game's own layout files, and the
-self-test kit's stand-in HUD. The first rule was seen in the real game (above). The amended rule is checked in
-the real game with 1.0.0-rc.10, the code of 1.0.0; the changelog's 1.0.0 section records the result.
+self-test kit's stand-in HUD. The first rule was seen in the real game (above). The amended rule was seen in
+the real game with 1.0.0-rc.10, the code of 1.0.0 (2026-12-15, at 2560x1440 and 1920x1200): the combat queue
+sat together in the middle with its icon in its circle.
