@@ -218,7 +218,9 @@ the command again on the screen you play on.
 Menus and text keep their original size: small and centred, and tiny at 3840x2160 (seen on the real PC,
 2026-12-14). **On a 4K screen, play at 1920x1080:** the screen shows it at exactly twice the size, so the
 interface looks as it does on a 1080p screen. For a sharp picture, switch on integer scaling in the
-graphics driver's settings (Intel's or AMD's), if it offers it.
+graphics driver's settings (Intel's or AMD's), if it offers it. 2560x1440 is a middle way: more detail
+in the scene, an interface a third smaller than at 1080p, and a slightly soft picture (1440 does not
+divide 2160 evenly).
 
 **Switching screens.** `run` takes the same `--resolution`, so one command sets the size for the
 screen you are on and starts the game: `.\relight run --resolution 1920x1080` on the monitor,
@@ -239,8 +241,10 @@ At widescreen sizes the game loads its 800x600 HUD layout, so without help the w
 top-left corner (seen on the real PC, 2026-12-14). Since 1.0.0-rc.9 Relight pins it to the screen's
 edges, at its original size: the minimap top-left, the menu buttons top-right, the portraits
 bottom-left, the action bar bottom-right. It is on whenever widescreen is, unless you choose
-`--hud original`. New in 1.0.0-rc.9, not yet tried on a real PC
-([known issues](known-issues.md#the-hud-sits-in-the-top-left-corner-at-widescreen)).
+`--hud original` (Relight then writes `hud=0`, so a later plain `install` keeps that choice). Pinning
+needs widescreen: `--hud pinned` without it is refused. If a start dies right after the HUD was pinned,
+the crash guard switches only the pinning off until the next `relight install`. New in 1.0.0-rc.9, not yet
+tried on a real PC ([known issues](known-issues.md#the-hud-sits-in-the-top-left-corner-at-widescreen)).
 
 `--ui-scale`, which enlarged the menus and text up to 1.0.0-rc.8, is retired: it is refused with a
 message ([known issues](known-issues.md#interface-scaling-is-retired-for-10)). A plain install over an

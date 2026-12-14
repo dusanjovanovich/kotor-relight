@@ -424,8 +424,11 @@ so a crash in between was no strike; fixed in loader 5.) Then:
  two in a row          -> stays off until `relight install` is run (it removes the log)
 ```
 
-Up to 1.0.0-rc.8 the interface scaler was judged on its own: a start that died after `applying ui`
-switched only the scaler off, at once, until `relight install`. The scaler is retired since 1.0.0-rc.9.
+The interface step is judged on its own: a start that died after `applying hud` (the HUD pinning, since
+1.0.0-rc.9) switches only the HUD pinning off, at once, until `relight install`; the loader then writes
+`hud skipped: ...` and everything else goes in as usual. Up to 1.0.0-rc.8 the same rule applied to the
+interface scaler (`applying ui`), which is retired since 1.0.0-rc.9; an older log with `applying ui` is
+still read that way.
 
 `relight status`, `doctor` and `verify` say which of these happened and what to do, at once: a
 start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds past

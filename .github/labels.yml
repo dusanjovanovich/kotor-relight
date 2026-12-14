@@ -16,7 +16,7 @@
   description: Depends on a graphics chip, driver or screen
 - name: interface-scaler
   color: c5def5
-  description: The experimental interface scaler (--ui-scale)
+  description: The game's interface at widescreen (the HUD pinning, --hud; the scaler is retired)
 - name: false-positive
   color: e99695
   description: An antivirus program or SmartScreen objects to a release file

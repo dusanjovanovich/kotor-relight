@@ -418,6 +418,10 @@ What helps on a 4K screen: play at 1920x1080, `.\relight install --resolution 19
 1920x1080 at exactly twice the size, so the interface looks as it does on a 1080p screen. For a sharp
 picture, switch on integer scaling in the graphics driver's settings (Intel's or AMD's), if it offers it.
 
+A middle way is 2560x1440: more detail in the scene than at 1080p, and an interface one and a half times
+the size it has at 3840x2160, but a third smaller than at 1080p. 1440 does not divide 2160 evenly, so the
+screen blends neighbouring pixels and the picture is slightly soft.
+
 ### Interface scaling is retired for 1.0
 
 Up to 1.0.0-rc.8, `relight install --ui-scale auto` enlarged the interface by a whole number. It doubled the

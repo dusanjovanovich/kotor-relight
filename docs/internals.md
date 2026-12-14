@@ -373,7 +373,10 @@ ui retired: ignored                     (version 8: a ui= line in relight.cfg; t
                                          no longer written, the tool still reads them from an older log:
   ui off | ui skipped: ... | ui not applied: ... | applying ui, then ui applied s=2|4,
   uiwrap applied, uifonts applied | uifonts off | uifonts not applied: ..., uirows ..., uinames applied)
-hud off in relight.cfg | hud not pinned: <reason>   (version 8, with widescreen; otherwise the hooks go in
+hud off in relight.cfg | hud not pinned: <reason> | hud skipped: ...   (version 8, with widescreen;
+                                         "skipped": the last start died after "applying hud", so the
+                                         crash guard keeps the HUD pinning off until `relight install`;
+                                         otherwise "applying hud", "uinames applied", "hud applied",
                                          and the hud lines below come as the game loads the HUD)
 gate released held=N ms                 (only after "gate reached")
 done
@@ -391,6 +394,7 @@ k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
                                          repeating lines stop; healthy, exit and the counts at exit do not)
 healthy                                 (30 s after start, if the game is still running)
+hud: no HUD layout seen                 (version 8, at healthy: the pinning went in, no HUD has loaded yet)
 exit t=N                                (when the game closes, normally or ended by its runtime after a crash;
                                          the save fix's counts first)
 ```
