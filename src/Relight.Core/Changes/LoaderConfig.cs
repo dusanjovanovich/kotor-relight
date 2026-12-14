@@ -139,7 +139,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         var scale = number.GetValueOrDefault("ui");
         if (scale != 0 && (wide is null || scale != wide.InterfaceScale))
         {
-            ignored.Add(wide is null ? $"ui={scale} needs a widescreen size: the interface keeps its original size" : $"ui={scale} does not go with {wide} (that size takes ui={wide.InterfaceScale}): the interface keeps its original size");
+            ignored.Add(wide is null ? $"ui={scale} needs a widescreen size: the interface keeps its original size" : wide.InterfaceScale == 0 ? $"ui={scale} does not go with {wide} (no interface scale fits that size): the interface keeps its original size" : $"ui={scale} does not go with {wide} (that size takes ui={wide.InterfaceScale}): the interface keeps its original size");
             scale = 0;
         }
 

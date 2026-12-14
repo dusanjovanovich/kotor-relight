@@ -132,11 +132,12 @@ public class WidescreenTests
         var before = game.Snapshot();
 
         Assert.Contains(Plan(game, Exact(1366, 768)).Refusals, r => r.Contains("not a size Relight sets.", StringComparison.Ordinal));
-        Assert.Contains(Plan(game, Exact(2560, 1440)).Refusals, r => r.Contains("1920x1080, 1920x1200, 3840x2160", StringComparison.Ordinal));
+        Assert.Contains(Plan(game, Exact(1366, 768)).Refusals, r => r.Contains("1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600, 3840x2160", StringComparison.Ordinal));
+        Assert.Contains(Plan(game, Exact(2560, 1440)).Refusals, r => r.Contains("does not offer 2560x1440", StringComparison.Ordinal));
         Assert.Contains(Plan(game, Exact(3840, 2160)).Refusals, r => r.Contains("does not offer 3840x2160", StringComparison.Ordinal));
 
-        game.Display.Connect(new DisplayMode(2560, 1440, 32, 60));
-        Assert.Contains(Plan(game, Native).Refusals, r => r.Contains("2560x1440 is not a size", StringComparison.Ordinal));
+        game.Display.Connect(new DisplayMode(2560, 1080, 32, 60));
+        Assert.Contains(Plan(game, Native).Refusals, r => r.Contains("2560x1080 is not a size", StringComparison.Ordinal));
 
         game.Display.Current = null;
         Assert.Contains(Plan(game, Native).Refusals, r => r.Contains("cannot be read", StringComparison.Ordinal));

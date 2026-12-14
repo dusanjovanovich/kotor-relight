@@ -860,12 +860,12 @@ public class BehaviourTests
     {
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--resolution", "1920x1200"])).ExitCode);
-        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nui=4\r\nturbo=1\r\n", TestContext.Current.CancellationToken);
+        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1080\r\nui=4\r\nturbo=1\r\n", TestContext.Current.CancellationToken);
 
         var verify = await CliRunner.Run(game, ["verify", "--json"]); // JSON: the text view wraps long lines
 
         Assert.Equal(1, verify.ExitCode);
-        Assert.Contains("width=2560 and height=1440 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
+        Assert.Contains("width=2560 and height=1080 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
         Assert.Contains("ui=4 needs a widescreen size", verify.Out, StringComparison.Ordinal);
         Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
         using (var json = JsonDocument.Parse(verify.Out))

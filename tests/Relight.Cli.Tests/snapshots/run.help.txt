@@ -6,7 +6,7 @@ Usage:
 
 Options:
   --no-wait            Start the game and return at once, without waiting for it to close.
-  --resolution <size>  Widescreen: one of 1920x1080, 1920x1200, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.
+  --resolution <size>  Widescreen: one of 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.
   --json               Print the result as JSON (for scripts; see docs/json.md).
   -y, --yes            Do it without asking (needed when there is no terminal).
   --no-input           Never ask a question; refuse instead.

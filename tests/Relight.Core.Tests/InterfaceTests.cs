@@ -196,7 +196,25 @@ public class InterfaceTests
     {
         var source = File.ReadAllText(Path.Combine(RepoPaths.Root, "native", "loader", "cfg.c"));
 
-        Assert.Contains("return width == 3840 ? 4 : 2;", source, StringComparison.Ordinal);
-        Assert.All(ScreenSize.Allowed, s => Assert.Equal(s.Width == 3840 ? 4 : 2, s.InterfaceScale));
+        Assert.Contains("if (width == 3840) {\n        return 4;\n    }\n    return width == 1920 ? 2 : 0;", source.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.All(ScreenSize.Allowed, s => Assert.Equal(s.Width switch { 3840 => 4, 1920 => 2, _ => 0 }, s.InterfaceScale));
+    }
+    [Theory]
+    [InlineData(2560, 1440)]
+    [InlineData(2560, 1600)]
+    [InlineData(1600, 900)]
+    [InlineData(1680, 1050)]
+    public void The_added_sizes_get_widescreen_with_the_interface_at_its_original_size(int width, int height)
+    {
+        var game = FakeGame.Create();
+        game.Display.Connect(new Relight.Core.Ports.DisplayMode(width, height, 32, 60));
+        var rig = game.Rig();
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Native, Interface: InterfaceChoice.Auto), "t");
+
+        Assert.Empty(plan.Refusals);
+        Assert.Contains(plan.Notes, n => n.StartsWith($"At {width}x{height} the interface keeps its original size", StringComparison.Ordinal));
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal($"enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth={width}\r\nheight={height}\r\n", game.Files.File.ReadAllText(game.InGame("relight/relight.cfg")));
     }
 }

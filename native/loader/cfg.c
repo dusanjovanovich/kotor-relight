@@ -57,12 +57,20 @@ u32 rl_scale_for(u32 width, u32 height)
     if (!rl_size_allowed(width, height)) {
         return 0;
     }
-    return width == 3840 ? 4 : 2;
+    /* A whole number only where the game's 640x480 menus fit it: x2 at the 1920-wide sizes, x4 at
+     * 3840x2160. The other sizes keep the interface at its original size (M5f). */
+    if (width == 3840) {
+        return 4;
+    }
+    return width == 1920 ? 2 : 0;
 }
 
 int rl_size_allowed(u32 width, u32 height)
 {
-    return (width == 1920 && height == 1080) || (width == 1920 && height == 1200) || (width == 3840 && height == 2160);
+    return (width == 1600 && height == 900) || (width == 1680 && height == 1050)
+        || (width == 1920 && height == 1080) || (width == 1920 && height == 1200)
+        || (width == 2560 && height == 1440) || (width == 2560 && height == 1600)
+        || (width == 3840 && height == 2160);
 }
 
 void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)

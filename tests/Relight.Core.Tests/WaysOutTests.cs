@@ -499,13 +499,13 @@ public class WaysOutTests
     public void A_screen_size_relight_does_not_set_gets_advice_that_can_be_followed()
     {
         var game = FakeGame.Create();
-        game.Display.Connect(new Relight.Core.Ports.DisplayMode(2560, 1440, 32, 60), new Relight.Core.Ports.DisplayMode(1920, 1080, 32, 60), new Relight.Core.Ports.DisplayMode(640, 480, 32, 60));
+        game.Display.Connect(new Relight.Core.Ports.DisplayMode(2560, 1080, 32, 60), new Relight.Core.Ports.DisplayMode(1920, 1080, 32, 60), new Relight.Core.Ports.DisplayMode(640, 480, 32, 60));
         var rig = game.Rig();
 
         var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Native), "t");
 
         var refusal = Assert.Single(plan.Refusals);
-        Assert.Contains("2560x1440 is not a size Relight sets", refusal, StringComparison.Ordinal);
+        Assert.Contains("2560x1080 is not a size Relight sets", refusal, StringComparison.Ordinal);
         Assert.Contains("relight install --resolution 1920x1080", refusal, StringComparison.Ordinal);
         var followed = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Exact, Size: new ScreenSize(1920, 1080)), "t");
         Assert.Empty(followed.Refusals);

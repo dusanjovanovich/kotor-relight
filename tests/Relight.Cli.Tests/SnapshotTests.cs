@@ -151,7 +151,7 @@ public class SnapshotTests
     public Task Install_widescreen_dry_run() => Check("install.wide.dry-run", null, ["install", "--resolution", "native", "--dry-run"]);
 
     [Fact]
-    public Task Install_widescreen_refused_for_a_size_off_the_list() => Check("install.wide.refused", null, ["install", "--resolution", "2560x1440", "--yes"]);
+    public Task Install_widescreen_refused_for_a_size_off_the_list() => Check("install.wide.refused", null, ["install", "--resolution", "2560x1080", "--yes"]);
 
     [Fact]
     public Task Install_switching_widescreen_off() => CheckAfter("install.wide.off", WideInstalledAndPlayed, ["install", "--resolution", "off", "--yes"]);

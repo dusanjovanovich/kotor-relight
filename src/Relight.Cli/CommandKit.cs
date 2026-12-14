@@ -54,7 +54,7 @@ internal sealed class CommandKit
 
     public Option<bool> Verbose { get; } = new Option<bool>("--verbose", "-v") { Description = "The same as --verbosity detailed." };
 
-    public Option<string?> Resolution { get; } = new Option<string?>("--resolution") { Description = "Widescreen: one of 1920x1080, 1920x1200, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.", HelpName = "size" };
+    public Option<string?> Resolution { get; } = new Option<string?>("--resolution") { Description = "Widescreen: one of 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.", HelpName = "size" };
 
     /// <summary>
     /// Lets an option take only these words, in any case (M5e A5: every option's choices are read alike). A word that

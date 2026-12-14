@@ -117,7 +117,7 @@ public static class GameFiles
     public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null, bool scaleInterface = false, int saveFix = 0) =>
         $"enabled=1\r\nk1dc={(graphicsFix ? 1 : 0)}\r\nmemfix={(crashFixes ? 1 : 0)}\r\n"
         + (wide is null ? string.Empty : $"width={wide.Width}\r\nheight={wide.Height}\r\n")
-        + (wide is null || !scaleInterface ? string.Empty : $"ui={wide.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n")
+        + (wide is null || !scaleInterface || wide.InterfaceScale == 0 ? string.Empty : $"ui={wide.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n")
         + (saveFix is 1 or 2 ? $"savefix={saveFix}\r\n" : string.Empty);
 }
 
@@ -125,19 +125,20 @@ public static class GameFiles
 public sealed record ScreenSize(int Width, int Height)
 {
     /// <summary>
-    /// The widescreen sizes Relight will set. The list is short until the interface is rescaled
-    /// (a later version): the game's own HUD is known to fit these. The loader has the same list.
+    /// The widescreen sizes Relight will set; the loader has the same list (native/loader/cfg.c). The common 16:9
+    /// and 16:10 sizes from 1600x900 to 3840x2160 (M5f added 1600x900, 1680x1050, 2560x1440 and 2560x1600).
     /// </summary>
-    public static readonly IReadOnlyList<ScreenSize> Allowed = [new(1920, 1080), new(1920, 1200), new(3840, 2160)];
+    public static readonly IReadOnlyList<ScreenSize> Allowed = [new(1600, 900), new(1680, 1050), new(1920, 1080), new(1920, 1200), new(2560, 1440), new(2560, 1600), new(3840, 2160)];
 
     /// <summary>True when this size is on the list.</summary>
     public bool IsAllowed => Allowed.Contains(this);
 
     /// <summary>
     /// The whole number the interface is enlarged by at this size: 2 for the 1920-wide sizes, 4 for
-    /// 3840x2160. The game's menus are made for 640x480, so they become 1280x960 or 2560x1920.
+    /// 3840x2160. The game's menus are made for 640x480, so they become 1280x960 or 2560x1920. 0 for the
+    /// other sizes: no whole number fits there, and the interface keeps its original size.
     /// </summary>
-    public int InterfaceScale => Width == 3840 ? 4 : 2;
+    public int InterfaceScale => Width switch { 3840 => 4, 1920 => 2, _ => 0 };
 
     /// <summary>Reads "1920x1200". Null for anything else.</summary>
     public static ScreenSize? Parse(string? text)

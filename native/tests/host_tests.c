@@ -168,14 +168,32 @@ static void test_wide(void)
         CHECK("only bytes of the two numbers change", differ <= 4 && patches[0].bytes[0] == 0x3D && patches[0].bytes[5] == 0x75);
     }
 
+    /* The sizes M5f added build too, with their own two numbers (2560x1440: 0x0A00, 0x05A0). */
+    {
+        static const u32 added[4][2] = { { 1600, 900 }, { 1680, 1050 }, { 2560, 1440 }, { 2560, 1600 } };
+        static const u8 w2560x1440[15] = { 0x3D, 0x00, 0x0A, 0x00, 0x00, 0x75, 0x12, 0x81, 0x7C, 0x24, 0x08, 0xA0, 0x05, 0x00, 0x00 };
+        u32 k;
+        for (k = 0; k < 4; k++) {
+            v.width = added[k][0]; v.height = added[k][1];
+            CHECK("builds an added size", rl_build_group(&rl_wide, &v, 0, 0, 0, patches) == 0
+                && patches[0].bytes[1] == (u8)added[k][0] && patches[0].bytes[2] == (u8)(added[k][0] >> 8)
+                && patches[0].bytes[11] == (u8)added[k][1] && patches[0].bytes[12] == (u8)(added[k][1] >> 8));
+        }
+        v.width = 2560; v.height = 1440;
+        rl_build_group(&rl_wide, &v, 0, 0, 0, patches);
+        CHECK("golden bytes 2560x1440", memcmp(patches[0].bytes, w2560x1440, 15) == 0);
+    }
+
     /* A size that is not on the list is never written into the game. */
     v.width = 1366; v.height = 768;
     CHECK("a size off the list builds nothing", rl_build_group(&rl_wide, &v, 0, 0, 0, patches) == RL_BUILD_FAILED);
     v.width = 1920; v.height = 0;
     CHECK("half a size builds nothing", rl_build_group(&rl_wide, &v, 0, 0, 0, patches) == RL_BUILD_FAILED);
     CHECK("no values builds nothing", rl_build_group(&rl_wide, 0, 0, 0, 0, patches) == RL_BUILD_FAILED);
-    CHECK("the list is exactly three sizes", rl_size_allowed(1920, 1080) && rl_size_allowed(1920, 1200) && rl_size_allowed(3840, 2160)
-        && !rl_size_allowed(800, 600) && !rl_size_allowed(2560, 1440) && !rl_size_allowed(1080, 1920) && !rl_size_allowed(0, 0));
+    CHECK("the list is exactly seven sizes", rl_size_allowed(1600, 900) && rl_size_allowed(1680, 1050) && rl_size_allowed(1920, 1080)
+        && rl_size_allowed(1920, 1200) && rl_size_allowed(2560, 1440) && rl_size_allowed(2560, 1600) && rl_size_allowed(3840, 2160)
+        && !rl_size_allowed(800, 600) && !rl_size_allowed(2560, 1080) && !rl_size_allowed(1366, 768) && !rl_size_allowed(1440, 2560)
+        && !rl_size_allowed(1080, 1920) && !rl_size_allowed(0, 0));
 }
 
 static void test_cfg_numbers(void)
@@ -497,6 +515,8 @@ static void test_cfg_ui(void)
     c = parse("width=1920\nheight=1080\nui=2x\nuifonts=1\n");
     CHECK("cfg digits only for ui", c.ui == 0 && !c.uifonts);
     CHECK("scale for size", rl_scale_for(1920, 1080) == 2 && rl_scale_for(1920, 1200) == 2 && rl_scale_for(3840, 2160) == 4 && rl_scale_for(800, 600) == 0);
+    CHECK("the new sizes keep the original interface", rl_scale_for(1600, 900) == 0 && rl_scale_for(1680, 1050) == 0
+        && rl_scale_for(2560, 1440) == 0 && rl_scale_for(2560, 1600) == 0);
 }
 
 static void test_call_sites(void)

@@ -9,7 +9,7 @@ Options:
   --crash-fixes <on|off>               The crash guards: 'on' or 'off'. Not given: keep what is set up (on for a first install).
   --without-graphics-fix               The same as --graphics-fix off.
   --without-crash-fixes                The same as --crash-fixes off.
-  --resolution <size>                  Widescreen: one of 1920x1080, 1920x1200, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.
+  --resolution <size>                  Widescreen: one of 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600, 3840x2160; 'native' (the screen's size now, if it is one of those); or 'off'. Not given: keep what is set up.
   --ui-scale <auto|off>                EXPERIMENTAL. Menus and text: 'auto' enlarges the game's full-screen menus by the whole number that goes with the widescreen size (so it needs widescreen: --resolution now, or set up before); the HUD, popups and dialogue keep their size and look mismatched next to them. 'off' keeps the original size. Not given: keep what is set up.
   --save-fix <observe|on|off>          EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.
   --json                               Print the result as JSON (for scripts; see docs/json.md).
