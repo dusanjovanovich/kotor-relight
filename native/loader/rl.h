@@ -176,6 +176,23 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
 void rl_build_call_thunk(u8 *buf);
 
 int rl_equal(const u8 *a, const u8 *b, u32 len);
+
+/* Page protection, as VirtualQuery and VirtualProtect give it (M5f, crash 1 of the rc.5 PC test).
+ * Steam unwraps the game's code with the code pages writable and NOT executable (PAGE_READWRITE),
+ * and makes them PAGE_EXECUTE_READ when it has finished. A page is ready for a patch only when it
+ * is executable again: patching earlier, and putting the page back as read-only, made Steam's next
+ * write fault. */
+#define RL_PAGE_READONLY 0x02
+#define RL_PAGE_READWRITE 0x04
+#define RL_PAGE_WRITECOPY 0x08
+#define RL_PAGE_EXECUTE 0x10
+#define RL_PAGE_EXECUTE_READ 0x20
+#define RL_PAGE_EXECUTE_READWRITE 0x40
+#define RL_PAGE_EXECUTE_WRITECOPY 0x80
+#define RL_PAGE_NOACCESS 0x01
+#define RL_PAGE_GUARD 0x100
+int rl_code_settled(u32 protect);   /* 1: an executable, accessible page (Steam has finished) */
+u32 rl_protect_after(u32 old);      /* the protection to put back after a patch was written */
 void rl_copy(u8 *to, const u8 *from, u32 len);
 
 #endif

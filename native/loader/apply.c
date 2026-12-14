@@ -30,6 +30,40 @@ static int site_is_stock(const struct rl_site *site)
     return readable(site->va, site->orig_len) && rl_equal((const u8 *)site->va, site->orig, site->orig_len);
 }
 
+/* Is every page that len bytes at va span executable, i.e. has Steam finished unwrapping it?
+ * (rl_code_settled; M5f crash 1.) Leaves the thread's "last error" as it found it. */
+static int code_settled(u32 va, u32 len)
+{
+    struct rl_memory_info info;
+    DWORD error = GetLastError();
+    u32 at = va, end = va + len;
+    int ok = len != 0 && end > va;
+    while (ok && at < end) {
+        ok = VirtualQuery((const void *)at, &info, sizeof info) != 0 && info.state == MEM_COMMIT
+            && rl_code_settled(info.protect);
+        at = (at & ~0xFFFu) + 0x1000;
+    }
+    SetLastError(error);
+    return ok;
+}
+
+/* Ready for a patch: every site holds the expected code AND sits on a page Steam has finished
+ * with. The expected code alone is not enough: Steam's last pass still writes over pages that
+ * already hold it (the rc.5 dumps). */
+int group_is_ready(const struct rl_group *group)
+{
+    u32 i;
+    if (!group_is_stock(group)) {
+        return 0;
+    }
+    for (i = 0; i < group->count; i++) {
+        if (!code_settled(group->sites[i].va, group->sites[i].orig_len)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int group_is_stock(const struct rl_group *group)
 {
     u32 i;
@@ -41,18 +75,30 @@ int group_is_stock(const struct rl_group *group)
     return 1;
 }
 
-/* Writes len bytes over game code and checks they arrived. */
+/* Writes len bytes over game code and checks they arrived. Never on a page Steam is still
+ * unwrapping (not executable yet): that write would be undone or, worse, the page put back
+ * read-only under Steam's feet (M5f crash 1). Page by page, because VirtualProtect reports only
+ * the first page's old protection (H-N4). */
 static int write_code(u32 va, const u8 *bytes, u32 len)
 {
-    DWORD old, ignored;
-    if (!VirtualProtect((void *)va, len, PAGE_EXECUTE_READWRITE, &old)) {
+    u32 at = va, end = va + len;
+    if (!code_settled(va, len)) {
         return 0;
     }
-    rl_copy((u8 *)va, bytes, len);
-    /* Put the page's protection back. Game code must stay executable whatever we were told it
-     * was before, so anything else, or a failed restore, becomes "read and execute". */
-    if ((old != PAGE_EXECUTE_READ && old != PAGE_EXECUTE_READWRITE) || !VirtualProtect((void *)va, len, old, &ignored)) {
-        VirtualProtect((void *)va, len, PAGE_EXECUTE_READ, &ignored);
+    while (at < end) {
+        u32 next = (at & ~0xFFFu) + 0x1000;
+        u32 chunk = (next < end ? next : end) - at;
+        DWORD old, ignored;
+        if (!VirtualProtect((void *)at, chunk, PAGE_EXECUTE_READWRITE, &old)) {
+            return 0;
+        }
+        rl_copy((u8 *)at, bytes + (at - va), chunk);
+        /* Put the page's protection back (rl_protect_after); a failed restore becomes "read and
+         * execute", because game code must stay executable. */
+        if (!VirtualProtect((void *)at, chunk, rl_protect_after(old), &ignored)) {
+            VirtualProtect((void *)at, chunk, PAGE_EXECUTE_READ, &ignored);
+        }
+        at += chunk;
     }
     FlushInstructionCache(GetCurrentProcess(), (const void *)va, len);
     return rl_equal((const u8 *)va, bytes, len);
@@ -120,6 +166,14 @@ int apply_group(const struct rl_group *group, const struct rl_values *values)
         log_text(group->name);
         log_text(" not applied: these places do not hold the expected code:\r\n");
         log_bad_sites(group);
+        return 0;
+    }
+    if (!group_is_ready(group)) {
+        if (page != 0) {
+            VirtualFree(page, 0, MEM_RELEASE);
+        }
+        log_text(group->name);
+        log_text(" not applied: Steam is still unwrapping the game's code\r\n");
         return 0;
     }
     for (i = 0; i < group->count; i++) {

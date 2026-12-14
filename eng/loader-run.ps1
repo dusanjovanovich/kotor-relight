@@ -60,6 +60,8 @@ Scenario 'fix file changed by one byte: not loaded, guards still in' 'patched' {
 Scenario 'fix file missing: not loaded, guards still in' 'patched' { Remove-Item $asi } @('file missing', 'memfix applied 4/4') $false
 Scenario 'guards off: fix loaded, game code untouched' 'vanilla' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=0`r`n" -NoNewline } @('k1dc loaded', 'memfix off') $true
 Scenario 'one site is one byte off: none of the four guards go in' 'corrupt' { } @('memfix not applied', '0x004A8380') $true
+# M5f crash 1: Steam's last pass still writes over code that already looks right; the guards wait for the gate.
+Scenario 'crash guards without widescreen wait for Steam to finish unwrapping' 'patched steamrw' { } @('gate reached', 'memfix applied 4/4', 'gate released') $true
 # Widescreen and the start gate.
 $wideCfg = "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1920`r`nheight=1200`r`n"
 Scenario 'widescreen on: gate reached, size check changed, guards in' 'patched wide' { Set-Content $cfg $wideCfg -NoNewline } @('gate reached', 'memfix applied 4/4', 'wide applied 1920x1200', 'gate released') $true

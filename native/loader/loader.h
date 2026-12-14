@@ -97,6 +97,7 @@ void release_gate(void);
 int accessible(u32 va, u32 len, int to_write);
 int readable(u32 va, u32 len);
 int group_is_stock(const struct rl_group *group);
+int group_is_ready(const struct rl_group *group);
 void log_bad_sites(const struct rl_group *group);
 int apply_group(const struct rl_group *group, const struct rl_values *values);
 

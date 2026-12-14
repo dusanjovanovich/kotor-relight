@@ -1507,6 +1507,30 @@ static void test_cfg_digest(const char *folder)
     }
 }
 
+/* M5f crash 1: Steam unwraps the code with pages PAGE_READWRITE (not executable); a patch waits
+ * until they are executable, and a page goes back to what it was (a writable one stays writable). */
+static void test_page_protection(void)
+{
+    CHECK("page protection", rl_code_settled(RL_PAGE_EXECUTE_READ));
+    CHECK("page protection", rl_code_settled(RL_PAGE_EXECUTE_READWRITE));
+    CHECK("page protection", rl_code_settled(RL_PAGE_EXECUTE_WRITECOPY));
+    CHECK("page protection", rl_code_settled(RL_PAGE_EXECUTE));
+    CHECK("page protection", !rl_code_settled(RL_PAGE_READWRITE));          /* what the rc.5 dumps show mid-unwrap */
+    CHECK("page protection", !rl_code_settled(RL_PAGE_WRITECOPY));
+    CHECK("page protection", !rl_code_settled(RL_PAGE_READONLY));
+    CHECK("page protection", !rl_code_settled(RL_PAGE_NOACCESS));
+    CHECK("page protection", !rl_code_settled(RL_PAGE_EXECUTE_READ | RL_PAGE_GUARD));
+    CHECK("page protection", !rl_code_settled(0));
+    CHECK("page protection", rl_protect_after(RL_PAGE_EXECUTE_READ) == RL_PAGE_EXECUTE_READ);
+    CHECK("page protection", rl_protect_after(RL_PAGE_EXECUTE_READWRITE) == RL_PAGE_EXECUTE_READWRITE);
+    CHECK("page protection", rl_protect_after(RL_PAGE_EXECUTE_WRITECOPY) == RL_PAGE_EXECUTE_WRITECOPY);
+    CHECK("page protection", rl_protect_after(RL_PAGE_READWRITE) == RL_PAGE_READWRITE);    /* H-N4: stays writable */
+    CHECK("page protection", rl_protect_after(RL_PAGE_WRITECOPY) == RL_PAGE_WRITECOPY);
+    CHECK("page protection", rl_protect_after(RL_PAGE_READONLY) == RL_PAGE_EXECUTE_READ);
+    CHECK("page protection", rl_protect_after(RL_PAGE_NOACCESS) == RL_PAGE_EXECUTE_READ);
+    CHECK("page protection", rl_protect_after(RL_PAGE_EXECUTE_READ | RL_PAGE_GUARD) == RL_PAGE_EXECUTE_READ);
+}
+
 int main(int argc, char **argv)
 {
     test_sha256();
@@ -1514,6 +1538,7 @@ int main(int argc, char **argv)
     test_cfg_numbers();
     test_ini_size();
     test_stubs();
+    test_page_protection();
     test_wide();
     test_imports();
     test_guard();

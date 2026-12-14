@@ -4,8 +4,9 @@
  *   game's own library, kept as relight_bink.dll
  *
  *   DllEntry      reads relight\relight.cfg and the previous log (two small files): the CRASH
- *                 GUARD decides whether this start does anything. Then, only if widescreen is
- *                 on, it sets the START GATE; starts one thread and returns.
+ *                 GUARD decides whether this start does anything. Then, if anything is to be
+ *                 patched in the game's code, it sets the START GATE; starts one thread and
+ *                 returns.
  *
  *   the thread    1. crash guard said no?                                         yes -> stop
  *                 2. is this the Steam game we know?                              no  -> stop
@@ -16,7 +17,8 @@
  *                 6. after half a minute, note that the game is still running
  *
  * THE START GATE. Widescreen must be in place before the game reads its settings, and the game
- * reads them almost as soon as its code is unwrapped. So DllEntry points a few of the game's
+ * reads them almost as soon as its code is unwrapped. Every patch must also wait until Steam has
+ * finished unwrapping: Steam's last pass writes over pages that already look right (M5f). So DllEntry points a few of the game's
  * kernel32 import slots at small wrappers here. The first time the game's own code calls one,
  * the wrapper puts the slots back and holds that thread (the only one the game has then) until
  * this DLL's thread has finished step 5. Nothing is paused from outside; the game simply waits
@@ -322,7 +324,7 @@ static DWORD WINAPI loader_thread(void *unused)
                 early = GATE_MOVE(GATE_REACHED, GATE_PATCHING);
                 break;
             }
-            if (group_is_stock(&rl_memfix)) {
+            if (group_is_ready(&rl_memfix)) {
                 if (gate_state != GATE_SET) {
                     break;
                 }
@@ -357,6 +359,10 @@ static DWORD WINAPI loader_thread(void *unused)
             log_number(waited);
             log_text(" ms these places did not hold the expected code:\r\n");
             log_bad_sites(&rl_memfix);
+        } else if (!group_is_ready(&rl_memfix)) {
+            log_text("memfix not applied: after ");
+            log_number(waited);
+            log_text(" ms Steam was still unwrapping the game's code\r\n");
         } else if (apply_group(&rl_memfix, 0)) {
             log_text("memfix applied ");
             log_number(rl_memfix.count);
@@ -459,9 +465,12 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
          * the gate included. (Read here, before path_buffer is used for anything else.) */
         log_path = path_to(L"relight\\relight.log");
         guard_skip = log_path != 0 && crash_guard(log_path, &guard_strikes);
-        /* The gate is only set when widescreen is switched on and the crash guard allows this
-         * start. Without it this DLL behaves exactly as it did before the gate existed. */
-        if (config_found == CONFIG_READ && config.enabled && config.width != 0 && !guard_skip) {
+        /* The gate is set whenever this start will patch the game's code (widescreen, the crash
+         * guards or the save fix) and the crash guard allows it. Patching only when the places
+         * "look right" was too early on the real game: Steam was still writing the code (M5f,
+         * crash 1 of the rc.5 PC test). The graphics fix alone needs no gate; it waits itself. */
+        if (config_found == CONFIG_READ && config.enabled && !guard_skip
+            && (config.width != 0 || config.memfix || config.savefix != 0)) {
             set_gate();
         }
         thread = CreateThread(0, 0, loader_thread, 0, 0, 0);

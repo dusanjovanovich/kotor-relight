@@ -206,6 +206,30 @@ static const struct rl_site savefix_sites[] = {
 };
 const struct rl_group rl_savefix = { "savefix", savefix_sites, 1 };
 
+int rl_code_settled(u32 protect)
+{
+    u32 kind = protect & 0xFF;
+    if ((protect & (RL_PAGE_GUARD | RL_PAGE_NOACCESS)) != 0) {
+        return 0;
+    }
+    return kind == RL_PAGE_EXECUTE || kind == RL_PAGE_EXECUTE_READ || kind == RL_PAGE_EXECUTE_READWRITE
+        || kind == RL_PAGE_EXECUTE_WRITECOPY;
+}
+
+/* What a page goes back to after a patch: what it was, if that is a protection the page can be
+ * given back (executable, or writable: a writable page stays writable, finding H-N4); anything
+ * else (read-only, no access, a value we do not know) becomes "read and execute", because game
+ * code must stay executable. */
+u32 rl_protect_after(u32 old)
+{
+    u32 kind = old & 0xFF;
+    if (kind == RL_PAGE_EXECUTE_READ || kind == RL_PAGE_EXECUTE_READWRITE || kind == RL_PAGE_EXECUTE_WRITECOPY
+        || kind == RL_PAGE_READWRITE || kind == RL_PAGE_WRITECOPY) {
+        return kind;
+    }
+    return RL_PAGE_EXECUTE_READ;
+}
+
 int rl_equal(const u8 *a, const u8 *b, u32 len)
 {
     u32 i;

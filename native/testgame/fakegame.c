@@ -30,6 +30,11 @@
  *         badwrap   the line-breaker's place is one byte off: no guard, so no enlarged text
  *         badsave   the save fix's place is one byte off: the save fix stays out
  *         fewcallers  the pretend free() has only 49 callers: the save fix refuses to go in
+ *         steamrw   plays Steam's unwrapper as the rc.5 dumps show it: the code pages are
+ *                   writable and not executable while it works, its last pass writes over
+ *                   pages that already hold the original code, then they become executable.
+ *                   A loader that patches during that pass makes the page read-only and this
+ *                   pass faults (M5f, crash 1); with the gate the guards go in afterwards.
  * Exit code: number of failed expectations. */
 #include "../loader/win.h"
 #include "../loader/rl.h"
@@ -133,6 +138,33 @@ static int has(const char *text, const char *word)
     return 0;
 }
 
+/* The three pages the crash guards patch, as Steam's unwrapper sets them while it works
+ * (PAGE_READWRITE) and afterwards (the arena's own protection, executable). */
+static void steam_pages(DWORD protect)
+{
+    static const u32 pages[] = { 0x0041F000, 0x0046B000, 0x004A8000 };
+    DWORD old;
+    int i;
+    for (i = 0; i < 3; i++) {
+        VirtualProtect((void *)pages[i], 4096, protect, &old);
+    }
+}
+
+/* Steam's last pass, played by us: it writes every byte of the three pages again, unchanged,
+ * with plain stores, as the unwrapper's copy loop does. It faults on a page made read-only. */
+static void steam_last_pass(void)
+{
+    static const u32 pages[] = { 0x0041F000, 0x0046B000, 0x004A8000 };
+    int i;
+    u32 n;
+    for (i = 0; i < 3; i++) {
+        volatile u8 *page = (volatile u8 *)pages[i];
+        for (n = 0; n < 4096; n++) {
+            page[n] = page[n];
+        }
+    }
+}
+
 /* "Steam unwraps the game": the original bytes appear at the four sites, each inside a small
  * callable function. */
 static void unwrap(const char *line)
@@ -149,6 +181,9 @@ static void unwrap(const char *line)
     static const u8 ret[] = { 0xC3 };
     int i;
 
+    if (has(line, "steamrw")) {
+        steam_pages(PAGE_READWRITE);
+    }
     put(0x0041FEB0, f1_head, sizeof f1_head);
     put(0x0046BE5F, f2_head, sizeof f2_head);
     put(0x0046BE6E, f2_tail, sizeof f2_tail);
@@ -272,6 +307,11 @@ static void unwrap(const char *line)
     if (corrupt) {
         u8 wrong = (u8)(rl_memfix.sites[3].orig[1] ^ 0x01);
         put(rl_memfix.sites[3].va + 1, &wrong, 1);
+    }
+    if (has(line, "steamrw")) {
+        Sleep(600);                         /* the original code is visible, the pages still writable */
+        steam_last_pass();                  /* faults if a loader made a page read-only meanwhile */
+        steam_pages(PAGE_EXECUTE_READWRITE);
     }
     FlushInstructionCache(GetCurrentProcess(), (const void *)arena, ARENA_SIZE);
 }
