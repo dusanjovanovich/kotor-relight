@@ -456,15 +456,14 @@ of the same evidence in the normal loader. `eng/native.ps1` builds it apart and 
 shipped loader does not contain it. Since 1.0.0 that build is not part of a release: it is kept
 and compiled, dormant.
 
-`eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result,
-compares its SHA-256 with `native/LOADER.lock` and copies it to `artifacts/payload/` (which it
-empties first, so an older loader is never picked up). The lock names the LLVM version, 23.1.7.
-The same fingerprint from another LLVM version is not expected: such a build is reported as a
-developer build, and fails where `RELIGHT_REQUIRE_NATIVE=1` is set. A different fingerprint
-from the locked version fails until `pwsh eng/native.ps1 -UpdateLock` records it on purpose.
-`eng/loader-run.ps1` runs the loader in the stand-in game, on Windows only.
-`native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
-opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails
-when a C file in `native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game and in the self-test kit's
-stand-in game on one PC; neither the CI jobs (the Microsoft build among them) nor `eng/loader-run.ps1` have run
-anywhere yet.
+`eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result, compares its
+SHA-256 with `native/LOADER.lock` and copies it to `artifacts/payload/` (which it empties first, so an older
+loader is never picked up). The lock names the LLVM version, 23.1.7. The same fingerprint from another LLVM
+version is not expected: such a build is reported as a developer build, and fails where
+`RELIGHT_REQUIRE_NATIVE=1` is set. A different fingerprint from the locked version fails until
+`pwsh eng/native.ps1 -UpdateLock` records it on purpose. `eng/loader-run.ps1` runs the loader in the stand-in
+game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
+opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
+`native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game and
+in the self-test kit's stand-in game on one PC; neither the CI jobs (the Microsoft build among them) nor
+`eng/loader-run.ps1` have run anywhere yet.

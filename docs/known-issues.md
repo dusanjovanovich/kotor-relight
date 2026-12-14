@@ -522,8 +522,9 @@ text everywhere, but enlarged only the full-screen 640x480 menus. Seen on the re
 labels. The doubled text no longer fitted its box, and the game draws no text that does not fit.
 
 Since 1.0.0-rc.9 `--ui-scale auto` is refused with a message, and a `ui=` line in `relight\relight.cfg` is
-ignored. In 1.0.0 the option is no longer listed in `relight install --help`. The scaler's code stays in Relight, switched off, for a later version that lays out each screen
-properly ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). On a 4K screen, use 1920x1080
+ignored. In 1.0.0 the option is no longer listed in `relight install --help`. The scaler's code stays in
+Relight, switched off, for a later version that lays out each screen properly
+([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). On a 4K screen, use 1920x1080
 ([above](#the-interface-is-small-at-3840x2160)).
 
 ### Two monitors and black screens

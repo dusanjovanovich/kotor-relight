@@ -592,9 +592,9 @@ read-through of KotOR Patch Manager's runtime, 2026-12-12):
 
 ## For releases
 
-Unpacked, uncompressed, untrimmed single exe; version resource, icon and manifest; a loader
-whose fingerprint is locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of
-everything inside; a software bill of materials; and, from the first release after the repository
-is public, build provenance (1.0.0 was built while it was private and has checksums only). Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft Defender scan
-by the owner before publishing; an upload to VirusTotal is the owner's decision.
-See [releasing.md](releasing.md).
+Unpacked, uncompressed, untrimmed single exe; version resource, icon and manifest; a loader whose fingerprint is
+locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of everything inside; a software bill of
+materials; and, from the first release after the repository is public, build provenance (1.0.0 was built while
+it was private and has checksums only). Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft
+Defender scan by the owner before publishing; an upload to VirusTotal is the owner's decision. See
+[releasing.md](releasing.md).
