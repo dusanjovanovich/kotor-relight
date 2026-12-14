@@ -68,6 +68,11 @@ their tags are never pushed.
 - `first-test.ps1` empties an earlier work folder without following a junction or symbolic link
   inside it (Windows PowerShell 5.1's `Remove-Item -Recurse` deleted what a junction points to);
   a link is removed as a link, and a work folder that is itself a link is refused.
+- The signing switch `RELIGHT_SIGN_COMMAND` is now a JSON array (the signing program, then its
+  arguments), started as a program with those arguments; it is never evaluated as PowerShell
+  (before, `eng/sign.ps1` ran it through `Invoke-Expression` inside the attested build). Nothing
+  is signed in version 1, so no release changes.
+- CI keeps the zips it packs as an artifact only for pushes to main, never for a pull request.
 
 ### Fixed
 
