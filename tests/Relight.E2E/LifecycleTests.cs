@@ -135,35 +135,77 @@ public sealed class LifecycleTests : IDisposable
         Assert.Equal(before, Tree());
     }
 
+    // M5c/DR-15: the kill points were the first file of the saves copy and "the swap of binkw32.dll", whose text
+    // matched the write of the BACKUP of binkw32.dll first, in Relight's data folder, so the swap itself was never the
+    // kill point. Now a real process dies at each kind of moment of install, uninstall and restore: the record being
+    // written, each kind of change in the game folder, the registry, the swap, the record's last write, and the
+    // clean-up of a purge. "game:" means the file in the game folder (not its backup); "last:" the last such write;
+    // "end:" a line that ends with the text.
     [Theory]
-    [InlineData("copy ", "the first file of the saves copy, before the record or the game folder")]
-    [InlineData("binkw32.dll.relight-new -> ", "the swap of binkw32.dll, the last change in the game folder")]
-    public async Task A_process_killed_at_a_write_is_finished_by_running_it_again(string at, string moment)
+    [InlineData("install", "copy ", "the first file of the saves copy, before the record or the game folder")]
+    [InlineData("install", "journal.json.relight-new -> ", "the record's first write, before anything in the game folder")]
+    [InlineData("install", "relight.cfg.relight-new -> ", "a file of Relight's own in the game folder")]
+    [InlineData("install", "game:relight_bink.dll.relight-new -> ", "the game's own library being kept under its other name")]
+    [InlineData("install", "game:swkotor.ini.relight-new -> ", "the first setting written to the game's settings file")]
+    [InlineData("install", "registry write ", "the compatibility flag")]
+    [InlineData("install", "game:binkw32.dll.relight-new -> ", "the swap of binkw32.dll, the last change in the game folder")]
+    [InlineData("install", "last:journal.json.relight-new -> ", "the record's last write, with everything in place")]
+    [InlineData("uninstall", "journal.json.relight-new -> ", "the record's write that says a removal began")]
+    [InlineData("uninstall", "game:binkw32.dll.relight-new -> ", "the game's own library going back, the first change")]
+    [InlineData("uninstall", "registry delete ", "the compatibility flag going")]
+    [InlineData("uninstall", "game:swkotor.ini.relight-new -> ", "the settings file going back")]
+    [InlineData("uninstall", "end:game:relight_bink.dll", "the kept library being deleted")]
+    [InlineData("uninstall", "last:end:journal.json", "the record being deleted, with the game folder clean")]
+    [InlineData("restore", "game:binkw32.dll.relight-new -> ", "the game's own library going back, the first change")]
+    [InlineData("restore", "game:swkotor.ini.relight-new -> ", "the settings file being restored whole")]
+    [InlineData("restore", "delete folder ", "the first folder a purge removes")]
+    [InlineData("restore", "last:delete folder ", "the last thing a purge removes: Relight's data folder")]
+    public async Task A_process_killed_at_a_write_is_finished_by_running_it_again(string command, string at, string moment)
     {
+        string[] install = ["install", "--yes", "--resolution", "1920x1200"];
+        string[] wayBack = ["restore", "--purge", "--delete-saves-backup", "--yes"];
+        var act = command switch { "install" => install, "uninstall" => ["uninstall", "--yes"], _ => wayBack };
         Arrange(prepare: AddSaves);
         var before = Tree();
 
-        // Number the writes of a clean install, then put the PC back as it was.
+        // Number the writes of a clean run of the command, then put the PC back as it was before that run.
+        async Task Ready()
+        {
+            Assert.Equal(0, (await Run(wayBack)).Exit);
+            Assert.Equal(before, Tree());
+            if (command != "install")
+            {
+                Assert.Equal(0, (await Run(install)).Exit);
+            }
+        }
+
+        await Ready();
         var trace = Path.Combine(temp, "trace.txt");
-        Assert.Equal(0, (await Run(["install", "--yes"], new() { ["RELIGHT_E2E_TRACE"] = trace })).Exit);
-        Assert.Equal(0, (await Run("restore", "--purge", "--delete-saves-backup", "--yes")).Exit);
-        Assert.Equal(before, Tree());
-        var operation = (await File.ReadAllLinesAsync(trace, TestContext.Current.CancellationToken)).First(l => l.Contains(at, StringComparison.Ordinal));
+        Assert.Equal(0, (await Run(act, new() { ["RELIGHT_E2E_TRACE"] = trace })).Exit);
+        var operations = await File.ReadAllLinesAsync(trace, TestContext.Current.CancellationToken);
+        await Ready();
+
+        var last = at.StartsWith("last:", StringComparison.Ordinal);
+        var marker = last ? at[5..] : at;
+        var atEnd = marker.StartsWith("end:", StringComparison.Ordinal);
+        marker = (atEnd ? marker[4..] : marker).Replace("game:", "swkotor" + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        bool Matches(string line) => atEnd ? line.EndsWith(marker, StringComparison.Ordinal) : line.Contains(marker, StringComparison.Ordinal);
+        var operation = last ? operations.Last(Matches) : operations.First(Matches);
         var kill = operation[..operation.IndexOf(' ', StringComparison.Ordinal)];
 
-        // The same install, killed just before that write: the process dies there and then.
-        var killed = await Run(["install", "--yes"], new() { ["RELIGHT_E2E_FAIL_AT"] = kill });
+        // The same command, killed just before that write: the process dies there and then.
+        var killed = await Run(act, new() { ["RELIGHT_E2E_FAIL_AT"] = kill });
         Assert.NotEqual(0, killed.Exit);
         Assert.Contains($"relight-e2e: killed at {kill} {operation.Split(' ')[1]} ", killed.Error, StringComparison.Ordinal); // the paths hold the time
         var bink = await File.ReadAllBytesAsync(Path.Combine(game, "binkw32.dll"), TestContext.Current.CancellationToken);
         var kept = Path.Combine(game, "relight_bink.dll");
         var keptBytes = File.Exists(kept) ? await File.ReadAllBytesAsync(kept, TestContext.Current.CancellationToken) : [];
-        Assert.True(bink.AsSpan().SequenceEqual(FakeDll.Original()) || keptBytes.AsSpan().SequenceEqual(FakeDll.Original()), $"killed at {moment}: the game could not start");
+        Assert.True(bink.AsSpan().SequenceEqual(FakeDll.Original()) || keptBytes.AsSpan().SequenceEqual(FakeDll.Original()), $"{command} killed at {moment}: the game could not start");
 
         // A second run finishes it, and the way out still leads back to the start.
-        Assert.Equal(0, (await Run("install", "--yes")).Exit);
-        Assert.Equal("Installed", await Status());
-        Assert.Equal(0, (await Run("restore", "--purge", "--delete-saves-backup", "--yes")).Exit);
+        Assert.Equal(0, (await Run(act)).Exit);
+        Assert.Equal(command == "install" ? "Installed" : "NotInstalled", await Status());
+        Assert.Equal(0, (await Run(wayBack)).Exit);
         Assert.Equal(before, Tree());
     }
 
