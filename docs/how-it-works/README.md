@@ -11,7 +11,9 @@ reached the start gate, its crash guards went in, and the graphics fix loaded. B
 changes applied crashed, with widescreen and without. The crash dumps from that PC showed two causes: about
 1 s in, Relight's own bug (its crash guards went in while Steam was still unpacking the game's code, chapter
 3); 3-4 s in, Intel's OpenGL driver crashing while the graphics fix compiled its shader programs (chapter 6).
-Fixes for both are in 1.0.0-rc.7, waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+Fixes for both are in 1.0.0-rc.7 (for the driver crash: the graphics fix off by default on Intel Arc). The
+driver's fault was then found: it reads each program past its end. 1.0.0-rc.8 works around it, for when the
+fix is switched on there. All of it is waiting for the PC test ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 The exe's headers and the game's interface files were read on that PC too (chapters 2, 7, 10). The interface
 scaler and the save fix have not been tried in the game yet.
 
@@ -59,13 +61,14 @@ in [CHANGELOG.md](../../CHANGELOG.md)). Nothing has been published yet.
 |---------|---------------|---------------------|
 | before 0.1.0 | Read-only `relight status` / `relight doctor` / `relight about` | done |
 | 0.1.0 | Safe install and uninstall, our own loader, the Intel graphics fix, four crash guards | loaded in the second PC test (crash guards 4/4, graphics fix 28/28); every start with changes applied crashed: the crash guards went in while Steam was still unpacking (fixed in rc.7, not yet tried) |
-| 0.2.0 | Widescreen for the engine: the size check, the start gate, the crash guard, `--resolution` | start gate reached in the second PC test; the widescreen starts crashed in Intel's OpenGL driver with the graphics fix on, and ran with it off (rc.7: the fix off by default on Intel Arc, not yet tried) |
+| 0.2.0 | Widescreen for the engine: the size check, the start gate, the crash guard, `--resolution` | start gate reached in the second PC test; the widescreen starts crashed in Intel's OpenGL driver with the graphics fix on, and ran with it off (rc.7: the fix off by default on Intel Arc; rc.8: a workaround for the driver's fault; not yet tried) |
 | 0.3.0 | The interface scaler for full-screen menus, `--ui-scale` (experimental). HUD, main menu, popups, dialogue and sharp fonts are not built | not yet tried in the game |
 | 1.0.0-rc.1 | `relight report`, `--purge`, the release files | built |
 | 1.0.0-rc.2 | A way out of every state, the experimental save fix (observe, then on), the line-breaker guard, `relight run`, Windows' crash record | the save fix not yet tried in the game |
 | 1.0.0-rc.3 to rc.5 | Fixes from a hardening review, a new start screen, and fixes for what the first PC test found | rc.5 is the version of the second PC test |
 | 1.0.0-rc.6 | Refusal of an elevated run, old compatibility modes taken off the exe, two more doctor checks, hardening | built |
 | 1.0.0-rc.7 (coming) | A crash guard and `verify` that see a crash the game's runtime turns into a normal close; fixes for the two crash causes of the second PC test; `--graphics-fix auto`; four more widescreen sizes | built; not yet tried in the game |
+| 1.0.0-rc.8 (coming) | Relight's workaround for Intel's OpenGL driver: the graphics fix's programs handed over with a zero byte at the end (the fix still off by default on Intel Arc, `--graphics-fix on` to try it); self-test 5 | not yet tried in the game |
 
 The HUD, sharp fonts, full-size movies and other sizes are not in version 1.
 

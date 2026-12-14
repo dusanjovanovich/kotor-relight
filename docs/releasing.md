@@ -259,6 +259,6 @@ not a public release: it is not attested, and it is built on macOS, not by the r
 - [ ] `pwsh eng/pack.ps1` once more, so the file names and the exe carry the tagged version.
 - [ ] `artifacts/release/` holds three zips and `SHA256SUMS.txt`; the loader's fingerprint
       printed by `eng/native.ps1` is the one in `native/LOADER.lock`; the tool zip holds
-      `first-test.ps1`; the self-test zip holds `run-all.cmd` and four `run-selftest*.cmd`.
+      `first-test.ps1`; the self-test zip holds `run-all.cmd` and five `run-selftest*.cmd`.
 - [ ] The owner copies the files to the PC and follows
       [testing.md](testing.md#first-run-on-a-real-pc), self-test first.

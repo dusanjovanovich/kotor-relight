@@ -7,7 +7,9 @@ disk. In the second test on a real Windows PC (version 1.0.0-rc.5) install, veri
 were proven on a copy of the Steam game, and the loader ran inside the game for the first time. But every
 start with Relight's changes applied crashed, with widescreen and without. The crash dumps showed two causes:
 Relight's crash guards written while Steam was still unpacking the code (chapter 3), and Intel's OpenGL driver
-crashing inside the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7, waiting for the PC test
+crashing inside the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7 (for the driver crash: the
+graphics fix off by default on Intel Arc); 1.0.0-rc.8 adds a workaround for the driver crash's cause, used
+when the fix is switched on there. All of it is waiting for the PC test
 ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The interface scaler and the save fix have **not yet been tried in the game**.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
@@ -26,7 +28,7 @@ chapter is that list.
 | `relight install --resolution <native\|WxH\|off>` | **yes** | the same, and switches widescreen on (at the screen's own size, or a given one) or off |
 | `relight install --ui-scale <auto\|off>` | **yes** | the same, and switches the experimental interface scaler on or off (it needs widescreen) |
 | `relight install --save-fix <observe\|on\|off>` | **yes** | the same, and sets the experimental save fix (`on` is refused on a first install and until an observe run over two saves saw nothing wrong without Windows' Fault Tolerant Heap, and takes a fresh copy of the saves first) |
-| `relight install --graphics-fix <auto\|on\|off>`, `--crash-fixes <on\|off>` | **yes** | the same, with that part switched on or off; `auto` is on, but off on Intel Arc graphics (what a first install does) |
+| `relight install --graphics-fix <auto\|on\|off>`, `--crash-fixes <on\|off>` | **yes** | the same, with that part switched on or off; `auto` is on, but off on Intel Arc graphics (what a first install does); `on` there runs the fix with Relight's workaround for Intel's driver (1.0.0-rc.8, not yet tried on a real PC) |
 | `relight uninstall` | **yes** | removes Relight and puts back what it changed |
 | `relight restore` | **yes** | uninstall, and also puts `swkotor.ini` back byte for byte as it was before install |
 | `relight uninstall --purge`, `relight restore --purge` | **yes** | the same, and also removes Relight's record and logs for the game; with `--delete-saves-backup` also the copies of the saves |

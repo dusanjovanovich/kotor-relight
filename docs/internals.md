@@ -98,7 +98,7 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game path |
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
 | `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `ui` must go with the size, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
-| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number and the save fix's counts |
+| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts and (version 7) the lines of the workaround for Intel's driver |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. Takes each old compatibility mode off the exe's per-user flags as its own `RegistryTokenRemoved` step (before the `HIGHDPIAWARE` step, which is worked out from the value without them); a record with such a step is written as format 2 (`Journal.SchemaFor`) |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
 | `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
@@ -180,7 +180,7 @@ Nineteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
 | `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
 | `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (they may not show, and the game can crash when one starts; the advice names the driver's GPU scaling or a custom 640x480 resolution) (skipped where the screen cannot be read) |
-| `graphics-card` | - | the graphics fix is on with Intel Arc graphics (an Intel adapter named Arc, or on the Xe2 OpenGL driver `igxe2*`), where Intel's current OpenGL driver crashes with it. Adapters from the machine-wide display class key (`GraphicsAdapters`, read only); skipped when they cannot be read. `verify` shows the same row only when it warns |
+| `graphics-card` | - | the graphics fix is on with Intel Arc graphics (an Intel adapter named Arc, or on the Xe2 OpenGL driver `igxe2*`), where Intel's current OpenGL driver crashed with it, until the last start's log (version 7) shows the workaround for Intel's driver in, programs handed over terminated, and a good end; then it passes. Adapters from the machine-wide display class key (`GraphicsAdapters`, read only); skipped when they cannot be read. `verify` shows the same row only when it warns |
 
 `other-mods` also fails on a second copy of the graphics fix in the game folder.
 
@@ -328,26 +328,37 @@ each bundled file with its SHA-256, so a user can compare the loader with `nativ
 | `savefix.c`, `savefix.h` | The save fix's handler: observe (a ring of 64 pointers with their first bytes; counts of saves, hits, distinct, repeats, changed) and on (the checks, the free, disarming) |
 | `ui.c`, `ui.h` | What the game calls: the panel, font and layout-name functions, and the ring their notes go to |
 | `cfg.c` | `relight.cfg`: switches and numbers, read as `LoaderConfig` reads them (contract files); the list of sizes the loader accepts; `rl_ini_size` for `swkotor.ini` |
-| `imports.c` | Finds an import slot by name in a program mapped in memory |
+| `imports.c` | Finds an import slot by name in a program mapped in memory; `rl_image_size` reads a mapped program's size from its headers, bounds-checked |
+| `glwrap.c`, `glwrap.h` | The workaround for Intel's OpenGL driver: installing Relight's `GetProcAddress` in the graphics fix's import slot, and the wrappers for `wglGetProcAddress` and `glProgramStringARB` that hand each fragment program over as a copy with a zero byte added (same length). Portable: the slot, memory and Windows' last error come in through small functions the caller supplies |
+| `k1dc.c` | The Windows side of that workaround: `wrap_graphics_fix` right after the fix is loaded (the slot written through `VirtualProtect`, the copy's memory from `VirtualAlloc`), `flush_glwrap` writing its counts to the log |
 | `guard.c` | The crash guard's rule, from the previous log |
 | `sha256.c` | Fingerprinting |
 | `k1dc_pin.h` | The fingerprint of the one file the loader may load |
 | `win.h`, `kernel32.def`, `crt.c` | Hand-written declarations and the two functions a compiler may call behind your back, so no SDK and no C runtime are needed |
 
-`loader.c`, `log.c`, `gate.c`, `apply.c`, `interface.c`, `save.c` and `diag.c` talk to Windows.
-The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `savefix.c`) are
-portable C with unit tests in `native/tests/host_tests.c`. The built loader is about 39 KB and
-imports exactly nineteen `kernel32.dll` functions.
+`loader.c`, `log.c`, `gate.c`, `apply.c`, `interface.c`, `save.c`, `k1dc.c` and `diag.c` talk to Windows.
+The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `savefix.c`, `glwrap.c`) are
+portable C with unit tests in `native/tests/host_tests.c`; `glwrap.c` also through a simulated end-to-end
+run (a made-up graphics fix image, the real slot search and write, a fake `GetProcAddress` and
+`wglGetProcAddress`, and a fake driver that ignores the length, as Intel's does). The built loader is about
+39 KB and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
+`GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log` (version 6), is what `StateReader` parses. If it cannot be created,
+The log, `relight\relight.log` (version 7 since 1.0.0-rc.8; `Payload.LoaderFormat` gives the same number
+as the loader's version in `relight about`), is what `StateReader` parses. If it cannot be created,
 the loader releases the gate and applies nothing. In order:
 
 ```
-relight-loader 6 strikes=N ui=on|off
+relight-loader 7 strikes=N ui=on|off
 stopped: <why>                          (then nothing else but "done"; among the reasons:
                                          "relight\relight.cfg is missing", "... cannot be read (error N)")
 applying t=N                            (before the graphics fix: from here on a crash is a strike; N = ms since load)
 k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg
+  k1dc nul guard in | k1dc nul guard not in: <why>   (after "k1dc loaded" only; version 7. <why> is one of
+                                         "the fix's image cannot be read", "the fix does not import
+                                         GetProcAddress by name", "its GetProcAddress slot is empty",
+                                         "its GetProcAddress slot could not be written";
+                                         a test build logs "k1dc nul guard off (test build)")
 gate reached | gate missed              (on every start that changes anything)
 memfix applied 4/4 waited=N ms | memfix not applied: ... (the bytes, or "Steam was still unwrapping") | memfix off in relight.cfg
 savefix off | savefix not applied: ... | then, once:
@@ -368,6 +379,9 @@ panel 0xPANEL l,t,w,h controls=N scaled | left: <why>
 font <name> scaled
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
 savefix freed= saves= hits= refused= disarmed=0|1                    (on, when it changed)
+k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N
+                                         (when it changed, and at exit; written by the loader's thread,
+                                         never by the game's, under the save fix's log-size rule)
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
                                          repeating lines stop; healthy, exit and the counts at exit do not)
 healthy                                 (30 s after start, if the game is still running)
@@ -380,7 +394,9 @@ at that path) as its first and last megabyte, leaving out the line cut at each s
 first line's `strikes=`, `exit` and the newest save-fix counts are always seen. `verify` reads
 `stopped: ... cannot be read (error N)` as its own reason (error 32: another program holds the
 file; 5: no access), says when the panel notes stopped at the size limit, and calls the save-fix
-counts missing when the size limit was reached and the game did not exit normally.
+counts missing when the size limit was reached and the game did not exit normally. With a log of version 7
+and the fix loaded, `verify`'s last-run row says "Intel driver workaround in: N program(s) handed over
+terminated" (N from `terminated=`), or names the reason it is not in.
 
 **Call sites.** A site of kind `RL_CALL` is replaced by a jump to a wrapper built at run time:
 `pushfd, pushad, cld, push esp, mov eax,<our function>, call eax, add esp,4, popad, popfd`,

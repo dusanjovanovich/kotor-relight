@@ -241,6 +241,50 @@ loader that was reviewed and the compiler version that produces it. `eng/pack.ps
 loader afresh and packs nothing if it is not that one; a changed loader needs
 `pwsh eng/native.ps1 -UpdateLock` and a reason in the commit message.
 
+### 7a. One import slot of the graphics fix, changed in memory
+
+Since 1.0.0-rc.8 the loader changes one thing in the bundled graphics fix after loading it: the fix's
+import slot for Windows' `GetProcAddress` points at a function of Relight's. It is the workaround for
+Intel's OpenGL driver, which reads the fix's shader programs past their end
+([chapter 6](how-it-works/06-why-it-looks-wrong-on-intel.md#relights-workaround-for-intels-driver),
+[ADR 0017](adr/0017-wrapping-one-call-of-the-graphics-fix.md)). New in 1.0.0-rc.8, not yet tried on a
+real PC.
+
+- The file on disk is not changed. It is shipped exactly as released (MPL-2.0) and checked against its
+  fingerprint before it is loaded, as before.
+- Only that slot changes, in the fix's own import table, in the game's own process. An import slot is
+  data that Windows filled in when it loaded the fix; no instruction of the fix or of the game is
+  changed. Relight writes it once, in one aligned 4-byte write, reads it back, and refuses a slot that is
+  empty or already its own.
+- Every name the fix looks up goes to Windows or the driver unchanged, except `wglGetProcAddress` and
+  `glProgramStringARB`, and those lead to one change only: a fragment program is handed over as a copy
+  with a zero byte after it, at the same length. A driver that follows the OpenGL specification reads
+  exactly what it read before.
+- Nothing new is imported: the loader still imports exactly nineteen `kernel32.dll` functions.
+
+What fails safe:
+
+- If the fix's image cannot be read, it does not import `GetProcAddress` by name, the slot is empty, or
+  the write does not stick, nothing is changed. The log says `k1dc nul guard not in: <why>`, `verify`
+  names it, and the fix runs as it would without Relight.
+- If no memory can be had for a copy, that program is passed on unchanged and counted (`nomem`).
+- If the driver gives no function for the drawing context in use, the call does nothing and is counted
+  (`missing`).
+- If a start with the fix on still dies, the crash guard (rule 9) applies nothing at the next start, and
+  `--graphics-fix off`, or `auto` on Intel Arc, takes the fix out.
+
+Why this is acceptable: the fix reaches every Windows and OpenGL function through lookups, and the change
+sits in exactly one of them, where it can be logged and counted. Changing the file would break its
+fingerprint and the promise to ship it unmodified; the other ways out (a fix by its author, replacement
+shader files, another OpenGL library, a fork) are weighed in ADR 0017. On Intel Arc the fix stays off by
+default until the workaround has been seen to work there.
+
+*Enforced by:* the simulated end-to-end test of `native/loader/glwrap.c` in `native/tests/host_tests.c`
+(a made-up fix image, the real slot search and write, a fake driver that ignores the length; it fails
+without the workaround); `eng/native.ps1` (nineteen imports; the test build's words are not in the
+shipped loader); scenarios in `eng/loader-run.ps1` and the self-test kit's test 5 (Windows only; not yet
+run).
+
 ### 8. Fail whole, fail loud
 
 If anything is not as expected inside the game, the crash guards are not applied (all four or

@@ -192,8 +192,9 @@ The ids of `doctor` (19), in today's order: `platform`, `not-elevated`, `this-co
 `settings-file`, `game-path`, `virtualstore`, `screen`, `graphics-card`, `relight`, `last-run`
 (`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated`, `other-files` and `flawless-widescreen` in 1.0.0-rc.6,
 `graphics-card` in M5f; added checks, so `schemaVersion` stays `1`). `graphics-card` names the graphics adapters and
-warns when the graphics fix is on with Intel Arc graphics and nothing else (Intel's current OpenGL driver crashes the
-game with it); it is `Skip` where the adapters cannot be read. Checks are added between releases, so the order is not
+warns when the graphics fix is on with Intel Arc graphics and nothing else (Intel's current OpenGL driver crashed the
+game with it); since 1.0.0-rc.8 it is `Pass` there once the last start's log shows Relight's workaround for Intel's
+driver in and a good end. It is `Skip` where the adapters cannot be read. Checks are added between releases, so the order is not
 fixed: go by `id`, not by position.
 
 The ids of `verify`: `install`, then, only when an install record can be read,

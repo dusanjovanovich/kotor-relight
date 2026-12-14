@@ -10,10 +10,10 @@
 | Signing script | `eng/sign-test.ps1` | `eng/sign.ps1` reads `RELIGHT_SIGN_COMMAND` as a JSON array and starts it as a program with an argument array: the file path arrives as the last argument, and quotes or `$(...)` in an argument are never run as PowerShell; a value that is not such an array is refused. About 3 s, no network | `check` |
 | Pre-push guard | `eng/pre-push-test.ps1` | `eng/hooks/pre-push`, in temporary repositories: a push of a path on the internal list, an author, committer or tagger address that is not a GitHub noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N` is refused and leaves the remote as it was; a clean push, a release tag and a release-candidate tag pass. About 4 s; needs git (`SKIPPED` without it) | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a process killed at a write and finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once) | `verify` |
-| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix | `verify` |
+| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, and the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does. Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
-| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock` | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: thirty-five scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
+| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin, has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: thirty-eight scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -85,8 +85,12 @@ made-up files and must read them to the SHA-256 in `random-digest.txt`. See [tes
 (loaded at `0x00400000`, five sections, one called `.bind`, image size `0x4C3000`). At start the
 places the crash guards patch are empty ("still wrapped"); 300 ms later they get the original
 bytes, each inside a tiny callable function ("unwrapped"). After the loader has had time to work,
-the exe calls those functions and checks what they do. Next to it sit a stand-in video library
-and a stand-in graphics fix that only leaves a file behind when it is loaded.
+the exe calls those functions and checks what they do. Next to it sit a stand-in video library,
+a stand-in graphics fix and a stand-in OpenGL library (`fakegl`). The stand-in fix leaves a file behind
+when it is loaded and, like the real one, looks up `wglGetProcAddress` and then `glProgramStringARB`
+through its `GetProcAddress` import and hands over fragment programs with a length and no zero byte,
+followed by junk. The stand-in OpenGL library has two drawing contexts and checks that each program
+arrives with a zero byte after its end.
 
 ```
  eng/native.ps1  ──►  native/build/selftest/
@@ -95,8 +99,12 @@ and a stand-in graphics fix that only leaves a file behind when it is loaded.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in thirty-five scenarios, among them:
-   everything on                 -> fix loaded, four guards in
+ eng/loader-run.ps1 runs it in thirty-eight scenarios, among them:
+   everything on                 -> fix loaded, the workaround for Intel's driver in, four guards in
+   the fix compiling programs    -> contexts A, B, A: each program arrives with its zero byte
+   the fix taking its fallback   -> glProgramStringARB looked up through GetProcAddress: the same
+   the test build without the workaround, a driver that ignores the length
+                                 -> the stand-in driver reports the errors (the test can fail)
    enabled=0 / no config         -> game untouched
    fix file changed / missing    -> not loaded, guards still in
    memfix=0                      -> fix loaded, code untouched
@@ -136,7 +144,8 @@ resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with 
 
 As of 2026-12-13 this has **not been run**, on any machine. The same folder is packed as
 `relight-selftest-<version>-win-x86.zip` so it can be run on a Windows PC by double-clicking
-`run-all.cmd` (four tests, one PASS or FAIL line each). It touches nothing outside its own folder.
+`run-all.cmd` (five tests, one PASS or FAIL line each; test 5, `run-selftest-gl.cmd`, is the workaround
+for Intel's driver, new in 1.0.0-rc.8). It touches nothing outside its own folder.
 
 ## Snapshots
 
@@ -220,10 +229,10 @@ never add an exclusion for this test.
 
 | # | Do | What you should see |
 |---|---|---|
-| 5 | In the self-test folder, double-click `run-all.cmd` | Four lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; interface scaler; save fix |
-| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 6` and have `applying t=`, `k1dc loaded` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0` |
+| 5 | In the self-test folder, double-click `run-all.cmd` | Five lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; interface scaler; save fix; the workaround for Intel's driver |
+| 6 | Open `result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-interface.txt`, `result-4-savefix.txt` and test 5's result file | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with `relight-loader 7` and have `applying t=`, `k1dc loaded`, `k1dc nul guard in` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `applying ui`, `ui applied s=2`, `uifonts applied`, `uiwrap applied`, `uirows applied 16/16`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0`; the fifth also a line `k1dc nul guard handed=N calls=N terminated=N ...` with `terminated` above 0 and `nomem=0` |
 
-Any `FAIL`, or an error window from Windows: stop here. Keep the four result files and send
+Any `FAIL`, or an error window from Windows: stop here. Keep the five result files and send
 them; the game has not been touched. This is where a new loader runs first, in a stand-in game,
 so a failure here is the most likely one of the whole walk, and the cheapest.
 
@@ -278,7 +287,7 @@ typed as `.\relight ...`.
 | 15 | `.\relight install`, answer `y` | Ends with "Relight is installed."; `echo $LASTEXITCODE` prints 0 |
 | 16 | Wait ten seconds, `.\relight verify` | "The install is whole." Windows Security > Protection history shows nothing new |
 | 17 | `.\relight run`. When the game is up, load a save, look around, quit the game | "Asked Steam to start the game.", then "Waiting for the game to appear...". The game starts. Walls and characters are lit; grass on Dantooine has no streaks; a movie plays. After you quit: "The game has been closed." and the verify screen. If `run` says the game did not appear, start the game from Steam yourself, note it, and use `.\relight verify` afterwards |
-| 18 | `.\relight verify` | "Last game start": graphics fix loaded, crash guards applied, `hooks installed=28/28`, accepted by the game. "Windows crash record": no crash recorded |
+| 18 | `.\relight verify` | "Last game start": graphics fix loaded, crash guards applied, `hooks installed=28/28`, accepted by the game, "Intel driver workaround in: N program(s) handed over terminated" with N above 0. "Windows crash record": no crash recorded. (On Intel Arc a first install leaves the graphics fix off; it is tried there with `--graphics-fix on`, below) |
 | 19 | [The saving routine](#the-saving-routine) at the game's own size | Every check of the routine as written there |
 | 20 | In the game folder, `relight\relight.cfg`: change `enabled=1` to `enabled=0`, start the game, quit | Looks as it did before Relight. `.\relight status` shows a note: switched off in its settings file. `.\relight verify`: "The loader stopped: switched off in relight.cfg" (`[warn]`, nothing broken). Then `.\relight install`: its notes say it switches Relight on again |
 | 21 | Steam > the game > Properties > Installed Files > "Verify integrity of game files", then `.\relight status` | It says the game's own video library is back (reverted by Steam). `.\relight install` puts the loader back; `.\relight verify` is whole again |
@@ -388,7 +397,7 @@ removes it for good; `.\relight install` alone switches it back on for another t
 |---|---|---|
 | 46 | `.\relight report` | A list of what is in the zip, and "Written to ...": `relight-report-<date>-<time>.zip`, on the Desktop if there is one, otherwise in the current folder |
 | 47 | Open the zip and look through it | User name, home folder and PC name read `<user>`, `<home>`, `<pc>` |
-| 48 | Collect what to send | The report zips (this one, the one from step 40, and those from stage 1); `status-before.json` from step 13; the four `result-*.txt` files from the self-test; the memory numbers from the saving routine; every screenshot; a note of each step that did not match, with its number; anything Windows or an antivirus program said |
+| 48 | Collect what to send | The report zips (this one, the one from step 40, and those from stage 1); `status-before.json` from step 13; the five `result-*.txt` files from the self-test; the memory numbers from the saving routine; every screenshot; a note of each step that did not match, with its number; anything Windows or an antivirus program said |
 
 Make the report while Relight is still installed, and after the last game start you want
 looked at: the zip holds the loader's log of the last start (and the one before the crash guard
@@ -461,6 +470,7 @@ below). Send the file with an issue, or next to the zip from
 | Does the start gate work on the real game? | Step 22: `exe.startCalls` in `status --json`. Steps 24 and 25: `relight\relight.log` | `exe.startCalls` is not empty; the log has `gate reached`, then `wide applied <size>`, then `gate released held=N ms`; verify says `widescreen <size> in place` | `exe.startCalls` is empty; or the log has `gate missed` and `wide not applied: ...`; verify says "too late" |
 | Does the game free the save buffer itself? | Steps 38 to 40: `relight\relight.log` | `savefix observed` lines with `saves=` 2 or more and `repeats=0 changed=0`; `callers=` large for `0x006FB7B2`; nothing in the 160 bytes after the site that uses the buffer again (read by the developer) | `repeats=` or `changed=` above 0; verify says "do NOT switch the save fix on" |
 | Are the documented offsets of the interface right? | Steps 43 to 45: `relight\relight.log` | `ui applied s=2`; then for each full-screen menu a line `panel 0x... l,t,w,h controls=N scaled`, and `font <name> scaled` lines | `ui not applied: ...`; or `panel ... left: a control is not as documented`, `left: memory not readable or writable`, or `the set-rectangle function is not as documented; scaler stopped` |
+| Does the workaround for Intel's driver hold on Intel Arc? (`.\relight install --graphics-fix on`, then a start) | `relight\relight.log`, `logs\K1DriverCompat.log`, `.\relight verify` | `k1dc nul guard in`; a counts line with `terminated=` above 0, `nomem=0`, `missing=0`; the game reaches its menu and plays with the lighting back; verify says "Intel driver workaround in: ..." | `k1dc nul guard not in: ...`; or the game still closes 3-4 s in (another fault in the driver): `.\relight report`, then `--graphics-fix auto` |
 | Do the two new groups go in on the real game? | Steps 39 and 45: `relight\relight.log` | `savefix applied mode=observe`; `uiwrap applied` | `savefix not applied: ...`; `uiwrap not applied: ...` followed by `uifonts not applied: the line-breaker fix did not go in` |
 
 A panel line `left: not 640x480` is not a "no": it is a panel the scaler leaves alone on
