@@ -131,8 +131,9 @@ New values may also be added to the string lists below; treat a value you do not
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 5`); 0 when unknown |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 7`); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
+| `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
 
 `relight.lastRun.saveFix`:
 
@@ -147,6 +148,19 @@ New values may also be added to the string lists below; treat a value you do not
 | `refused` | number | Pointers that did not look like a buffer and were left alone |
 | `disarmed` | boolean | `on`: the game's function did not behave like `free()`; the fix stopped itself |
 | `saves` | number | Separate saves in that session (a pause of more than two seconds starts a new one). Observe's verdict needs at least 2 |
+
+`relight.lastRun.nulGuard` (docs/adr/0017):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `in` | boolean | The workaround went in when the graphics fix was loaded |
+| `problem` | string or null | The loader's own words when it did not go in, or `test build` |
+| `handed` | number | Wrappers handed to the graphics fix |
+| `calls` | number | `glProgramStringARB` calls that came through a wrapper |
+| `terminated` | number | Of those, handed to the driver as a copy ending in a zero byte |
+| `passed` | number | Passed on unchanged (another target or format, a negative length, no text, too long) |
+| `noMem` | number | No memory for a copy: passed on unchanged |
+| `missing` | number | No driver function to call: nothing done |
 
 `relight.lastRun.interface`:
 
