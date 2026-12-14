@@ -196,6 +196,34 @@ public class CrashRecordTests
     }
 
     [Fact]
+    public void Text_from_the_event_log_is_reduced_to_printable_characters_of_a_bounded_length()
+    {
+        // F2: an event's strings are whatever was written into the log. An escape sequence in a module name reached
+        // the terminal byte for byte (the cursor moved, the title set), in verify, doctor, run and the report.
+        const string Esc = "\u001b";
+        object?[] values = ["swkotor.exe", "1", "2", Esc + "]0;TITLE\a" + Esc + "[2Aevil.dll", "4", "5", Esc + "[31mC0000005\r\n", "0x10" + Esc + "[0m\t", "0x10", "0x1"];
+
+        var record = WindowsEventMapping.ApplicationError(values, When, "swkotor.exe")!;
+
+        Assert.Equal("?]0;TITLE??[2Aevil.dll", record.Module);
+        Assert.Equal("?[31mc0000005", record.Code);
+        Assert.Equal("0x10?[0m", record.Offset);
+        Assert.All(new[] { record.Module, record.Code, record.Offset }, text => Assert.All(text, c => Assert.InRange(c, ' ', '~')));
+
+        // Cut at 64 characters, with a mark; a high or wide character is no printable ASCII either.
+        object?[] longer = ["swkotor.exe", "1", "2", new string('m', 300) + ".dll", "4", "5", new string('c', 300), new string('o', 300)];
+        var cut = WindowsEventMapping.ApplicationError(longer, When, "swkotor.exe")!;
+        Assert.Equal(new string('m', 64) + "...", cut.Module);
+        Assert.Equal(new string('c', 64) + "...", cut.Code);
+        Assert.Equal(new string('o', 64) + "...", cut.Offset);
+        Assert.Equal("caf?.dll", WindowsEventMapping.ApplicationError(["swkotor.exe", "1", "2", "caf\u00e9.dll", "4", "5", "c0000005", "0x1"], When, "swkotor.exe")!.Module);
+        Assert.Equal("?", WindowsEventMapping.ApplicationError(["swkotor.exe", "1", "2", "   ", "4", "5", "c0000005", "0x1"], When, "swkotor.exe")!.Module);
+
+        // What verify makes of it holds no control character either.
+        Assert.Equal("?]0;TITLE??[2Aevil.dll (a file that is neither Relight's nor the game's) at 0x10?[0m", Verifier.Place(record, "swkotor.exe"));
+    }
+
+    [Fact]
     public void A_code_given_as_a_number_is_written_as_windows_prints_it()
     {
         object?[] values = ["swkotor.exe", "1", "2", "ntdll.dll", "4", "5", 0xC0000374u, "7"];

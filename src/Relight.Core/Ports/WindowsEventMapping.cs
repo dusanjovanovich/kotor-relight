@@ -33,14 +33,29 @@ public static class WindowsEventMapping
             _ => "?",
         };
         var created = values.Count > 9 ? Number(values[9]) : null;
-        return new CrashRecord(when, false, values[3] as string ?? "?", code)
+        var module = Printable(values[3] as string);
+        return new CrashRecord(when, false, module.Length == 0 ? "?" : module, Printable(code))
         {
-            Offset = values.Count > 7 && values[7] is { } offset ? Convert.ToString(offset, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty : string.Empty,
+            Offset = values.Count > 7 && values[7] is { } offset ? Printable(Convert.ToString(offset, CultureInfo.InvariantCulture)) : string.Empty,
             ProcessId = values.Count > 8 && Number(values[8]) is { } id and > 0 and <= int.MaxValue ? (int)id : null,
             // Below the end of year 9999 only: FromFileTime throws past it, and a throw here would end the reader's
             // whole scan, losing the older records (C# review 5).
             ProcessStarted = created is > 0 and < LastFileTime ? new DateTimeOffset(DateTime.FromFileTimeUtc((long)created.Value), TimeSpan.Zero) : null,
         };
+    }
+
+    /// <summary>The longest text taken from an event: a module name, an offset and a code are far shorter.</summary>
+    private const int MaxText = 64;
+
+    /// <summary>
+    /// An event's text as Relight keeps and shows it: trimmed, printable ASCII only (anything else becomes '?': an
+    /// escape character would otherwise reach the terminal, and the report), at most <see cref="MaxText"/> characters
+    /// with "..." for the rest. Done once, here, so every later user is safe without remembering to be (F2).
+    /// </summary>
+    private static string Printable(string? text)
+    {
+        var printable = new string([.. (text ?? string.Empty).Trim().Select(c => c is >= ' ' and <= '~' ? c : '?')]).Trim();
+        return printable.Length > MaxText ? printable[..MaxText] + "..." : printable;
     }
 
     /// <summary>The FILETIME of DateTime.MaxValue (the end of year 9999): no date lies at or past it.</summary>
