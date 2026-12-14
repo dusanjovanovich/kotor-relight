@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
-using System.Security.Cryptography;
-using System.Text.Json;
 using Relight.TestKit;
 
 namespace Relight.E2E;
@@ -14,108 +11,30 @@ namespace Relight.E2E;
 /// </summary>
 public sealed class LifecycleTests : IDisposable
 {
-    private readonly string temp = Path.Combine(Path.GetTempPath(), "relight-life-" + Guid.NewGuid().ToString("N"));
-    private string pc = string.Empty;
-    private string home = string.Empty;
-    private string game = string.Empty;
+    private readonly SimulatedPc machine = new("relight-life");
 
-    public void Dispose()
-    {
-        if (!Directory.Exists(temp))
-        {
-            return; // a test skipped before it arranged anything
-        }
+    private string temp => machine.Temp;
 
-        foreach (var file in Directory.EnumerateFiles(temp, "*", SearchOption.AllDirectories))
-        {
-            File.SetAttributes(file, FileAttributes.Normal);
-        }
+    private string pc => machine.Pc;
 
-        Directory.Delete(temp, recursive: true);
-    }
+    private string home => machine.Home;
 
-    private void Arrange(string under = "pc", Action<FakeGame>? prepare = null)
-    {
-        var fake = FakeGame.Create();
-        prepare?.Invoke(fake);
-        pc = Path.Combine(temp, under);
-        game = fake.WriteToDisk(pc);
-        home = Path.Combine(temp, "home");
-    }
+    private string game => machine.Game;
 
-    private static string HostPath() => Programs.PathOf("relight-e2e-host");
+    public void Dispose() => machine.Dispose();
 
-    private Process Start(params string[] args) => Start(args, null);
+    private void Arrange(string under = "pc", Action<FakeGame>? prepare = null) => machine.Arrange(under, prepare);
 
     /// <summary>Starts the host with extra environment variables (RELIGHT_E2E_TRACE, _FAIL_AT, _HOLD_AT: see its Program.cs).</summary>
-    private Process Start(string[] args, Dictionary<string, string>? environment)
-    {
-        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false };
-        start.ArgumentList.Add(HostPath());
-        foreach (var arg in args.Concat(["--game-dir", game]))
-        {
-            start.ArgumentList.Add(arg);
-        }
+    private Process Start(string[] args, Dictionary<string, string>? environment) => machine.Start(args, environment);
 
-        start.Environment["RELIGHT_HOME"] = home;
-        start.Environment["RELIGHT_E2E_PC"] = pc;
-        start.Environment["NO_COLOR"] = "1";
-        foreach (var (name, value) in environment ?? [])
-        {
-            start.Environment[name] = value;
-        }
+    private Task<Ran> Run(params string[] args) => machine.Run(args);
 
-        return Process.Start(start)!;
-    }
+    private Task<Ran> Run(string[] args, Dictionary<string, string>? environment) => machine.Run(args, environment);
 
-    private Task<(int Exit, string Out, string Error)> Run(params string[] args) => Run(args, null);
+    private Task<string> Status() => machine.Status();
 
-    private async Task<(int Exit, string Out, string Error)> Run(string[] args, Dictionary<string, string>? environment)
-    {
-        using var process = Start(args, environment);
-        process.StandardInput.Close();
-        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-        return (process.ExitCode, await output, await error);
-    }
-
-    private async Task<string> Status()
-    {
-        var (exit, output, _) = await Run("status", "--json");
-        Assert.Equal(0, exit);
-        using var json = JsonDocument.Parse(output);
-        return json.RootElement.GetProperty("result").GetProperty("relight").GetProperty("status").GetString()!;
-    }
-
-    /// <summary>Every file under the pretend PC with its fingerprint and attributes, every folder, and the registry file's content.</summary>
-    private SortedDictionary<string, string> Tree()
-    {
-        var all = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var folder in Directory.EnumerateDirectories(pc, "*", SearchOption.AllDirectories))
-        {
-            all["dir:" + Path.GetRelativePath(pc, folder)] = "dir";
-        }
-
-        foreach (var file in Directory.EnumerateFiles(pc, "*", SearchOption.AllDirectories))
-        {
-            var name = Path.GetRelativePath(pc, file);
-            if (name == "registry.json")
-            {
-                var values = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file)) ?? [];
-                foreach (var (key, value) in values)
-                {
-                    all["registry:" + key] = value;
-                }
-
-                continue;
-            }
-
-            all[name] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))) + (File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly) ? " read-only" : string.Empty);
-        }
-
-        return all;
-    }
+    private SortedDictionary<string, string> Tree() => machine.Tree();
 
     [Fact]
     public async Task A_whole_life_install_change_steam_check_repair_and_take_everything_out()
@@ -314,7 +233,7 @@ public sealed class LifecycleTests : IDisposable
         first.StandardInput.Close();
         var firstOut = first.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         string? line;
-        (int Exit, string Out, string Error)? second = null;
+        Ran? second = null;
         while ((line = await first.StandardError.ReadLineAsync(TestContext.Current.CancellationToken)) is not null)
         {
             if (second is null && line.StartsWith("relight-e2e: held at", StringComparison.Ordinal))
@@ -329,8 +248,8 @@ public sealed class LifecycleTests : IDisposable
         File.Delete(Path.Combine(pc, "release"));
 
         Assert.NotNull(second);
-        Assert.Equal(3, second.Value.Exit);
-        Assert.Contains("Another Relight is working", second.Value.Error, StringComparison.Ordinal);
+        Assert.Equal(3, second.Exit);
+        Assert.Contains("Another Relight is working", second.Error, StringComparison.Ordinal);
         Assert.Equal(0, first.ExitCode);
         Assert.Equal("Installed", await Status());
     }
