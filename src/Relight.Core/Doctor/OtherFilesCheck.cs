@@ -6,8 +6,8 @@ namespace Relight.Core.Doctor;
 
 /// <summary>
 /// Files of other mods that Relight never refuses but that are worth knowing about (M5e A4): ASI plugins where
-/// Ultimate ASI Loader looks for them (H-K5), OpenGL wrappers in the game folder, and the leftovers of a widescreen
-/// patch made on disk (the hi-res patcher, "Route C"). Warnings only. This check reads the game folder itself
+/// Ultimate ASI Loader looks for them (H-K5), OpenGL wrappers in the game folder, interface files in Override, and the
+/// leftovers of a widescreen patch made on disk (the hi-res patcher, "Route C"). Warnings only. This check reads the game folder itself
 /// (a few names and patterns, no file contents), like <see cref="VirtualStoreCheck"/>.
 /// </summary>
 public sealed class OtherFilesCheck(IFileSystem files) : IDoctorCheck
@@ -49,17 +49,19 @@ public sealed class OtherFilesCheck(IFileSystem files) : IDoctorCheck
             advice.Add("A replaced opengl32.dll (ReShade and other OpenGL hooks) or atioglxx.dll (an old fix for ATI cards) sits under every picture the game draws, as the graphics fix does. If graphics look wrong or the game crashes, move it away first.");
         }
 
-        var leftovers = Names(game, "swkotor.bak*").Concat(PatcherFiles.Where(n => files.File.Exists(files.Path.Combine(game, n)))).ToList();
+        // Interface files come from menu mods and widescreen mods alike, not only from an on-disk patch (final M5e F7).
         var menus = Names(files.Path.Combine(game, "Override"), "*.gui").Count;
         if (menus > 0)
         {
-            leftovers.Add(menus == 1 ? "1 .gui file in Override" : $"{menus} .gui files in Override");
+            found.Add((menus == 1 ? "1 interface file" : $"{menus} interface files") + " in Override (from a menu or widescreen mod)");
+            advice.Add("Interface files (.gui) in Override replace the game's menu layouts. Ones made for one fixed size can look wrong with Relight's widescreen; if menus look wrong, move them away, keeping a copy.");
         }
 
+        var leftovers = Names(game, "swkotor.bak*").Concat(PatcherFiles.Where(n => files.File.Exists(files.Path.Combine(game, n)))).ToList();
         if (leftovers.Count > 0)
         {
             found.Add("leftovers of a widescreen patch made on disk: " + List(leftovers));
-            advice.Add("These come from patching the exe on disk for widescreen (the hi-res patcher). Menus made for one fixed size (.gui files in Override) can look wrong with Relight's widescreen; the rest does nothing now. Move them away, keeping a copy, if menus look wrong.");
+            advice.Add("These come from patching the exe on disk for widescreen (the hi-res patcher) and do nothing now; they can be moved away.");
         }
 
         return found.Count == 0

@@ -27,7 +27,7 @@ public class OtherFilesTests
     [InlineData("mine.asi", "mine.asi")]
     [InlineData("opengl32.dll", "opengl32.dll")]
     [InlineData("atioglxx.dll", "atioglxx.dll")]
-    [InlineData("Override/mainmenu16x12.gui", ".gui")]
+    [InlineData("Override/mainmenu16x12.gui", "interface file")]
     [InlineData("swkotor.bak", "swkotor.bak")]
     [InlineData("swkotor.bak2", "swkotor.bak2")]
     [InlineData("hires_patcher.exe", "hires_patcher.exe")]
@@ -55,7 +55,27 @@ public class OtherFilesTests
             game.Add($"Override/menu{i}.gui", "stub");
         }
 
-        Assert.Contains("81 .gui files", Check(game).Detail, StringComparison.Ordinal);
+        Assert.Contains("81 interface files in Override", Check(game).Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Interface_files_in_override_are_named_for_what_they_are_not_blamed_on_an_on_disk_patch()
+    {
+        // Final M5e differential F7: menu mods and widescreen mods ship .gui files too; only the hi-res patcher's own
+        // files are leftovers of a widescreen patch made on disk.
+        var game = FakeGame.Create();
+        game.Add("Override/mainmenu16x12.gui", "stub");
+
+        var result = Check(game);
+
+        Assert.Contains("1 interface file in Override (from a menu or widescreen mod)", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("patch made on disk", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("hi-res patcher", result.Advice, StringComparison.Ordinal);
+
+        game.Add("hires_patcher.exe", "stub");
+        result = Check(game);
+        Assert.Contains("leftovers of a widescreen patch made on disk: hires_patcher.exe", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain(".gui", result.Detail.Split("leftovers of")[1], StringComparison.Ordinal);
     }
 
     [Fact]

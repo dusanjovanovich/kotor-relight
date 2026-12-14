@@ -24,8 +24,9 @@ steps; their tags are never pushed.
   A record with such a step is written in format 2, which an older Relight calls "newer".
 - `doctor` has two more checks, both warnings only: `other-files` lists `.asi` plugins (in the
   game folder and in `scripts\`, `plugins\`, `update\`), `opengl32.dll` or `atioglxx.dll` in the
-  game folder, and leftovers of a widescreen patch made on disk (`swkotor.bak*`,
-  `hires_patcher.exe`, `swkotorc.undom1`, `.gui` files in `Override`); `flawless-widescreen`
+  game folder, interface files (`.gui`) in `Override` (from a menu or widescreen mod), and
+  leftovers of a widescreen patch made on disk (`swkotor.bak*`, `hires_patcher.exe`,
+  `swkotorc.undom1`); `flawless-widescreen`
   warns while Flawless Widescreen is running, and `run` says the same before it starts the game.
 
 ### Security
