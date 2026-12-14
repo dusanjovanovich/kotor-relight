@@ -420,56 +420,79 @@ public static partial class RelightApp
 
             screen.Line("Waiting for the game to appear, then for you to close it. Ctrl+C stops the waiting, not the game.");
             IWatchedProcess? watched = null;
+            GameLifetime? lifetime;
             try
             {
-                // A cold Steam takes its time, and may first show a window of its own.
-                var appeared = false;
-                for (var waited = 0; waited < 180 && !appeared; waited++)
+                // A cold Steam takes its time, and may first show a window of its own. The three minutes are shared
+                // with a wait after Steam's stub handed the start on (below).
+                var waited = 0;
+                for (; ; )
                 {
-                    appeared = host.Processes.IsRunningFrom(process, exePath);
+                    var appeared = false;
+                    for (; waited < 180 && !appeared; waited++)
+                    {
+                        appeared = host.Processes.IsRunningFrom(process, exePath);
+                        if (!appeared)
+                        {
+                            await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                        }
+                    }
+
                     if (!appeared)
                     {
-                        await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                        const string NotSeen = "The game did not appear within three minutes. If Steam showed a question, answer it and start the game there; then run 'relight verify'.";
+                        await host.Error.WriteLineAsync(NotSeen);
+                        return Ended(ExitCode.Failure, "not-seen", NotSeen);
                     }
-                }
 
-                if (!appeared)
-                {
-                    const string NotSeen = "The game did not appear within three minutes. If Steam showed a question, answer it and start the game there; then run 'relight verify'.";
-                    await host.Error.WriteLineAsync(NotSeen);
-                    return Ended(ExitCode.Failure, "not-seen", NotSeen);
-                }
+                    // Held, so that its start, end and exit code can be read once it has gone (M5f).
+                    watched = host.Processes.Watch(process, exePath);
 
-                // Held, so that its start, end and exit code can be read once it has gone (M5f).
-                watched = host.Processes.Watch(process, exePath);
-
-                // Closed means gone for ten looks in a row: Steam's wrapper may end the first process
-                // and start the game again a few seconds later (H-C33). The newest process is the one held.
-                const int SteadyPolls = 10;
-                for (var gone = 0; gone < SteadyPolls;)
-                {
-                    var running = host.Processes.IsRunningFrom(process, exePath);
-                    if (running && (watched is null || watched.Ending() is not null) && host.Processes.Watch(process, exePath) is { } newer)
+                    // Closed means gone for ten looks in a row: Steam's wrapper may end the first process
+                    // and start the game again a few seconds later (H-C33). The newest process is the one held.
+                    const int SteadyPolls = 10;
+                    for (var gone = 0; gone < SteadyPolls;)
                     {
-                        if (watched is not null && newer.Id == watched.Id)
+                        var running = host.Processes.IsRunningFrom(process, exePath);
+                        if (running && (watched is null || watched.Ending() is not null) && host.Processes.Watch(process, exePath) is { } newer)
                         {
-                            if (!ReferenceEquals(newer, watched))
+                            if (watched is not null && newer.Id == watched.Id)
                             {
-                                newer.Dispose();
+                                if (!ReferenceEquals(newer, watched))
+                                {
+                                    newer.Dispose();
+                                }
+                            }
+                            else
+                            {
+                                watched?.Dispose();
+                                watched = newer;
                             }
                         }
-                        else
+
+                        gone = running ? 0 : gone + 1;
+                        if (gone < SteadyPolls)
                         {
-                            watched?.Dispose();
-                            watched = newer;
+                            await delay(TimeSpan.FromSeconds(1), host.Cancel);
                         }
                     }
 
-                    gone = running ? 0 : gone + 1;
-                    if (gone < SteadyPolls)
+                    lifetime = GameLifetime.Of(watched, services.GetRequiredService<ICrashLog>(), exe);
+                    watched?.Dispose();
+                    watched = null;
+
+                    // Started directly with Steam closed, the exe is Steam's stub: it starts Steam and ends at once with
+                    // code 0, before the game's own code ran (no "gate reached" in the loader's log), and a cold Steam
+                    // may take longer than the ten looks to start the game again. That is no failed start: wait for the
+                    // game, within the same three minutes (C# review 1).
+                    if (lifetime is not null && lifetime.HandedOn(inspector.Inspect(parsed.GetValue(gameDir)).Relight.LastRun) && waited < 180)
                     {
-                        await delay(TimeSpan.FromSeconds(1), host.Cancel);
+                        screen.Line($"The first process ended after {lifetime.LivedText} before the game's own code ran: Steam is starting the game. Waiting for it.");
+                        log.LogInformation("run: handed on after {Seconds} s", lifetime.Lived.TotalSeconds);
+                        continue;
                     }
+
+                    break;
                 }
             }
             catch (OperationCanceledException)
@@ -479,8 +502,6 @@ public static partial class RelightApp
                 return Ended(ExitCode.Cancelled, "stopped-waiting", "Stopped waiting; the game was left alone.");
             }
 
-            var lifetime = GameLifetime.Of(watched, services.GetRequiredService<ICrashLog>(), exe);
-            watched?.Dispose();
             var early = lifetime is { Early: true };
             var closed = lifetime is null ? "The game has been closed." : early
                 ? $"The game ended after {lifetime.LivedText}{(lifetime.ExitCodeText is { } shown ? $" (exit code {shown})" : string.Empty)}: a failed start."

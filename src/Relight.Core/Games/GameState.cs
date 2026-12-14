@@ -159,6 +159,16 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
         return TimeSpan.FromMilliseconds(unchecked(to - from));
     }
 
+    /// <summary>
+    /// True when "gate reached" comes after the log's last "applying" line (timed or not): the game's own code ran on
+    /// that start (the gate is set on every start that changes anything). A method, so it is not part of status --json.
+    /// </summary>
+    public bool GateReachedAfterApplying()
+    {
+        var began = Lines.ToList().FindLastIndex(l => l == "applying" || TimeOf(l, "applying") is not null);
+        return began >= 0 && Lines.Skip(began + 1).Contains("gate reached");
+    }
+
     /// <summary>The time on the log's "exit" line: milliseconds from the loader's load (about the process's start) to the close; null without one. A method, so it is not part of status --json.</summary>
     public uint? ExitTime() => Lines.Select(l => TimeOf(l, "exit")).LastOrDefault(t => t is not null);
 

@@ -49,6 +49,18 @@ public sealed record GameLifetime(TimeSpan Lived, uint? ExitCode, CrashRecord? C
         return new GameLifetime(lived, end.ExitCode, crash);
     }
 
+    /// <summary>
+    /// True when this early end is a hand-on, not a failed start: exit code 0, no crash record, and the loader's log
+    /// of it has no "gate reached" after "applying", so the game's own code never ran. Steam's stub does this when
+    /// the exe is started directly with Steam closed: it starts Steam and ends (C# review 1). The crash guard reads
+    /// such a start the same way (guard.c).
+    /// </summary>
+    public bool HandedOn(Relight.Core.Games.LoaderRun log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        return Early && ExitCode == 0 && Crash is null && !log.GateReachedAfterApplying();
+    }
+
     /// <summary>A crash in words, as verify words it: where, then the code.</summary>
     public static string Describe(CrashRecord crash, string exe)
     {

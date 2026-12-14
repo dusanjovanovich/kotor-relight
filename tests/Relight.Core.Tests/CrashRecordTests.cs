@@ -56,6 +56,21 @@ public class CrashRecordTests
         Assert.Equal(16, record.ProcessId);
     }
 
+    [Theory]
+    [InlineData(0u, false, false, true)]   // Steam's stub: code 0, the game's code never ran, no crash
+    [InlineData(0u, true, false, false)]   // past the gate: the game's code ran, so a failed start
+    [InlineData(0u, false, true, false)]   // Windows recorded a crash
+    [InlineData(3u, false, false, false)]  // an error code
+    public void An_early_end_is_handed_on_only_with_code_0_no_crash_and_no_gate_after_applying(uint code, bool gate, bool crashed, bool handedOn)
+    {
+        var lines = gate ? new[] { "relight-loader 6 strikes=0 ui=on", "applying t=40", "gate reached", "exit t=480" } : ["relight-loader 6 strikes=0 ui=on", "gate reached", "applying t=40", "exit t=480"];
+        var log = new Relight.Core.Games.LoaderRun(true, false, false, null, false, lines);
+        var lifetime = new GameLifetime(TimeSpan.FromSeconds(0.5), code, crashed ? new CrashRecord(When, false, "unknown", "c0000005") : null);
+
+        Assert.Equal(handedOn, lifetime.HandedOn(log));
+        Assert.False((lifetime with { Lived = TimeSpan.FromSeconds(20) }).HandedOn(log)); // not early: nothing to hand on
+    }
+
     [Fact]
     public void A_crash_is_matched_to_a_start_by_process_number_by_start_or_by_time()
     {

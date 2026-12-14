@@ -248,7 +248,7 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 | `started` | 0 | `--no-wait`: the game was started |
 | `not-seen` | 1 | The game did not appear within three minutes |
 | `stopped-waiting` | 130 | Ctrl+C while waiting; the game was left alone |
-| `ended-early` | 1 | The game ended within 15 seconds of its process's start: a failed start, whatever verify says. Added in M5f |
+| `ended-early` | 1 | The game ended within 15 seconds of its process's start: a failed start, whatever verify says. An early end with exit code 0, no crash record and no `gate reached` in the loader's log is Steam's stub handing the start on; `run` waits for the game instead. Added in M5f |
 | `closed` | 0 or 1 | The game was closed; the exit code is verify's |
 
 ## `about`

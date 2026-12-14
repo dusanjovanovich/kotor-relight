@@ -1214,6 +1214,53 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Run_waits_for_the_game_when_steams_stub_hands_a_direct_start_on_to_a_cold_steam()
+    {
+        // C# review 1: started directly with Steam closed, the exe is Steam's stub; it starts Steam and ends after half a
+        // second with code 0, before the game's own code ran (no "gate reached"). A cold Steam takes longer than the ten
+        // looks to start the game again. That is no failed start.
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        game.Rig().Install(gameDir: game.GameFolder);
+        var started = DateTimeOffset.UtcNow.AddHours(-1);
+        var stub = new FakeWatchedProcess(1, started);
+        var real = new FakeWatchedProcess(2, started.AddSeconds(20));
+        game.Processes.Game = stub;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            waits++;
+            if (waits == 1)
+            {
+                stub.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(0.5), 0);
+                game.Processes.Running.Clear();
+                game.Add("relight/relight.log", "relight-loader 6 strikes=0 ui=on\r\napplying t=40\r\nk1dc loaded\r\n\r\nexit t=480\r\n");
+            }
+            else if (waits == 20)
+            {
+                game.Processes.Game = real;                  // Steam is up and starts the game
+                game.Processes.Running.Add("swkotor");
+            }
+            else if (waits == 25)
+            {
+                real.Ended = new Relight.Core.Ports.ProcessEnd(real.Started.AddMinutes(20), 0);
+                game.Add("relight/relight.log", GoodLog);
+                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Processes.Running.Clear();
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run", "--game-dir", game.GameFolder]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Steam is starting the game", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("a failed start", result.Out, StringComparison.Ordinal);
+        Assert.Contains("The game has been closed (it ran 20 min).", result.Out, StringComparison.Ordinal);
+        Assert.True(stub.Disposed);
+        Assert.True(real.Disposed);
+    }
+
+    [Fact]
     public async Task Run_as_json_names_a_start_that_ended_early_with_its_lifetime_and_exit_code()
     {
         var game = FakeGame.Create();

@@ -313,8 +313,11 @@ Windows cannot start the game, it says so (exit code 1). While it waits, it hold
 process (reading only), so it can say afterwards how long the game ran and with which exit code.
 A game that ended within 15 seconds did not get past its opening: `run` says "The game ended after
 N s (exit code ...): a failed start.", shows Windows' crash record of that very process when there
-is one, asks you to run `relight report` before the next start, and exits with 1. After a game
-that ran longer, its exit code is verify's.
+is one, asks you to run `relight report` before the next start, and exits with 1. One early end
+is not a failed start: exit code 0, no crash record, and the game's own code never ran (no `gate
+reached` in the loader's log). That is Steam's stub handing a direct start on to Steam, which may
+take a while to start the game; `run` says so and goes on waiting for the game, within the same
+three minutes. After a game that ran longer, its exit code is verify's.
 
 Run from an elevated terminal ("Run as administrator"), `run --resolution` is refused like
 `install`; a plain `run` changes nothing and goes ahead, but warns that a game it starts directly
