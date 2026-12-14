@@ -110,11 +110,16 @@ public sealed partial class Redactor
 
     private static readonly string[] Reserved = ["true", "false", "null"];
 
+    /// <summary>The time limit of the two generated patterns, as <see cref="MatchTimeout"/>'s default: past it the text is left out.</summary>
+    private const int PatternTimeoutMs = 5000;
+
     // A name may hold JSON's \uXXXX escapes; a path separator inside JSON (two backslashes) still ends it.
-    [GeneratedRegex(@"([\\/]+(?:Users|home)[\\/]+)(?!<user>)(?:\\u[0-9A-Fa-f]{4}|[^\\/""<>|\r\n])+", RegexOptions.IgnoreCase)]
+    // A run of separators is tried from its first one only (the look-behind): tried from every one, a long run cost
+    // time by the square of its length (F6).
+    [GeneratedRegex(@"(?<![\\/])([\\/]+(?:Users|home)[\\/]+)(?!<user>)(?:\\u[0-9A-Fa-f]{4}|[^\\/""<>|\r\n])+", RegexOptions.IgnoreCase, PatternTimeoutMs)]
     private static partial Regex UsersFolder();
 
-    [GeneratedRegex(@"(OneDrive - )(?!<org>)(?:\\u[0-9A-Fa-f]{4}|[^\\/""<>|\r\n])+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(OneDrive - )(?!<org>)(?:\\u[0-9A-Fa-f]{4}|[^\\/""<>|\r\n])+", RegexOptions.IgnoreCase, PatternTimeoutMs)]
     private static partial Regex OneDriveFolder();
 }
 
@@ -253,26 +258,31 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
     /// <summary>
     /// Windows' own reports of the game's newest crashes (Report.wer in AppCrash_swkotor.exe_* folders): the modules
     /// loaded at the crash and where. Windows keeps them in ReportArchive once sent and in ReportQueue until then,
-    /// for the machine under %ProgramData% and per user under %LocalAppData% (C# review 7). The newest five of all
-    /// four places, each cut to size, through the redactor. A place, folder or file closed to this user is left out
-    /// without a word.
+    /// per user under %LocalAppData% and for the machine under %ProgramData% (C# review 7). Up to five: the user's own
+    /// first, newest first, then filled up from the machine-wide store, which other accounts of the PC may write to
+    /// (F3: taken newest of all, five planted folders pushed the user's own reports out). A folder or file that is a
+    /// junction or link is not followed, and a file is taken only if it is Windows' report of this game
+    /// (<see cref="IsReportOfTheGame"/>). Each is cut to size and goes through the redactor. A place, folder or file
+    /// closed to this user is left out without a word.
     /// </summary>
     private void AddWindowsReports(List<ReportEntry> entries, Redactor redactor)
     {
-        var found = new List<(string Folder, DateTime When)>();
-        foreach (var variable in new[] { "ProgramData", "LOCALAPPDATA" })
+        const int Most = 5;
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var variable in new[] { "LOCALAPPDATA", "ProgramData" })
         {
             if (environment.GetVariable(variable) is not { Length: > 0 } root)
             {
                 continue;
             }
 
+            var found = new List<(string Folder, DateTime When)>();
             foreach (var kind in new[] { "ReportArchive", "ReportQueue" })
             {
                 try
                 {
                     var place = files.Path.Combine(root, "Microsoft", "Windows", "WER", kind);
-                    if (files.Directory.Exists(place))
+                    if (files.Directory.Exists(place) && !AtomicFile.IsLink(files, place))
                     {
                         found.AddRange(files.Directory.EnumerateDirectories(place, "AppCrash_" + profiles.Profile.ExeName + "_*").Select(f => (f, files.Directory.GetLastWriteTimeUtc(f))));
                     }
@@ -281,29 +291,71 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
                 {
                 }
             }
-        }
 
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (folder, _) in found.OrderByDescending(f => f.When))
-        {
-            var name = $"windows/{files.Path.GetFileName(folder)}.wer.txt";
-            if (taken.Count == 5 || !taken.Add(name))
+            foreach (var (folder, _) in found.OrderByDescending(f => f.When))
             {
-                continue;
-            }
+                var name = $"windows/{files.Path.GetFileName(folder)}.wer.txt";
+                if (taken.Count == Most || taken.Contains(name))
+                {
+                    continue;
+                }
 
-            var text = ReadHead(files.Path.Combine(folder, "Report.wer"), MaxWerChars);
-            if (text is null)
-            {
-                taken.Remove(name);
-                continue;
-            }
+                var text = ReadReport(folder);
+                if (text is null)
+                {
+                    continue;
+                }
 
-            entries.Add(new ReportEntry(name, redactor.Clean(text), "Windows' own report of a crash of the game: the modules loaded and where"));
+                taken.Add(name);
+                entries.Add(new ReportEntry(name, text.Contains('\0', StringComparison.Ordinal) ? NotText : redactor.Clean(text), "Windows' own report of a crash of the game: the modules loaded and where"));
+            }
         }
     }
 
-    /// <summary>The start of a text file (UTF-16 or UTF-8, by its mark), at most this many characters; null when it cannot be read.</summary>
+    /// <summary>
+    /// What stands in for a file whose text still holds U+0000 after decoding: it was not read as the text it is (an
+    /// encoding not recognised), so a name in it would not be found as one piece. Left out rather than passed on (F4).
+    /// </summary>
+    private const string NotText = "[left out: this file holds zero characters, so it is not text Relight can take the names out of]";
+
+    /// <summary>Report.wer of one of Windows' report folders, cut to size; null when it is behind a link, cannot be read, or is not a report of the game.</summary>
+    private string? ReadReport(string folder)
+    {
+        try
+        {
+            var path = files.Path.Combine(folder, "Report.wer");
+            if (AtomicFile.IsLink(files, folder) || AtomicFile.IsLink(files, path))
+            {
+                return null;
+            }
+
+            return ReadHead(path, MaxWerChars) is { } text && IsReportOfTheGame(text) ? text : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// True for the text of a Windows Error Reporting file about this game: its first line is "Version=1", and one of
+    /// the lines that name the program (Sig[0].Value, NsAppName, AppName, AppPath) ends with the game's exe name.
+    /// </summary>
+    private bool IsReportOfTheGame(string text)
+    {
+        var lines = text.Split('\n').Select(l => l.Trim('\r', ' ', '\0', '\uFEFF')).ToList();
+        var exe = profiles.Profile.ExeName;
+        return lines.Count > 0 && lines[0] == "Version=1"
+            && lines.Any(l => ProgramKeys.Any(key => l.StartsWith(key, StringComparison.OrdinalIgnoreCase)) && l.EndsWith(exe, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static readonly string[] ProgramKeys = ["Sig[0].Value=", "NsAppName=", "AppName=", "AppPath="];
+
+    /// <summary>
+    /// The start of a text file, at most this many characters; null when it cannot be read. UTF-16 or UTF-8 by its
+    /// byte-order mark; without a mark, UTF-16 when it looks like it (<see cref="LooksLikeUtf16"/>: Report.wer is
+    /// UTF-16, and read as UTF-8 it has a zero between all letters, in which no name is found), else UTF-8.
+    /// </summary>
     private string? ReadHead(string path, int maxChars)
     {
         try
@@ -316,7 +368,7 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
             using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var buffer = new byte[(int)Math.Min(stream.Length, 2L * maxChars + 4)];
             var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-            using var reader = new StreamReader(new MemoryStream(buffer, 0, read), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            using var reader = new StreamReader(new MemoryStream(buffer, 0, read), LooksLikeUtf16(buffer.AsSpan(0, read)) ? Encoding.Unicode : Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             var text = reader.ReadToEnd();
             return text.Length > maxChars || read < stream.Length
                 ? text[..Math.Min(text.Length, maxChars)] + "\n[the end was cut: this file is long]\n"
@@ -326,6 +378,28 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// True for bytes without a byte-order mark that are UTF-16 (little-endian) text in Latin letters: of the first few
+    /// hundred bytes, nearly every second one is zero and hardly any first one is.
+    /// </summary>
+    internal static bool LooksLikeUtf16(ReadOnlySpan<byte> bytes)
+    {
+        var looked = Math.Min(bytes.Length, 512) & ~1;
+        if (looked < 8 || (bytes[0] == 0xFF && bytes[1] == 0xFE) || (bytes[0] == 0xFE && bytes[1] == 0xFF) || (bytes[0] == 0xEF && bytes[1] == 0xBB))
+        {
+            return false;
+        }
+
+        int even = 0, odd = 0;
+        for (var i = 0; i < looked; i += 2)
+        {
+            even += bytes[i] == 0 ? 1 : 0;
+            odd += bytes[i + 1] == 0 ? 1 : 0;
+        }
+
+        return odd * 10 >= looked / 2 * 9 && even * 10 <= looked / 2;
     }
 
     private void Add(List<ReportEntry> entries, Redactor redactor, string name, string path, string what)
