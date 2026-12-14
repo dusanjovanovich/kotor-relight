@@ -112,7 +112,7 @@ public static class GameFiles
     /// Interface scaling ('--ui-scale auto', the loader's ui, uifonts and uirows) is retired for 1.0 (since 1.0.0-rc.9,
     /// ADR 0018): it enlarged the text but not every screen, so labels vanished. Dormant, not deleted: the loader keeps
     /// its scaler and reads the keys, the tool keeps reading the scaler's log lines (<see cref="Games.InterfaceRun"/>).
-    /// Re-enabling it later is this switch, the loader's apply_interface and the command line's '--ui-scale auto'.
+    /// Re-enabling it later is this switch, the loader's apply_scaler and the command line's '--ui-scale auto'.
     /// </summary>
     public static bool InterfaceScalingRetired => true;
 
@@ -144,6 +144,16 @@ public sealed record ScreenSize(int Width, int Height)
     /// and 16:10 sizes from 1600x900 to 3840x2160 (M5f added 1600x900, 1680x1050, 2560x1440 and 2560x1600).
     /// </summary>
     public static readonly IReadOnlyList<ScreenSize> Allowed = [new(1600, 900), new(1680, 1050), new(1920, 1080), new(1920, 1200), new(2560, 1440), new(2560, 1600), new(3840, 2160)];
+
+    /// <summary>
+    /// The sizes Relight sets that this screen offers, the one it is running at now last: the last is the first choice
+    /// to name in advice (install's refusal of a size and doctor's screen check word it from here).
+    /// </summary>
+    public static IReadOnlyList<ScreenSize> OfferedBy(Games.DisplayInfo display)
+    {
+        ArgumentNullException.ThrowIfNull(display);
+        return [.. Allowed.Where(s => display.Offers(s.Width, s.Height)).OrderBy(s => display.Current is { } now && now.Width == s.Width && now.Height == s.Height ? 1 : 0)];
+    }
 
     /// <summary>True when this size is on the list.</summary>
     public bool IsAllowed => Allowed.Contains(this);

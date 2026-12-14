@@ -215,17 +215,35 @@ internal static class StatusView
                 2 => "observing (changes nothing)",
                 _ => "off",
             });
-            relight.AddRow(screen.Muted("HUD"), info.Wide is null ? "the game's own layout (no widescreen)" : info.Hud ? "pinned to the screen edges" : "the game's own layout (top-left at widescreen)");
+            relight.AddRow(screen.Muted("HUD"), info.Wide is null ? "the game's own layout (no widescreen)" : !info.Hud ? "the game's own layout (top-left at widescreen)"
+                : info.LastRun.HudOffByGuard(state.GameRunning) ? "pinned to the screen edges in relight.cfg, but switched off by the crash guard until 'relight install' is run"
+                : "pinned to the screen edges");
         }
 
-        foreach (var problem in info.Problems)
+        // Set apart from the row above and named: directly under "HUD" they read as if they were about the HUD.
+        if (info.Problems.Count > 0)
         {
-            relight.AddRow(string.Empty, Markup.Escape(problem));
+            relight.AddEmptyRow();
         }
 
-        foreach (var note in info.Notes)
+        for (var i = 0; i < info.Problems.Count; i++)
         {
-            relight.AddRow(string.Empty, screen.Muted(note));
+            relight.AddRow(i == 0 ? screen.Muted("Problems") : string.Empty, Markup.Escape(info.Problems[i]));
+        }
+
+        if (info.Notes.Count > 0)
+        {
+            relight.AddEmptyRow();
+        }
+
+        for (var i = 0; i < info.Notes.Count; i++)
+        {
+            relight.AddRow(i == 0 ? screen.Muted("Notes") : string.Empty, screen.Muted(info.Notes[i]));
+        }
+
+        if (info.Problems.Count + info.Notes.Count > 0 && info.Status != RelightStatus.NotInstalled)
+        {
+            relight.AddEmptyRow();
         }
 
         if (info.Status != RelightStatus.NotInstalled)

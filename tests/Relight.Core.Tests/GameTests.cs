@@ -40,6 +40,60 @@ public class GameTests
         Assert.True(Inspector(game).Inspect(null).Location.Found);
     }
 
+    /// <summary>A second Steam folder at the default place, %ProgramFiles(x86)%\Steam, holding a copy of the game with its manifest.</summary>
+    private static string OldDefaultSteam(FakeGame game)
+    {
+        var programFiles = game.Files.Path.Combine(game.Root, "Program Files (x86)");
+        var old = game.Files.Path.Combine(programFiles, "Steam");
+        game.Environment.Variables["ProgramFiles(x86)"] = programFiles;
+        game.Files.AddFile(game.Files.Path.Combine(old, "steamapps", "appmanifest_32370.acf"), new("\"AppState\"\n{\n\t\"installdir\"\t\t\"swkotor\"\n}\n"));
+        game.Files.AddFile(game.Files.Path.Combine(old, "steamapps", "common", "swkotor", "swkotor.exe"), new("an old copy"));
+        return old;
+    }
+
+    [Fact]
+    public void A_stale_copy_in_the_default_steam_folder_does_not_make_the_game_ambiguous()
+    {
+        // H-C36 (Steam root): Steam was moved; the registry names the new folder, the default one still holds an old
+        // copy with its manifest. The default folder was always looked at too, so the game was "in 1 more" library
+        // and install refused.
+        var game = FakeGame.Create();
+        OldDefaultSteam(game);
+
+        var location = Inspector(game).Inspect(null).Location;
+
+        Assert.True(location.Found);
+        Assert.False(location.Ambiguous);
+        Assert.Equal(game.GameFolder, location.Path);
+        Assert.Equal($"Found in the Steam library {game.SteamRoot}.", location.Detail);
+    }
+
+    [Fact]
+    public void The_default_steam_folder_is_still_used_when_the_registry_names_none_or_one_that_is_gone()
+    {
+        var none = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        var old = OldDefaultSteam(none);
+        Assert.Equal(none.Files.Path.Combine(old, "steamapps", "common", "swkotor"), Inspector(none).Inspect(null).Location.Path);
+
+        var gone = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        old = OldDefaultSteam(gone);
+        gone.Registry.Set(@"Software\Valve\Steam", "SteamPath", gone.Files.Path.Combine(gone.Root, "Moved", "Steam"));   // no such folder
+        Assert.Equal(gone.Files.Path.Combine(old, "steamapps", "common", "swkotor"), Inspector(gone).Inspect(null).Location.Path);
+    }
+
+    [Fact]
+    public void The_default_steam_folder_named_by_the_registry_itself_is_one_root()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        var old = OldDefaultSteam(game);
+        game.Registry.Set(@"Software\Valve\Steam", "SteamPath", old);
+
+        var location = Inspector(game).Inspect(null).Location;
+
+        Assert.False(location.Ambiguous);
+        Assert.Equal(game.Files.Path.Combine(old, "steamapps", "common", "swkotor"), location.Path);
+    }
+
     [Fact]
     public void Game_dir_option_wins_and_must_contain_the_exe()
     {

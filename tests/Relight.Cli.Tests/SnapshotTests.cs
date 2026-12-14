@@ -23,7 +23,11 @@ public class SnapshotTests
         Snapshot.Match(name, result.Out + "\n--- exit " + result.ExitCode + (result.Error.Length > 0 ? "\n--- stderr\n" + result.Error : string.Empty));
     }
 
-    private const string LoaderLog = "relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n";
+    /// <summary>An everyday start as the current loader writes it (the test kit's builder): everything in, past half a minute, closed.</summary>
+    private static string PlayedLog => LoaderLogBuilder.V9().NulGuardCounts(1, 67, 67).Healthy().Exit(95000);
+
+    /// <summary>The log of the very first loader, which had neither a crash guard nor times: still read.</summary>
+    private const string FirstLoadersLog = "relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n";
     private const string FixLog = "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n";
 
     /// <summary>Snapshot of a command run on a game that something has already happened to.</summary>
@@ -38,9 +42,32 @@ public class SnapshotTests
     private static void InstalledAndPlayed(FakeGame game)
     {
         game.Rig().Install();
-        game.Add("relight/relight.log", LoaderLog);
+        game.Add("relight/relight.log", PlayedLog);
         game.Add("logs/K1DriverCompat.log", FixLog);
     }
+
+    [Fact]
+    public Task Verify_with_a_log_of_the_first_loader() => CheckAfter(
+        "verify.first-loader",
+        g =>
+        {
+            g.Rig().Install();
+            g.Add("relight/relight.log", FirstLoadersLog);
+            g.Add("logs/K1DriverCompat.log", FixLog);
+        },
+        ["verify"]);
+
+    [Fact]
+    public Task Doctor_on_a_pc_with_intel_arc_graphics() => CheckAfter(
+        "doctor.arc",
+        g =>
+        {
+            const string Adapter = Relight.Core.Games.GraphicsAdapters.ClassKey + @"\0000";
+            g.Registry.Machine[Adapter + "|DriverDesc"] = "Intel(R) Arc(TM) A770 Graphics";
+            g.Registry.Machine[Adapter + "|ProviderName"] = "Intel Corporation";
+            InstalledAndPlayed(g);
+        },
+        ["doctor"]);
 
     [Fact]
     public Task Install_dry_run() => Check("install.dry-run", null, ["install", "--dry-run"]);
@@ -75,7 +102,7 @@ public class SnapshotTests
         g =>
         {
             g.Rig().Install();
-            g.Add("relight/relight.log", "relight-loader 1\r\nstopped: switched off in relight.cfg\r\ndone\r\n");
+            g.Add("relight/relight.log", LoaderLogBuilder.V9().Stopped("switched off in relight.cfg"));
         },
         ["verify"]);
 
@@ -85,7 +112,7 @@ public class SnapshotTests
         g =>
         {
             g.Rig().Install();
-            g.Add("relight/relight.log", "relight-loader 1\r\nk1dc loaded\r\nmemfix not applied: after 10000 ms these sites did not hold the expected code:\r\n  0x0041FEB5 holds E9 01 02 03 04\r\ndone\r\n");
+            g.Add("relight/relight.log", LoaderLogBuilder.V9().CrashGuardsNotApplied().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
             g.Add("logs/K1DriverCompat.log", FixLog);
         },
         ["verify"]);
@@ -138,7 +165,8 @@ public class SnapshotTests
         },
         ["uninstall", "--yes"]);
 
-    private const string LoaderLogWide = "relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\ngate released held=4 ms\r\ndone\r\nhealthy\r\n";
+    /// <summary>A start with widescreen and the HUD pinning in, still running past half a minute, the HUD not loaded yet (the main menu).</summary>
+    private static string LoaderLogWide => LoaderLogBuilder.V9().Wide("1920x1200").NulGuardCounts(1, 67, 67).Healthy();
 
     private static void WideInstalledAndPlayed(FakeGame game)
     {
@@ -168,7 +196,7 @@ public class SnapshotTests
         g =>
         {
             WideInstalledAndPlayed(g);
-            g.Add("relight/relight.log", "relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\ndone\r\nexit\r\n");
+            g.Add("relight/relight.log", LoaderLogBuilder.V9().WideTooLate("1920x1200").NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
         },
         ["verify"]);
 
@@ -178,7 +206,7 @@ public class SnapshotTests
         g =>
         {
             WideInstalledAndPlayed(g);
-            g.Add("relight/relight.log", "relight-loader 2 strikes=2\r\nstopped: two starts in a row did not finish; switched off until 'relight install' is run\r\ndone\r\n");
+            g.Add("relight/relight.log", LoaderLogBuilder.V9().Strikes(2).SkippedByGuard());
         },
         ["verify"]);
 
@@ -218,10 +246,8 @@ public class SnapshotTests
     [Fact]
     public Task Install_widescreen_with_the_games_own_hud_dry_run() => Check("install.hud.original.dry-run", null, ["install", "--resolution", "native", "--hud", "original", "--dry-run"]);
 
-    private const string LoaderLogHud =
-        "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\nsavefix off\r\n"
-        + "applying hud\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\nhud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\nhealthy\r\n"
-        + "k1dc nul guard handed=1 calls=67 terminated=67 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n";
+    /// <summary>A whole session of loader 8 (1.0.0-rc.9) with the HUD pinned, as that loader wrote it.</summary>
+    private static string LoaderLogHud => LoaderLogBuilder.V8().Wide("1920x1200").NulGuardCounts(1, 67, 67).HudPinned(9, 14).Healthy().Exit(95000);
 
     private static void HudInstalledAndPlayed(FakeGame game)
     {
@@ -242,7 +268,7 @@ public class SnapshotTests
         g =>
         {
             HudInstalledAndPlayed(g);
-            g.Add("relight/relight.log", LoaderLogHud.Replace("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\n", "hud not pinned: a control is not as documented\r\n", StringComparison.Ordinal));
+            g.Add("relight/relight.log", LoaderLogBuilder.V8().Wide("1920x1200").NulGuardCounts(1, 67, 67).HudLeft("a control is not as documented").Healthy().Exit(95000));
         },
         ["verify"]);
 

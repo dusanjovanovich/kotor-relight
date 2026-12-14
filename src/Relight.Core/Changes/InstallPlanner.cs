@@ -47,7 +47,7 @@ public enum HudChoice
     /// <summary>Pinned to the screen's edges at its original size (hud=1).</summary>
     Pinned,
 
-    /// <summary>The game's own layout (no hud line).</summary>
+    /// <summary>The game's own layout (hud=0, written so that a later plain install keeps the choice).</summary>
     Original,
 }
 
@@ -174,25 +174,31 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         Journal? existing = null;
+        var recordUnusable = false;
         try
         {
             existing = journals.Read(game);
         }
         catch (InvalidDataException e) when (JournalStore.IsNewer(e))
         {
+            recordUnusable = true;
             refusals.Add("This game was set up by a newer Relight. Use that version, or uninstall with it first.");
         }
         catch (InvalidDataException)
         {
+            recordUnusable = true;
             refusals.Add("Relight's record of an earlier install cannot be read. Run 'relight uninstall --forget-record' first: it removes Relight's files without the record.");
         }
 
         if (existing is { Schema: > Journal.CurrentSchema })
         {
+            recordUnusable = true;
             refusals.Add("This game was set up by a newer Relight. Use that version, or uninstall with it first.");
         }
 
-        var original = OriginalBink(state, game, existing, refusals);
+        // A record that cannot be used is refused with its own way out; the look at the video library would add
+        // "Run 'relight uninstall' first", which refuses there too (M6 end-to-end bug 4).
+        var original = recordUnusable ? null : OriginalBink(state, game, existing, refusals);
         if (refusals.Count > 0 || original is null)
         {
             return Refused(refusals);
@@ -204,13 +210,16 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return Refused(refusals);
         }
 
-        // Interface scaling is retired for 1.0 (ADR 0018): never written; a request for it is refused. Dormant code below.
-        if (options.Interface == InterfaceChoice.Auto && GameFiles.InterfaceScalingRetired)
+        // Interface scaling is retired for 1.0 (ADR 0018): never written; a request for it is refused. The code below
+        // is dormant: the shipped tool never reaches it (the reader's switch is GameFiles.InterfaceScalingRetired); its
+        // tests do, through that switch (DormantScalerPlanTests).
+        var scalingRetired = reader.InterfaceScalingRetired;
+        if (options.Interface == InterfaceChoice.Auto && scalingRetired)
         {
             return Refused([GameFiles.UiScaleRetired]);
         }
 
-        var scaled = !GameFiles.InterfaceScalingRetired && ScaleInterface(state, options, wide, refusals, notes);
+        var scaled = !scalingRetired && ScaleInterface(state, options, wide, refusals, notes);
         if (refusals.Count > 0)
         {
             return Refused(refusals);
@@ -224,7 +233,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         // A switch that was not named keeps its present value, hand-set or not: running a plain
         // 'relight install' (the advice after a crash-guard stop) must not switch a part back on.
         var present = existing is null ? null : reader.ReadConfig(game);
-        if (GameFiles.InterfaceScalingRetired && present is not null && StateReader.RetiredKeys.Where(present.Present.Contains).ToList() is { Count: > 0 } retiredKeys)
+        if (scalingRetired && present is not null && StateReader.RetiredKeys.Where(present.Present.Contains).ToList() is { Count: > 0 } retiredKeys)
         {
             notes.Add($"Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels vanished): this install removes {string.Join(", ", retiredKeys)} from {GameFiles.Config.Replace('/', '\\')}.");
         }
@@ -538,8 +547,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         if (size is not { IsAllowed: true })
         {
-            var offered = ScreenSize.Allowed.Where(s => state.Display.Offers(s.Width, s.Height))
-                .OrderBy(s => state.Display.Current is { } current && current.Width == s.Width && current.Height == s.Height ? 1 : 0).ToList();
+            var offered = ScreenSize.OfferedBy(state.Display);
             var hint = offered.Count == 0 ? " This screen offers none of them." : $" This screen offers {string.Join(" and ", offered)}: for example 'relight install --resolution {offered[^1]}'.";
             refusals.Add($"{size?.ToString() ?? "That"} is not a size Relight sets. Version 1 sets {allowed} and nothing else.{hint}");
             return null;
@@ -610,7 +618,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             _ => existing is null || present?.Present.Contains("hud") != true || present.Hud,
         };
         notes.Add(pinned
-            ? "The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried on a real PC). '--hud original' keeps the game's own layout."
+            ? "The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the game's own layout (top-left corner)."
             : $"The game's HUD keeps its own layout: at {wide} it sits in the top-left corner. '--hud pinned' pins it to the screen's edges.");
         return pinned;
     }

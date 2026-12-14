@@ -15,7 +15,7 @@ namespace Relight.Core.Tests;
 /// </summary>
 public class GraphicsCardTests
 {
-    private const string Arc = "Intel(R) Arc(TM) 140V GPU (16GB)";
+    private const string Arc = "Intel(R) Arc(TM) A770 Graphics";
 
     private static string Config(FakeGame game) => game.Files.File.ReadAllText(game.InGame("relight/relight.cfg"));
 
@@ -43,8 +43,10 @@ public class GraphicsCardTests
 
     [Theory]
     [InlineData(Arc, "Intel Corporation", null, true)]
-    [InlineData("Intel(R) Arc(TM) A770 Graphics", "Intel Corporation", null, true)]
+    [InlineData("Intel(R) Arc(TM) B580 Graphics", "Intel Corporation", null, true)]
     [InlineData("Intel(R) Graphics", "Intel Corporation", "igxe2lpgicd32.dll", true)]   // Xe2 without the Arc name
+    [InlineData("Intel(R) Graphics", "Intel Corporation", "igxe2lpgicd64.dll\nigxe2lpgicd32.dll", true)]   // a list value (REG_MULTI_SZ), as the registry adapter joins it: one entry per line
+    [InlineData("Intel(R) UHD Graphics", "Intel Corporation", "ig9icd64.dll\nig9icd32.dll", false)]
     [InlineData("Intel(R) Iris(R) Xe Graphics", "Intel Corporation", "ig9icd32.dll", false)]
     [InlineData("AMD Radeon RX 7800 XT", "Advanced Micro Devices, Inc.", "atiglpxx.dll", false)]
     [InlineData("NVIDIA GeForce RTX 4070", "NVIDIA", "nvoglv32.dll", false)]
@@ -62,7 +64,7 @@ public class GraphicsCardTests
         Adapter(game, 3, Arc, "Intel Corporation");
 
         Assert.Equal(["Microsoft Basic Display Adapter", Arc], GraphicsAdapters.Read(game.Registry).Select(a => a.Name));
-        Assert.Equal(Arc, GraphicsAdapters.IntelArc(game.Registry)?.Name);
+        Assert.Equal(Arc, GraphicsAdapters.ArcAndOther(game.Registry).Arc?.Name);
     }
 
     private const string OnNote = "Intel Arc graphics found (" + Arc + "): with the graphics fix on, Relight works around Intel's OpenGL driver bug (it worked on a real Arc PC). If the game still closes a few seconds after start: 'relight install --graphics-fix off'.";
@@ -221,20 +223,34 @@ public class GraphicsCardTests
 
     private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
 
-    private const string Guarded = "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\n";
+    /// <summary>A start of loader 9 with the graphics fix and its workaround in, as the loader writes it.</summary>
+    private static LoaderLogBuilder Guarded => LoaderLogBuilder.V9();
 
     [Theory]
-    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, true)]
-    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\nhealthy\r\n", CheckStatus.Pass, true)]          // still running past half a minute
-    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=3412\r\n", CheckStatus.Warn, false)]  // died within seconds
-    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n", CheckStatus.Warn, false)]                         // no good end: died
-    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=0 terminated=0 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, false)] // nothing terminated yet: a mild note
-    [InlineData(Guarded + "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=15000\r\n", CheckStatus.Pass, false)]  // closed after 15 s, never healthy: not seen at work
-    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=5 terminated=3 passed=0 nomem=2 missing=0\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, false)] // two went over unterminated (verify's row says so)
-    [InlineData(Guarded + "healthy\r\nk1dc nul guard handed=1 calls=4 terminated=3 passed=0 nomem=0 missing=1\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, false)] // one had no driver function (verify's row says so)
-    [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", CheckStatus.Pass, false)] // an older loader: nothing to see
-    public void Doctor_on_intel_arc_with_the_fix_on_passes_and_warns_only_when_a_start_died(string log, CheckStatus status, bool atWork)
+    [InlineData("good", CheckStatus.Pass, true)]
+    [InlineData("running", CheckStatus.Pass, true)]              // still running past half a minute
+    [InlineData("died in seconds", CheckStatus.Warn, false)]     // an exit three seconds in
+    [InlineData("no end", CheckStatus.Warn, false)]              // no good end: died
+    [InlineData("nothing compiled", CheckStatus.Pass, false)]    // nothing terminated yet: a mild note
+    [InlineData("closed early", CheckStatus.Pass, false)]        // closed after 15 s, never healthy: not seen at work
+    [InlineData("no memory", CheckStatus.Pass, false)]           // two went over unterminated (verify's row says so)
+    [InlineData("no function", CheckStatus.Pass, false)]         // one had no driver function (verify's row says so)
+    [InlineData("older loader", CheckStatus.Pass, false)]        // loader 6: nothing to see
+    public void Doctor_on_intel_arc_with_the_fix_on_passes_and_warns_only_when_a_start_died(string kind, CheckStatus status, bool atWork)
     {
+        string log = kind switch
+        {
+            "good" => Guarded.NulGuardCounts(1, 3, 3).Healthy().Exit(95000),
+            "running" => Guarded.NulGuardCounts(1, 3, 3).Healthy(),
+            "died in seconds" => Guarded.NulGuardCounts(1, 3, 3).Exit(3412),
+            "no end" => Guarded.NulGuardCounts(1, 3, 3),
+            "nothing compiled" => Guarded.NulGuardCounts(1, 0, 0).Healthy().Exit(95000),
+            "closed early" => Guarded.NulGuardCounts(1, 3, 3).Exit(15000),
+            "no memory" => Guarded.NulGuardCounts(1, 5, 3, noMem: 2).Healthy().Exit(95000),
+            "no function" => Guarded.NulGuardCounts(1, 4, 3, missing: 1).Healthy().Exit(95000),
+            _ => "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n",
+        };
+
         var game = ArcPc();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t")).Outcome);

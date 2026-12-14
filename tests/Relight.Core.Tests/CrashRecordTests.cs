@@ -67,8 +67,115 @@ public class CrashRecordTests
         var log = new Relight.Core.Games.LoaderRun(true, false, false, null, false, lines);
         var lifetime = new GameLifetime(TimeSpan.FromSeconds(0.5), code, crashed ? new CrashRecord(When, false, "unknown", "c0000005") : null);
 
-        Assert.Equal(handedOn, lifetime.HandedOn(log));
-        Assert.False((lifetime with { Lived = TimeSpan.FromSeconds(20) }).HandedOn(log)); // not early: nothing to hand on
+        Assert.Equal(handedOn, lifetime.HandedOn(log, When));
+        Assert.False((lifetime with { Lived = TimeSpan.FromSeconds(20) }).HandedOn(log, When)); // not early: nothing to hand on
+    }
+
+    [Theory]
+    // L2: a start the crash guard skipped has no "applying" and so no gate line; it is the game itself, not Steam's stub.
+    [InlineData("stopped: the last start did not finish; nothing is applied this time", false)]
+    [InlineData("stopped: two starts in a row did not finish; switched off until 'relight install' is run", false)]
+    [InlineData("stopped: switched off in relight.cfg", false)]
+    [InlineData("applying t=40", true)]
+    public void A_start_on_which_the_loader_stopped_is_not_taken_for_steams_stub(string line, bool handedOn)
+    {
+        var log = new Relight.Core.Games.LoaderRun(true, false, false, null, false, ["relight-loader 9 strikes=1 ui=on", line, "done", "exit t=8000"]);
+        var lifetime = new GameLifetime(TimeSpan.FromSeconds(8), 0, null) { Started = When };
+
+        Assert.Equal(handedOn, lifetime.HandedOn(log, When.AddSeconds(8)));
+        Assert.Equal(handedOn ? null : line, log.Stopped());
+    }
+
+    [Fact]
+    public void A_log_older_than_the_process_says_nothing_about_it_and_the_start_counts_as_handed_on()
+    {
+        // The stub ended before the loader had created its log: what is on disk is an earlier start's, here a whole
+        // session past the gate. Read as this start's it made a hand-on a failed start (M6).
+        var earlier = new Relight.Core.Games.LoaderRun(true, true, true, null, false, ["relight-loader 9 strikes=0 ui=on", "applying t=40", "gate reached", "done", "healthy", "exit t=900000"]);
+        var lifetime = new GameLifetime(TimeSpan.FromSeconds(0.5), 0, null) { Started = When };
+
+        Assert.False(lifetime.OwnLog(When.AddHours(-2)));
+        Assert.True(lifetime.HandedOn(earlier, When.AddHours(-2)));
+        Assert.True(lifetime.OwnLog(When.AddSeconds(0.4)));
+        Assert.True(lifetime.OwnLog(When.AddSeconds(-1)));                 // file times may be coarse
+        Assert.False(lifetime.HandedOn(earlier, When.AddSeconds(0.4)));  // its own log, past the gate
+        Assert.False(lifetime.OwnLog(null));                             // no log at all
+        Assert.True(lifetime.HandedOn(new Relight.Core.Games.LoaderRun(false, false, false, null, false, []), null));
+        Assert.True((lifetime with { Started = null }).OwnLog(When.AddHours(-2))); // the start not known: the log is taken as its own
+    }
+
+    [Fact]
+    public void The_two_limits_are_the_tools_fifteen_seconds_and_the_crash_guards_ten()
+    {
+        // L1: 'run' calls a process that lived under 15 s an early end; the crash guard counts an "exit" under 10 s
+        // after "applying" (RL_QUICK_EXIT_MS in native/loader/rl.h). Two rules, two numbers, on purpose.
+        Assert.Equal(TimeSpan.FromSeconds(15), GameLifetime.EarlyEnd);
+        Assert.Equal(10_000u, Relight.Core.Games.LoaderRun.QuickExitMs);
+        Assert.Contains("#define RL_QUICK_EXIT_MS 10000u", File.ReadAllText(Path.Combine(RepoPaths.Root, "native", "loader", "rl.h")), StringComparison.Ordinal);
+        Assert.True(new GameLifetime(GameLifetime.EarlyEnd - TimeSpan.FromMilliseconds(1), 0, null).Early);
+        Assert.False(new GameLifetime(GameLifetime.EarlyEnd, 0, null).Early);
+    }
+
+    [Theory]
+    [InlineData("binkw32.dll", "0x00001a2b", "binkw32.dll (Relight's loader) at 0x00001a2b")]
+    [InlineData("relight_bink.dll", "0x1", "relight_bink.dll (the game's own video library) at 0x1")]
+    [InlineData("K1-Modern-Driver-Compatibility.asi", "", "K1-Modern-Driver-Compatibility.asi (the graphics fix (Synchro's file))")]
+    [InlineData("SWKOTOR.EXE", "0x0012ab34", "SWKOTOR.EXE (the game's own code) at 0x0012ab34")]
+    [InlineData("igxe2lpgicd32.dll", "0x000e10ed", "igxe2lpgicd32.dll (the graphics driver) at 0x000e10ed")]
+    [InlineData("nvoglv32.dll", "", "nvoglv32.dll (the graphics driver)")]
+    [InlineData("atioglxx.dll", "", "atioglxx.dll (the graphics driver)")]
+    [InlineData("atig6pxx.dll", "", "atig6pxx.dll (the graphics driver)")]
+    [InlineData("ntdll.dll", "0x000a1b2c", "ntdll.dll (Windows itself (the fault only surfaced there)) at 0x000a1b2c")]
+    [InlineData("KERNELBASE.dll", "", "KERNELBASE.dll (Windows itself (the fault only surfaced there))")]
+    [InlineData("kernel32.dll", "", "kernel32.dll (Windows itself (the fault only surfaced there))")]
+    [InlineData("d3d9.dll", "0x10", "d3d9.dll (a file that is neither Relight's nor the game's) at 0x10")]
+    [InlineData("unknown", "0x10020d52", "a module Windows could not name (often code loaded or made at run time) at 0x10020d52")]
+    [InlineData("unknown", "", "a module Windows could not name (often code loaded or made at run time)")]
+    public void A_crash_is_placed_in_words_by_whose_file_it_was_in(string module, string offset, string expected)
+    {
+        // T9: every one of the eight answers, whole.
+        Assert.Equal(expected, Verifier.Place(new CrashRecord(When, false, module, "c0000005") { Offset = offset }, "swkotor.exe"));
+        Assert.Equal(expected + ", code c0000005", GameLifetime.Describe(new CrashRecord(When, false, module, "c0000005") { Offset = offset }, "swkotor.exe"));
+    }
+
+    [Theory]
+    [InlineData(0.94, "0.9 s")]
+    [InlineData(3.5, "3.5 s")]
+    [InlineData(9.96, "9.9 s")]       // never "10.0 s": a time is cut, not rounded up past a limit it is under
+    [InlineData(10, "10 s")]
+    [InlineData(14.96, "14 s")]       // under the 15 s of an early end, and shown so
+    [InlineData(15, "15 s")]
+    [InlineData(59.6, "59 s")]
+    [InlineData(60, "1 min")]
+    [InlineData(1500, "25 min")]
+    [InlineData(3599.9, "59 min")]
+    [InlineData(3600, "1 h 0 min")]
+    [InlineData(7500, "2 h 5 min")]
+    public void A_lifetime_is_worded_without_ever_rounding_it_up(double seconds, string expected)
+    {
+        Assert.Equal(expected, new GameLifetime(TimeSpan.FromSeconds(seconds), 0, null).LivedText);
+    }
+
+    [Fact]
+    public void An_exit_code_is_written_as_people_look_it_up_and_a_lifetime_needs_sensible_times()
+    {
+        Assert.Null(new GameLifetime(TimeSpan.FromSeconds(1), null, null).ExitCodeText);
+        Assert.Equal("0", new GameLifetime(TimeSpan.FromSeconds(1), 0, null).ExitCodeText);
+        Assert.Equal("3", new GameLifetime(TimeSpan.FromSeconds(1), 3, null).ExitCodeText);
+        Assert.Equal("2147483647", new GameLifetime(TimeSpan.FromSeconds(1), 0x7FFF_FFFF, null).ExitCodeText);
+        Assert.Equal("0x80000000", new GameLifetime(TimeSpan.FromSeconds(1), 0x8000_0000, null).ExitCodeText);
+        Assert.Equal("0xC0000005", new GameLifetime(TimeSpan.FromSeconds(1), 0xC000_0005, null).ExitCodeText);
+
+        var crashes = new FakeCrashLog();
+        crashes.Records.Add(new CrashRecord(When.AddSeconds(2), false, "unknown", "c0000005") { ProcessId = 7 });
+        Assert.Null(GameLifetime.Of(null, crashes, "swkotor.exe"));
+        Assert.Null(GameLifetime.Of(new FakeWatchedProcess(7, When), crashes, "swkotor.exe"));                                                            // still running
+        Assert.Null(GameLifetime.Of(new FakeWatchedProcess(7, When) { Ended = new ProcessEnd(When.AddSeconds(-1), 0) }, crashes, "swkotor.exe"));         // ended before it began
+        var early = GameLifetime.Of(new FakeWatchedProcess(7, When) { Ended = new ProcessEnd(When.AddSeconds(3), 0) }, crashes, "swkotor.exe")!;
+        Assert.Equal((TimeSpan.FromSeconds(3), "unknown", When), (early.Lived, early.Crash?.Module, early.Started));
+        Assert.Null(GameLifetime.Of(new FakeWatchedProcess(7, When) { Ended = new ProcessEnd(When.AddSeconds(20), 0) }, crashes, "swkotor.exe")!.Crash);  // not early: no record is looked for
+        crashes.Available = false;
+        Assert.Null(GameLifetime.Of(new FakeWatchedProcess(7, When) { Ended = new ProcessEnd(When.AddSeconds(3), 0) }, crashes, "swkotor.exe")!.Crash);   // no crash record to read
     }
 
     [Fact]
@@ -86,6 +193,34 @@ public class CrashRecordTests
         Assert.True((bare with { ProcessStarted = started.AddSeconds(1) }).IsOf(null, started, ended));
         Assert.False((bare with { ProcessId = 7, ProcessStarted = started.AddHours(-1) }).IsOf(7, started, ended)); // the number used again
         Assert.False((bare with { Blocked = true }).IsOf(null, started, ended));
+    }
+
+    [Fact]
+    public void Text_from_the_event_log_is_reduced_to_printable_characters_of_a_bounded_length()
+    {
+        // F2: an event's strings are whatever was written into the log. An escape sequence in a module name reached
+        // the terminal byte for byte (the cursor moved, the title set), in verify, doctor, run and the report.
+        const string Esc = "\u001b";
+        object?[] values = ["swkotor.exe", "1", "2", Esc + "]0;TITLE\a" + Esc + "[2Aevil.dll", "4", "5", Esc + "[31mC0000005\r\n", "0x10" + Esc + "[0m\t", "0x10", "0x1"];
+
+        var record = WindowsEventMapping.ApplicationError(values, When, "swkotor.exe")!;
+
+        Assert.Equal("?]0;TITLE??[2Aevil.dll", record.Module);
+        Assert.Equal("?[31mc0000005", record.Code);
+        Assert.Equal("0x10?[0m", record.Offset);
+        Assert.All(new[] { record.Module, record.Code, record.Offset }, text => Assert.All(text, c => Assert.InRange(c, ' ', '~')));
+
+        // Cut at 64 characters, with a mark; a high or wide character is no printable ASCII either.
+        object?[] longer = ["swkotor.exe", "1", "2", new string('m', 300) + ".dll", "4", "5", new string('c', 300), new string('o', 300)];
+        var cut = WindowsEventMapping.ApplicationError(longer, When, "swkotor.exe")!;
+        Assert.Equal(new string('m', 64) + "...", cut.Module);
+        Assert.Equal(new string('c', 64) + "...", cut.Code);
+        Assert.Equal(new string('o', 64) + "...", cut.Offset);
+        Assert.Equal("caf?.dll", WindowsEventMapping.ApplicationError(["swkotor.exe", "1", "2", "caf\u00e9.dll", "4", "5", "c0000005", "0x1"], When, "swkotor.exe")!.Module);
+        Assert.Equal("?", WindowsEventMapping.ApplicationError(["swkotor.exe", "1", "2", "   ", "4", "5", "c0000005", "0x1"], When, "swkotor.exe")!.Module);
+
+        // What verify makes of it holds no control character either.
+        Assert.Equal("?]0;TITLE??[2Aevil.dll (a file that is neither Relight's nor the game's) at 0x10?[0m", Verifier.Place(record, "swkotor.exe"));
     }
 
     [Fact]
@@ -130,9 +265,6 @@ public class CrashRecordTests
         var asked = Assert.Single(game.Crashes.Asked);
         Assert.Equal(("swkotor.exe", "binkw32.dll"), (asked.Exe, asked.Loader));
         Assert.InRange(DateTimeOffset.UtcNow - asked.Since, TimeSpan.FromDays(7) - TimeSpan.FromMinutes(1), TimeSpan.FromDays(7) + TimeSpan.FromMinutes(1));
-
-        // The stand-in answers only what the real log would: another exe's name gets nothing.
-        Assert.Empty(game.Crashes.Recent("notepad.exe", "binkw32.dll", DateTimeOffset.MinValue));
     }
 
     [Fact]

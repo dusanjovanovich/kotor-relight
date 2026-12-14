@@ -176,7 +176,7 @@ public class ReparsePointTests
         var game = FakeGame.Create();
         Assert.Equal(ChangeOutcome.Done, game.Rig().Install().Outcome);
         var backups = game.Rig().Journals.BackupsFolder(game.GameFolder);
-        game.Files.Directory.CreateDirectory(game.Files.Path.Combine(backups, ChangeEngine.UnfinishedPrefix + "20261213-120000"));
+        game.Files.Directory.CreateDirectory(game.Files.Path.Combine(backups, SavesCopies.UnfinishedPrefix + "20261213-120000"));
         var faults = new Faults();
         faults.Links.Add(backups);
         var rig = game.Rig(faults);

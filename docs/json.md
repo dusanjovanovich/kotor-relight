@@ -175,6 +175,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `screen` | string or null | The screen size it was pinned to, as `"1920x1080"` |
 | `moved` | number | Controls moved (`moved=` in the log's `hud pinned` line); a control that loader 9 stretched is not among them |
 | `kept` | number | Controls left where they were |
+| `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of loader 9's `hud pinned` line); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
 | `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, or `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong) |
 
 `relight.lastRun.interface` (the interface scaler, retired in 1.0.0-rc.9; read from logs of loader 7 and older):
@@ -286,7 +287,7 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 | `started` | 0 | `--no-wait`: the game was started |
 | `not-seen` | 1 | The game did not appear within three minutes |
 | `stopped-waiting` | 130 | Ctrl+C while waiting; the game was left alone |
-| `ended-early` | 1 | The game ended within 15 seconds of its process's start: a failed start, whatever verify says. An early end with exit code 0, no crash record and no `gate reached` in the loader's log is Steam's stub handing the start on; `run` waits for the game instead. Added in M5f |
+| `ended-early` | 1 | The game's process ended within 15 seconds of its start. `summary` says which kind: "a failed start" when there is a sign of failure (Windows' crash record, an exit code other than 0, or a log the crash guard counts, which is an `exit` less than 10 seconds after `applying`), otherwise "an early end" (the crash guard's limit is 10 seconds, not 15, so it does not count such a start; a start on which the loader applied nothing is reported this way too). An early end with exit code 0, no crash record and no sign in that process's own log that the game itself ran (`gate reached` after `applying`, or a `stopped:` line) is Steam's stub handing the start on; `run` waits for the game instead. A log last written before the process started is not its own. Added in M5f; the two kinds since 1.0.0 |
 | `closed` | 0 or 1 | The game was closed; the exit code is verify's |
 
 ## `about`

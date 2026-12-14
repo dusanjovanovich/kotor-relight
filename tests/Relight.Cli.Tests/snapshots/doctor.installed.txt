@@ -17,7 +17,8 @@ HEALTH CHECKS
   [ok]   Screen                       1280x960 is offered by this screen.
   [skip] Graphics card                The graphics adapters cannot be read here.
   [ok]   Relight                      Installed.
-  [ok]   Last game start              Graphics fix loaded; crash guards applied; the fix reports:
+  [ok]   Last game start              Graphics fix loaded; Intel driver workaround in: 67 program(s)
+                                      handed over terminated; crash guards applied; the fix reports:
                                       hooks installed=28/28 waited=0.345, accepted by the game.
 
 Everything looks good.

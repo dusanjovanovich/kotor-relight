@@ -14,9 +14,8 @@ public class HudTests
 {
     private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
 
-    private const string Start8 = "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\nsavefix off\r\ndone\r\n";
-
-    private const string Pinned = "hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\nhud control 10,560 -> 10,1160\r\nhud control 720,540 -> 1840,1140\r\n";
+    /// <summary>A start of loader 8 (1.0.0-rc.9) with widescreen and the HUD pinning in, as the loader writes it (the test kit's builder).</summary>
+    private static LoaderLogBuilder Start8 => LoaderLogBuilder.V8().Wide("1920x1200");
 
     private static string Cfg(FakeGame game) => game.Files.File.ReadAllText(game.InGame("relight/relight.cfg"));
 
@@ -36,7 +35,7 @@ public class HudTests
 
         var plan = Plan(game, Wide);
 
-        Assert.Contains(plan.Notes, n => n == "The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried on a real PC). '--hud original' keeps the game's own layout.");
+        Assert.Contains(plan.Notes, n => n == "The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the game's own layout (top-left corner).");
         Assert.Contains(plan.Steps, s => s.Text == "Add relight\\relight.cfg  (graphics fix on, crash fixes on, widescreen 1920x1200, HUD pinned to the screen edges)");
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", Cfg(game));
@@ -166,55 +165,102 @@ public class HudTests
     [Fact]
     public void A_pinned_hud_is_read_with_its_layout_sizes_and_counts()
     {
-        var state = After(Start8 + Pinned + "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n");
+        var state = After(Start8.NulGuardCounts(1, 3, 3).HudPinned(9, 14).Healthy().Exit(95000));
 
         Assert.Equal(new HudRun(true, "mipc28x6", "800x600", "1920x1200", 9, 14, null), state.Relight.LastRun.Hud);
-        Assert.Equal(3, state.Relight.LastRun.HudControlLines());
         var check = LastRun.Check(state);
         Assert.Equal(CheckStatus.Pass, check.Status);
         Assert.Contains("; widescreen 1920x1200 in place; HUD pinned to 1920x1200 (9 element(s) moved);", check.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
+    public void Loader_9_says_how_many_elements_it_stretched_and_verify_passes_that_on()
+    {
+        // Loader 9 (HUD rule v2): "... moved=N kept=M stretched=K", with "hud stretch" lines beside the "hud control" ones.
+        var state = After(Start9.HudPinned(75, 14, 3).Healthy().Exit(95000));
+
+        Assert.Equal(new HudRun(true, "mipc28x6", "800x600", "1920x1200", 75, 14, null) { Stretched = 3 }, state.Relight.LastRun.Hud);
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("; HUD pinned to 1920x1200 (75 element(s) moved, 3 stretched);", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14", true, 0)]                 // loader 8
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=0", true, 0)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=123456789", true, 123456789)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=", false, 0)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=3 more", false, 0)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14  stretched=3", false, 0)]
+    [InlineData("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14 stretched=1234567890", false, 0)]
+    public void The_pinned_line_is_read_with_or_without_its_stretched_count(string line, bool pinned, int stretched)
+    {
+        // The line by hand (some of these the loader cannot write): after a start as the loader writes it.
+        var hud = After(Start8.Text() + "applying hud\r\n" + line + "\r\nhealthy\r\n").Relight.LastRun.Hud;
+
+        Assert.Equal(pinned, hud is { Pinned: true });
+        Assert.Equal(stretched, hud?.Stretched ?? 0);
+    }
+
+    [Fact]
     public void The_newest_hud_line_wins()
     {
-        var notAfterPinned = After(Start8 + Pinned + "healthy\r\nhud not pinned: a control is not as documented\r\n");
+        var notAfterPinned = After(Start8.HudPinned(9, 14).Healthy().HudLeft("a control is not as documented"));
         Assert.Equal(new HudRun(false, null, null, null, 0, 0, "a control is not as documented"), notAfterPinned.Relight.LastRun.Hud);
 
-        var pinnedAfterNot = After(Start8 + "hud not pinned: not the configured size (1024x768)\r\n" + Pinned + "healthy\r\n");
+        var pinnedAfterNot = After(Start8.HudLeft("the game is not at the configured size").HudPinned(9, 14).Healthy());
         Assert.True(pinnedAfterNot.Relight.LastRun.Hud!.Pinned);
     }
 
     [Theory]
-    [InlineData("hud not pinned: a control is not as documented", "a control is not as documented")]
-    [InlineData("hud skipped: the game did not survive a start with it; off until 'relight install' is run", "the game did not survive a start with it; off until 'relight install' is run")]
-    public void A_hud_not_pinned_although_asked_for_is_a_worry(string line, string reason)
+    [InlineData(false, "a control is not as documented")]
+    [InlineData(true, "the game did not survive a start with it; off until 'relight install' is run")]
+    public void A_hud_not_pinned_although_asked_for_is_a_worry(bool skippedByGuard, string reason)
     {
-        var state = After(Start8 + line + "\r\nhealthy\r\n");
+        // Left alone when the game loaded it ("hud not pinned: ..."), or skipped at the start by the crash guard
+        // ("hud skipped: ...", with "ui=off" on the first line).
+        var state = After(skippedByGuard ? LoaderLogBuilder.V8().GuardKeepsHudOff().Wide("1920x1200").Healthy() : Start8.HudLeft(reason).Healthy());
 
         Assert.Equal(reason, state.Relight.LastRun.Hud!.Problem);
         var check = LastRun.Check(state);
         Assert.Equal(CheckStatus.Warn, check.Status);
         Assert.Contains("HUD not pinned: " + reason, check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("interface scaler", check.Detail, StringComparison.Ordinal);   // "ui=off" is the HUD's mark since loader 8
     }
 
     [Fact]
     public void A_hud_not_pinned_is_no_worry_when_relight_cfg_does_not_ask_for_it_or_widescreen_did_not_go_in()
     {
-        var original = After(Start8 + "hud off in relight.cfg\r\nhealthy\r\n", Wide with { Hud = HudChoice.Original });
+        var original = After(Start8.HudOff().Healthy(), Wide with { Hud = HudChoice.Original });
         Assert.Equal(new HudRun(false, null, null, null, 0, 0, "off in relight.cfg"), original.Relight.LastRun.Hud);
         Assert.Equal(CheckStatus.Pass, LastRun.Check(original).Status);
 
-        var late = After("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate missed\r\nwide not applied: too late, the game had already started (1920x1200)\r\nhud not pinned: widescreen is not in\r\ndone\r\nhealthy\r\n");
+        var late = After(LoaderLogBuilder.V8().WideTooLate("1920x1200").Healthy());
         var check = LastRun.Check(late);
         Assert.DoesNotContain("HUD not pinned", check.Detail, StringComparison.Ordinal);
         Assert.Contains("wide not applied", check.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
+    public void A_start_from_before_the_hud_pinning_was_set_up_is_not_blamed_for_it()
+    {
+        // IMP-01: the last start ran with widescreen and hud=0 ("hud off in relight.cfg"); then 'relight install --hud
+        // pinned'. The log is older than the setting: no worry, and it says so.
+        var state = After(Start9.HudOff().Healthy().Exit(95000));   // installed with the HUD pinned (the default)
+
+        Assert.True(state.Relight.Hud);
+        Assert.Equal(HudRun.OffInSettings, state.Relight.LastRun.Hud!.Problem);
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("; HUD pinning was set up after that start: it goes in at the next start;", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("HUD not pinned", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void No_hud_layout_seen_yet_is_a_note_not_a_worry()
     {
-        var state = After(Start8 + "hud: no HUD layout seen\r\nhealthy\r\n");
+        var state = After(Start8.Healthy());   // the loader adds "hud: no HUD layout seen" after "healthy"
+        Assert.Contains("hud: no HUD layout seen", state.Relight.LastRun.Lines);
 
         Assert.Equal(HudRun.NoLayoutYet, state.Relight.LastRun.Hud!.Problem);
         var check = LastRun.Check(state);
@@ -225,18 +271,17 @@ public class HudTests
     [Fact]
     public void An_older_loaders_log_says_nothing_about_the_hud()
     {
-        var state = After(Start8.Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal) + Pinned + "healthy\r\n");
+        var state = After(Start8.HudPinned(9, 14).Healthy().Text().Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal));
 
         Assert.Null(state.Relight.LastRun.Hud);
-        Assert.Equal(0, state.Relight.LastRun.HudControlLines());
         Assert.DoesNotContain("HUD", LastRun.Check(state).Detail, StringComparison.Ordinal);
-        Assert.Null(After(Start8 + "healthy\r\n").Relight.LastRun.Hud);   // a loader 8 log without a hud line
+        Assert.Null(After(LoaderLogBuilder.V8().Healthy(), new InstallOptions()).Relight.LastRun.Hud);   // loader 8 without widescreen: no hud line
     }
 
     [Fact]
     public void A_start_that_died_after_the_hud_went_in_switches_only_the_hud_pinning_off()
     {
-        var state = After("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\ngate reached\r\nwide applied 1920x1080\r\napplying hud\r\nhud applied\r\ndone\r\n\r\nexit t=2200\r\n");
+        var state = After(Start8.HudChangedOnly().Exit(2200));
 
         Assert.True(state.Relight.LastRun.DiedAfterApplying());
         var check = LastRun.Check(state);
@@ -245,9 +290,17 @@ public class HudTests
         Assert.Equal("It stays off until you run 'relight install', which tries it again. To keep the game's own HUD layout: 'relight install --hud original'. 'relight report' collects the log.", check.Advice);
 
         // The next start runs with the pinning off (ui=off on its first line): install resets the guard.
-        var next = After("relight-loader 8 strikes=0 ui=off\r\napplying t=31\r\ngate reached\r\nwide applied 1920x1080\r\nhud skipped: the game did not survive a start with it; off until 'relight install' is run\r\ndone\r\nhealthy\r\n");
-        Assert.DoesNotContain("interface scaler", LastRun.Check(next).Detail, StringComparison.Ordinal);
+        var next = After(LoaderLogBuilder.V8().GuardKeepsHudOff().Wide("1920x1200").Healthy());
+        var after = LastRun.Check(next);
+        Assert.Equal(CheckStatus.Warn, after.Status);
+        Assert.Contains("HUD not pinned: the game did not survive a start with it; off until 'relight install' is run (Relight's crash guard left the HUD pinning off; 'relight install' switches it back on, 'relight install --hud original' keeps the game's own layout)", after.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("interface scaler", after.Detail, StringComparison.Ordinal);
     }
+
+    /// <summary>"Now" for the tests of verify's reading of Windows' crash record: a clock that stands still, in a zone that is not UTC (T7).</summary>
+    private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+
+    private static FixedClock Clock => new(Now);
 
     private static (FakeGame Game, Verifier Verifier, Rig Rig) Installed(string log, DateTimeOffset logWritten)
     {
@@ -257,15 +310,16 @@ public class HudTests
         game.Add("relight/relight.log", log);
         game.Add("logs/K1DriverCompat.log", FixLog);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten.UtcDateTime);
-        return (game, new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, TimeProvider.System), rig);
+        return (game, new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock), rig);
     }
 
-    private const string GoodStart = "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\nhealthy\r\n\r\nexit t=600000\r\n";
+    /// <summary>A good start of loader 8 without widescreen: past half a minute, closed after ten minutes.</summary>
+    private static string GoodStart => LoaderLogBuilder.V8().Healthy().Exit(600000);
 
     [Fact]
     public void Crash_records_from_before_the_last_good_start_are_past()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var (game, verifier, rig) = Installed(GoodStart, now.AddHours(-1));       // that start ran from 70 to 60 minutes ago
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" });
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-3), false, "swkotor.exe", "c0000005"));
@@ -273,14 +327,70 @@ public class HudTests
         var check = verifier.WindowsRecord(rig.Inspector.Inspect(null));
 
         Assert.Equal(CheckStatus.Pass, check.Status);
-        var newest = now.AddDays(-2).ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        Assert.Equal($"Windows has recorded no crash of the game since the last good start. 2 older crash record(s) from before the last good start (the newest on {newest}, in igxe2lpgicd32.dll (the graphics driver) at 0x000e10ed).", check.Detail);
+        // The date as this PC's clock shows it: 12:00 UTC two days before is 17:30 there.
+        Assert.Equal("Windows has recorded no crash of the game since the last good start. 2 older crash record(s) from before the last good start (the newest on 2026-12-11 17:30, in igxe2lpgicd32.dll (the graphics driver) at 0x000e10ed).", check.Detail);
+    }
+
+    [Fact]
+    public void A_start_that_got_healthy_and_never_wrote_exit_makes_only_records_before_its_last_write_past()
+    {
+        // T4: "healthy" and no "exit" is a game still running, or one that crashed hard in mid-game. When that start
+        // began is not known; it was before the log's last write. So a record older than that write is past, and one
+        // newer than it (the crash that ended the session) is not.
+        string running = LoaderLogBuilder.V8().Healthy();
+
+        var (old, verifier, rig) = Installed(running, Now.AddHours(-1));
+        old.Crashes.Records.Add(new CrashRecord(Now.AddDays(-2), false, "swkotor.exe", "c0000005"));
+        var past = verifier.WindowsRecord(rig.Inspector.Inspect(null));
+        Assert.Equal(CheckStatus.Pass, past.Status);
+        Assert.Equal("Windows has recorded no crash of the game since the last good start. 1 older crash record(s) from before the last good start (the newest on 2026-12-11 17:30, in swkotor.exe (the game's own code)).", past.Detail);
+
+        var (ended, verifier2, rig2) = Installed(running, Now.AddHours(-1));
+        ended.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-30), false, "swkotor.exe", "c0000005"));
+        var crashed = verifier2.WindowsRecord(rig2.Inspector.Inspect(null));
+        Assert.Equal(CheckStatus.Warn, crashed.Status);
+        Assert.StartsWith("On 2026-12-13 17:00 the game crashed in swkotor.exe (the game's own code), code c0000005", crashed.Detail, StringComparison.Ordinal);
+
+        // At the very moment of the last write: not older than it, so not past.
+        var (edge, verifier3, rig3) = Installed(running, Now.AddHours(-1));
+        edge.Crashes.Records.Add(new CrashRecord(Now.AddHours(-1), false, "swkotor.exe", "c0000005"));
+        Assert.Equal(CheckStatus.Warn, verifier3.WindowsRecord(rig3.Inspector.Inspect(null)).Status);
+    }
+
+    [Theory]
+    [InlineData("running")]         // the game runs again: its log is being written, nothing is judged from it
+    [InlineData("no record")]       // not on Windows: no crash record to read
+    [InlineData("quick exit")]      // the log itself says the start died: its own sentence stands, the record's is not added
+    public void The_crash_despite_exit_sentence_is_not_added_where_it_does_not_belong(string kind)
+    {
+        var game = FakeGame.Create(new FakeGameOptions { Running = kind == "running" });
+        var rig = game.Rig();
+        game.Processes.Running.Clear();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        if (kind == "running")
+        {
+            game.Processes.Running.Add("swkotor");
+        }
+
+        game.Crashes.Available = kind != "no record";
+        game.Add("relight/relight.log", kind == "quick exit" ? LoaderLogBuilder.V9().Exit(3000) : LoaderLogBuilder.V9().Healthy().Exit(600000));
+        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), Now.AddHours(-1).UtcDateTime);
+        game.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-65), false, "swkotor.exe", "c0000005"));
+
+        var lastRun = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock).Verify(rig.Inspector.Inspect(null)).Checks.Single(c => c.Id == "last-run");
+
+        Assert.DoesNotContain("The last start crashed: Windows recorded", lastRun.Detail, StringComparison.Ordinal);
+        if (kind == "quick exit")
+        {
+            Assert.StartsWith("The last start did not finish: the game closed 3.0 s after Relight began changing it", lastRun.Detail, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
     public void A_crash_record_during_or_after_the_last_good_start_still_warns()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = Now;
         var (game, verifier, rig) = Installed(GoodStart, now.AddHours(-1));
         game.Crashes.Records.Add(new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005"));  // during it
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "ntdll.dll", "c0000374"));
@@ -292,13 +402,106 @@ public class HudTests
         Assert.DoesNotContain("2 records", check.Detail, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\n\r\nexit t=3000\r\n")]           // died
-    [InlineData("relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ngate reached\r\ndone\r\n\r\nexit t=60000\r\n")]          // never healthy
-    [InlineData("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\ndone\r\nhealthy\r\nexit\r\n")]                               // an exit without its time
-    public void Without_a_good_last_start_an_older_crash_record_still_warns(string log)
+    /// <summary>A start of loader 9 with widescreen and the HUD pinning in, up to "done", as the loader writes it.</summary>
+    private static LoaderLogBuilder Start9 => LoaderLogBuilder.V9().Wide("1920x1200");
+
+    private const string HudFirstAdvice = "The HUD was pinned in that start: if it happens again at the same place, try 'relight install --hud original' first (the game's own HUD layout), then 'relight install --graphics-fix off' to try without the graphics fix, or 'relight uninstall' to compare without Relight.";
+
+    private static (CheckResult LastRun, CheckResult Windows) VerifyWide(string log, DateTimeOffset logWritten, InstallOptions? options, params CrashRecord[] records)
     {
-        var now = DateTimeOffset.UtcNow;
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(options ?? Wide).Outcome);
+        game.Add("relight/relight.log", log);
+        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten.UtcDateTime);
+        game.Crashes.Records.AddRange(records);
+        var report = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock).Verify(rig.Inspector.Inspect(null));
+        return (report.Checks.Single(c => c.Id == "last-run"), report.Checks.Single(c => c.Id == "windows-record"));
+    }
+
+    [Theory]
+    [InlineData("applying hud")]             // loader 8, and loader 9 before its line got a time
+    [InlineData("applying hud t=41250")]     // loader 9
+    [InlineData("")]                         // the line lost: the pinned line alone says it
+    public void A_crash_in_a_start_with_the_hud_pinned_names_the_original_hud_first(string applyingHud)
+    {
+        // The start ran from 70 to 60 minutes ago and its log ends in "exit" (the game's runtime closes it that way
+        // after a crash); Windows recorded a crash of the game in between.
+        var now = Now;
+        var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005") { Offset = "0x0012ab34" };
+
+        var log = Start9.HudPinned().Healthy().Exit(600000).Text();
+        Assert.Contains("\r\napplying hud\r\n", log, StringComparison.Ordinal);
+        log = log.Replace("\r\napplying hud\r\n", applyingHud.Length == 0 ? "\r\n" : "\r\n" + applyingHud + "\r\n", StringComparison.Ordinal);
+
+        var (lastRun, windows) = VerifyWide(log, now.AddHours(-1), null, crash);
+
+        Assert.Equal(CheckStatus.Warn, lastRun.Status);
+        Assert.StartsWith("The last start crashed: Windows recorded a crash of the game 300 s after it started, in swkotor.exe (the game's own code) at 0x0012ab34, code c0000005.", lastRun.Detail, StringComparison.Ordinal);
+        Assert.StartsWith("Run 'relight report' and send the zip. " + HudFirstAdvice, lastRun.Advice, StringComparison.Ordinal);
+        Assert.Equal(CheckStatus.Warn, windows.Status);
+        Assert.Equal("Run 'relight report' and send the zip. This crash came after the last start began, and the HUD was pinned in that start: if it happens again at the same place, try 'relight install --hud original' first (the game's own HUD layout), then 'relight install --graphics-fix off'. A crash in the game's own code or the graphics driver can also happen without Relight; to compare, 'relight uninstall' and try the same place again.", windows.Advice);
+    }
+
+    [Fact]
+    public void A_hard_crash_in_mid_game_with_the_hud_pinned_names_the_original_hud_first()
+    {
+        // No "exit": the game was gone at once, long after "healthy". The log was last written an hour ago; the crash
+        // record is newer than that, so it is this start's.
+        var now = Now;
+        var crash = new CrashRecord(now.AddMinutes(-59), false, "swkotor.exe", "c0000005");
+
+        var (_, windows) = VerifyWide(Start9.HudChangedAt(41250).HudPinned().Healthy(), now.AddHours(-1), null, crash);
+
+        Assert.Equal(CheckStatus.Warn, windows.Status);
+        Assert.Contains("try 'relight install --hud original' first (the game's own HUD layout), then 'relight install --graphics-fix off'.", windows.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_crash_in_a_start_without_the_hud_pinned_keeps_the_advice_it_had()
+    {
+        var now = Now;
+        var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005");
+        var noHud = Start9.HudOff().Healthy().Exit(600000);
+
+        var (lastRun, windows) = VerifyWide(noHud, now.AddHours(-1), Wide with { Hud = HudChoice.Original }, crash);
+
+        Assert.Equal("Run 'relight report' and send the zip. If it happens again at the same place: 'relight install --graphics-fix off' to try without the graphics fix, or 'relight uninstall' to compare without Relight.", lastRun.Advice);
+        Assert.Equal("Run 'relight report' and send the zip. A crash in the game's own code or the graphics driver can also happen without Relight; to compare, 'relight uninstall' and try the same place again.", windows.Advice);
+
+        // The hooks in, but no HUD loaded in that start: nothing of the HUD was changed, so it is not named.
+        var (hooksOnly, _) = VerifyWide(Start9.Healthy().Exit(600000), now.AddHours(-1), null, crash);
+        Assert.DoesNotContain("--hud original", hooksOnly.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_older_crash_than_the_start_with_the_hud_pinned_does_not_name_the_hud()
+    {
+        // The last start (HUD pinned) never got "healthy", so the older record still warns; but it is from before that
+        // start, and says nothing about the HUD.
+        var now = Now;
+        var crash = new CrashRecord(now.AddDays(-2), false, "swkotor.exe", "c0000005");
+
+        var (_, windows) = VerifyWide(Start9.HudChangedAt(20250).HudPinned().Exit(25000), now.AddHours(-1), null, crash);
+
+        Assert.Equal(CheckStatus.Warn, windows.Status);
+        Assert.DoesNotContain("--hud original", windows.Advice, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("died")]             // an exit three seconds in
+    [InlineData("never healthy")]    // closed after twenty seconds: no strike, and no "healthy"
+    [InlineData("old exit")]         // loader 5: an exit without its time
+    public void Without_a_good_last_start_an_older_crash_record_still_warns(string kind)
+    {
+        var now = Now;
+        var log = kind switch
+        {
+            "died" => LoaderLogBuilder.V8().Exit(3000).Text(),
+            "never healthy" => LoaderLogBuilder.V8().Exit(20000).Text(),
+            _ => "relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\ndone\r\nhealthy\r\nexit\r\n",
+        };
         var (game, verifier, rig) = Installed(log, now.AddHours(-1));
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "ntdll.dll", "c0000005"));
 
@@ -308,8 +511,8 @@ public class HudTests
     [Fact]
     public void A_refusal_of_the_graphics_fix_is_not_made_past_by_a_good_start_without_it()
     {
-        var now = DateTimeOffset.UtcNow;
-        var (game, verifier, rig) = Installed(GoodStart.Replace("k1dc loaded\r\nk1dc nul guard in\r\n", "k1dc not loaded: refused\r\n", StringComparison.Ordinal), now.AddHours(-1));
+        var now = Now;
+        var (game, verifier, rig) = Installed(LoaderLogBuilder.V8().GraphicsFixRefused("Windows could not load it (error 1455)").Healthy().Exit(600000), now.AddHours(-1));
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), true, "k1-modern-driver-compatibility.asi", string.Empty));
 
         Assert.Equal(CheckStatus.Fail, verifier.WindowsRecord(rig.Inspector.Inspect(null)).Status);

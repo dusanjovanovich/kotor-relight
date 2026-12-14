@@ -19,8 +19,8 @@ PLAN
 GOOD TO KNOW
   - Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels
     vanished): this install removes ui, uifonts, uirows from relight\relight.cfg.
-  - The game's HUD is pinned to the screen's edges at its original size (new in rc.9, not yet tried
-    on a real PC). '--hud original' keeps the game's own layout.
+  - The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the
+    game's own layout (top-left corner).
 
 The game's exe is not touched. 'relight uninstall' undoes every step.
 

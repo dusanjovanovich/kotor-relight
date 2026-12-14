@@ -12,9 +12,10 @@ RELIGHT
   Widescreen           1920x1200
   Save fix             off
   HUD                  pinned to the screen edges
-  Last game start      [ok] Graphics fix loaded; crash guards applied; widescreen 1920x1200 in
-                       place; the fix reports: hooks installed=28/28 waited=0.345, accepted by the
-                       game.
+  Last game start      [ok] Graphics fix loaded; Intel driver workaround in: 67 program(s) handed
+                       over terminated; crash guards applied; widescreen 1920x1200 in place; HUD
+                       pinning in, no HUD layout seen yet (the game had not shown its HUD by then);
+                       the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.
   Record and backups   {PC}/RelightData/games/{id}
 
 OTHER MODS

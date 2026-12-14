@@ -260,7 +260,7 @@ public class ChangeTests
         rig.Install();
 
         var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t");
-        var settings = plan.Steps.Select(s => s.Text).Where(t => t.Contains("swkotor.ini (if", StringComparison.Ordinal) || t.Contains("compatibility flag", StringComparison.Ordinal)).ToList();
+        var settings = plan.Steps.Select(s => s.Text).Where(t => t.Contains("swkotor.ini", StringComparison.Ordinal) || t.Contains("compatibility flag", StringComparison.Ordinal)).ToList();
         var expected = new List<string>();
         if (flags is null)
         {
@@ -269,13 +269,16 @@ public class ChangeTests
 
         if (vsync == "0")
         {
-            expected.Add("Set V-Sync back to 0 in swkotor.ini (if it is still 1)");
+            // Nothing else changed in the file since install: it goes back whole, and the plan says so (the engine
+            // did that all along; the plan used to list the value on its own).
+            expected.Add("Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)");
         }
 
         Assert.Equal(expected, settings);
         var result = rig.Engine.Remove(plan.Journal!, false);
         Assert.Equal(ChangeOutcome.Done, result.Outcome);
         Assert.Equal(flags is null, result.Done.Contains("Removed the compatibility flag HIGHDPIAWARE"));
+        Assert.Equal(vsync == "0", result.Done.Contains("Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)"));
         Assert.Equal(before, game.Snapshot());
     }
 
@@ -475,6 +478,11 @@ public class ChangeTests
         Assert.Contains(result.Problems, p => p.Contains("not the ones in the plan", StringComparison.Ordinal));
         Assert.Equal(before, game.Snapshot());
         Assert.Null(rig.Journals.Read(game.GameFolder));
+
+        // The copy of the saves made for this try stays (a saves copy is never deleted unasked), and no record points
+        // at it: the failure says where it is and what removes it (M6 end-to-end, item 35).
+        var copy = Assert.Single(rig.Removal.SavesBackups(game.GameFolder));
+        Assert.Equal($"The copy of your saves made for this install is kept: {copy}. No record points at it now; 'relight uninstall --purge --delete-saves-backup' removes it (each failed try leaves one).", result.Problems[^1]);
     }
 
     [Fact]
@@ -588,7 +596,7 @@ public class ChangeTests
         var first = rig.Journals.Read(game.GameFolder)!.SavesBackup!;
         Assert.Equal(game.Files.Path.Combine(backups, "saves-20261213-120000"), first);
         Assert.Equal(game.Files.Path.Combine(backups, "binkw32.dll"), rig.Journals.BackupPath(game.GameFolder, "binkw32.dll"));
-        Assert.Equal("incomplete-saves-", ChangeEngine.UnfinishedPrefix);
+        Assert.Equal("incomplete-saves-", SavesCopies.UnfinishedPrefix);
 
         game.Add("relight/relight.log", "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n");
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(SaveFix: SaveFixChoice.On), "t")).Outcome);
@@ -844,6 +852,47 @@ public class ChangeTests
         var gone = FakeGame.Create();
         gone.Files.File.Delete(gone.InGame("binkw32.dll"));
         Assert.Contains(gone.Rig().Planner.Plan(gone.Rig().Inspector.Inspect(null), new InstallOptions(), "t").Refusals, r => r.Contains("missing", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Uninstall_writes_nothing_in_the_game_folder_before_the_video_library_is_back(bool playerChangedTheSettings)
+    {
+        // Rule 4: undo puts the video library back FIRST. The settings file was written before it when it could go
+        // back whole (M6 end-to-end bug 6).
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);
+        var ini = game.InGame("swkotor.ini");
+        if (playerChangedTheSettings)
+        {
+            game.Files.File.WriteAllText(ini, game.Files.File.ReadAllText(ini).Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal));
+        }
+
+        var installed = game.Files.File.ReadAllText(ini);
+        Assert.Contains("Width=1920", installed, StringComparison.Ordinal);
+        var seen = new List<string>();
+        rig.Engine.Checkpoint = name =>
+        {
+            seen.Add(name);
+            if (name is "removing" or "undo binkw32.dll")
+            {
+                Assert.Equal(installed, game.Files.File.ReadAllText(ini));   // not written yet
+            }
+
+            if (name == "undo binkw32.dll")
+            {
+                Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+            }
+        };
+
+        var result = rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal(["removing", "undo binkw32.dll"], seen.Take(2));
+        Assert.StartsWith("Put the game's own binkw32.dll back", result.Done[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Width=1920", game.Files.File.ReadAllText(ini), StringComparison.Ordinal);
     }
 
     [Fact]

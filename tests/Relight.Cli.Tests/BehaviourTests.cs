@@ -329,6 +329,58 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task An_update_that_could_not_be_written_says_so_and_not_that_something_could_not_be_put_back()
+    {
+        // M6 end-to-end, item 33: after an update that failed part-way (exit 4) the last line read "Not everything
+        // could be put back", though nothing was being put back.
+        string[] update = ["install", "--graphics-fix", "off", "--yes"];
+        var probe = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(probe, ["install", "--yes"])).ExitCode);
+        var counted = new Faults();
+        Assert.Equal(0, (await CliRunner.Run(probe, update, files: new FaultyFileSystem(probe.Files, counted))).ExitCode);
+        var writesTheSettings = counted.Seen.FindIndex(op => op.Contains("relight.cfg", StringComparison.Ordinal)) + 1;
+        Assert.True(writesTheSettings > 0, string.Join("; ", counted.Seen));
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+
+        var result = await CliRunner.Run(game, update, files: new FaultyFileSystem(game.Files, new Faults { At = writesTheSettings, Mode = FaultMode.IOError }));
+
+        Assert.Equal(4, result.ExitCode);
+        Assert.Contains("The update failed: ", result.Out, StringComparison.Ordinal);
+        Assert.Contains("Not everything could be written. See the list above; run the command again after fixing it.", Flat(result.Out), StringComparison.Ordinal);
+        Assert.DoesNotContain("could be put back", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("copy of your saves made for this install", result.Out, StringComparison.Ordinal);   // an update made none
+
+        // A removal that could not finish still says "put back".
+        var changed = FakeGame.Create();
+        changed.Rig().Install();
+        await changed.Files.File.WriteAllTextAsync(changed.InGame("relight/LICENSES.txt"), "someone's own notes", TestContext.Current.CancellationToken);
+        Assert.Contains("Not everything could be put back.", (await CliRunner.Run(changed, ["uninstall", "--yes"])).Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_sets_an_installs_problems_and_notes_apart_from_the_row_above_them()
+    {
+        // M6 end-to-end, item 32: the notes stood directly under the "HUD" row and read as if they were about the HUD.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n", TestContext.Current.CancellationToken);
+
+        var lines = (await CliRunner.Run(game, ["status"])).Out.Split('\n');
+
+        var hud = Array.FindIndex(lines, l => l.StartsWith("  HUD ", StringComparison.Ordinal));
+        Assert.True(hud > 0);
+        Assert.Equal(string.Empty, lines[hud + 1]);
+        Assert.StartsWith("  Notes                relight\\relight.cfg was edited by hand.", lines[hud + 2], StringComparison.Ordinal);
+
+        // Without a note or a problem there is neither the empty line nor the word.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--graphics-fix", "on", "--yes"])).ExitCode);
+        var plain = (await CliRunner.Run(game, ["status"])).Out;
+        Assert.DoesNotContain("Notes", plain, StringComparison.Ordinal);
+        Assert.Contains("  HUD                  the game's own layout (no widescreen)\n  Last game start ", plain, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Quiet_prints_one_line_and_components_can_be_switched_off()
     {
         var game = FakeGame.Create();
@@ -427,6 +479,155 @@ public class BehaviourTests
         Assert.True(result.GetProperty("display").GetProperty("modes").GetArrayLength() >= 8);
     }
 
+    private static string[] Texts(JsonElement result, string name) => [.. result.GetProperty(name).EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString()! : e.GetProperty("text").GetString()!)];
+
+    private static async Task<(int Exit, JsonElement Result)> Json(FakeGame game, params string[] args)
+    {
+        var run = await CliRunner.Run(game, args);
+        using var json = JsonDocument.Parse(run.Out);
+        return (run.ExitCode, json.RootElement.GetProperty("result").Clone());
+    }
+
+    private static FakeGame InTwoLibraries()
+    {
+        var two = FakeGame.Create(new FakeGameOptions { SecondLibrary = true });
+        two.Files.AddFile(two.Files.Path.Combine(two.SteamRoot, "steamapps", "appmanifest_32370.acf"), new("\"AppState\"\n{\n\t\"installdir\"\t\t\"swkotor\"\n}\n"));
+        two.Files.AddFile(two.Files.Path.Combine(two.SteamRoot, "steamapps", "common", "swkotor", "swkotor.exe"), new("x"));
+        return two;
+    }
+
+    [Fact]
+    public async Task Doctor_does_not_call_a_pc_good_on_which_every_changing_command_refuses()
+    {
+        // M6 end-to-end bug 2: the game in two Steam libraries. install, uninstall, restore and run refuse; doctor
+        // passed "Game folder" with the first copy and ended "Everything looks good." (exit 0).
+        var game = InTwoLibraries();
+        Assert.Equal(3, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+
+        var (exit, doctor) = await Json(game, "doctor", "--json");
+
+        Assert.Equal(1, exit);
+        Assert.False(doctor.GetProperty("healthy").GetBoolean());
+        var found = doctor.GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "game-found");
+        Assert.Equal("Fail", found.GetProperty("status").GetString());
+        Assert.Equal("Found in the Steam library {PC}/Steam, and in 1 more. Choose one with --game-dir.", found.GetProperty("detail").GetString());
+        Assert.Equal("Relight never guesses which copy to change: run the command again with --game-dir <folder> for the copy you mean.", found.GetProperty("advice").GetString());
+        Assert.DoesNotContain("Everything looks good", (await CliRunner.Run(game, ["doctor"])).Out, StringComparison.Ordinal);
+
+        // With the copy named, doctor is content again.
+        Assert.Equal(0, (await CliRunner.Run(game, ["doctor", "--game-dir", game.GameFolder])).ExitCode);
+    }
+
+    [Fact]
+    public async Task For_a_record_that_cannot_be_read_doctor_and_install_name_the_one_way_out_that_works()
+    {
+        // M6 end-to-end bugs 3 and 4: doctor advised 'relight install' and 'relight restore', install's second refusal
+        // advised 'relight uninstall'. All three refuse in that state; 'uninstall --forget-record' is the way out.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        var journal = game.Files.AllFiles.Single(f => f.EndsWith("journal.json", StringComparison.Ordinal));
+        var text = await game.Files.File.ReadAllTextAsync(journal, TestContext.Current.CancellationToken);
+        await game.Files.File.WriteAllTextAsync(journal, text[..(text.Length / 2)], TestContext.Current.CancellationToken);
+        Assert.Equal(3, (await CliRunner.Run(game, ["restore", "--yes"])).ExitCode);
+        Assert.Equal(3, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
+
+        var relight = await Check(game, "doctor", "relight");
+        Assert.Equal("Fail", relight.GetProperty("status").GetString());
+        Assert.Equal("Run 'relight uninstall --forget-record', then 'relight install'.", relight.GetProperty("advice").GetString());
+        Assert.Equal((await Check(game, "verify", "install")).GetProperty("advice").GetString(), relight.GetProperty("advice").GetString());
+
+        var (exit, install) = await Json(game, "install", "--yes", "--json");
+        Assert.Equal(3, exit);
+        Assert.Equal(["Relight's record of an earlier install cannot be read. Run 'relight uninstall --forget-record' first: it removes Relight's files without the record."], Texts(install, "refusals"));
+
+        // The way out works.
+        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--forget-record", "--yes"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.Equal(0, (await CliRunner.Run(game, ["verify"])).ExitCode);
+    }
+
+    [Fact]
+    public async Task Restore_without_a_record_is_refused_with_the_reason_and_changes_nothing()
+    {
+        // M6 end-to-end bug 5: with Relight's files and no record, restore planned "Put swkotor.ini back as it was
+        // before Relight changed it", promised the folder as it was before Relight, reported "did not exist at install"
+        // and exited 0 with Relight's Width and Height still in the file. There is nothing to restore the file from:
+        // refused, as 'restore --forget-record' is.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1200", "--yes"])).ExitCode);
+        game.Files.Directory.Delete(game.Environment.DataFolder, recursive: true);
+        var orphaned = game.Snapshot();
+
+        var (exit, restore) = await Json(game, "restore", "--yes", "--json");
+
+        Assert.Equal(3, exit);
+        Assert.Equal("refused", restore.GetProperty("outcome").GetString());
+        Assert.Equal(["No record of this install was found, so the settings file cannot be restored: what it held before Relight is not known. 'relight uninstall' removes Relight's files and puts the game's own video library back; the size install set in swkotor.ini stays (set another in the game's options)."], Texts(restore, "refusals"));
+        Assert.Equal(orphaned, game.Snapshot());
+        var dry = await CliRunner.Run(game, ["restore", "--dry-run"]);
+        Assert.Equal(3, dry.ExitCode);
+        Assert.DoesNotContain("as it was before Relight", dry.Out, StringComparison.Ordinal);
+
+        // The advice works, and says what stays.
+        var (code, uninstall) = await Json(game, "uninstall", "--yes", "--json");
+        Assert.Equal(0, code);
+        Assert.Contains("No record of this install was found. The files will be removed; settings changed at install cannot be put back from here.", Texts(uninstall, "notes"));
+        Assert.Contains("Width=1920", await game.Files.File.ReadAllTextAsync(game.InGame("swkotor.ini"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Uninstall_puts_the_video_library_back_first_and_does_what_its_plan_showed()
+    {
+        // M6 end-to-end bug 6: a plain uninstall wrote swkotor.ini before binkw32.dll (rule 4: the video library back
+        // FIRST), and its first line of what was done ("Put swkotor.ini back as it was ...") was no step of the plan.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1200", "--yes"])).ExitCode);
+        var (_, planned) = await Json(game, "uninstall", "--dry-run", "--json");
+        var plan = Texts(planned, "plan");
+        Assert.Equal("Put the game's own binkw32.dll back (first, in one step)", plan[0]);
+        Assert.Contains("Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)", plan);
+        Assert.DoesNotContain(plan, s => s.StartsWith("Set Width back", StringComparison.Ordinal) || s.StartsWith("Set Height back", StringComparison.Ordinal));
+
+        var (exit, uninstall) = await Json(game, "uninstall", "--yes", "--json");
+
+        Assert.Equal(0, exit);
+        var done = Texts(uninstall, "done");
+        Assert.StartsWith("Put the game's own binkw32.dll back", done[0], StringComparison.Ordinal);
+        Assert.Contains("Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)", done);
+        Assert.True(Array.IndexOf(done, "Put swkotor.ini back as it was before Relight changed it (nothing else in it has changed)") > 0);
+
+        // Changed by the player since: each value on its own, in the plan and in what is done.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1200", "--yes"])).ExitCode);
+        var ini = game.InGame("swkotor.ini");
+        await game.Files.File.WriteAllTextAsync(ini, (await game.Files.File.ReadAllTextAsync(ini, TestContext.Current.CancellationToken)).Replace("V-Sync=1", "V-Sync=0", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+        var (_, own) = await Json(game, "uninstall", "--dry-run", "--json");
+        Assert.Contains(Texts(own, "plan"), s => s.StartsWith("Set Width back to 1280", StringComparison.Ordinal));
+        Assert.DoesNotContain(Texts(own, "plan"), s => s.StartsWith("Put swkotor.ini back", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("--graphics-fix", "auto", "--without-graphics-fix")]
+    [InlineData("--graphics-fix", "on", "--without-graphics-fix")]
+    [InlineData("--graphics-fix", "ON", "--without-graphics-fix")]
+    [InlineData("--crash-fixes", "on", "--without-crash-fixes")]
+    public async Task A_part_named_on_and_off_in_one_command_is_a_usage_error_and_changes_nothing(string option, string value, string without)
+    {
+        // The diff review's untested row 10: no test held this sentence at all.
+        var game = FakeGame.Create();
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["install", option, value, without, "--yes"]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal("A part cannot be switched on and off in one command.", result.Error.Trim());
+        Assert.Equal(string.Empty, result.Out.Trim());
+        Assert.Equal(before, game.Snapshot());
+
+        // Off twice over is no contradiction.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", option, "off", without, "--yes"])).ExitCode);
+        Assert.Contains(option == "--graphics-fix" ? "k1dc=0\r\nmemfix=1" : "k1dc=1\r\nmemfix=0", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Ui_scale_auto_is_refused_as_retired_and_off_is_accepted()
     {
@@ -434,6 +635,8 @@ public class BehaviourTests
         var game = FakeGame.Create();
         var before = game.Snapshot();
 
+        // Retired options are not offered: --help does not list it. It is still read, and still refused as below.
+        Assert.DoesNotContain("--ui-scale", (await CliRunner.Run(game, ["install", "--help"])).Out, StringComparison.Ordinal);
         Assert.Equal(2, (await CliRunner.Run(game, ["install", "--ui-scale", "3", "--yes"])).ExitCode);
         foreach (var args in new[] { new[] { "install", "--ui-scale", "auto", "--yes" }, ["install", "--resolution", "native", "--ui-scale", "AUTO", "--yes"] })
         {
@@ -502,14 +705,49 @@ public class BehaviourTests
         Assert.Equal(before, game.Snapshot());
     }
 
+    private static LoaderLogBuilder HudStart9 => LoaderLogBuilder.V9().Wide("1920x1080");
+
+    [Theory]
+    [InlineData("skipped", true)]            // the start after one that died with the HUD changed: skipped, "ui=off" carries it on
+    [InlineData("died", true)]               // the start that died itself (no end at all): the next one will skip the pinning
+    [InlineData("died with a time", true)]   // ... with loader 9's time on the line
+    [InlineData("quick exit", true)]         // ... closed by the game's runtime three seconds in
+    [InlineData("pinned", false)]            // a good start with the HUD pinned
+    public async Task Status_says_when_the_crash_guard_has_switched_the_hud_pinning_off(string kind, bool off)
+    {
+        string log = kind switch
+        {
+            "skipped" => LoaderLogBuilder.V9().GuardKeepsHudOff().Wide("1920x1080").Healthy().Exit(95000),
+            "died" => HudStart9.HudChangedOnly(),
+            "died with a time" => HudStart9.HudChangedAt(41250).HudChangedOnly(),
+            "quick exit" => HudStart9.HudChangedOnly().Exit(3200),
+            _ => HudStart9.HudChangedAt(41250).HudPinned().Healthy().Exit(95000),
+        };
+
+        // L5: relight.cfg still says hud=1, so the row said "pinned to the screen edges" while the loader pinned nothing.
+        var game = FakeGame.Create();
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
+        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Add("relight/relight.log", log);
+
+        // The row as one line, wherever the table broke it.
+        async Task<string> Status() => string.Join(' ', (await CliRunner.Run(game, ["status"])).Out.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains(off ? " HUD pinned to the screen edges in relight.cfg, but switched off by the crash guard until 'relight install' is run Last game start " : " HUD pinned to the screen edges Last game start ", await Status(), StringComparison.Ordinal);
+
+        // Install resets the guard: the row is plain again.
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes"])).ExitCode);
+        Assert.Contains(" HUD pinned to the screen edges Last game start ", await Status(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_loader_8_log_with_the_hud_reaches_status_json_and_verify()
     {
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
         game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
-        const string Head = "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1080\r\nsavefix off\r\ndone\r\n";
-        game.Add("relight/relight.log", Head + "hud pinned mipc28x6 800x600 to 1920x1080: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\nhealthy\r\n\r\nexit t=95000\r\n");
+        static LoaderLogBuilder Head() => LoaderLogBuilder.V8().Wide("1920x1080");
+        game.Add("relight/relight.log", Head().HudPinned(9, 14).Healthy().Exit(95000));
 
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
@@ -518,19 +756,20 @@ public class BehaviourTests
             Assert.Equal(("mipc28x6", "800x600", "1920x1080"), (hud.GetProperty("layout").GetString(), hud.GetProperty("base").GetString(), hud.GetProperty("screen").GetString()));
             Assert.Equal((9, 14), (hud.GetProperty("moved").GetInt32(), hud.GetProperty("kept").GetInt32()));
             Assert.Equal(JsonValueKind.Null, hud.GetProperty("problem").ValueKind);
-            Assert.Equal(["pinned", "layout", "base", "screen", "moved", "kept", "problem"], hud.EnumerateObject().Select(p => p.Name));
+            Assert.Equal(0, hud.GetProperty("stretched").GetInt32());   // a loader 8 log has no such count
+            Assert.Equal(["pinned", "layout", "base", "screen", "moved", "kept", "problem", "stretched"], hud.EnumerateObject().Select(p => p.Name));
         }
 
         var lastRun = await Check(game, "verify", "last-run");
         Assert.Equal("Pass", lastRun.GetProperty("status").GetString());
         Assert.Contains("HUD pinned to 1920x1080 (9 element(s) moved)", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
-        game.Add("relight/relight.log", Head + "hud not pinned: a control is not as documented\r\nhealthy\r\n\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Head().HudLeft("a control is not as documented").Healthy().Exit(95000));
         lastRun = await Check(game, "verify", "last-run");
         Assert.Equal("Warn", lastRun.GetProperty("status").GetString());
         Assert.Contains("HUD not pinned: a control is not as documented", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
-        game.Add("relight/relight.log", Head.Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal) + "healthy\r\n\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Head().HudPinned(9, 14).Healthy().Exit(95000).Text().Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal));
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
             Assert.Equal(JsonValueKind.Null, status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("hud").ValueKind);
@@ -820,28 +1059,25 @@ public class BehaviourTests
     [Fact]
     public async Task A_crash_file_never_overwrites_an_earlier_one_from_the_same_second()
     {
-        // M5e A3: the crash file is created new, under a name not taken yet.
+        // M5e A3: the crash file is created new, under a name not taken yet. On a clock that stands still (T7: on the
+        // real one the planted name could be free by the time the command ran, and the test passed without a word).
         var game = FakeGame.Create();
+        game.Clock = new FixedClock(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));     // 17:30 where this PC is
         game.Lock.Fault = new InvalidOperationException("thought impossible");
         var logs = game.Files.Path.Combine(game.Environment.DataFolder, "logs");
-        var now = DateTimeOffset.Now;
-        var planted = Enumerable.Range(0, 3).Select(s => game.Files.Path.Combine(logs, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"crash-{now.AddSeconds(s):yyyyMMdd-HHmmss}.txt"))).ToList();
-        foreach (var file in planted)
-        {
-            game.Files.AddFile(file, new System.IO.Abstractions.TestingHelpers.MockFileData("an earlier crash"));
-        }
+        var earlier = game.Files.Path.Combine(logs, "crash-20261213-173000.txt");
+        game.Files.AddFile(earlier, new System.IO.Abstractions.TestingHelpers.MockFileData("an earlier crash"));
 
         var result = await CliRunner.Run(game, ["install", "--yes"]);
 
         Assert.Equal(70, result.ExitCode);
-        foreach (var file in planted)
-        {
-            Assert.Equal("an earlier crash", await game.Files.File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
-        }
-
-        var written = Assert.Single(game.Files.Directory.GetFiles(logs, "crash-*.txt"), f => !planted.Contains(f));
-        Assert.Contains("InvalidOperationException", await game.Files.File.ReadAllTextAsync(written, TestContext.Current.CancellationToken), StringComparison.Ordinal);
-        Assert.Contains(game.Files.Path.GetFileName(written), result.Error, StringComparison.Ordinal);
+        Assert.Equal("an earlier crash", await game.Files.File.ReadAllTextAsync(earlier, TestContext.Current.CancellationToken));
+        var second = game.Files.Path.Combine(logs, "crash-20261213-173000-2.txt");
+        Assert.Equal(new[] { earlier, second }.Order(StringComparer.Ordinal), game.Files.Directory.GetFiles(logs, "crash-*.txt").Order(StringComparer.Ordinal));
+        var text = await game.Files.File.ReadAllTextAsync(second, TestContext.Current.CancellationToken);
+        Assert.Contains("failed unexpectedly on 2026-12-13 17:30:00.", text, StringComparison.Ordinal);
+        Assert.Contains("InvalidOperationException", text, StringComparison.Ordinal);
+        Assert.Contains("crash-20261213-173000-2.txt", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1180,7 +1416,7 @@ public class BehaviourTests
         // M5h: that worked on a real Arc PC, so the default ('auto', a first install) is on there too.
         var game = FakeGame.Create();
         const string Adapter = Relight.Core.Games.GraphicsAdapters.ClassKey + @"\0000";
-        game.Registry.Machine[Adapter + "|DriverDesc"] = "Intel(R) Arc(TM) 140V GPU (16GB)";
+        game.Registry.Machine[Adapter + "|DriverDesc"] = "Intel(R) Arc(TM) A770 Graphics";
         game.Registry.Machine[Adapter + "|ProviderName"] = "Intel Corporation";
 
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "off"])).ExitCode);
@@ -1393,6 +1629,36 @@ public class BehaviourTests
         Assert.True(process.Disposed);
     }
 
+    [Theory]
+    [InlineData("odd[1].dll", "0x10")]              // an unknown style: Spectre threw, exit 70
+    [InlineData("x[red]y[/].dll", "0x10")]          // a style that exists: it was obeyed, the brackets gone
+    [InlineData("plain.dll", "[bold]0x10[/]")]
+    public async Task Run_prints_windows_crash_place_as_text_not_as_markup(string module, string offset)
+    {
+        // F1 / IMP-05: the module and offset come from Windows' event log, and a file name may hold square brackets.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        var started = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var process = new FakeWatchedProcess(4242, started);
+        game.Processes.Game = process;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        game.OnWait = () =>
+        {
+            process.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(2), 0xC0000005);
+            game.Processes.Running.Clear();
+            if (game.Crashes.Records.Count == 0)
+            {
+                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), false, module, "c0000005") { ProcessId = 4242, Offset = offset });
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("did not expect", result.Error, StringComparison.Ordinal);
+        Assert.Contains($"Windows recorded a crash of this start: in {module} (a file that is neither Relight's nor the game's) at {offset}, code c0000005.", Flat(result.Out), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Run_waits_for_the_game_when_steams_stub_hands_a_direct_start_on_to_a_cold_steam()
     {
@@ -1438,6 +1704,134 @@ public class BehaviourTests
         Assert.Contains("The game has been closed (it ran 20 min).", result.Out, StringComparison.Ordinal);
         Assert.True(stub.Disposed);
         Assert.True(real.Disposed);
+    }
+
+    /// <summary>Output as one line, wherever the screen's width broke a sentence.</summary>
+    private static string Flat(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>Runs 'run' on a game whose one process ends by itself after a few seconds, leaving this log.</summary>
+    private static async Task<CliResult> RunEndingEarly(FakeGame game, double seconds, uint exitCode, string? log, bool json = false, DateTimeOffset? logWritten = null)
+    {
+        var started = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var process = new FakeWatchedProcess(7, started);
+        game.Processes.Game = process;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            if (++waits == 1)
+            {
+                process.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(seconds), exitCode);
+                game.Processes.Running.Clear();
+                if (log is not null)
+                {
+                    game.Add("relight/relight.log", log);
+                    game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), (logWritten ?? started.AddSeconds(seconds)).UtcDateTime);
+                }
+            }
+        };
+        return await CliRunner.Run(game, json ? ["run", "--json"] : ["run"]);
+    }
+
+    [Theory]
+    [InlineData(1, "stopped: the last start did not finish; nothing is applied this time")]
+    [InlineData(2, "stopped: two starts in a row did not finish; switched off until 'relight install' is run")]
+    public async Task Run_reports_a_start_the_crash_guard_skipped_as_such_and_does_not_wait_for_steam(int strikes, string stopped)
+    {
+        // L2: no "applying", so no gate line: an early end with code 0 was taken for Steam's stub handing the start on,
+        // and run waited three minutes for a game that was not coming.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+
+        var result = await RunEndingEarly(game, 8, 0, LoaderLogBuilder.V9().Strikes(strikes).SkippedByGuard().Exit(7990));
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain("Steam is starting the game", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("did not appear", result.Error, StringComparison.Ordinal);
+        Assert.Contains("The game ended after 8.0 s (exit code 0): an early end, within 15 s of its start.", result.Out, StringComparison.Ordinal);
+        Assert.Contains($"Relight had applied nothing on that start: the loader {stopped}. Run 'relight report' now", Flat(result.Out), StringComparison.Ordinal);
+        Assert.DoesNotContain("a failed start", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_does_not_call_a_close_after_twelve_seconds_a_crash_the_guard_counts()
+    {
+        // L1: the tool's "ended early" is 15 s of the process; the crash guard's rule is an exit under 10 s after
+        // "applying". In between, run said "a failed start" over a verify that passed.
+        var game = FakeGame.Create();
+        game.Rig().Install();
+        string log = LoaderLogBuilder.V9().GraphicsFixOff().Exit(12000);
+
+        var result = await RunEndingEarly(game, 12.1, 0, log);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("The game ended after 12 s (exit code 0): an early end, within 15 s of its start.", result.Out, StringComparison.Ordinal);
+        Assert.Contains("Relight's crash guard does not count this start: its log ends in an ordinary close 10 s or more after Relight began changing the game. The next start applies everything again.", Flat(result.Out), StringComparison.Ordinal);
+        Assert.DoesNotContain("a failed start", result.Out, StringComparison.Ordinal);
+
+        using var json = JsonDocument.Parse((await RunEndingEarly(game, 12.1, 0, log, json: true)).Out);
+        Assert.Equal("ended-early", json.RootElement.GetProperty("result").GetProperty("outcome").GetString());
+        Assert.Equal("The game ended after 12 s (exit code 0): an early end, within 15 s of its start.", json.RootElement.GetProperty("result").GetProperty("summary").GetString());
+    }
+
+    [Theory]
+    [InlineData(3.5, 0u, 3400u, "The game ended after 3.5 s (exit code 0): a failed start.")]    // the guard's quick exit
+    [InlineData(12.1, 3u, 12000u, "The game ended after 12 s (exit code 3): a failed start.")]   // an error code
+    public async Task Run_still_calls_an_early_end_with_a_sign_of_failure_a_failed_start(double seconds, uint code, uint exit, string expected)
+    {
+        var game = FakeGame.Create();
+        game.Rig().Install();
+
+        var result = await RunEndingEarly(game, seconds, code, LoaderLogBuilder.V9().GraphicsFixOff().Exit(exit));
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(expected, result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not count", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Run_does_not_read_an_earlier_starts_log_as_the_log_of_steams_stub()
+    {
+        // The stub ended before the loader had created its log: the log on disk is an earlier, whole session's, with
+        // "gate reached". Read as the stub's it made the hand-on a failed start (M6).
+        var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
+        game.Rig().Install(gameDir: game.GameFolder);
+        var started = DateTimeOffset.UtcNow.AddHours(-1);
+        game.Add("relight/relight.log", LoaderLogBuilder.V9().GraphicsFixOff().Healthy().Exit(900000));
+        game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), started.AddDays(-1).UtcDateTime);
+        var stub = new FakeWatchedProcess(1, started);
+        var real = new FakeWatchedProcess(2, started.AddSeconds(20));
+        game.Processes.Game = stub;
+        game.Launcher.OnStart = () => game.Processes.Running.Add("swkotor");
+        var waits = 0;
+        game.OnWait = () =>
+        {
+            waits++;
+            if (waits == 1)
+            {
+                stub.Ended = new Relight.Core.Ports.ProcessEnd(started.AddSeconds(0.3), 0);
+                game.Processes.Running.Clear();
+            }
+            else if (waits == 20)
+            {
+                game.Processes.Game = real;
+                game.Processes.Running.Add("swkotor");
+            }
+            else if (waits == 25)
+            {
+                real.Ended = new Relight.Core.Ports.ProcessEnd(real.Started.AddMinutes(20), 0);
+                game.Add("relight/relight.log", GoodLog);
+                game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+                game.Processes.Running.Clear();
+            }
+        };
+
+        var result = await CliRunner.Run(game, ["run", "--game-dir", game.GameFolder]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Steam is starting the game", result.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("The game ended after", result.Out, StringComparison.Ordinal);
+        Assert.Contains("The game has been closed (it ran 20 min).", result.Out, StringComparison.Ordinal);
     }
 
     [Fact]

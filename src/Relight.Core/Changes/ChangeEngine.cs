@@ -49,6 +49,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     /// </summary>
     public CancellationToken Cancellation { get; set; }
 
+    /// <summary>How the first problem of an update that failed part-way begins: the command line words its last line by it.</summary>
+    public const string UpdateFailed = "The update failed: ";
+
     /// <summary>Carries out an install plan.</summary>
     public ChangeResult Install(InstallPlan plan)
     {
@@ -158,12 +161,19 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 // install down for that would be worse than the failure: leave it, and say so. Unless
                 // the loader is left without the game's own file beside it (a repair of that file
                 // failed): then the game could not start, so the game's own file goes back (H-C2).
-                return new ChangeResult(ChangeOutcome.Incomplete, done, ["The update failed: " + e.Message, AfterFailedUpdate(journal)]);
+                return new ChangeResult(ChangeOutcome.Incomplete, done, [UpdateFailed + e.Message, AfterFailedUpdate(journal)]);
             }
 
             var undo = Remove(journal, restoreSettingsFile: false);
             var problems = new List<string> { "The install failed: " + e.Message };
             problems.AddRange(undo.Problems);
+            if (journal.SavesBackup is { } copy && files.Directory.Exists(copy))
+            {
+                // A copy of the saves is never deleted unasked, and after the undo no record points at this one:
+                // say where it is and what removes it.
+                problems.Add($"The copy of your saves made for this install is kept: {copy}. No record points at it now; 'relight uninstall --purge --delete-saves-backup' removes it (each failed try leaves one).");
+            }
+
             return new ChangeResult(undo.Outcome == ChangeOutcome.Done ? ChangeOutcome.RolledBack : ChangeOutcome.Incomplete, [], problems);
         }
     }
@@ -215,12 +225,15 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
 
         Checkpoint?.Invoke("removing");
-        var settingsBack = !restoreSettingsFile && PutSettingsBackWhole(journal, done, problems);
+        // The settings file may go back whole (PutSettingsBackWhole). That is decided and done where the first of its
+        // values would be undone, never before the loop: the video library is the newest change and goes back FIRST
+        // (rule 4), and what is done follows the plan that was shown (M6 end-to-end bug 6).
+        bool? settingsBack = restoreSettingsFile ? true : null;
         foreach (var op in journal.Ops.Reverse())
         {
-            if ((restoreSettingsFile || settingsBack) && op.Kind == OpKind.IniKey)
+            if (op.Kind == OpKind.IniKey && (settingsBack ??= PutSettingsBackWhole(journal, done, problems)))
             {
-                continue; // the whole settings file is (or was just) put back
+                continue; // the whole settings file is put back (with restore: at the end, from the backup)
             }
 
             try
@@ -513,7 +526,6 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         return new Journal(Journal.SchemaFor(ops), toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
     }
 
-    /// <summary>What undoing one change means, in words.</summary>
     /// <summary>
     /// Whether undo has anything of Relight's to take back for this change: every file, but not a setting or
     /// compatibility flag that already had Relight's value before install. The one rule the removal plan
@@ -528,6 +540,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         _ => false,
     };
 
+    /// <summary>What undoing one change means, in words.</summary>
     public static string DescribeUndo(JournalOp op) => op.Kind switch
     {
         OpKind.File when op.Target == GameFiles.Proxy => $"Put the game's own {GameFiles.Proxy} back (first, in one step)",
@@ -558,10 +571,6 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             return null;
         }
     }
-
-    /// <summary>Copies the video library, the ini file and the saves out of the game folder. Returns where the saves went.</summary>
-    /// <summary>The name a copy of the saves has while it is being made. Never offered as a backup.</summary>
-    public const string UnfinishedPrefix = SavesCopies.UnfinishedPrefix;
 
     /// <summary>Removes copies of the saves that an interrupted install left half-made.</summary>
     private void RemoveUnfinishedCopies(string gamePath)
@@ -595,6 +604,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
     }
 
+    /// <summary>Copies the video library, the ini file and the saves out of the game folder. Returns where the saves went.</summary>
     private (string? Saves, string? Ini) BackUp(Journal journal, List<string> done, CancellationToken cancellation)
     {
         var game = journal.GamePath;
@@ -982,39 +992,17 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     private bool PutSettingsBackWhole(Journal journal, List<string> done, List<string> problems)
     {
         var name = profiles.Profile.IniName;
-        var ini = journal.Ops.Where(o => o.Kind == OpKind.IniKey).ToList();
-        var target = reader.InGame(journal.GamePath, name);
-        var backup = journals.BackupPath(journal.GamePath, name);
-        if (ini.Count == 0 || !files.File.Exists(backup) || !files.File.Exists(target) || SettingsBackupProblem(journal) is not null
-            || files.File.GetAttributes(target).HasFlag(FileAttributes.ReadOnly))
-        {
-            return false;
-        }
-
         try
         {
-            var original = files.File.ReadAllBytes(backup);
-            var current = files.File.ReadAllBytes(target);
-            if (!IniEditor.IsPlainText(original))
-            {
-                return false;
-            }
-
-            var expected = IniEditor.Parse(original);
-            foreach (var op in ini)
-            {
-                expected.Set(op.Section!, op.Key!, op.After!);
-            }
-
-            if (!expected.ToBytes().AsSpan().SequenceEqual(current))
+            if (WholeSettingsBackup(journal) is not var (original, changed))
             {
                 return false; // something else changed in it: each value of Relight's is put back on its own
             }
 
-            if (!current.AsSpan().SequenceEqual(original))
+            if (changed)
             {
-                AtomicFile.Write(files, target, original);
-                done.Add($"Put {name} back as it was before Relight changed it (nothing else in it had changed)");
+                AtomicFile.Write(files, reader.InGame(journal.GamePath, name), original);
+                done.Add(SettingsBackWhole(name));
             }
 
             return true;
@@ -1024,6 +1012,59 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             problems.Add($"{name}: {e.Message}");
             return true;
         }
+    }
+
+    /// <summary>The step of a plain uninstall that puts the settings file back whole, as the plan shows it and the result reports it.</summary>
+    public static string SettingsBackWhole(string iniName) => $"Put {iniName} back as it was before Relight changed it (nothing else in it has changed)";
+
+    /// <summary>
+    /// True when a plain uninstall will write the settings file back whole (<see cref="SettingsBackWhole"/>) instead of
+    /// setting Relight's values back one by one. For the removal plan: it only reads, and a file that cannot be read
+    /// is no "whole" (the engine then reports the trouble when it comes to it).
+    /// </summary>
+    public bool SettingsGoBackWhole(Journal journal)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        try
+        {
+            return WholeSettingsBackup(journal) is (_, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The backup of the settings file, when the file now is exactly that backup with Relight's values set in it; and
+    /// whether the two differ at all. Null when the file must be undone value by value.
+    /// </summary>
+    private (byte[] Original, bool Changed)? WholeSettingsBackup(Journal journal)
+    {
+        var name = profiles.Profile.IniName;
+        var ini = journal.Ops.Where(o => o.Kind == OpKind.IniKey).ToList();
+        var target = reader.InGame(journal.GamePath, name);
+        var backup = journals.BackupPath(journal.GamePath, name);
+        if (ini.Count == 0 || !files.File.Exists(backup) || !files.File.Exists(target) || SettingsBackupProblem(journal) is not null
+            || files.File.GetAttributes(target).HasFlag(FileAttributes.ReadOnly))
+        {
+            return null;
+        }
+
+        var original = files.File.ReadAllBytes(backup);
+        var current = files.File.ReadAllBytes(target);
+        if (!IniEditor.IsPlainText(original))
+        {
+            return null;
+        }
+
+        var expected = IniEditor.Parse(original);
+        foreach (var op in ini)
+        {
+            expected.Set(op.Section!, op.Key!, op.After!);
+        }
+
+        return expected.ToBytes().AsSpan().SequenceEqual(current) ? (original, !current.AsSpan().SequenceEqual(original)) : null;
     }
 
     /// <summary>

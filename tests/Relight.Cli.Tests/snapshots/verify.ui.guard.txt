@@ -8,9 +8,10 @@ VERIFY
   [ok]   Settings               As Relight set them.
   [warn] Last game start        Graphics fix loaded; crash guards applied; widescreen 1920x1200 in
                                 place; the fix reports: hooks installed=28/28 waited=0.345, accepted
-                                by the game; the interface scaler is switched off because the game
-                                did not survive a start with it; 'relight install' switches it back
-                                on, 'relight install --ui-scale off' removes it.
+                                by the game; the interface scaler was switched off by the crash
+                                guard because the game did not survive a start with it; interface
+                                scaling is retired in 1.0, and 'relight install' removes its
+                                settings and resets the guard.
                                 See relight\relight.log and logs\K1DriverCompat.log in the game
                                 folder.
   [ok]   Windows crash record   Windows has recorded no crash of the game in the last seven days (as

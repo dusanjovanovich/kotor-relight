@@ -23,7 +23,7 @@ public static partial class CliRunner
             game.Processes,
             game.Environment,
             game.Profiles,
-            TimeProvider.System,
+            game.Clock,     // the pretend PC's clock: the real one unless the test set another (T7)
             Version,
             OutIsTerminal: terminal,
             game.Payload,

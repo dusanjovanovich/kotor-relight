@@ -22,6 +22,14 @@ public enum OpState
 /// </summary>
 public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals)
 {
+    /// <summary>
+    /// The interface scaler's switch as this reader and the install planner see it. Always
+    /// <see cref="GameFiles.InterfaceScalingRetired"/> (true) in the shipped tool. The one seam through which the
+    /// tests of the dormant scaler code switch it back on (tests/Relight.Core.Tests/DormantScalerPlanTests.cs), as a
+    /// later interface-scaling milestone would.
+    /// </summary>
+    internal bool InterfaceScalingRetired { get; init; } = GameFiles.InterfaceScalingRetired;
+
     /// <summary>The path of a file in the game folder, given with forward slashes.</summary>
     public string InGame(string gamePath, string relative) =>
         files.Path.Combine(gamePath, relative.Replace('/', files.Path.DirectorySeparatorChar));
@@ -87,6 +95,18 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     public static bool HasToken(string? value, string token) =>
         (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(token, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The summary of an install whose record a newer Relight wrote.</summary>
+    public const string RecordByNewer = "This install was made by a newer Relight.";
+
+    /// <summary>The way out for <see cref="RecordByNewer"/>, as doctor and verify give it.</summary>
+    public const string RecordByNewerAdvice = "Use that newer version of Relight to change or remove this install.";
+
+    /// <summary>The summary of an install whose record cannot be read.</summary>
+    public const string RecordUnreadable = "Relight's record of this install cannot be read.";
+
+    /// <summary>The way out for <see cref="RecordUnreadable"/>, as doctor and verify give it: install, restore and a plain uninstall all refuse there.</summary>
+    public const string RecordUnreadableAdvice = "Run 'relight uninstall --forget-record', then 'relight install'.";
+
     /// <summary>Relight's state in a game folder.</summary>
     public RelightInfo Read(string gamePath, BinkInfo bink)
     {
@@ -99,11 +119,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         }
         catch (InvalidDataException e) when (JournalStore.IsNewer(e))
         {
-            return new RelightInfo(RelightStatus.Damaged, "This install was made by a newer Relight.", [e.Message, "Use that version of Relight for this game."], run, folder);
+            return new RelightInfo(RelightStatus.Damaged, RecordByNewer, [e.Message, "Use that version of Relight for this game."], run, folder);
         }
         catch (InvalidDataException e)
         {
-            return new RelightInfo(RelightStatus.Damaged, "Relight's record of this install cannot be read.", [e.Message, "'relight uninstall --forget-record' removes Relight's files without it."], run, folder);
+            return new RelightInfo(RelightStatus.Damaged, RecordUnreadable, [e.Message, "'relight uninstall --forget-record' removes Relight's files without it."], run, folder);
         }
 
         if (journal is null)
@@ -116,7 +136,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
 
         if (journal.Schema > Journal.CurrentSchema)
         {
-            return new RelightInfo(RelightStatus.Damaged, "This install was made by a newer Relight.", [$"Journal format {journal.Schema}; this tool understands {Journal.CurrentSchema}."], run, folder);
+            return new RelightInfo(RelightStatus.Damaged, RecordByNewer, [$"Journal format {journal.Schema}; this tool understands {Journal.CurrentSchema}."], run, folder);
         }
 
         if (journal.Phase != JournalPhase.Installed)
@@ -142,7 +162,10 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
                 // The settings file is meant to be edited. What matters is what the loader makes of it.
                 if (config.Sound)
                 {
-                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}. 'relight install' keeps that.");
+                    // "Keeps that" only where install keeps it: a switch set by hand, yes; enabled=0 and another size,
+                    // no (install writes enabled=1 and the recorded size back; the notes below say so). IMP-03.
+                    var kept = config.Enabled && config.Wide == WideOf(journal);
+                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}.{(kept ? " 'relight install' keeps that." : string.Empty)}");
                 }
                 else
                 {
@@ -164,8 +187,10 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
 
         // What is in effect is what the settings file says; the record only says what install wrote.
         var size = (config is null ? WideOf(journal) : config.Wide)?.ToString();
-        var scale = GameFiles.InterfaceScalingRetired ? 0 : config?.InterfaceScale ?? 0;
-        if (config is not null && GameFiles.InterfaceScalingRetired && RetiredKeys.Any(config.Present.Contains) && !problems.Any(p => p.Contains("interface scaling is retired", StringComparison.Ordinal)))
+        // The interface scaler is dormant (ADR 0018): retired, its scale is never in effect and its settings are only
+        // pointed out; the other branch is what a later scaling milestone switches back on (InterfaceScalingRetired).
+        var scale = InterfaceScalingRetired ? 0 : config?.InterfaceScale ?? 0;
+        if (config is not null && InterfaceScalingRetired && RetiredKeys.Any(config.Present.Contains))
         {
             notes.Add($"{GameFiles.Config.Replace('/', '\\')} still has the interface scaler's settings ({string.Join(", ", RetiredKeys.Where(config.Present.Contains))}). Interface scaling is retired in 1.0 and the loader ignores them; 'relight install' removes them.");
         }
@@ -193,7 +218,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     public LoaderConfig? ReadConfig(string gamePath)
     {
         var path = InGame(gamePath, GameFiles.Config);
-        return files.File.Exists(path) ? LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(files.File.ReadAllBytes(path))) : null;
+        return files.File.Exists(path) ? LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(files.File.ReadAllBytes(path)), InterfaceScalingRetired) : null;
     }
 
     /// <summary>The widescreen size a journal was set up for: it records Width and Height only then.</summary>
@@ -203,9 +228,6 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         var height = journal?.Ops.FirstOrDefault(o => o.Kind == OpKind.IniKey && o.Key == "Height")?.After;
         return width is null || height is null ? null : ScreenSize.Parse($"{width}x{height}");
     }
-
-    /// <summary>The interface scale the loader's settings file asks for (2 or 4), or 0. Dormant since 1.0.0-rc.9 (ADR 0018).</summary>
-    public int ConfiguredScale(string gamePath) => ReadConfig(gamePath)?.InterfaceScale ?? 0;
 
     /// <summary>The size the game had before an install switched widescreen on, if the journal records one.</summary>
     public static ScreenSize? BeforeWide(Journal? journal)
@@ -223,8 +245,8 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return new LoaderRun(false, false, false, null, false, []);
         }
 
-        var lines = ReadLines(log);
-        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog));
+        var lines = ReadLines(log, asTheGuard: true);
+        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog), asTheGuard: false);
         const string strikes = "strikes=";
         const string wide = "wide applied ";
         var header = lines.Count > 0 ? lines[0] : string.Empty;
@@ -242,21 +264,22 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             lines.Any(l => l == "gate reached"),
             ReadInterface(header, lines))
         {
-            Version = header.StartsWith(LoaderName, StringComparison.Ordinal) && header.Length > LoaderName.Length && char.IsAsciiDigit(header[LoaderName.Length]) ? header[LoaderName.Length] - '0' : 0,
+            Version = VersionOf(header),
             SaveFix = ReadSaveFix(lines),
             NulGuard = ReadNulGuard(lines),
         };
         return run.Version >= 8 ? run with { Hud = ReadHud(lines) } : run;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^hud pinned ([!-~]{1,64}) ([0-9]{1,5})x([0-9]{1,5}) to ([0-9]{1,5})x([0-9]{1,5}): moved=([0-9]{1,9}) kept=([0-9]{1,9})$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^hud pinned ([!-~]{1,64}) ([0-9]{1,5})x([0-9]{1,5}) to ([0-9]{1,5})x([0-9]{1,5}): moved=([0-9]{1,9}) kept=([0-9]{1,9})(?: stretched=([0-9]{1,9}))?$")]
     private static partial System.Text.RegularExpressions.Regex HudPinned();
 
     /// <summary>
-    /// Loader 8's HUD lines (1.0.0-rc.9): "hud pinned LAYOUT WxH to WxH: moved=N kept=M", "hud not pinned: REASON" or
-    /// "hud skipped: REASON" (the crash guard switched the pinning off), the newest of them winning (the HUD is built
-    /// again on area changes); "hud: no HUD layout seen" (written at "healthy" when the pinning went in but no HUD had
-    /// loaded yet); "hud off in relight.cfg" when switched off.
+    /// The loader's HUD lines (loader 8 and later): "hud pinned LAYOUT WxH to WxH: moved=N kept=M" (loader 9 adds
+    /// " stretched=K"), "hud not pinned: REASON" or "hud skipped: REASON" (the crash guard switched the pinning off),
+    /// the newest of them winning (the HUD is built again on area changes); "hud: no HUD layout seen" (written at
+    /// "healthy" when the pinning went in but no HUD had loaded yet); "hud off in relight.cfg" when switched off. The
+    /// "hud control" and "hud stretch" lines (one per element, for a report's reader) are not read.
     /// </summary>
     private static HudRun? ReadHud(List<string> lines)
     {
@@ -278,7 +301,10 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             {
                 string Group(int n) => match.Groups[n].Value;
                 static string Size(string width, string height) => int.Parse(width, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture) + "x" + int.Parse(height, System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                return new HudRun(true, Group(1), Size(Group(2), Group(3)), Size(Group(4), Group(5)), int.Parse(Group(6), System.Globalization.CultureInfo.InvariantCulture), int.Parse(Group(7), System.Globalization.CultureInfo.InvariantCulture), null);
+                return new HudRun(true, Group(1), Size(Group(2), Group(3)), Size(Group(4), Group(5)), int.Parse(Group(6), System.Globalization.CultureInfo.InvariantCulture), int.Parse(Group(7), System.Globalization.CultureInfo.InvariantCulture), null)
+                {
+                    Stretched = match.Groups[8].Success ? int.Parse(Group(8), System.Globalization.CultureInfo.InvariantCulture) : 0,
+                };
             }
 
             if (lines[i].StartsWith(notPinned, StringComparison.Ordinal) && lines[i].Length > notPinned.Length)
@@ -287,7 +313,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             }
         }
 
-        return lines.Contains("hud off in relight.cfg") ? new HudRun(false, null, null, null, 0, 0, "off in relight.cfg") : null;
+        return lines.Contains("hud off in relight.cfg") ? new HudRun(false, null, null, null, 0, 0, HudRun.OffInSettings) : null;
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^k1dc nul guard handed=([0-9]{1,10}) calls=([0-9]{1,10}) terminated=([0-9]{1,10}) passed=([0-9]{1,10}) nomem=([0-9]{1,10}) missing=([0-9]{1,10})$")]
@@ -332,6 +358,39 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     }
 
     private const string LoaderName = "relight-loader ";
+
+    /// <summary>
+    /// The loader's format number from the first line of its log, "relight-loader 9 strikes=0 ui=on": one to four
+    /// digits, ended by a space or by the line. 0 for anything else (M2: read as one digit, loader 10 was loader 1).
+    /// </summary>
+    internal static int VersionOf(string header)
+    {
+        if (!header.StartsWith(LoaderName, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        var rest = header.AsSpan(LoaderName.Length);
+        var end = rest.IndexOf(' ');
+        var digits = end < 0 ? rest : rest[..end];
+        if (digits.Length is < 1 or > 4)
+        {
+            return 0;
+        }
+
+        var version = 0;
+        foreach (var c in digits)
+        {
+            if (!char.IsAsciiDigit(c))
+            {
+                return 0;
+            }
+
+            version = (version * 10) + (c - '0');
+        }
+
+        return version;
+    }
 
     /// <summary>A number after "name=" in a log line, or 0.</summary>
     private static int Number(string line, string name)
@@ -386,7 +445,12 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             problem);
     }
 
-    private List<string> ReadLines(string path)
+    /// <summary>
+    /// The lines of a log. The loader's own log is read line by line as the loader's crash guard reads it
+    /// (<paramref name="asTheGuard"/>, see <see cref="Lines"/>); the graphics fix's log is another program's, and its
+    /// lines are trimmed as before.
+    /// </summary>
+    private List<string> ReadLines(string path, bool asTheGuard)
     {
         if (!files.File.Exists(path))
         {
@@ -401,13 +465,13 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (stream.Length <= 2 * LogPart)
             {
-                return Lines(Read(stream, (int)stream.Length), cutStart: false, cutEnd: false);
+                return Lines(Read(stream, (int)stream.Length), cutStart: false, cutEnd: false, asTheGuard);
             }
 
             var head = Read(stream, LogPart);
             stream.Seek(-LogPart, SeekOrigin.End);
             var tail = Read(stream, LogPart);
-            return [.. Lines(head, cutStart: false, cutEnd: true), .. Lines(tail, cutStart: true, cutEnd: false)];
+            return [.. Lines(head, cutStart: false, cutEnd: true, asTheGuard), .. Lines(tail, cutStart: true, cutEnd: false, asTheGuard)];
         }
         catch (IOException)
         {
@@ -425,8 +489,17 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return System.Text.Encoding.Latin1.GetString(buffer, 0, read);
     }
 
-    /// <summary>The lines of a piece of log; a line cut in two where the piece begins or ends is left out.</summary>
-    private static List<string> Lines(string text, bool cutStart, bool cutEnd)
+    /// <summary>
+    /// The lines of a piece of log; a line cut in two where the piece begins or ends is left out. With
+    /// <paramref name="asTheGuard"/> a line is read as the loader's crash guard reads it (native/loader/guard.c,
+    /// rl_guard_feed; tests/contract/guard cases 30 to 33):
+    /// it ends at a line feed, and what follows a carriage return in it does not count. Nothing is trimmed: the guard
+    /// matches its words ("applying", "healthy", "exit", "gate reached", "applying hud", "applying ui") from the very
+    /// start of a line to its end, so " healthy" and "healthy " are not "healthy" here either. An empty line, and one
+    /// with anything but printable ASCII before its carriage return, is left out: it can match no word, and is not
+    /// shown to anyone. Without it (another program's log) a line is trimmed of spaces at both ends.
+    /// </summary>
+    private static List<string> Lines(string text, bool cutStart, bool cutEnd, bool asTheGuard)
     {
         var lines = text.Split('\n').ToList();
         if (cutStart && lines.Count > 0)
@@ -439,6 +512,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             lines.RemoveAt(lines.Count - 1);
         }
 
-        return [.. lines.Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~'))];
+        static string BeforeCarriageReturn(string line) => line.IndexOf('\r', StringComparison.Ordinal) is >= 0 and var at ? line[..at] : line;
+        return [.. lines.Select(l => asTheGuard ? BeforeCarriageReturn(l) : l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~'))];
     }
 }

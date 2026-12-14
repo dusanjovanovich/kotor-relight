@@ -109,7 +109,9 @@ public enum RelightStatus
 /// <param name="Wide">The size the loader made the game accept, as "1920x1200"; null if it did not.</param>
 /// <param name="GateReached">True when the loader got in before the game's own code ran.</param>
 /// <param name="Interface">What the loader said about the interface scaler; null when the log has nothing on it. Dormant since
-/// 1.0.0-rc.9 (interface scaling retired, ADR 0018): only an older loader's log has it; kept for a later scaling milestone.</param>
+/// interface scaling was retired (ADR 0018): only a log of loader 7 or older has the scaler's lines. From loader 8 on
+/// it is not null only when the first line says "ui=off" (<see cref="InterfaceRun.SwitchedOff"/>), the crash guard's
+/// mark, which there means the HUD pinning is off. Kept for a later scaling milestone.</param>
 public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false, InterfaceRun? Interface = null)
 {
     /// <summary>The loader's own format number from the first line of its log ("relight-loader 4"); 0 if unknown.</summary>
@@ -130,8 +132,35 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// </summary>
     public HudRun? Hud { get; init; }
 
-    /// <summary>How many "hud control" lines (one per element the loader moved, capped) the log has. A method, so it is not part of status --json.</summary>
-    public int HudControlLines() => Version >= 8 ? Lines.Count(l => l.StartsWith("hud control ", StringComparison.Ordinal)) : 0;
+    /// <summary>
+    /// True when the log has the line the loader writes once it has begun changing the game's HUD: "applying hud"
+    /// (loader 8), or "applying hud t=N" with its time (loader 9). A method, so it is not part of status --json.
+    /// </summary>
+    public bool AppliedHud() => Lines.Any(l => l == "applying hud" || TimeOf(l, "applying hud") is not null);
+
+    /// <summary>
+    /// True when the game's HUD was changed in this start: <see cref="AppliedHud"/>, or a "hud pinned" line (should
+    /// the first be missing). A crash of such a start may be the HUD pinning's. A method, so it is not part of status --json.
+    /// </summary>
+    public bool HudChanged() => Version >= 8 && (AppliedHud() || Lines.Any(l => l.StartsWith("hud pinned ", StringComparison.Ordinal)));
+
+    /// <summary>
+    /// The loader's "stopped: ..." line, when it applied nothing on this start (the crash guard skipped it, relight.cfg
+    /// is missing, unreadable or switched off, or the exe is not the known one); null otherwise. Such a log has no
+    /// "applying". A method, so it is not part of status --json.
+    /// </summary>
+    public string? Stopped() => Lines.FirstOrDefault(l => l.StartsWith("stopped:", StringComparison.Ordinal));
+
+    /// <summary>
+    /// True when the crash guard keeps the HUD pinning off although relight.cfg asks for it: this start skipped it
+    /// ("ui=off" on the log's first line, or a "hud skipped:" line), or this start died after the HUD was changed, so
+    /// the next one will skip it (guard.c, rl_guard_decide). It stays off until 'relight install' removes the log.
+    /// A game still running is not judged dead. A method, so it is not part of status --json.
+    /// </summary>
+    public bool HudOffByGuard(bool gameRunning) =>
+        (Lines.Count > 0 && Lines[0].Contains(" ui=off", StringComparison.Ordinal))
+        || Lines.Any(l => l.StartsWith("hud skipped:", StringComparison.Ordinal))
+        || (!gameRunning && AppliedHud() && DiedAfterApplying());
 
     /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
@@ -255,7 +284,7 @@ public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Fre
 public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Calls, uint Terminated, uint Passed, uint NoMem, uint Missing);
 
 /// <summary>
-/// The game's HUD at the last start (loader 8): pinned to the screen's edges at its original size, or why not.
+/// The game's HUD at the last start (loader 8 and later): pinned to the screen's edges at its original size, or why not.
 /// </summary>
 /// <param name="Pinned">The loader pinned it ("hud pinned ...").</param>
 /// <param name="Layout">The HUD layout that was pinned ("mipc28x6"); null when not pinned.</param>
@@ -266,6 +295,15 @@ public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Cal
 /// <param name="Problem">Why it was not pinned, in the loader's words ("off in relight.cfg" for hud off); null when pinned.</param>
 public sealed record HudRun(bool Pinned, string? Layout, string? Base, string? Screen, int Moved, int Kept, string? Problem)
 {
+    /// <summary>
+    /// Elements stretched across the wider screen (loader 9: the pinned line's "stretched=K"); 0 for a loader 8 log,
+    /// which has no such count.
+    /// </summary>
+    public int Stretched { get; init; }
+
+    /// <summary>The <see cref="Problem"/> of a start with widescreen and hud=0 (the loader's "hud off in relight.cfg"): the pinning was not asked for then.</summary>
+    public const string OffInSettings = "off in relight.cfg";
+
     /// <summary>The <see cref="Problem"/> of a start whose pinning went in but that loaded no HUD before "healthy": no trouble.</summary>
     public const string NoLayoutYet = "no HUD layout seen yet";
 }

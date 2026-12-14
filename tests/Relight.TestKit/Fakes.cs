@@ -259,6 +259,20 @@ public sealed class SteppingClock : TimeProvider
     }
 }
 
+/// <summary>
+/// A clock that stands still, in a time zone of its own (five and a half hours ahead of UTC unless told): what a test
+/// expects of a date or a file name is then the same on every machine, and never the machine's own zone by accident.
+/// </summary>
+public sealed class FixedClock(DateTimeOffset now, TimeZoneInfo? zone = null) : TimeProvider
+{
+    /// <summary>A zone that is neither UTC nor where anyone builds this: UTC+05:30, no daylight saving.</summary>
+    public static TimeZoneInfo HalfPastFive { get; } = TimeZoneInfo.CreateCustomTimeZone("Relight test +05:30", TimeSpan.FromMinutes(330), "Relight test +05:30", "Relight test +05:30");
+
+    public override TimeZoneInfo LocalTimeZone { get; } = zone ?? HalfPastFive;
+
+    public override DateTimeOffset GetUtcNow() => now;
+}
+
 /// <summary>The Core services wired to a fake PC, as the tool wires them to the real one.</summary>
 public sealed class Rig
 {

@@ -363,7 +363,7 @@ public class FaultInjectionTests
     {
         var staging = game.Files.AllFiles.Where(f => f.EndsWith(AtomicFile.StagingSuffix, StringComparison.Ordinal)).ToList();
         Assert.True(staging.Count == 0, $"(f) {at}: staging files left: {string.Join(", ", staging)}");
-        var unfinished = game.Files.AllDirectories.Where(d => game.Files.Path.GetFileName(d.TrimEnd('/', '\\')).StartsWith(ChangeEngine.UnfinishedPrefix, StringComparison.Ordinal)).ToList();
+        var unfinished = game.Files.AllDirectories.Where(d => game.Files.Path.GetFileName(d.TrimEnd('/', '\\')).StartsWith(SavesCopies.UnfinishedPrefix, StringComparison.Ordinal)).ToList();
         Assert.True(unfinished.Count == 0, $"(f) {at}: half-made saves copies left: {string.Join(", ", unfinished)}");
     }
 }

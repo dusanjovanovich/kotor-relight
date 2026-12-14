@@ -298,9 +298,16 @@ public class WaysOutTests
         journal["originalBinkSha256"] = GameFiles.Fingerprint(game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
         game.Files.File.WriteAllText(path, journal.ToJsonString());
 
-        var result = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t") is { Refusals.Count: 0, Journal: { } plan } ? rig.Engine.Remove(plan, false) : null;
+        var planned = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t");
 
-        Assert.NotEqual(ChangeOutcome.Done, result?.Outcome);
+        Assert.Empty(planned.Refusals);
+        var result = rig.Engine.Remove(planned.Journal!, false);
+        // The plan goes through (the record reads as whole); the engine stops at the video library, which it will
+        // not "put back" from a copy that is the loader itself.
+        Assert.Equal(ChangeOutcome.Incomplete, result.Outcome);
+        Assert.Equal(2, result.Problems.Count);
+        Assert.StartsWith("binkw32.dll: No copy of the game's own binkw32.dll", result.Problems[0], StringComparison.Ordinal);
+        Assert.StartsWith("relight_bink.dll was kept, because binkw32.dll is ", result.Problems[1], StringComparison.Ordinal);
         Assert.Equal(BinkKind.RelightProxy, rig.Reader.Describe(game.InGame("binkw32.dll")).Kind);
         Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("relight_bink.dll")));
         Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(rig.Journals.BackupPath(game.GameFolder, "binkw32.dll")));
