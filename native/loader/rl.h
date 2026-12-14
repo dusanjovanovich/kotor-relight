@@ -137,6 +137,9 @@ void rl_build_cdecl_thunk(u8 *buf);
  * Finds where the program keeps its pointer to dll!name. Returns the offset of that slot from
  * the start of the image, or 0 if the program does not import it by name. */
 u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char *name);
+/* The SizeOfImage a 32-bit image's own headers give, from its first len bytes; 0 if they are not
+ * those of a 32-bit image (M5g: the graphics fix's size in memory, before its imports are read). */
+u32 rl_image_size(const u8 *image, u32 len);
 
 /* ---- Crash guard: what the previous start's log says about how that start ended.
  * strikes counts starts in a row that began applying and never reported "healthy" or "exit", or

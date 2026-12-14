@@ -9,18 +9,19 @@ first run on Windows. Do this before letting it near the real game.
 
 How to run it
 -------------
-Double-click run-all.cmd. It runs four tests and prints one line for each:
+Double-click run-all.cmd. It runs five tests and prints one line for each:
 
   1  crash guards and graphics fix ..... PASS
   2  widescreen and the start gate ..... PASS
   3  interface scaler .................. PASS
   4  save fix .......................... PASS
+  5  Intel driver workaround ........... PASS
 
-Four times PASS: the loader does on your PC what it was designed to do, as far as a stand-in
+Five times PASS: the loader does on your PC what it was designed to do, as far as a stand-in
 game can show. Go on to the real game (docs/testing.md in the Relight source, or the user guide).
 
 Anything else: stop here. Keep result-1-basic.txt, result-2-widescreen.txt,
-result-3-interface.txt and result-4-savefix.txt from this folder; they say which step went wrong.
+result-3-interface.txt, result-4-savefix.txt and result-5-gl.txt from this folder; they say which step went wrong.
 
 Windows may ask first
 ---------------------
@@ -35,26 +36,30 @@ What is in the folder (all built from Relight's own source, native/ in the repos
                         same addresses, and checks afterwards that each was patched correctly
   binkw32.dll           Relight's loader, built to accept the stand-in fix below instead of the real one
   relight_bink.dll      a stand-in for the game's own video library
-  relight\*.asi         a stand-in for the graphics fix: it only leaves a file called fake-asi-loaded.txt
+  relight\*.asi         a stand-in for the graphics fix: it leaves a file called fake-asi-loaded.txt and,
+                        in test 5, hands shader programs to fakegl.dll the way the real fix does
+  fakegl.dll            a stand-in for the OpenGL driver that reads programs like Intel's driver:
+                        to the first zero byte, ignoring the length it is given
   relight\relight.cfg   the loader's settings
   swkotor.ini           a stand-in for the game's settings file (the size the tests ask for)
-  run-selftest*.cmd     the four tests one at a time, with their full output on screen
+  run-selftest*.cmd     the five tests one at a time, with their full output on screen
 
 What a pass looks like inside the result files
 ----------------------------------------------
 Each ends with "fakegame: PASS" and "fakegame exit code: 0", followed by the loader's log.
 
 Test 1, the log:
-  relight-loader 5 strikes=0 ui=on
-  applying
+  relight-loader 7 strikes=0 ui=on
+  applying t=...
   k1dc loaded
+  k1dc nul guard in
+  gate reached
   memfix applied 4/4 waited=... ms
+  gate released held=... ms
   done
 
 Test 2 adds:
-  gate reached
   wide applied 1920x1200
-  gate released held=... ms
 
 Test 3 adds:
   applying ui
@@ -67,5 +72,9 @@ Test 3 adds:
 Test 4 adds:
   savefix applied mode=on
   savefix freed=3 saves=1 hits=5 refused=2 disarmed=0
+
+Test 5 adds (the workaround for Intel's driver, docs/adr/0017):
+  k1dc nul guard handed=2 calls=30 terminated=30 passed=0 nomem=0 missing=0
+  and on screen: "every program was read exactly (the workaround)"
 
 "gate missed", "not applied" or a missing line is a finding.

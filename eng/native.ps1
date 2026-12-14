@@ -29,7 +29,7 @@ $loader = Join-Path $RepoRoot 'native/loader'
 $testgame = Join-Path $RepoRoot 'native/testgame'
 $pinned = Join-Path $RepoRoot 'third_party/k1dc/k1-modern-driver-compatibility.asi'
 # The loader's units besides loader.c (and diag.c, which only the diagnostic build has).
-$units = 'sha256', 'cfg', 'patches', 'imports', 'guard', 'ui', 'crt', 'log', 'gate', 'apply', 'interface', 'save', 'savefix'
+$units = 'sha256', 'cfg', 'patches', 'imports', 'guard', 'ui', 'crt', 'log', 'gate', 'apply', 'interface', 'save', 'savefix', 'glwrap', 'k1dc'
 
 # 0. The file lists are written twice, here and in native/CMakeLists.txt (Microsoft's compiler, in
 #    CI): a C file in native/loader that either leaves out would go unbuilt there (finding H-B4).
@@ -46,7 +46,7 @@ if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
     $hostOut = Join-Path $RepoRoot 'native/build/host'
     New-Item -ItemType Directory -Force $hostOut | Out-Null
     Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
-        "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$loader/savefix.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
+        "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$loader/savefix.c", "$loader/glwrap.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
     Run "$hostOut/host_tests" @($pinned, (Join-Path $RepoRoot 'tests/contract/cfg'))
 } else {
     Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run on the macOS job)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
@@ -68,9 +68,9 @@ $cflags = '--target=i686-pc-windows-msvc', '-ffreestanding', '-fno-stack-protect
 $dll = '/nologo', '/machine:x86', '/dll', '/nodefaultlib', '/entry:DllEntry', '/Brepro', '/nxcompat'
 
 function Compile { param([string]$Source, [string]$Object, [string[]]$Extra = @()) Run clang ($cflags + $Extra + @($Source, '-o', "$out/$Object")) }
-function LinkLoader { param([string]$Name, [string]$LoaderObject, [string[]]$More = @())
+function LinkLoader { param([string]$Name, [string]$LoaderObject, [string[]]$More = @(), [string]$K1dcObject = 'k1dc.obj')
     New-Item -ItemType Directory -Force (Split-Path "$out/$Name") | Out-Null
-    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/log.obj", "$out/gate.obj", "$out/apply.obj", "$out/interface.obj", "$out/save.obj", "$out/savefix.obj", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/ui.obj", "$out/crt.obj", "$out/kernel32.lib") + $More)
+    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/log.obj", "$out/gate.obj", "$out/apply.obj", "$out/interface.obj", "$out/save.obj", "$out/savefix.obj", "$out/glwrap.obj", "$out/$K1dcObject", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/ui.obj", "$out/crt.obj", "$out/kernel32.lib") + $More)
 }
 
 # 2. The loader.
@@ -88,10 +88,17 @@ $fakePin = (Sha "$out/fakeasi.dll") -replace '(..)', '0x$1, '
 Set-Content "$out/test_pin.h" "static const unsigned char rl_k1dc_sha256[32] = { $fakePin };"
 Compile "$loader/loader.c" 'loader-test.obj' @('-DRELIGHT_TEST_PIN', "-I$out")
 LinkLoader 'binkw32-test.dll' 'loader-test.obj'
+# The same test loader without the workaround for Intel's driver: the stand-in scenario that must
+# fail without it (eng/loader-run.ps1, "glbug") proves the stand-in can tell the difference.
+Compile "$loader/k1dc.c" 'k1dc-nowrap.obj' @('-DRELIGHT_TEST_NO_GLWRAP')
+LinkLoader 'binkw32-test-nowrap.dll' 'loader-test.obj' -K1dcObject 'k1dc-nowrap.obj'
 # The diagnostic variant (native/diag/README.md): the same source with one extra step. Never shipped inside relight.exe.
 Compile "$loader/loader.c" 'loader-diag.obj' @('-DRELIGHT_DIAG')
 Compile "$loader/diag.c" 'diag.obj' @('-DRELIGHT_DIAG')
 LinkLoader 'diag/binkw32.dll' 'loader-diag.obj' @("$out/diag.obj")
+# The stand-in GL driver for the workaround for Intel's driver: it reads programs like Intel's.
+Compile "$testgame/fakegl.c" 'fakegl.obj'
+Run lld-link ($dll + @("/def:$testgame/fakegl.def", "/out:$out/fakegl.dll", "$out/fakegl.obj"))
 Compile "$testgame/fakebink.c" 'fakebink.obj'
 Run lld-link ($dll + @("/def:$testgame/fakebink.def", "/out:$out/relight_bink.dll", "$out/fakebink.obj"))
 Run llvm-dlltool @('-m', 'i386', '-d', "$testgame/binkw32-import.def", '-l', "$out/binkw32-import.lib")
@@ -151,9 +158,11 @@ $checks = [ordered]@{
     'the shipped loader has no diagnostic code'          = -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('diag-saveleak')))
     'the diagnostic build is a separate file with it'    = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/diag/binkw32.dll")).Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('relight diagnostic 1')))
     'test loader does not carry the real pin'            = -not [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32-test.dll")).Contains($pinText)
+    'the shipped loader has the Intel driver workaround'  = $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('k1dc nul guard in'))) -and -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('nul guard off (test build)')))
     'fake game sits at 0x400000'                         = $game -match 'ImageBase: 0x400000'
     'fake game has five sections, one named .bind'       = $game -match 'SectionCount: 5' -and $game -match 'Name: \.bind'
     'fake game image size is 0x4C3000'                   = $game -match 'SizeOfImage: 4993024'
+    'fake game arena starts by 0x40A000 (covers 0x40A680)' = $game -match '(?s)Name: \.game .*?VirtualAddress: 0x([0-9A-F]+)' -and [Convert]::ToUInt32($Matches[1], 16) -le 0xA000
     'fake game imports the decorated Bink name'          = $game -match 'Symbol: _BinkGetError@0'
     'fake game imports the calls the start gate watches' = $game -match 'Symbol: GetCommandLineA' -and $game -match 'Symbol: GetVersion'
     'fake game starts in .bind, its code is section one' = $entryInBind -and $firstSection -eq '.text'
@@ -171,6 +180,7 @@ Copy-Item "$out/fakegame.exe" $self
 Copy-Item "$out/binkw32-test.dll" "$self/binkw32.dll"
 Copy-Item "$out/relight_bink.dll" $self
 Copy-Item "$out/fakeasi.dll" "$self/relight/k1-modern-driver-compatibility.asi"
+Copy-Item "$out/fakegl.dll" $self
 Set-Content "$self/relight/relight.cfg" "enabled=1`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline
 Set-Content "$self/swkotor.ini" "[Graphics Options]`r`nWidth=1920`r`nHeight=1200`r`n" -NoNewline
 

@@ -9,6 +9,7 @@
 #include "../loader/k1dc_pin.h"
 #include "../loader/ui.h"
 #include "../loader/savefix.h"
+#include "../loader/glwrap.h"
 
 static int failures;
 
@@ -1551,6 +1552,454 @@ static void test_page_protection(void)
     CHECK("page protection", rl_protect_after(RL_PAGE_EXECUTE_READ | RL_PAGE_GUARD) == RL_PAGE_EXECUTE_READ);
 }
 
+/* ---- The workaround for Intel's OpenGL driver (glwrap.c), as a whole chain on the build machine:
+ * a pretend graphics fix with an import slot for GetProcAddress, the real slot finding and
+ * patching, a pretend GetProcAddress and wglGetProcAddress with two GL contexts, and a pretend
+ * driver that behaves like Intel's: it ignores the length and reads the text to the first zero
+ * byte. Every program is handed over the way the real fix does it: a length, no zero byte, and
+ * leftover bytes after it. (M5g, docs/adr/0017.) */
+
+/* The surroundings glwrap.c needs: the slots of the pretend image, memory, the last error. */
+static rl_uptr fake_slots[0x1000 / 4];
+static int fake_slot_write_fails;
+static int fake_alloc_fails;
+static u32 fake_allocs, fake_frees;
+static u32 fake_error;
+
+rl_uptr rl_glwrap_slot_read(u32 offset)
+{
+    return fake_slots[offset / 4];
+}
+
+int rl_glwrap_slot_write(u32 offset, rl_uptr value)
+{
+    if (fake_slot_write_fails) {
+        return 0;
+    }
+    fake_slots[offset / 4] = value;
+    return 1;
+}
+
+u8 *rl_glwrap_alloc(u32 bytes)
+{
+    if (fake_alloc_fails) {
+        return 0;
+    }
+    fake_allocs++;
+    return (u8 *)malloc(bytes);
+}
+
+void rl_glwrap_free(u8 *block)
+{
+    fake_frees++;
+    free(block);
+}
+
+u32 rl_glwrap_error(void)
+{
+    return fake_error;
+}
+
+void rl_glwrap_set_error(u32 error)
+{
+    fake_error = error;
+}
+
+/* The pretend GL world. */
+#define FAKE_GL_MODULE ((rl_uptr)0x5100)
+#define FAKE_KERNEL32 ((rl_uptr)0x7700)
+#define FAKE_THREAD_DESCRIPTION ((rl_uptr)0x7712)
+#define FAKE_ORDINAL_ANSWER ((rl_uptr)0x7799)
+static int current_context;             /* 0 = context A, 1 = context B */
+static rl_uptr wgl_answer_override;     /* nonzero: what wglGetProcAddress answers instead (failure values) */
+static int wgl_override_on;
+static const char *expect_text;         /* what the driver should be given */
+static u32 expect_len;
+static u32 driver_ok, driver_bad, driver_calls[3];  /* [0] context A, [1] context B, [2] the exported one */
+static const void *driver_last_string;
+static int driver_last_len;
+static u32 driver_error_seen;
+static int getproc_has_no_wgl;          /* 1: the GL module answers 0 for wglGetProcAddress */
+static int driver_parses = 1;           /* 0: only note what came (for pass-through checks) */
+static int driver_nested;               /* 1: call the wrapper again from inside, once */
+static rl_progstr_fn nested_target;
+
+static void fake_driver(int which, u32 target, u32 format, int len, const void *string)
+{
+    driver_calls[which]++;
+    driver_last_string = string;
+    driver_last_len = len;
+    driver_error_seen = fake_error;
+    (void)target;
+    (void)format;
+    if (driver_parses) {
+        /* Like Intel's driver: the length is ignored, the text is read to the first zero byte. */
+        size_t n = strlen((const char *)string);
+        if (n == expect_len && memcmp(string, expect_text, n) == 0) {
+            driver_ok++;
+        } else {
+            driver_bad++;
+        }
+    }
+    if (driver_nested) {
+        static const char inner[] = "!!ARBfp1.0\nMOV result.color, fragment.color;\nEND\n";
+        char *unterminated = (char *)malloc(sizeof inner + 8);
+        const char *outer_text = expect_text;
+        u32 outer_len = expect_len;
+        driver_nested = 0;
+        memcpy(unterminated, inner, sizeof inner - 1);
+        memcpy(unterminated + sizeof inner - 1, "LEFTOVR", 8);   /* leftover bytes, then a zero */
+        expect_text = inner;
+        expect_len = sizeof inner - 1;
+        nested_target(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, (int)(sizeof inner - 1), unterminated);
+        expect_text = outer_text;
+        expect_len = outer_len;
+        free(unterminated);
+    }
+    fake_error = 0xD0D0;    /* what the driver leaves for its caller */
+}
+
+static void RL_GLAPI fake_progstr_a(u32 t, u32 f, int len, const void *s) { fake_driver(0, t, f, len, s); }
+static void RL_GLAPI fake_progstr_b(u32 t, u32 f, int len, const void *s) { fake_driver(1, t, f, len, s); }
+static void RL_GLAPI fake_progstr_export(u32 t, u32 f, int len, const void *s) { fake_driver(2, t, f, len, s); }
+static void RL_GLAPI fake_get_integerv(u32 name, int *value) { (void)name; *value = -1; }
+
+static rl_uptr RL_GLAPI fake_wgl(const char *name)
+{
+    fake_error = 999;   /* a lookup may change the thread's last error; the caller must not see it */
+    if (strcmp(name, "glProgramStringARB") != 0) {
+        return 0;
+    }
+    if (wgl_override_on) {
+        return wgl_answer_override;
+    }
+    return current_context == 0 ? (rl_uptr)fake_progstr_a : (rl_uptr)fake_progstr_b;
+}
+
+static rl_uptr RL_GLAPI fake_getproc(rl_uptr module, const char *name)
+{
+    if ((rl_uptr)name <= 0xFFFF) {
+        return FAKE_ORDINAL_ANSWER;
+    }
+    if (module == FAKE_GL_MODULE && strcmp(name, "glGetIntegerv") == 0) {
+        return (rl_uptr)fake_get_integerv;
+    }
+    if (module == FAKE_GL_MODULE && strcmp(name, "wglGetProcAddress") == 0 && !getproc_has_no_wgl) {
+        return (rl_uptr)fake_wgl;
+    }
+    if (module == FAKE_GL_MODULE && strcmp(name, "glProgramStringARB") == 0) {
+        return (rl_uptr)fake_progstr_export;
+    }
+    if (module == FAKE_KERNEL32 && strcmp(name, "SetThreadDescription") == 0) {
+        return FAKE_THREAD_DESCRIPTION;
+    }
+    fake_error = 127;   /* ERROR_PROC_NOT_FOUND */
+    return 0;
+}
+
+/* The pretend graphics fix, as Windows maps it: KERNEL32 imports GetModuleHandleA, GetProcAddress
+ * (unless left out) and LoadLibraryA, by name; SizeOfImage in its headers. */
+#define ASI_SIZE 0x1000u
+static u32 build_asi_image(u8 *image, int with_getproc)
+{
+    u32 pe = 0x80, opt = pe + 24, table = 0x400;
+    memset(image, 0, ASI_SIZE);
+    image[0] = 'M'; image[1] = 'Z';
+    image[0x3C] = (u8)pe;
+    memcpy(image + pe, "PE\0\0", 4);
+    image[opt] = 0x0B; image[opt + 1] = 0x01;
+    image[opt + 56] = (u8)ASI_SIZE; image[opt + 57] = (u8)(ASI_SIZE >> 8);    /* SizeOfImage */
+    image[opt + 0x68] = (u8)table; image[opt + 0x69] = (u8)(table >> 8);
+    #define PUT16(off, v) do { image[(off)] = (u8)(v); image[(off) + 1] = (u8)((v) >> 8); } while (0)
+    PUT16(table + 0, 0x500); PUT16(table + 12, 0x600); PUT16(table + 16, 0x700);  /* names, dll, slots */
+    strcpy((char *)image + 0x600, "KERNEL32.dll");
+    PUT16(0x500, 0x800);
+    PUT16(0x504, with_getproc ? 0x820 : 0x860);
+    PUT16(0x508, 0x840);
+    strcpy((char *)image + 0x802, "GetModuleHandleA");
+    strcpy((char *)image + 0x822, "GetProcAddress");
+    strcpy((char *)image + 0x842, "LoadLibraryA");
+    strcpy((char *)image + 0x862, "GetProcAddressX");
+    #undef PUT16
+    return ASI_SIZE;
+}
+#define ASI_GETPROC_SLOT 0x704u
+
+/* What the real fix does at install, through its slot: the module check, then the lookups, then
+ * every program with a length and no zero byte, followed by leftover bytes. Returns the driver
+ * failures it caused. */
+static rl_progstr_fn asi_lookup_progstr(void)
+{
+    rl_getproc_fn getproc = (rl_getproc_fn)fake_slots[ASI_GETPROC_SLOT / 4];
+    rl_wglproc_fn wgl;
+    rl_uptr p;
+    if (getproc(FAKE_GL_MODULE, "glGetIntegerv") == 0) {
+        return 0;
+    }
+    wgl = (rl_wglproc_fn)getproc(FAKE_GL_MODULE, "wglGetProcAddress");
+    p = wgl("glProgramStringARB");
+    if (p <= 3 || p == (rl_uptr)-1) {
+        p = getproc(FAKE_GL_MODULE, "glProgramStringARB");    /* the fix's fallback */
+    }
+    return (rl_progstr_fn)p;
+}
+
+static char *program_text(u32 n, u32 *len)
+{
+    char *text = (char *)malloc(512);
+    int written = snprintf(text, 512, "!!ARBfp1.0\n# program %u\nTEMP t;\nMOV t, fragment.color;\n%sMOV result.color, t;\nEND\n",
+        n, n % 3 == 0 ? "MUL t, t, fragment.color;\n" : "");
+    *len = (u32)written;
+    return text;
+}
+
+static u32 asi_compile_all(rl_progstr_fn f, u32 programs)
+{
+    u32 n, before = driver_bad;
+    for (n = 0; n < programs; n++) {
+        u32 len;
+        char *text = program_text(n, &len);
+        /* The program's bytes, no zero byte, then leftover heap bytes (a zero far behind them). */
+        char *heap = (char *)malloc(len + 16);
+        memcpy(heap, text, len);
+        memcpy(heap + len, "sTerminated\x0b\x0c\x10J", 15);
+        heap[len + 15] = 0;
+        expect_text = text;
+        expect_len = len;
+        f(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, (int)len, heap);
+        free(heap);
+        free(text);
+    }
+    return driver_bad - before;
+}
+
+static void fake_world_reset(void)
+{
+    memset(fake_slots, 0, sizeof fake_slots);
+    fake_slot_write_fails = 0;
+    fake_alloc_fails = 0;
+    fake_allocs = fake_frees = 0;
+    fake_error = 0;
+    current_context = 0;
+    wgl_override_on = 0;
+    wgl_answer_override = 0;
+    driver_ok = driver_bad = 0;
+    driver_calls[0] = driver_calls[1] = driver_calls[2] = 0;
+    driver_parses = 1;
+    driver_nested = 0;
+    getproc_has_no_wgl = 0;
+}
+
+static void test_image_size(void)
+{
+    static u8 image[ASI_SIZE];
+    u32 cut;
+    build_asi_image(image, 1);
+    CHECK("image size from the headers", rl_image_size(image, ASI_SIZE) == ASI_SIZE);
+    CHECK("image size: only the headers needed", rl_image_size(image, 0x80 + 24 + 60) == ASI_SIZE);
+    CHECK("image size: one byte short of SizeOfImage is no image", rl_image_size(image, 0x80 + 24 + 59) == 0);
+    CHECK("image size: not a program", rl_image_size((const u8 *)"hello", 5) == 0);
+    image[0x80 + 24] = 0x0B; image[0x80 + 25] = 0x02;
+    CHECK("image size: a 64-bit image is refused", rl_image_size(image, ASI_SIZE) == 0);
+    build_asi_image(image, 1);
+    image[0x81] = 'X';
+    CHECK("image size: no PE signature", rl_image_size(image, ASI_SIZE) == 0);
+    CHECK("image size: no image at all", rl_image_size(0, ASI_SIZE) == 0);
+    build_asi_image(image, 1);
+    for (cut = 0; cut <= 0x100; cut++) {
+        u8 *copy = (u8 *)malloc(cut == 0 ? 1 : cut);
+        memcpy(copy, image, cut);
+        (void)rl_image_size(copy, cut);     /* never reads past what it is told (address checker) */
+        free(copy);
+    }
+}
+
+static void test_glwrap_e2e(void)
+{
+    static u8 image[ASI_SIZE];
+    struct rl_glwrap_counts n;
+    rl_progstr_fn f;
+    rl_getproc_fn slot;
+    u32 size = build_asi_image(image, 1);
+
+    CHECK("the pretend fix's GetProcAddress slot is where rl_find_import finds it",
+        rl_find_import(image, size, "kernel32.dll", "GetProcAddress") == ASI_GETPROC_SLOT);
+
+    /* Without the workaround: every program reaches the driver with leftover bytes after it. This
+     * is the crash of the owner's PC, and it must stay visible here. */
+    fake_world_reset();
+    fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+    f = asi_lookup_progstr();
+    CHECK("without the workaround the fix talks to the driver directly", f == fake_progstr_a);
+    CHECK("without the workaround all 67 programs are misread", asi_compile_all(f, 67) == 67);
+
+    /* With it: the same calls, every program read exactly. */
+    fake_world_reset();
+    fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+    CHECK("the workaround goes in", rl_glwrap_install(image, size) == RL_GLWRAP_IN);
+    CHECK("the slot now points at the workaround", fake_slots[ASI_GETPROC_SLOT / 4] == (rl_uptr)rl_glwrap_get_proc);
+    f = asi_lookup_progstr();
+    CHECK("the fix gets a wrapper, not the driver", f != 0 && f != fake_progstr_a && f != fake_progstr_b);
+    CHECK("with the workaround no program is misread", asi_compile_all(f, 67) == 0 && driver_ok == 67);
+    rl_glwrap_counts_now(&n);
+    CHECK("counts: 67 calls, all terminated", n.calls == 67 && n.terminated == 67 && n.passed == 0 && n.nomem == 0 && n.missing == 0);
+    CHECK("counts: two wrappers handed (wglGetProcAddress, glProgramStringARB)", n.handed == 2);
+    CHECK("the static buffer was enough", fake_allocs == 0);
+
+    /* Several contexts: the function of the context current now, asked for on every call. */
+    driver_calls[0] = driver_calls[1] = 0;
+    current_context = 1;
+    asi_compile_all(f, 1);
+    current_context = 0;
+    asi_compile_all(f, 1);
+    CHECK("context B's call reaches B's function, then A's reaches A's", driver_calls[1] == 1 && driver_calls[0] == 1);
+
+    /* Last error: the driver sees the caller's, the caller sees the driver's. */
+    fake_error = 0xABCD;
+    expect_text = "";
+    expect_len = 0;
+    f(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, 0, "X");
+    CHECK("the driver sees the caller's last error, not the lookup's", driver_error_seen == 0xABCD);
+    CHECK("the caller sees what the driver left", fake_error == 0xD0D0);
+    CHECK("length 0: an empty text with its zero byte", driver_last_len == 0 && driver_ok >= 1);
+
+    /* Names other than the two pass straight through; failures keep their last error. */
+    slot = (rl_getproc_fn)fake_slots[ASI_GETPROC_SLOT / 4];
+    CHECK("glGetIntegerv comes back unchanged", slot(FAKE_GL_MODULE, "glGetIntegerv") == (rl_uptr)fake_get_integerv);
+    CHECK("another module's name comes back unchanged", slot(FAKE_KERNEL32, "SetThreadDescription") == FAKE_THREAD_DESCRIPTION);
+    CHECK("an ordinal comes back unchanged", slot(FAKE_GL_MODULE, (const char *)(rl_uptr)5) == FAKE_ORDINAL_ANSWER);
+    fake_error = 0;
+    CHECK("an unknown name gives 0", slot(FAKE_GL_MODULE, "glNoSuchThing") == 0);
+    CHECK("... with its own last error", fake_error == 127);
+
+
+    /* What is not a fragment program in text form is passed on exactly as it came. */
+    driver_parses = 0;
+    {
+        static const char vertex[] = "!!ARBvp1.0\nEND\n";
+        f(0x8620u, RL_GL_PROGRAM_ASCII, (int)sizeof vertex - 1, vertex);
+        CHECK("a vertex program is passed on unchanged", driver_last_string == vertex);
+        f(RL_GL_FRAGMENT_PROGRAM, 0x1234u, (int)sizeof vertex - 1, vertex);
+        CHECK("another format is passed on unchanged", driver_last_string == vertex);
+        f(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, 4, 0);
+        CHECK("no text is passed on unchanged", driver_last_string == 0);
+        f(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, -1, vertex);
+        CHECK("a negative length is passed on unchanged", driver_last_string == vertex && driver_last_len == -1);
+        f(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, (int)RL_GLWRAP_MAX + 1, vertex);
+        CHECK("a length past the limit is passed on unchanged", driver_last_string == vertex);
+    }
+    driver_parses = 1;
+
+    /* Lengths at the edge of the kept buffer: 32767 still fits with its zero byte, 32768 does not. */
+    {
+        u32 len;
+        for (len = RL_GLWRAP_STATIC - 1; len <= RL_GLWRAP_STATIC; len++) {
+            char *text = (char *)malloc(len + 1);
+            char *heap = (char *)malloc(len + 4);
+            u32 allocs = fake_allocs;
+            memset(text, 'A', len);
+            text[len] = 0;
+            memcpy(heap, text, len);
+            memcpy(heap + len, "ZZ", 3);
+            expect_text = text;
+            expect_len = len;
+            f(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, (int)len, heap);
+            CHECK(len < RL_GLWRAP_STATIC ? "32767 bytes use the kept buffer" : "32768 bytes get their own copy",
+                (fake_allocs - allocs) == (len < RL_GLWRAP_STATIC ? 0u : 1u));
+            free(heap);
+            free(text);
+        }
+        CHECK("every copy of its own is given back", fake_allocs == fake_frees);
+    }
+
+    /* No memory for a long copy: passed on unchanged and counted. */
+    {
+        u32 len = RL_GLWRAP_STATIC + 10;
+        char *heap = (char *)calloc(len + 1, 1);
+        memset(heap, 'B', len);
+        rl_glwrap_counts_now(&n);
+        fake_alloc_fails = 1;
+        driver_parses = 0;
+        f(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, (int)len, heap);
+        driver_parses = 1;
+        fake_alloc_fails = 0;
+        {
+            struct rl_glwrap_counts after;
+            rl_glwrap_counts_now(&after);
+            CHECK("no memory: passed on unchanged and counted", driver_last_string == heap && after.nomem == n.nomem + 1);
+        }
+        free(heap);
+    }
+
+    /* A call from inside the driver while the kept buffer is in use takes a copy of its own. */
+    {
+        u32 allocs = fake_allocs;
+        u32 len;
+        char *text = program_text(99, &len);
+        char *heap = (char *)malloc(len + 4);
+        memcpy(heap, text, len);
+        memcpy(heap + len, "QQ", 3);
+        expect_text = text;
+        expect_len = len;
+        nested_target = f;
+        driver_nested = 1;
+        driver_bad = 0;
+        f(RL_GL_FRAGMENT_PROGRAM, RL_GL_PROGRAM_ASCII, (int)len, heap);
+        CHECK("a nested call is read exactly too, from a copy of its own", driver_bad == 0 && fake_allocs == allocs + 1);
+        free(heap);
+        free(text);
+    }
+
+    /* wglGetProcAddress answering with one of the failure values: the fix falls back to the GL
+     * module's own export, which is wrapped as well. */
+    {
+        static const rl_uptr failures_of_wgl[] = { 0, 1, 2, 3, (rl_uptr)-1 };
+        u32 i;
+        for (i = 0; i < 5; i++) {
+            rl_progstr_fn g;
+            fake_world_reset();
+            fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+            rl_glwrap_install(image, size);
+            wgl_override_on = 1;
+            wgl_answer_override = failures_of_wgl[i];
+            g = asi_lookup_progstr();
+            CHECK("a failing wglGetProcAddress is not wrapped: the fallback is", g != 0 && g != fake_progstr_export);
+            CHECK("the fallback's programs are read exactly", asi_compile_all(g, 5) == 0 && driver_calls[2] == 5);
+        }
+    }
+
+    /* A GL module without wglGetProcAddress (a fresh start, nothing kept yet): 0 back, never a
+     * wrapper around nothing. */
+    fake_world_reset();
+    fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+    rl_glwrap_install(image, size);
+    getproc_has_no_wgl = 1;
+    slot = (rl_getproc_fn)fake_slots[ASI_GETPROC_SLOT / 4];
+    CHECK("a wglGetProcAddress the module does not have gives 0, not a wrapper",
+        slot(FAKE_GL_MODULE, "wglGetProcAddress") == 0 && fake_error == 127);
+    getproc_has_no_wgl = 0;
+
+    /* Installing: what can go wrong leaves the slot as it was. */
+    {
+        static u8 other[ASI_SIZE];
+        u32 other_size = build_asi_image(other, 0);
+        fake_world_reset();
+        CHECK("no GetProcAddress import: not in", rl_glwrap_install(other, other_size) == RL_GLWRAP_NO_IMPORT);
+        CHECK("no image: not in", rl_glwrap_install(0, 0) == RL_GLWRAP_NO_IMAGE);
+        CHECK("an empty slot: not in", rl_glwrap_install(image, size) == RL_GLWRAP_EMPTY_SLOT);
+        fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+        fake_slot_write_fails = 1;
+        CHECK("a slot that cannot be written: not in", rl_glwrap_install(image, size) == RL_GLWRAP_NOT_WRITTEN);
+        CHECK("... and the slot is as it was", fake_slots[ASI_GETPROC_SLOT / 4] == (rl_uptr)fake_getproc);
+        fake_slot_write_fails = 0;
+        CHECK("then it goes in", rl_glwrap_install(image, size) == RL_GLWRAP_IN);
+        CHECK("a second install changes nothing", rl_glwrap_install(image, size) == RL_GLWRAP_IN
+            && fake_slots[ASI_GETPROC_SLOT / 4] == (rl_uptr)rl_glwrap_get_proc);
+        f = asi_lookup_progstr();
+        CHECK("after a second install the chain still ends at the driver (no loop)", f != 0 && asi_compile_all(f, 3) == 0);
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_sha256();
@@ -1576,6 +2025,8 @@ int main(int argc, char **argv)
     test_uiwrap();
     test_cdecl_thunk();
     test_savefix();
+    test_image_size();
+    test_glwrap_e2e();
     if (argc > 1) {
         test_sha256_of_file(argv[1]);
     }

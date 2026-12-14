@@ -1,0 +1,10 @@
+; The stand-in OpenGL driver (fakegl.c): the names the stand-in graphics fix asks for, as the real
+; opengl32.dll exports them (undecorated), plus three for the test to steer and read it.
+LIBRARY fakegl
+EXPORTS
+    wglGetProcAddress = _GetProc@4
+    glProgramStringARB = _ProgramExport@16
+    glGetIntegerv = _GetIntegerv@8
+    FakeGlMakeCurrent = _MakeCurrent@4
+    FakeGlMode = _Mode@4
+    FakeGlResults = _Results@4

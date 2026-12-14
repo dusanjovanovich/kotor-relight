@@ -89,3 +89,20 @@ u32 rl_find_import(const u8 *image, u32 image_size, const char *dll, const char 
     }
     return 0;
 }
+
+u32 rl_image_size(const u8 *image, u32 len)
+{
+    u32 pe;
+    if (image == 0 || len < 0x40 || image[0] != 'M' || image[1] != 'Z') {
+        return 0;
+    }
+    pe = get32(image + 0x3C);
+    /* The signature, the file header (20 bytes) and the optional header up to SizeOfImage (+56). */
+    if (pe > len || len - pe < 24 + 60 || get32(image + pe) != 0x00004550) {
+        return 0;
+    }
+    if (image[pe + 24] != 0x0B || image[pe + 25] != 0x01) {
+        return 0;   /* not a 32-bit image */
+    }
+    return get32(image + pe + 24 + 56);
+}

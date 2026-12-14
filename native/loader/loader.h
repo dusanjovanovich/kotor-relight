@@ -5,8 +5,9 @@
  *   apply.c      applying a group of patches, all or nothing
  *   interface.c  the interface scaler's surroundings (ui.c holds its logic)
  *   save.c       the save fix's surroundings (savefix.c holds its logic)
+ *   k1dc.c       the graphics fix's surroundings: the workaround for Intel's driver (glwrap.c holds its logic)
  *   diag.c       the diagnostic variant only
- * The portable parts (rl.h: sha256, cfg, patches, imports, guard, ui) know nothing of Windows
+ * The portable parts (rl.h: sha256, cfg, patches, imports, guard, ui; savefix.h, glwrap.h) know nothing of Windows
  * and are unit-tested on the build machine. */
 #ifndef RELIGHT_LOADER_H
 #define RELIGHT_LOADER_H
@@ -17,7 +18,7 @@
 
 /* The loader's own version. It changes only when the loader's behaviour or log format does, so
  * that the DLL's fingerprint stays the same from one release of the tool to the next. */
-#define RELIGHT_LOADER_VERSION "6"
+#define RELIGHT_LOADER_VERSION "7"
 #define PATH_MAX_CHARS 600
 #define POLL_MS 5
 #define WAIT_LIMIT_MS 10000
@@ -73,6 +74,10 @@ long _InterlockedCompareExchange(long volatile *, long, long);
 #else
 #define GATE_MOVE(from, to) __sync_bool_compare_and_swap(&gate_state, (u32)(from), (u32)(to))
 #endif
+
+/* ---- k1dc.c */
+void wrap_graphics_fix(HANDLE module);   /* right after the fix is loaded; logs one line */
+void flush_glwrap(int at_exit);          /* the workaround's counts, when they have changed */
 
 /* ---- loader.c */
 u32 read32(const u8 *p);

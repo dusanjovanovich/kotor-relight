@@ -44,7 +44,7 @@ function Scenario {
 $cfg = "$work/relight/relight.cfg"
 $asi = "$work/relight/k1-modern-driver-compatibility.asi"
 
-Scenario 'everything on: fix loaded, four guards in' 'patched' { } @('k1dc loaded', 'memfix applied 4/4', 'done') $true
+Scenario 'everything on: fix loaded, four guards in' 'patched' { } @('k1dc loaded', 'k1dc nul guard in', 'memfix applied 4/4', 'done') $true
 # "applying" comes before the graphics fix is loaded: a crash inside it, or while the game runs with it, is a strike (H-N1).
 Scenario 'applying is written before the graphics fix is loaded' 'patched' { } @("strikes=0 ui=on`r`napplying t=", "`r`nk1dc loaded", 'memfix applied 4/4') $true
 Scenario 'a settings file with a byte-order mark is read as without' 'patched' { [IO.File]::WriteAllBytes($cfg, [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::ASCII.GetBytes("enabled=1`r`nk1dc=1`r`nmemfix=1`r`n"))) } @('k1dc loaded', 'memfix applied 4/4') $true
@@ -53,7 +53,7 @@ Scenario 'a settings file held open for writing by another program is still read
 # A log that cannot be written: nothing is applied, and the old log stays as it was (the next start still judges it).
 # Held shut by a program that shares no reading (a holder that shares reading lets the loader in, above): error 32, nothing applied.
 Scenario 'a settings file held shut by another program: stopped, said why, nothing applied' 'vanilla' { $global:RelightHeld = [IO.File]::Open($cfg, 'Open', 'ReadWrite', 'None') } @('stopped: relight\relight.cfg cannot be read (error 32)') $false -LogLacks @('applying')
-Scenario 'a read-only log: nothing applied, the old log left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 4 strikes=0 ui=on`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline; Set-ItemProperty "$work/relight/relight.log" -Name IsReadOnly -Value $true } @('relight-loader 4 strikes=0 ui=on', 'healthy') $false -LogLacks @('relight-loader 6')
+Scenario 'a read-only log: nothing applied, the old log left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 4 strikes=0 ui=on`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline; Set-ItemProperty "$work/relight/relight.log" -Name IsReadOnly -Value $true } @('relight-loader 4 strikes=0 ui=on', 'healthy') $false -LogLacks @('relight-loader 7')
 Scenario 'switched off in the config: game untouched' 'vanilla' { Set-Content $cfg "enabled=0`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline } @('switched off') $false
 Scenario 'no config file: game untouched' 'vanilla' { Remove-Item $cfg } @('relight.cfg is missing') $false
 Scenario 'fix file changed by one byte: not loaded, guards still in' 'patched' { Add-Content $asi 'x' -NoNewline } @('fingerprint mismatch', 'memfix applied 4/4') $false
@@ -73,6 +73,10 @@ Scenario 'the last start died: nothing applied this time' 'vanilla' { Set-Conten
 Scenario 'an exit three seconds after applying is a start that died' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=0 ui=on`r`napplying t=31`r`ngate reached`r`ndone`r`n`r`nexit t=3412`r`n" -NoNewline } @('strikes=1', 'the last start did not finish') $false
 # Without "gate reached" the game's own code never ran: Steam's wrapper handed the start on to Steam. No strike.
 Scenario 'a quick exit before the gate (a Steam relaunch) is no strike' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=40`r`nk1dc loaded`r`n`r`nexit t=600`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
+# M5g: the workaround for Intel's driver. The stand-in GL driver reads programs like Intel's (to the first zero byte).
+Scenario 'the stand-in fix's programs reach an Intel-like driver terminated, in each context' 'patched gl' { } @('k1dc nul guard in', 'k1dc nul guard handed=2 calls=30 terminated=30 passed=0 nomem=0 missing=0') $true
+Scenario 'with wglGetProcAddress answering nothing, the fallback export is wrapped too' 'patched glfallback' { } @('k1dc nul guard in', 'k1dc nul guard handed=2 calls=30 terminated=30') $true
+Scenario 'without the workaround the same programs are misread (the stand-in can tell)' 'patched glbug' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-nowrap.dll') "$work/binkw32.dll" -Force } @('k1dc nul guard off (test build)') $true -LogLacks @('k1dc nul guard in')
 Scenario 'an exit twenty seconds after applying is a close' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=20031`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
 Scenario 'two starts in a row died: stays off' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
 Scenario 'the crash guard also keeps the gate away' 'vanilla' { Set-Content $cfg $wideCfg -NoNewline; Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false

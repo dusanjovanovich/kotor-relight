@@ -35,6 +35,11 @@
  *                   pages that already hold the original code, then they become executable.
  *                   A loader that patches during that pass makes the page read-only and this
  *                   pass faults (M5f, crash 1); with the gate the guards go in afterwards.
+ *         gl        after the gate, the stand-in fix hands 30 programs (contexts A, B, A) to a
+ *                   stand-in GL driver that reads them like Intel's (to the first zero byte):
+ *                   expects every one read exactly, each context's function reached (M5g)
+ *         glfallback  the same, with wglGetProcAddress answering nothing: through the export
+ *         glbug     the same, without the workaround (a loader built without it): expects misreads
  * Exit code: number of failed expectations. */
 #include "../loader/win.h"
 #include "../loader/rl.h"
@@ -44,6 +49,7 @@ IMPORT void WINAPI ExitProcess(unsigned int code);
 IMPORT char *WINAPI GetCommandLineA(void);
 IMPORT DWORD WINAPI GetVersion(void);
 IMPORT const char *WINAPI BinkGetError(void);
+IMPORT void *WINAPI GetProcAddress(HANDLE module, const char *name);
 
 static u32 save_freed = 0xFFFFFFFF;
 static u32 save_free_count;
@@ -60,8 +66,10 @@ static void __cdecl fake_free(u32 pointer)
 }
 
 /* The arena: writable, executable memory inside the image that covers every address used below.
- * Its size is chosen so the whole image is exactly 0x4C3000 (eng/native.ps1 checks). */
-#define ARENA_SIZE 0x4BA000
+ * Its size is chosen so the whole image is exactly 0x4C3000, and it must start by 0x40A000 (the
+ * lowest place used is 0x0040A680): eng/native.ps1 checks both. When the stand-in's own code grows
+ * by a page, the arena moves up a page and shrinks by one. */
+#define ARENA_SIZE 0x4B9000
 #pragma section(".game", read, write, execute)
 __declspec(allocate(".game")) volatile u8 arena[ARENA_SIZE] = { 0 };
 
@@ -136,6 +144,41 @@ static int has(const char *text, const char *word)
         }
     }
     return 0;
+}
+
+/* The workaround for Intel's driver (M5g): the stand-in fix's install, as the real one comes
+ * seconds after it was loaded, through the slot the loader patched. */
+static void check_gl(const char *line)
+{
+    typedef int (__cdecl *install_fn)(HANDLE gl);
+    typedef void (WINAPI *mode_fn)(int no_wgl);
+    typedef void (WINAPI *results_fn)(u32 *out);
+    HANDLE gl = LoadLibraryW(L"fakegl.dll");
+    HANDLE asi = GetModuleHandleW(L"k1-modern-driver-compatibility.asi");
+    install_fn install = asi == 0 ? 0 : (install_fn)(u32)GetProcAddress(asi, "FakeAsiInstall");
+    mode_fn mode = gl == 0 ? 0 : (mode_fn)(u32)GetProcAddress(gl, "FakeGlMode");
+    results_fn results = gl == 0 ? 0 : (results_fn)(u32)GetProcAddress(gl, "FakeGlResults");
+    u32 r[5] = { 0, 0, 0, 0, 0 };
+    int bug = has(line, "glbug"), fallback = has(line, "glfallback");
+    if (install == 0 || mode == 0 || results == 0) {
+        expect("the stand-in GL driver and graphics fix are there", 0, 1);
+        return;
+    }
+    mode(fallback);
+    expect("the stand-in fix found what it needs", (u32)install(gl), 0);
+    results(r);
+    if (bug) {
+        expect("without the workaround the programs are misread", r[1] != 0, 1);
+        return;
+    }
+    expect("every program was read exactly (the workaround)", r[1], 0);
+    expect("all 30 programs reached the driver", r[0], 30);
+    if (fallback) {
+        expect("through the GL module's own export (the fallback)", r[4], 30);
+    } else {
+        expect("context A's function got its 20", r[2], 20);
+        expect("context B's function got its 10", r[3], 10);
+    }
 }
 
 /* The three pages the crash guards patch, as Steam's unwrapper sets them while it works
@@ -562,6 +605,9 @@ __declspec(noinline) static void game_main(void)
         }
     }
     check_savefix(line);
+    if (has(line, "gl")) {
+        check_gl(line);
+    }
     say(failures == 0 ? "fakegame: PASS\r\n" : "fakegame: FAIL\r\n");
     ExitProcess((unsigned int)failures);
 }

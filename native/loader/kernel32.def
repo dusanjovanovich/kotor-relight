@@ -24,3 +24,4 @@ EXPORTS
     GetVersion@0
     GetCurrentThreadId@0
     SetLastError@4
+    GetProcAddress@8

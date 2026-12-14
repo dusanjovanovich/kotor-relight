@@ -12,9 +12,9 @@ endif()
 add_compile_options(/W4 /WX /GS- /Zl /arch:IA32)
 add_link_options(/NODEFAULTLIB /NXCOMPAT /Brepro)
 
-set(PORTABLE loader/sha256.c loader/cfg.c loader/patches.c loader/imports.c loader/guard.c loader/ui.c loader/savefix.c loader/crt.c)
+set(PORTABLE loader/sha256.c loader/cfg.c loader/patches.c loader/imports.c loader/guard.c loader/ui.c loader/savefix.c loader/glwrap.c loader/crt.c)
 
-set(LOADER loader/loader.c loader/log.c loader/gate.c loader/apply.c loader/interface.c loader/save.c ${PORTABLE} loader/proxy.def)
+set(LOADER loader/loader.c loader/log.c loader/gate.c loader/apply.c loader/interface.c loader/save.c loader/k1dc.c ${PORTABLE} loader/proxy.def)
 
 # The real thing: installed as binkw32.dll.
 add_library(binkw32 SHARED ${LOADER})
@@ -35,10 +35,17 @@ target_compile_definitions(binkw32_test PRIVATE RELIGHT_TEST_PIN)
 target_include_directories(binkw32_test PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/pin)
 target_link_options(binkw32_test PRIVATE /ENTRY:DllEntry /DYNAMICBASE)
 target_link_libraries(binkw32_test PRIVATE kernel32)
+add_library(binkw32_test_nowrap SHARED ${LOADER})
+target_compile_definitions(binkw32_test_nowrap PRIVATE RELIGHT_TEST_PIN RELIGHT_TEST_NO_GLWRAP)
+target_include_directories(binkw32_test_nowrap PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/pin)
+target_link_options(binkw32_test_nowrap PRIVATE /ENTRY:DllEntry /DYNAMICBASE)
+target_link_libraries(binkw32_test_nowrap PRIVATE kernel32)
 
 # Stand-ins for tests (see testgame/fakegame.c).
 add_library(relight_bink SHARED testgame/fakebink.c testgame/fakebink.def)
 target_link_options(relight_bink PRIVATE /ENTRY:DllEntry)
+add_library(fakegl SHARED testgame/fakegl.c testgame/fakegl.def)
+target_link_options(fakegl PRIVATE /ENTRY:DllEntry)
 add_library(fakeasi SHARED testgame/fakeasi.c)
 target_link_options(fakeasi PRIVATE /ENTRY:DllEntry)
 target_link_libraries(fakeasi PRIVATE kernel32)

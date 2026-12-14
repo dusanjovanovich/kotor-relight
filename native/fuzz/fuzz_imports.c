@@ -45,9 +45,10 @@ static void base_image(u8 *image)
 
 static void look(const u8 *image, u32 size)
 {
-    static const char *const names[] = { "GetStartupInfoA", "GetCommandLineA", "GetVersion", "GetVersionExA" };
+    static const char *const names[] = { "GetStartupInfoA", "GetCommandLineA", "GetVersion", "GetVersionExA", "GetProcAddress" };
     u32 i;
-    for (i = 0; i < 4; i++) {
+    (void)rl_image_size(image, size);   /* M5g: read from the graphics fix's headers in memory */
+    for (i = 0; i < 5; i++) {
         u32 slot = rl_find_import(image, size, "kernel32.dll", names[i]);
         if (slot != 0 && (size < 4 || slot > size - 4)) {
             __builtin_trap();   /* a slot outside the image */

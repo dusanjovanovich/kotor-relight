@@ -10,7 +10,8 @@
  *   the thread    1. crash guard said no?                                         yes -> stop
  *                 2. is this the Steam game we know?                              no  -> stop
  *                    "applying t=<ms>" goes to the log: from here on a crash is a strike
- *                 3. graphics fix: fingerprint the file, load it only if it is the pinned one
+ *                 3. graphics fix: fingerprint the file, load it only if it is the pinned one,
+ *                    and put in the workaround for Intel's OpenGL driver (k1dc.c)
  *                 4. wait until Steam has unwrapped the game's code (or the gate is reached)
  *                 5. apply each group of patches, all of its sites or none
  *                 6. after half a minute, note that the game is still running
@@ -159,7 +160,7 @@ static void load_graphics_fix(void)
     const WCHAR *path = path_to(L"relight\\k1-modern-driver-compatibility.asi");
     struct rl_sha256 sha;
     u8 digest[32];
-    HANDLE file;
+    HANDLE file, module;
     DWORD got;
 
     if (path == 0) {
@@ -195,12 +196,16 @@ static void load_graphics_fix(void)
         log_text("\r\n");
         return;
     }
-    if (LoadLibraryW(path) == 0) {
+    module = LoadLibraryW(path);
+    if (module == 0) {
         log_text("k1dc refused: Windows could not load it (error ");
         log_number(GetLastError());
         log_text(")\r\n");
     } else {
         log_text("k1dc loaded\r\n");
+        /* Before the fix looks up any GL function (it does that seconds later, when the game sets
+         * up its renderer): the workaround for Intel's driver (k1dc.c, docs/adr/0017). */
+        wrap_graphics_fix(module);
     }
     CloseHandle(file);
 }
@@ -440,6 +445,7 @@ static DWORD WINAPI loader_thread(void *unused)
             alive += 5000;
             flush_notes();
             flush_savefix(0);
+            flush_glwrap(0);
             if (alive == HEALTHY_MS) {
                 log_text("healthy\r\n");
             }
@@ -491,6 +497,7 @@ BOOL WINAPI DllEntry(HANDLE module, DWORD reason, void *reserved)
         u32 lived = GetTickCount() - loaded_at;
         log_text("\r\n");
         flush_savefix(1);       /* the counts of a save made in the last few seconds, whatever the log's size */
+        flush_glwrap(1);        /* the same for the workaround for Intel's driver */
         log_text("exit t=");
         log_number(lived);
         log_text("\r\n");
