@@ -179,9 +179,10 @@ public sealed partial class WindowsProcessInspector : IProcessInspector
         /// <summary>The process, when it runs from this exe and may be held; null otherwise.</summary>
         public static WatchedProcess? Open(int id, string exePath)
         {
+            var handle = IntPtr.Zero;
             try
             {
-                var handle = OpenProcess(Synchronize | QueryLimitedInformation, false, (uint)id);
+                handle = OpenProcess(Synchronize | QueryLimitedInformation, false, (uint)id);
                 if (handle == IntPtr.Zero)
                 {
                     return null;
@@ -193,15 +194,24 @@ public sealed partial class WindowsProcessInspector : IProcessInspector
                     || !string.Equals(Path.GetFullPath(new string(name, 0, length)), Path.GetFullPath(exePath), StringComparison.OrdinalIgnoreCase)
                     || !GetProcessTimes(handle, out var created, out _, out _, out _))
                 {
-                    CloseHandle(handle);
                     return null;
                 }
 
-                return new WatchedProcess(id, handle, DateTimeOffset.FromFileTime(created).ToUniversalTime());
+                var held = new WatchedProcess(id, handle, DateTimeOffset.FromFileTime(created).ToUniversalTime());
+                handle = IntPtr.Zero; // the watched process owns it now
+                return held;
             }
             catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException or MarshalDirectiveException or ArgumentException or IOException)
             {
                 return null;
+            }
+            finally
+            {
+                // Closed on every path that does not hand it over, a throw from Path.GetFullPath included (C# review 8).
+                if (handle != IntPtr.Zero)
+                {
+                    CloseHandle(handle);
+                }
             }
         }
 
