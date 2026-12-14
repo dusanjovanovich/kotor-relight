@@ -36,6 +36,7 @@ public sealed class LoaderLogBuilder
     private bool hudIn;
     private bool hudSaid;
     private uint? hudTime;
+    private bool hudHeld;
     private int hudResults;
     private bool ended;
 
@@ -195,7 +196,7 @@ public sealed class LoaderLogBuilder
         return this;
     }
 
-    /// <summary>Loader 9 will write the time on its "applying hud" line ("applying hud t=41250"); without this call the line is the bare one of loader 8.</summary>
+    /// <summary>The time on loader 9's "applying hud t=N" line (41250 when not given). Loader 8's line has none.</summary>
     public LoaderLogBuilder HudChangedAt(uint milliseconds)
     {
         hudTime = milliseconds;
@@ -209,7 +210,8 @@ public sealed class LoaderLogBuilder
     /// "hud stretch" line when something was stretched), and the "hud pinned" line. "applying hud" comes with the
     /// first of them: loader 9 writes it before the HUD's lines, loader 8 wrote it just before "hud pinned".
     /// </summary>
-    public LoaderLogBuilder HudPinned(int moved = 75, int kept = 30, int stretched = 3, string layout = "mipc28x6", string from = "800x600")
+    /// <param name="held">Loader 9: the game was still running five seconds after the HUD's first change, so "hud held" follows (false: the game ended in those five seconds).</param>
+    public LoaderLogBuilder HudPinned(int moved = 75, int kept = 30, int stretched = 3, string layout = "mipc28x6", string from = "800x600", bool held = true)
     {
         Before();
         if (!hudIn)
@@ -227,6 +229,12 @@ public sealed class LoaderLogBuilder
 
         SayApplyingHud(true);
         session.Add($"hud pinned {layout} {from} to {size}: moved={moved} kept={kept}" + (version >= 9 ? $" stretched={stretched}" : string.Empty));
+        if (version >= 9 && held && !hudHeld)
+        {
+            hudHeld = true;
+            session.Add("hud held");
+        }
+
         hudResults++;
         return this;
     }
@@ -355,7 +363,8 @@ public sealed class LoaderLogBuilder
         if (now && !hudSaid)
         {
             hudSaid = true;
-            session.Add(hudTime is { } at ? "applying hud t=" + at.ToString(CultureInfo.InvariantCulture) : "applying hud");
+            // Loader 9 writes the line with its time; loader 8 wrote it bare.
+            session.Add(version >= 9 ? "applying hud t=" + (hudTime ?? 41250).ToString(CultureInfo.InvariantCulture) : "applying hud");
         }
     }
 

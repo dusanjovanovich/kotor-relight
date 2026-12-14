@@ -420,8 +420,26 @@ public class HudTests
         return (report.Checks.Single(c => c.Id == "last-run"), report.Checks.Single(c => c.Id == "windows-record"));
     }
 
+    [Fact]
+    public void A_game_that_ended_within_five_seconds_of_the_huds_first_change_is_said_so_also_after_a_good_start()
+    {
+        // Loader 9: "applying hud t=N" and no "hud held" after it, in a start that was "healthy" and closed with "exit".
+        // The crash guard leaves the HUD pinning off at the next start (guard.c; contract cases 28 and 31).
+        var early = Start9.Healthy().HudPinned(held: false).Exit(46800).Text();
+        Assert.DoesNotContain("hud held", early, StringComparison.Ordinal);
+        var (lastRun, _) = VerifyWide(early, Now.AddHours(-1), null);
+        Assert.Equal(CheckStatus.Warn, lastRun.Status);
+        Assert.StartsWith("In the last session the game ended within five seconds of its HUD first being pinned.", lastRun.Detail, StringComparison.Ordinal);
+        Assert.Contains("'relight install --hud original'", lastRun.Advice, StringComparison.Ordinal);
+
+        // With "hud held" the same session is a good one.
+        var held = Start9.Healthy().HudPinned().Exit(3600000).Text();
+        Assert.Contains("\r\nhud held\r\n", held, StringComparison.Ordinal);
+        Assert.Equal(CheckStatus.Pass, VerifyWide(held, Now.AddHours(-2), null).Item1.Status);
+    }
+
     [Theory]
-    [InlineData("applying hud")]             // loader 8, and loader 9 before its line got a time
+    [InlineData("applying hud")]             // the line as loader 8 wrote it, without a time
     [InlineData("applying hud t=41250")]     // loader 9
     [InlineData("")]                         // the line lost: the pinned line alone says it
     public void A_crash_in_a_start_with_the_hud_pinned_names_the_original_hud_first(string applyingHud)
@@ -432,8 +450,8 @@ public class HudTests
         var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005") { Offset = "0x0012ab34" };
 
         var log = Start9.HudPinned().Healthy().Exit(600000).Text();
-        Assert.Contains("\r\napplying hud\r\n", log, StringComparison.Ordinal);
-        log = log.Replace("\r\napplying hud\r\n", applyingHud.Length == 0 ? "\r\n" : "\r\n" + applyingHud + "\r\n", StringComparison.Ordinal);
+        Assert.Contains("\r\napplying hud t=41250\r\n", log, StringComparison.Ordinal);
+        log = log.Replace("\r\napplying hud t=41250\r\n", applyingHud.Length == 0 ? "\r\n" : "\r\n" + applyingHud + "\r\n", StringComparison.Ordinal);
 
         var (lastRun, windows) = VerifyWide(log, now.AddHours(-1), null, crash);
 

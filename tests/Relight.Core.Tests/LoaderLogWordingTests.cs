@@ -119,7 +119,7 @@ public partial class LoaderLogWordingTests
         Assert.Equal(
             "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1200\r\nui off\r\n"
             + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\nk1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0\r\nhealthy\r\nhud: no HUD layout seen\r\n"
-            + "applying hud\r\nlayout 0x0A3F1C20 mipc28x6\r\nhud control 548,6 -> 1668,6\r\nhud stretch 3,129 -> 3,129 1914x933\r\nhud pinned mipc28x6 800x600 to 1920x1200: moved=75 kept=30 stretched=3\r\n\r\nexit t=95000\r\n",
+            + "applying hud t=41250\r\nlayout 0x0A3F1C20 mipc28x6\r\nhud control 548,6 -> 1668,6\r\nhud stretch 3,129 -> 3,129 1914x933\r\nhud pinned mipc28x6 800x600 to 1920x1200: moved=75 kept=30 stretched=3\r\nhud held\r\n\r\nexit t=95000\r\n",
             LoaderLogBuilder.V9().Wide("1920x1200").NulGuardCounts(1, 3, 3).Healthy().HudPinned().Exit(95000).ToString());
         Assert.Equal(
             "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1200\r\nui off\r\n"

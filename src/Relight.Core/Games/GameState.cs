@@ -139,6 +139,31 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     public bool AppliedHud() => Lines.Any(l => l == "applying hud" || TimeOf(l, "applying hud") is not null);
 
     /// <summary>
+    /// True when the game ended within five seconds of the HUD's first change: loader 9 writes "applying hud t=N" at
+    /// that change and "hud held" five seconds later, and this log has the first without the second after it. The
+    /// crash guard then leaves the HUD pinning off at the next start, whatever else the log says, also after
+    /// "healthy" (guard.c, rl_guard_decide: hud_watch; tests/contract/guard 26 to 36). Loader 8's line has no time
+    /// and never counts here. A method, so it is not part of status --json.
+    /// </summary>
+    public bool HudEndedEarly()
+    {
+        var watch = false;
+        foreach (var line in Lines)
+        {
+            if (TimeOf(line, "applying hud") is not null)
+            {
+                watch = true;
+            }
+            else if (line == "hud held")
+            {
+                watch = false;
+            }
+        }
+
+        return watch;
+    }
+
+    /// <summary>
     /// True when the game's HUD was changed in this start: <see cref="AppliedHud"/>, or a "hud pinned" line (should
     /// the first be missing). A crash of such a start may be the HUD pinning's. A method, so it is not part of status --json.
     /// </summary>
@@ -153,14 +178,15 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
 
     /// <summary>
     /// True when the crash guard keeps the HUD pinning off although relight.cfg asks for it: this start skipped it
-    /// ("ui=off" on the log's first line, or a "hud skipped:" line), or this start died after the HUD was changed, so
-    /// the next one will skip it (guard.c, rl_guard_decide). It stays off until 'relight install' removes the log.
+    /// ("ui=off" on the log's first line, or a "hud skipped:" line), or this start died after the HUD was changed, or
+    /// ended within five seconds of its first change (<see cref="HudEndedEarly"/>), so the next one will skip it
+    /// (guard.c, rl_guard_decide). It stays off until 'relight install' removes the log.
     /// A game still running is not judged dead. A method, so it is not part of status --json.
     /// </summary>
     public bool HudOffByGuard(bool gameRunning) =>
         (Lines.Count > 0 && Lines[0].Contains(" ui=off", StringComparison.Ordinal))
         || Lines.Any(l => l.StartsWith("hud skipped:", StringComparison.Ordinal))
-        || (!gameRunning && AppliedHud() && DiedAfterApplying());
+        || (!gameRunning && ((AppliedHud() && DiedAfterApplying()) || HudEndedEarly()));
 
     /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime

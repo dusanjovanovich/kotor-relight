@@ -381,6 +381,15 @@ public static class LastRun
         // The start that this very log describes began changing the game and never reported a good
         // end. (A game still running is not judged: it may simply be younger than half a minute.)
         var began = run.Has("applying");
+        if (run.HudEndedEarly() && !run.DiedAfterApplying() && !state.GameRunning)
+        {
+            // Loader 9's second HUD rule: the game ended within five seconds of the HUD's first change, after a good
+            // start ("healthy") or with an orderly "exit". The next start leaves the HUD pinning off.
+            return new CheckResult(id, title, CheckStatus.Warn,
+                "In the last session the game ended within five seconds of its HUD first being pinned. Relight's crash guard switches the HUD pinning off at the next start; everything else stays on.",
+                "If the game closed by itself at that moment, the HUD pinning is the likely cause: it stays off until you run 'relight install', which tries it again; 'relight install --hud original' keeps the game's own HUD layout. If you closed the game yourself right after loading, run 'relight install' to switch the pinning back on. 'relight report' collects the log.");
+        }
+
         if (run.DiedAfterApplying() && !state.GameRunning)
         {
             // The loader judges its interface step on its own (guard.c, rl_guard_decide): a start that died after

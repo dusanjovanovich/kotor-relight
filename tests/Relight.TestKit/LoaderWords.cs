@@ -46,7 +46,7 @@ public static partial class LoaderWords
     /// "applying hud". Allowed in a built log until the source has it; LoaderLogWordingTests fails when both are true,
     /// so this list is emptied then.
     /// </summary>
-    public static IReadOnlyList<string> Announced { get; } = ["applying hud t="];
+    public static IReadOnlyList<string> Announced { get; } = [];
 
     /// <summary>
     /// True when the loader can write this piece of a line: it is part of one text, or it runs over several texts

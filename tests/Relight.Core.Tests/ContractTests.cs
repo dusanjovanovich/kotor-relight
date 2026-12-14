@@ -79,7 +79,8 @@ public class ContractTests
         if (run.Lines[0].EndsWith(" ui=on", StringComparison.Ordinal))
         {
             var switchedOff = expected.Split(' ').Single(w => w.StartsWith("ui_off=", StringComparison.Ordinal)) == "ui_off=1";
-            Assert.Equal(switchedOff, run.DiedAfterApplying() && (run.AppliedHud() || run.Has("applying ui")));
+            // ... and so does a start that ended within five seconds of the HUD's first change (loader 9), died or not.
+            Assert.Equal(switchedOff, (run.DiedAfterApplying() && (run.AppliedHud() || run.Has("applying ui"))) || run.HudEndedEarly());
             Assert.Equal(switchedOff && run.AppliedHud(), run.HudOffByGuard(gameRunning: false));
         }
     }
