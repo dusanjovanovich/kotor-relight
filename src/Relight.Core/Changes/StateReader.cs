@@ -242,7 +242,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             lines.Any(l => l == "gate reached"),
             ReadInterface(header, lines))
         {
-            Version = header.StartsWith(LoaderName, StringComparison.Ordinal) && header.Length > LoaderName.Length && char.IsAsciiDigit(header[LoaderName.Length]) ? header[LoaderName.Length] - '0' : 0,
+            Version = VersionOf(header),
             SaveFix = ReadSaveFix(lines),
             NulGuard = ReadNulGuard(lines),
         };
@@ -332,6 +332,39 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     }
 
     private const string LoaderName = "relight-loader ";
+
+    /// <summary>
+    /// The loader's format number from the first line of its log, "relight-loader 9 strikes=0 ui=on": one to four
+    /// digits, ended by a space or by the line. 0 for anything else (M2: read as one digit, loader 10 was loader 1).
+    /// </summary>
+    internal static int VersionOf(string header)
+    {
+        if (!header.StartsWith(LoaderName, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        var rest = header.AsSpan(LoaderName.Length);
+        var end = rest.IndexOf(' ');
+        var digits = end < 0 ? rest : rest[..end];
+        if (digits.Length is < 1 or > 4)
+        {
+            return 0;
+        }
+
+        var version = 0;
+        foreach (var c in digits)
+        {
+            if (!char.IsAsciiDigit(c))
+            {
+                return 0;
+            }
+
+            version = (version * 10) + (c - '0');
+        }
+
+        return version;
+    }
 
     /// <summary>A number after "name=" in a log line, or 0.</summary>
     private static int Number(string line, string name)

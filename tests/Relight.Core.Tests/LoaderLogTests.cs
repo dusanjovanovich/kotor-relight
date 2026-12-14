@@ -185,6 +185,38 @@ public class LoaderLogTests
         return rig.Inspector.Inspect(null).Relight.LastRun;
     }
 
+    [Theory]
+    [InlineData("relight-loader 9 strikes=0 ui=on", 9, 0)]
+    [InlineData("relight-loader 10 strikes=1 ui=off", 10, 1)]     // M2: every digit of the number, not its first
+    [InlineData("relight-loader 12 strikes=0 ui=on", 12, 0)]
+    [InlineData("relight-loader 9999 strikes=2 ui=on", 9999, 2)]
+    [InlineData("relight-loader 9", 9, 0)]
+    [InlineData("relight-loader 8x strikes=0 ui=on", 0, 0)]       // a number ends at a space or at the line's end
+    [InlineData("relight-loader 12345 strikes=0 ui=on", 0, 0)]    // more than four digits is no version the loader writes
+    [InlineData("relight-loader  9 strikes=0 ui=on", 0, 0)]
+    [InlineData("relight-loader x strikes=0 ui=on", 0, 0)]
+    [InlineData("relight-loader ", 0, 0)]
+    [InlineData("relight-loader", 0, 0)]
+    [InlineData("the loader 9 strikes=0 ui=on", 0, 0)]
+    public void The_loaders_version_is_every_digit_on_the_first_line(string header, int version, int strikes)
+    {
+        var run = Read(header + "\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n");
+
+        Assert.Equal(version, run.Version);
+        Assert.Equal(strikes, run.Strikes);
+    }
+
+    [Fact]
+    public void A_log_of_loader_10_is_read_as_a_current_one_not_as_loader_1()
+    {
+        // Read as version 1, the HUD and the nul guard of such a log were not looked at (M2).
+        var run = Read("relight-loader 10 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1200\r\nhud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\napplying hud\r\nhud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhealthy\r\n\r\nexit t=95000\r\n");
+
+        Assert.Equal(10, run.Version);
+        Assert.True(run.Hud is { Pinned: true, Moved: 9 });
+        Assert.NotNull(run.NulGuard);
+    }
+
     [Fact]
     public void The_nul_guard_is_read_with_its_newest_counts()
     {
