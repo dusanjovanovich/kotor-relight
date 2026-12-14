@@ -425,7 +425,8 @@ so a crash in between was no strike; fixed in loader 5.) Then:
 ```
 
 The interface step is judged on its own: a start that died after `applying hud` (the HUD pinning, since
-1.0.0-rc.9) switches only the HUD pinning off, at once, until `relight install`; the loader then writes
+1.0.0-rc.9; the line is written when the HUD is first pinned, so a death before any HUD has loaded counts
+as an ordinary start that died) switches only the HUD pinning off, at once, until `relight install`; the loader then writes
 `hud skipped: ...` and everything else goes in as usual. Up to 1.0.0-rc.8 the same rule applied to the
 interface scaler (`applying ui`), which is retired since 1.0.0-rc.9; an older log with `applying ui` is
 still read that way.

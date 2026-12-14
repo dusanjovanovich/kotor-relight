@@ -9,8 +9,8 @@ VERIFY
   [warn] Last game start        Graphics fix loaded; Intel driver workaround in: 67 program(s)
                                 handed over terminated; crash guards applied; widescreen 1920x1200
                                 in place; the fix reports: hooks installed=28/28 waited=0.345,
-                                accepted by the game; HUD not pinned: a control refused its new
-                                place.
+                                accepted by the game; HUD not pinned: a control is not as
+                                documented.
                                 See relight\relight.log and logs\K1DriverCompat.log in the game
                                 folder.
   [ok]   Windows crash record   Windows has recorded no crash of the game in the last seven days (as

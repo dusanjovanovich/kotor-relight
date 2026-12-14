@@ -113,7 +113,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `dataFolder` | string or null | Where the record and backups for this game are |
 | `wide` | string or null | The widescreen size this install was set up for, as `"1920x1200"`; `null` when off |
 | `interfaceScale` | number | The interface scale this install was set up for: 2 or 4; 0 when the scaler is off. Since 1.0.0-rc.9 the scaler is retired and this is 0 |
-| `hud` | boolean | The HUD pinning as set up in `relight.cfg` (`hud=1`); `false` when it is off, without widescreen, or the file cannot be read. Added in 1.0.0-rc.9 |
+| `hud` | boolean | The HUD pinning as set up in `relight.cfg` (`hud=1`); `false` when it is off or the file cannot be read. Install writes `hud=1` only with widescreen (the loader pins only then). Added in 1.0.0-rc.9 |
 | `saveFix` | number | The save fix as set up in `relight.cfg`: 0 off, 1 on, 2 observing |
 | `graphicsFix` | boolean | The graphics fix as set up in `relight.cfg` (`k1dc=1`); `false` when it is off or the file cannot be read. Added in M5f |
 | `notes` | array of strings | Things worth knowing that are not problems, such as `relight.cfg` edited by hand |
@@ -131,7 +131,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `strikes` | number | Starts in a row that began applying and did not report a good end (the crash guard's count) |
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
-| `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it (always, from loader 8 on: the scaler is retired) |
+| `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it. From loader 8 on the scaler is retired, and only `switchedOff` can still be `true` (the log's first line says `ui=off` after a start that died with the HUD pinning in: the crash guard's interface step) |
 | `version` | number | The loader's log format from the log's first line (`relight-loader 8`); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
@@ -174,7 +174,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `screen` | string or null | The screen size it was pinned to, as `"1920x1080"` |
 | `moved` | number | Controls moved to the right or down |
 | `kept` | number | Controls left where they were |
-| `problem` | string or null | The loader's own words when it was not pinned (`hud not pinned: ...`), or that it is off in `relight.cfg` |
+| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, or `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong) |
 
 `relight.lastRun.interface` (the interface scaler, retired in 1.0.0-rc.9; read from logs of loader 7 and older):
 

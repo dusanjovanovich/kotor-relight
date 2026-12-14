@@ -269,14 +269,11 @@ public class ContractTests
                 }
 
                 // The scaler's settings (dormant: install no longer writes them) are read as the contract says, and
-                // reported as ignored: the loader does nothing with them since 1.0.0-rc.9.
+                // not held against the file: the loader ignores them since 1.0.0-rc.9 (M5h review).
                 var scaled = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, scaleInterface: true));
                 Assert.Equal(size?.InterfaceScale ?? 0, scaled.InterfaceScale);
-                Assert.Equal(size is null || size.InterfaceScale == 0, scaled.Sound);
-                if (!scaled.Sound)
-                {
-                    Assert.Equal([$"ui={size!.InterfaceScale}: interface scaling is retired in 1.0; the loader ignores it"], scaled.Ignored);
-                }
+                Assert.True(scaled.Sound);
+                Assert.Empty(scaled.Ignored);
             }
         }
     }

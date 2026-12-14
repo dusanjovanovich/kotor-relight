@@ -525,10 +525,10 @@ public class BehaviourTests
         Assert.Equal("Pass", lastRun.GetProperty("status").GetString());
         Assert.Contains("HUD pinned to 1920x1080 (9 element(s) moved)", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
-        game.Add("relight/relight.log", Head + "hud not pinned: a control refused its new place\r\nhealthy\r\n\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Head + "hud not pinned: a control is not as documented\r\nhealthy\r\n\r\nexit t=95000\r\n");
         lastRun = await Check(game, "verify", "last-run");
         Assert.Equal("Warn", lastRun.GetProperty("status").GetString());
-        Assert.Contains("HUD not pinned: a control refused its new place", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("HUD not pinned: a control is not as documented", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
         game.Add("relight/relight.log", Head.Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal) + "healthy\r\n\r\nexit t=95000\r\n");
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
@@ -966,7 +966,7 @@ public class BehaviourTests
 
         Assert.Equal(1, verify.ExitCode);
         Assert.Contains("width=2560 and height=1080 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
-        Assert.Contains("ui=4: interface scaling is retired in 1.0; the loader ignores it", verify.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("ui=4", verify.Out, StringComparison.Ordinal);    // retired: read, not held against the file
         Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
         using (var json = JsonDocument.Parse(verify.Out))
         {

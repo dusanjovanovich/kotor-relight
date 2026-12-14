@@ -376,8 +376,11 @@ ui retired: ignored                     (version 8: a ui= line in relight.cfg; t
 hud off in relight.cfg | hud not pinned: <reason> | hud skipped: ...   (version 8, with widescreen;
                                          "skipped": the last start died after "applying hud", so the
                                          crash guard keeps the HUD pinning off until `relight install`;
-                                         otherwise "applying hud", "uinames applied", "hud applied",
-                                         and the hud lines below come as the game loads the HUD)
+                                         otherwise "hud hooks in", "uinames applied", "hud applied",
+                                         and the hud lines below come as the game loads the HUD;
+                                         "applying hud" is written just before the first "hud pinned",
+                                         so the crash guard blames the HUD only for a death after the
+                                         HUD was really changed)
 gate released held=N ms                 (only after "gate reached")
 done
 layout 0xPANEL <name>                   (every few seconds, as the game loads panels)

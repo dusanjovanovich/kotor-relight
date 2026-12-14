@@ -145,8 +145,9 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         var fits = scale == 0 || (wide is not null && scale == wide.InterfaceScale);
         if (asked != 0 && GameFiles.InterfaceScalingRetired)
         {
-            // Read as the contract reads it, but the loader does nothing with it since 1.0.0-rc.9 (ADR 0018).
-            ignored.Add($"ui={asked}: interface scaling is retired in 1.0; the loader ignores it");
+            // Read as the contract reads it, but the loader does nothing with it since 1.0.0-rc.9 (ADR 0018). Not
+            // "ignored": an rc.8 install wrote these keys itself, and a file that still has them is in order (the
+            // loader logs "ui retired: ignored"; StateReader says that 'relight install' removes them). M5h review.
         }
         else if (!fits)
         {
@@ -154,7 +155,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
         }
 
         scale = fits ? scale : 0;
-        if ((GameFiles.InterfaceScalingRetired ? asked : scale) == 0 && (On("uifonts") || On("uirows")))
+        if (!GameFiles.InterfaceScalingRetired && scale == 0 && (On("uifonts") || On("uirows")))
         {
             ignored.Add("uifonts and uirows do nothing without ui");
         }

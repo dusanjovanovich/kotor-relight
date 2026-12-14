@@ -242,7 +242,7 @@ public class SnapshotTests
         g =>
         {
             HudInstalledAndPlayed(g);
-            g.Add("relight/relight.log", LoaderLogHud.Replace("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\n", "hud not pinned: a control refused its new place\r\n", StringComparison.Ordinal));
+            g.Add("relight/relight.log", LoaderLogHud.Replace("hud pinned mipc28x6 800x600 to 1920x1200: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\n", "hud not pinned: a control is not as documented\r\n", StringComparison.Ordinal));
         },
         ["verify"]);
 

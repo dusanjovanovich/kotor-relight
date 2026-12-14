@@ -241,7 +241,8 @@ At widescreen sizes the game loads its 800x600 HUD layout, so without help the w
 top-left corner (seen on the real PC, 2026-12-14). Since 1.0.0-rc.9 Relight pins it to the screen's
 edges, at its original size: the minimap top-left, the menu buttons top-right, the portraits
 bottom-left, the action bar bottom-right. It is on whenever widescreen is, unless you choose
-`--hud original` (Relight then writes `hud=0`, so a later plain `install` keeps that choice). Pinning
+`--hud original` (Relight then writes `hud=0`, so a later plain `install` keeps that choice; switching
+widescreen off with `--resolution off` forgets it, and widescreen switched on again pins the HUD). Pinning
 needs widescreen: `--hud pinned` without it is refused. If a start dies right after the HUD was pinned,
 the crash guard switches only the pinning off until the next `relight install`. New in 1.0.0-rc.9, not yet
 tried on a real PC ([known issues](known-issues.md#the-hud-sits-in-the-top-left-corner-at-widescreen)).

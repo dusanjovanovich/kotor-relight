@@ -135,6 +135,13 @@ void flush_notes(void)
                 log_text(note->name);
                 log_text(" scaled\r\n");
             } else if (note->kind == RL_NOTE_HUD) {
+                static int applying_said;
+                if (!applying_said) {
+                    /* From here on the game runs with a changed HUD: a death now is the HUD's
+                     * (guard.c, the interface step). Once per start. */
+                    applying_said = 1;
+                    log_text("applying hud\r\n");
+                }
                 log_text("hud pinned ");
                 log_text(note->name);
                 log_text(" ");
@@ -226,7 +233,10 @@ void apply_hud(void)
         log_text("hud not pinned: no memory\r\n");
         return;
     }
-    log_text("applying hud\r\n");
+    /* Not "applying hud" yet: nothing of the game changes until the HUD loads, which comes much
+     * later (in a game, after the main menu). The crash guard must not blame the HUD for a death
+     * before that (M5h C# review), so "applying hud" is written when the HUD is first pinned. */
+    log_text("hud hooks in\r\n");
     rl_ui_start(&ui);
     /* The names first: the HUD panel is recognised when its layout starts loading. */
     if (!apply_group(&rl_uinames, &values)) {

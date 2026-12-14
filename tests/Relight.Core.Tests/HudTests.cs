@@ -134,15 +134,17 @@ public class HudTests
     }
 
     [Fact]
-    public void A_hand_set_ui_is_reported_as_ignored()
+    public void A_retired_ui_key_is_read_but_not_held_against_the_file()
     {
+        // An rc.8 install wrote ui/uifonts/uirows itself: a file that still has them is in order (the loader logs
+        // "ui retired: ignored"; status notes that 'relight install' removes them). M5h review.
         var read = LoaderConfig.Parse("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1080\r\nui=2\r\nuifonts=1\r\n");
 
-        Assert.Equal(["ui=2: interface scaling is retired in 1.0; the loader ignores it"], read.Ignored);
-        Assert.False(read.Sound);
+        Assert.Empty(read.Ignored);
+        Assert.True(read.Sound);
         Assert.Equal(2, read.InterfaceScale);     // as the contract reads it (dormant)
         Assert.Equal("graphics fix on, crash fixes on, widescreen 1920x1080, HUD original layout", read.Describe());
-        Assert.Equal(["ui=4: interface scaling is retired in 1.0; the loader ignores it"], LoaderConfig.Parse("ui=4\r\n").Ignored);
+        Assert.Empty(LoaderConfig.Parse("ui=4\r\n").Ignored);
         Assert.Empty(LoaderConfig.Parse("ui=0\r\n").Ignored);
     }
 
@@ -176,15 +178,15 @@ public class HudTests
     [Fact]
     public void The_newest_hud_line_wins()
     {
-        var notAfterPinned = After(Start8 + Pinned + "healthy\r\nhud not pinned: a control refused its new place\r\n");
-        Assert.Equal(new HudRun(false, null, null, null, 0, 0, "a control refused its new place"), notAfterPinned.Relight.LastRun.Hud);
+        var notAfterPinned = After(Start8 + Pinned + "healthy\r\nhud not pinned: a control is not as documented\r\n");
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, "a control is not as documented"), notAfterPinned.Relight.LastRun.Hud);
 
         var pinnedAfterNot = After(Start8 + "hud not pinned: not the configured size (1024x768)\r\n" + Pinned + "healthy\r\n");
         Assert.True(pinnedAfterNot.Relight.LastRun.Hud!.Pinned);
     }
 
     [Theory]
-    [InlineData("hud not pinned: a control refused its new place", "a control refused its new place")]
+    [InlineData("hud not pinned: a control is not as documented", "a control is not as documented")]
     [InlineData("hud skipped: the game did not survive a start with it; off until 'relight install' is run", "the game did not survive a start with it; off until 'relight install' is run")]
     public void A_hud_not_pinned_although_asked_for_is_a_worry(string line, string reason)
     {

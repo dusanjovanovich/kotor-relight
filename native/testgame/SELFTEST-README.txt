@@ -63,9 +63,10 @@ Test 2 adds:
 
 Test 3 adds (the HUD pinned to the screen's edges, docs/adr/0018):
   ui off
-  applying hud
+  hud hooks in
   uinames applied
   hud applied
+  applying hud      (when the HUD is first pinned)
   hud pinned mipc28x6 800x600 to 1920x1200: moved=2 kept=1
   hud control 700,10 -> 1820,10
   (The interface scaler of earlier versions is dormant and never applied.)
