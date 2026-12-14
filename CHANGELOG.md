@@ -9,6 +9,12 @@ steps; their tags are never pushed.
 
 ## [Unreleased]
 
+## [1.0.0-rc.6] - 2026-12-14
+
+The last test build before publishing: refusals and checks for situations other mods ran into, a
+security audit and its fixes, public documentation, a hardened release pipeline. Widescreen, which
+failed in the PC test of rc.5, is not fixed in this build.
+
 ### Added
 
 - `install`, `uninstall`, `restore` and `run --resolution` refuse to work when Relight runs
@@ -599,8 +605,9 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Eight health checks with advice.
 
 <!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
-     1.0.0-rc.2 to 1.0.0-rc.5 are local candidates whose tags are not pushed. -->
-[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.5...HEAD
+     1.0.0-rc.2 to 1.0.0-rc.6 are local candidates whose tags are not pushed. -->
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.6...HEAD
+[1.0.0-rc.6]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.6
 [1.0.0-rc.5]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.3

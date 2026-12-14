@@ -2,7 +2,7 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-Status, 2026-12-13: this guide describes version 1.0.0-rc.5 **as built**. The tool is checked by
+Status, 2026-12-13: this guide describes version 1.0.0-rc.6 **as built**. The tool is checked by
 unit tests on a simulated PC; it has not yet been run on a real PC, and the part that runs
 inside the game has never been executed. `relight run` has never started a real game, and the
 reading of Windows' crash record has never run on Windows. The screens quoted and shown here are
