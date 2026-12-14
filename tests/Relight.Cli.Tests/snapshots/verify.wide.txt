@@ -6,9 +6,11 @@ VERIFY
                               before install.
   [ok] Game exe               Unchanged since install.
   [ok] Settings               As Relight set them.
-  [ok] Last game start        Graphics fix loaded; crash guards applied; widescreen 1920x1200 in
-                              place; the fix reports: hooks installed=28/28 waited=0.345, accepted
-                              by the game.
+  [ok] Last game start        Graphics fix loaded; Intel driver workaround in: 67 program(s) handed
+                              over terminated; crash guards applied; widescreen 1920x1200 in place;
+                              HUD pinning in, no HUD layout seen yet (the game had not shown its HUD
+                              by then); the fix reports: hooks installed=28/28 waited=0.345,
+                              accepted by the game.
   [ok] Windows crash record   Windows has recorded no crash of the game in the last seven days (as
                               far as its log can be read).
 

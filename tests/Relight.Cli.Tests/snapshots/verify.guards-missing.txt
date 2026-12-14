@@ -6,9 +6,10 @@ VERIFY
                                 before install.
   [ok]   Game exe               Unchanged since install.
   [ok]   Settings               As Relight set them.
-  [warn] Last game start        Graphics fix loaded; the fix reports: hooks installed=28/28
+  [warn] Last game start        Graphics fix loaded; Intel driver workaround in: 67 program(s)
+                                handed over terminated; the fix reports: hooks installed=28/28
                                 waited=0.345, accepted by the game; memfix not applied: after 10000
-                                ms these sites did not hold the expected code.
+                                ms these places did not hold the expected code.
                                 See relight\relight.log and logs\K1DriverCompat.log in the game
                                 folder.
   [ok]   Windows crash record   Windows has recorded no crash of the game in the last seven days (as

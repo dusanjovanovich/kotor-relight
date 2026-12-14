@@ -1,0 +1,29 @@
+HEALTH CHECKS
+  [ok] Windows                      Running on Windows.
+  [ok] Not run as administrator     Relight runs as a normal user.
+  [ok] This copy of Relight         Whole. Loader 90370577...A3230ECD, graphics fix 2.0.1.
+  [ok] Game folder                  {PC}/Steam/steamapps/common/swkotor
+  [ok] Game exe                     Steam build (wrapped by Steam, code identical to 1.03)
+  [ok] Game is closed               The game is not running.
+  [ok] Other mods                   No conflicting mods found.
+  [ok] Other mods' files            No other plugins, OpenGL wrappers or patch leftovers.
+  [ok] Flawless Widescreen          Flawless Widescreen is not running.
+  [ok] Video library                binkw32.dll is Relight's loader.
+  [ok] Windows compatibility mode   No old compatibility mode is set.
+  [ok] Fault Tolerant Heap          Windows' Fault Tolerant Heap is not switched on for the game.
+  [ok] Settings file                swkotor.ini exists.
+  [ok] Folder location              Nothing unusual about the folder.
+  [ok] VirtualStore                 No copies of the game's files in Windows' VirtualStore.
+  [ok] Screen                       1280x960 is offered by this screen.
+  [ok] Graphics card                Intel Arc graphics (Intel(R) Arc(TM) A770 Graphics) with the
+                                    graphics fix on: Relight's workaround for Intel's OpenGL driver
+                                    was in at the last start (67 program(s) handed over terminated)
+                                    and the game ran on normally.
+  [ok] Relight                      Installed.
+  [ok] Last game start              Graphics fix loaded; Intel driver workaround in: 67 program(s)
+                                    handed over terminated; crash guards applied; the fix reports:
+                                    hooks installed=28/28 waited=0.345, accepted by the game.
+
+Everything looks good.
+
+--- exit 0

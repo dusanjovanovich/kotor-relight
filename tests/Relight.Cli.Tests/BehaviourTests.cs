@@ -504,18 +504,25 @@ public class BehaviourTests
         Assert.Equal(before, game.Snapshot());
     }
 
-    private const string HudStart9 = "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1080\r\nui off\r\n";
+    private static LoaderLog HudStart9 => LoaderLog.V9().Wide("1920x1080");
 
     [Theory]
-    // The start after one that died with the HUD changed: the pinning is skipped, and "ui=off" carries that on.
-    [InlineData("relight-loader 9 strikes=0 ui=off\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1080\r\nui off\r\nhud skipped: the game did not survive a start with it; off until 'relight install' is run\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", true)]
-    // The start that died itself: the next one will skip the pinning.
-    [InlineData(HudStart9 + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\napplying hud t=41250\r\n", true)]
-    [InlineData(HudStart9 + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\napplying hud\r\n\r\nexit t=3200\r\n", true)]
-    // A good start with the HUD pinned.
-    [InlineData(HudStart9 + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\napplying hud t=41250\r\nhud pinned mipc28x6 800x600 to 1920x1080: moved=75 kept=14 stretched=3\r\nhealthy\r\n\r\nexit t=95000\r\n", false)]
-    public async Task Status_says_when_the_crash_guard_has_switched_the_hud_pinning_off(string log, bool off)
+    [InlineData("skipped", true)]            // the start after one that died with the HUD changed: skipped, "ui=off" carries it on
+    [InlineData("died", true)]               // the start that died itself (no end at all): the next one will skip the pinning
+    [InlineData("died with a time", true)]   // ... with loader 9's time on the line
+    [InlineData("quick exit", true)]         // ... closed by the game's runtime three seconds in
+    [InlineData("pinned", false)]            // a good start with the HUD pinned
+    public async Task Status_says_when_the_crash_guard_has_switched_the_hud_pinning_off(string kind, bool off)
     {
+        string log = kind switch
+        {
+            "skipped" => LoaderLog.V9().GuardKeepsHudOff().Wide("1920x1080").Healthy().Exit(95000),
+            "died" => HudStart9.HudChangedOnly(),
+            "died with a time" => HudStart9.HudChangedAt(41250).HudChangedOnly(),
+            "quick exit" => HudStart9.HudChangedOnly().Exit(3200),
+            _ => HudStart9.HudChangedAt(41250).HudPinned().Healthy().Exit(95000),
+        };
+
         // L5: relight.cfg still says hud=1, so the row said "pinned to the screen edges" while the loader pinned nothing.
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
@@ -538,8 +545,8 @@ public class BehaviourTests
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "1920x1080", "--yes"])).ExitCode);
         game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
-        const string Head = "relight-loader 8 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1080\r\nsavefix off\r\ndone\r\n";
-        game.Add("relight/relight.log", Head + "hud pinned mipc28x6 800x600 to 1920x1080: moved=9 kept=14\r\nhud control 700,4 -> 1820,4\r\nhealthy\r\n\r\nexit t=95000\r\n");
+        static LoaderLog Head() => LoaderLog.V8().Wide("1920x1080");
+        game.Add("relight/relight.log", Head().HudPinned(9, 14).Healthy().Exit(95000));
 
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
@@ -556,12 +563,12 @@ public class BehaviourTests
         Assert.Equal("Pass", lastRun.GetProperty("status").GetString());
         Assert.Contains("HUD pinned to 1920x1080 (9 element(s) moved)", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
-        game.Add("relight/relight.log", Head + "hud not pinned: a control is not as documented\r\nhealthy\r\n\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Head().HudLeft("a control is not as documented").Healthy().Exit(95000));
         lastRun = await Check(game, "verify", "last-run");
         Assert.Equal("Warn", lastRun.GetProperty("status").GetString());
         Assert.Contains("HUD not pinned: a control is not as documented", lastRun.GetProperty("detail").GetString(), StringComparison.Ordinal);
 
-        game.Add("relight/relight.log", Head.Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal) + "healthy\r\n\r\nexit t=95000\r\n");
+        game.Add("relight/relight.log", Head().HudPinned(9, 14).Healthy().Exit(95000).Text().Replace("relight-loader 8", "relight-loader 7", StringComparison.Ordinal));
         using (var status = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
             Assert.Equal(JsonValueKind.Null, status.RootElement.GetProperty("result").GetProperty("relight").GetProperty("lastRun").GetProperty("hud").ValueKind);
@@ -1499,16 +1506,16 @@ public class BehaviourTests
     }
 
     [Theory]
-    [InlineData("stopped: the last start did not finish; nothing is applied this time")]
-    [InlineData("stopped: two starts in a row did not finish; switched off until 'relight install' is run")]
-    public async Task Run_reports_a_start_the_crash_guard_skipped_as_such_and_does_not_wait_for_steam(string stopped)
+    [InlineData(1, "stopped: the last start did not finish; nothing is applied this time")]
+    [InlineData(2, "stopped: two starts in a row did not finish; switched off until 'relight install' is run")]
+    public async Task Run_reports_a_start_the_crash_guard_skipped_as_such_and_does_not_wait_for_steam(int strikes, string stopped)
     {
         // L2: no "applying", so no gate line: an early end with code 0 was taken for Steam's stub handing the start on,
         // and run waited three minutes for a game that was not coming.
         var game = FakeGame.Create();
         game.Rig().Install();
 
-        var result = await RunEndingEarly(game, 8, 0, $"relight-loader 9 strikes=1 ui=on\r\n{stopped}\r\ndone\r\n\r\nexit t=7990\r\n");
+        var result = await RunEndingEarly(game, 8, 0, LoaderLog.V9().Strikes(strikes).SkippedByGuard().Exit(7990));
 
         Assert.Equal(1, result.ExitCode);
         Assert.DoesNotContain("Steam is starting the game", result.Out, StringComparison.Ordinal);
@@ -1525,29 +1532,29 @@ public class BehaviourTests
         // "applying". In between, run said "a failed start" over a verify that passed.
         var game = FakeGame.Create();
         game.Rig().Install();
-        const string Log = "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ngate released held=6 ms\r\ndone\r\n\r\nexit t=12000\r\n";
+        string log = LoaderLog.V9().GraphicsFixOff().Exit(12000);
 
-        var result = await RunEndingEarly(game, 12.1, 0, Log);
+        var result = await RunEndingEarly(game, 12.1, 0, log);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("The game ended after 12 s (exit code 0): an early end, within 15 s of its start.", result.Out, StringComparison.Ordinal);
         Assert.Contains("Relight's crash guard does not count this start: its log ends in an ordinary close 10 s or more after Relight began changing the game. The next start applies everything again.", Flat(result.Out), StringComparison.Ordinal);
         Assert.DoesNotContain("a failed start", result.Out, StringComparison.Ordinal);
 
-        using var json = JsonDocument.Parse((await RunEndingEarly(game, 12.1, 0, Log, json: true)).Out);
+        using var json = JsonDocument.Parse((await RunEndingEarly(game, 12.1, 0, log, json: true)).Out);
         Assert.Equal("ended-early", json.RootElement.GetProperty("result").GetProperty("outcome").GetString());
         Assert.Equal("The game ended after 12 s (exit code 0): an early end, within 15 s of its start.", json.RootElement.GetProperty("result").GetProperty("summary").GetString());
     }
 
     [Theory]
-    [InlineData(3.5, 0u, "exit t=3400", "The game ended after 3.5 s (exit code 0): a failed start.")]    // the guard's quick exit
-    [InlineData(12.1, 3u, "exit t=12000", "The game ended after 12 s (exit code 3): a failed start.")]   // an error code
-    public async Task Run_still_calls_an_early_end_with_a_sign_of_failure_a_failed_start(double seconds, uint code, string exit, string expected)
+    [InlineData(3.5, 0u, 3400u, "The game ended after 3.5 s (exit code 0): a failed start.")]    // the guard's quick exit
+    [InlineData(12.1, 3u, 12000u, "The game ended after 12 s (exit code 3): a failed start.")]   // an error code
+    public async Task Run_still_calls_an_early_end_with_a_sign_of_failure_a_failed_start(double seconds, uint code, uint exit, string expected)
     {
         var game = FakeGame.Create();
         game.Rig().Install();
 
-        var result = await RunEndingEarly(game, seconds, code, $"relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ngate released held=6 ms\r\ndone\r\n\r\n{exit}\r\n");
+        var result = await RunEndingEarly(game, seconds, code, LoaderLog.V9().GraphicsFixOff().Exit(exit));
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains(expected, result.Out, StringComparison.Ordinal);
@@ -1562,7 +1569,7 @@ public class BehaviourTests
         var game = FakeGame.Create(new FakeGameOptions { NoSteam = true });
         game.Rig().Install(gameDir: game.GameFolder);
         var started = DateTimeOffset.UtcNow.AddHours(-1);
-        game.Add("relight/relight.log", "relight-loader 9 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide off\r\nui off\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=900000\r\n");
+        game.Add("relight/relight.log", LoaderLog.V9().GraphicsFixOff().Healthy().Exit(900000));
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), started.AddDays(-1).UtcDateTime);
         var stub = new FakeWatchedProcess(1, started);
         var real = new FakeWatchedProcess(2, started.AddSeconds(20));
