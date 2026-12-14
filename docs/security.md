@@ -6,13 +6,15 @@ protects, from what, where the guards are in the code, and how to check a downlo
 report a problem privately is in [SECURITY.md](../SECURITY.md). The full safety rules, each with
 the tests that enforce it, are in [safety.md](safety.md).
 
-**Status.** Relight is a release candidate. The guards below are enforced by unit and end-to-end
-tests on a simulated PC and by build checks; what has been seen on a real Windows PC is in the
-[README](../README.md) and [testing.md](testing.md). Where a guard has not yet run on Windows,
-this page does not claim it has. Nothing has been released yet and the workflows have not yet run
-on GitHub: the release process and repository settings below (rulesets, immutable releases, the
-approval step) are how releases will be made, set up by `eng/setup-repo.ps1` when the repository
-goes public.
+**Status.** Version 1.0.0. The guards below are enforced by unit and end-to-end tests on a simulated PC
+and by build checks. Relight has been tried on one real PC (an Intel Arc laptop, Windows 11); what was
+seen there is in the [README](../README.md) and [testing.md](testing.md). Where a guard has not yet run
+on Windows, this page does not claim it has.
+
+The repository is first published private and made public later. While it is private there are no
+build attestations (1.0.0 has checksums only; attestations come with the first release after it is
+public), and CodeQL, the OpenSSF Scorecard and dependency review do not run. The repository settings
+below (rulesets, immutable releases, the approval step) are set up by `eng/setup-repo.ps1`.
 
 ## Principles
 
@@ -60,7 +62,7 @@ goes public.
 
 | Threat | What Relight does |
 |---|---|
-| A tampered download | Checksums, build-provenance attestations and a bill of materials for every release file ([How to check a download](#how-to-check-a-download)) |
+| A tampered download | Checksums and a bill of materials for every release file; build-provenance attestations from the first release after the repository is public ([How to check a download](#how-to-check-a-download)) |
 | A tampered or swapped graphics fix | Its SHA-256 is checked when the tool reads its own payload, and again by the loader each time the game starts, with the file held open so it cannot be swapped between the check and the load |
 | Another mod's DLL in the game folder | A `binkw32.dll` that is not the game's own (another mod's proxy) is recognised and left alone; Relight does not install over it and does not remove it |
 | A swapped game exe | Fingerprinted at the first look, and again right before `relight run` starts it |
@@ -111,7 +113,9 @@ goes public.
 - Deletes a copy of your saves unless asked with `--purge --delete-saves-backup`.
 - Follows a link when it deletes.
 - Loads any DLL into the game but the one whose fingerprint is compiled into the loader.
-- Pauses the game's threads or touches another process.
+- Pauses the game's threads, or writes to or injects into another process. One thing it does do:
+  `relight run` keeps a read-only handle to the game's process while it waits, to see when the game
+  ends and with which exit code. It reads nothing else from the process and changes nothing in it.
 - Asks you to add an antivirus exclusion, or to switch off SmartScreen, Smart App Control or any
   other protection.
 - Sends a report anywhere. You decide whether to attach it.
@@ -134,7 +138,8 @@ each group only if every byte it replaces is the one expected:
 - with widescreen on: two numbers of one comparison, and, for the first moments of the start, a
   few of the game's own import slots (the start gate, [ADR 0013](adr/0013-start-gate.md));
 - with widescreen and the HUD pinning on (since 1.0.0-rc.9): hooks in two of the game's functions,
-  through which the HUD's controls are moved to the screen's edges
+  through which the HUD's controls are moved to the screen's edges, and the few that reach across the
+  layout are stretched
   ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). The interface scaler of
   [ADR 0014](adr/0014-interface-first-wave.md) (hooks, layout numbers, a line-breaker guard) is retired
   and no longer applied;
@@ -179,7 +184,9 @@ checksum file comes from the same place as the zip: someone who could replace on
 both. It is the weaker check.
 
 The stronger check is GitHub's build-provenance attestation, a signed statement of which
-repository, workflow and commit built the file. With the GitHub command-line tool (`gh`):
+repository, workflow and commit built the file. Version 1.0.0 has none (see Status, above); it comes
+with the first release after the repository is public. From then on, with the GitHub command-line
+tool (`gh`):
 
 ```
 gh attestation verify relight-<version>-win-x64.zip --repo dusanjovanovich/kotor-relight
@@ -222,9 +229,10 @@ release is not published, or is withdrawn, until it is understood.
 
 **If your antivirus flags a Relight file:**
 
-1. Check the download (hash and attestation, above). If either fails, do not run it, and report
+1. Check the download (the hash and, where the release has one, the attestation, above). If a check
+   fails, do not run it, and report
    it privately ([SECURITY.md](../SECURITY.md)).
-2. If both pass, it is most likely a false positive. Report it to the vendor: each has a
+2. If the checks pass, it is most likely a false positive. Report it to the vendor: each has a
    false-positive form (Microsoft: https://www.microsoft.com/wdsi/filesubmission ). Name the file,
    the release version and the detection name.
 3. Tell the project too: an issue with the antivirus program, its version, the detection name,
@@ -286,9 +294,9 @@ For reviewers who want to read the real code rather than this page:
   They come from nuget.org at the version of the SDK that `global.json` pins exactly
   (`rollForward: disable`), and NuGet checks their repository signature.
 - **Checks on every change.** gitleaks reads the whole history for secrets; actionlint and
-  zizmor check the workflows; CodeQL scans the C# and the C; dependency review runs on pull
-  requests; the OpenSSF Scorecard rates the repository's habits; a dependency audit fails on any
-  known-vulnerable package.
+  zizmor check the workflows; a dependency audit fails on any known-vulnerable package. Once the
+  repository is public: CodeQL scans the C# and the C, dependency review runs on pull requests, and
+  the OpenSSF Scorecard rates the repository's habits.
 - **Dependabot** proposes updates weekly and waits seven days after an upstream release, so a
   hijacked release has time to be noticed and pulled.
 - **Least-privilege workflows.** No permissions at the top of any workflow, each job gets only
@@ -299,8 +307,9 @@ For reviewers who want to read the real code rather than this page:
   checks the exe carries it byte for byte.
 - **Releases.** Built by GitHub's machines from a tagged commit on `main`, in a job with a
   read-only token. A second job, which runs no repository code, waits for the owner's approval,
-  checks the five files against their checksums, makes build-provenance attestations for every
-  file and attests the bill of materials to the zips, then creates a **draft**. Nothing is public
+  checks the release files (two zips, the bill of materials, `SHA256SUMS.txt`) against their
+  checksums, makes build-provenance attestations for every file and attests the bill of materials to
+  the zips (once the repository is public), then creates a **draft**. Nothing is public
   until the owner has reviewed the draft and pressed Publish. Version tags cannot be moved or
   deleted, and published releases cannot be changed: a mistake is fixed by the next version.
   The steps are in [releasing.md](releasing.md).

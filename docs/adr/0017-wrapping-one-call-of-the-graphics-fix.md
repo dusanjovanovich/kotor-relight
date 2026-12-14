@@ -1,13 +1,13 @@
 # 0017: Relight's loader wraps one call of the bundled graphics fix, for Intel's OpenGL driver
 
 Status: accepted (2026-12-14). New in 1.0.0-rc.8; designed and tested on the development Mac, then seen
-working on the real PC (2026-12-14: the Intel Arc 140V laptop, no crash, every fragment program handed over
+working on the real PC (2026-12-14: the Intel Arc laptop, no crash, every fragment program handed over
 terminated). With that, 1.0.0-rc.9 switches the graphics fix on by default on Intel Arc (`--graphics-fix auto`
 is on everywhere). Builds on 0011 (the graphics fix is shipped unmodified) and 0009 (our own loader).
 
 ## Context
 
-In the second PC test (version 1.0.0-rc.5, an Intel Arc 140V laptop, Intel's driver 32.0.101.8991) every start
+In the second PC test (version 1.0.0-rc.5, an Intel Arc laptop, Intel's driver 32.0.101.8991) every start
 with the graphics fix on crashed 3-4 seconds in, inside Intel's 32-bit OpenGL driver, while the fix compiled its
 ARB fragment programs. 1.0.0-rc.7 turned the fix off by default on Intel Arc (`--graphics-fix auto`).
 
@@ -33,7 +33,9 @@ Facts about the fix (version 2.0.1, the pinned file) that a way out can rest on:
 - **Right after loading the fix**, Relight's loader points the fix's own import slot for `GetProcAddress` at a
   small function of Relight's. The file on disk is not changed. The slot is found by name in the loaded image,
   with every offset checked against the image's size; it is written once, in one aligned 4-byte write, and read
-  back. An empty slot, or one that already points at Relight, is refused.
+  back. An empty slot is refused. A slot that already points at Relight is left as it is and reported as in: a
+  second install changes nothing, and Relight's own function never becomes the "real" one it calls. (Corrected
+  for 1.0.0: this page first said such a slot is refused; the code reports it as in.)
 - **Two names are answered differently, every other name is not.** `GetProcAddress("wglGetProcAddress")` hands
   back Relight's `wglGetProcAddress`; `glProgramStringARB` (through either path) hands back Relight's
   `glProgramStringARB`. Lookups by number, other names and failed lookups give exactly Windows' or the driver's
@@ -84,9 +86,12 @@ Facts about the fix (version 2.0.1, the pinned file) that a way out can rest on:
 - Failure modes are logged, not silent: a slot that cannot be used (`not in` with the reason), no memory for a
   copy (`nomem`), no driver function for the context in use (`missing`), and `handed=0` when the fix never
   looked the names up through the slot. A start that still crashes is caught by the crash guard.
-- Proven only by host tests on the development Mac (a simulated end-to-end run against a fake driver that
-  ignores the length) and by a stand-in test in the self-test kit (test 5, Windows only, not yet run). The real
-  proof is a start on the Intel Arc PC with `--graphics-fix on`
-  ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
-- If Intel's driver has another problem behind this one, the workaround does not help with it; the fix stays
-  off by default there for that reason.
+- At the time of the decision it was proven only by host tests on the development Mac (a simulated end-to-end
+  run against a fake driver that ignores the length) and by a stand-in test in the self-test kit (test 5,
+  Windows only). The real proof came the same day: a start on the Intel Arc PC with `--graphics-fix on`, version
+  1.0.0-rc.8, with 67 programs for each drawing context handed over terminated and none passed on
+  ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). The self-test
+  kit's test 5 passed on that PC with 1.0.0-rc.9.
+- If Intel's driver has another problem behind this one, the workaround does not help with it; the fix stayed
+  off by default there for that reason until 1.0.0-rc.9. It has been seen on one Intel chip and one driver
+  version only.

@@ -1,7 +1,7 @@
 # 7. Widescreen
 
-Status: written 2026-12-12, the engine half expanded the same day (version 0.2.0); brought up to date
-2026-12-14 with the third PC test. The interface half (menus, HUD, fonts) describes what upstream worked out.
+Status: written 2026-12-12, the engine half expanded the same day (version 0.2.0); brought up to date for
+version 1.0.0 with the PC tests of 1.0.0-rc.8 and 1.0.0-rc.9 (2026-12-14). The interface half (menus, HUD, fonts) describes what upstream worked out.
 What Relight itself does for the interface is small: since 1.0.0-rc.9 it pins the HUD to the screen's edges
 at its original size ([below](#the-hud-picked-by-width-pinned-by-relight), and
 [chapter 10](10-how-the-interface-is-drawn.md)); the interface scaler of 0.3.0 is retired for 1.0. Sharp
@@ -11,7 +11,9 @@ inspected and unit-tested. In the second test on a real Windows PC (version 1.0.
 start with Relight's changes applied crashed, for two causes that were not widescreen (chapters 3 and 6).
 **In the third test (version 1.0.0-rc.8, the same Intel Arc laptop, 2026-12-14) widescreen worked at
 1920x1080, 1920x1200 and 3840x2160, with the graphics fix on and no crash** (seen on the real PC,
-2026-12-14). It also showed the HUD in the top-left corner and a tiny interface at 3840x2160 (below). What
+2026-12-14). It also showed the HUD in the top-left corner and a tiny interface at 3840x2160 (below). In
+the fourth test (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at 1920x1080, 1920x1200 and 2560x1440, the
+first time 2560x1440 ran in the game. What
 the game's own files hold for fonts, menus and movies was read on that PC too and is marked "seen in the real
 game's files, 2026-12-13".
 
@@ -118,7 +120,7 @@ Three of its interface groups also derive from a project that has no licence, wh
   3840x2160**. Seen on the real PC (2026-12-14) at 1920x1080, 1920x1200 and 3840x2160.
 - The HUD is not in the middle but in the **top-left corner**: the game loads its 800x600 HUD layout at these
   widths ([below](#the-hud-picked-by-width-pinned-by-relight)). Seen on the real PC (2026-12-14). Since
-  1.0.0-rc.9 Relight pins it to the screen's edges.
+  1.0.0-rc.9 Relight pins it to the screen's edges (seen on the real PC, 2026-12-14).
 - Movies behave as in the original game: the screen switches to 640x480 for each video and back. It works,
   and it can flicker. Most of the videos are not 4:3 at all: the 53 story movies are 640x272 and 5 more are
   640x360; only the three logo movies are 640x480 (seen in the real game's files, 2026-12-13). Playing them at the full size needs a larger group of changes that upstream has an
@@ -132,7 +134,7 @@ leaves the size alone.
 
 | Rule | Why |
 |------|-----|
-| Only 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 are accepted | The common 16:9 and 16:10 sizes. 1920x1080, 1920x1200 and 3840x2160 were the first targets; the other four were added in 1.0.0-rc.7 for a test PC with a 2560x1440 screen (the owner's decision). Other sizes are refused with the reason. 1920x1080, 1920x1200 and 3840x2160 have run in the game (seen on the real PC, 2026-12-14); the other four not yet |
+| Only 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 are accepted | The common 16:9 and 16:10 sizes. 1920x1080, 1920x1200 and 3840x2160 were the first targets; the other four were added in 1.0.0-rc.7 for a test PC with a 2560x1440 screen (the owner's decision). Other sizes are refused with the reason. 1920x1080, 1920x1200, 2560x1440 and 3840x2160 have run in the game (seen on the real PC, 2026-12-14); 1600x900, 1680x1050 and 2560x1600 not yet |
 | With widescreen, the HUD is pinned to the screen's edges (`hud=1`), at every size | Since 1.0.0-rc.9 ([below](#the-hud-picked-by-width-pinned-by-relight)); `--hud original` leaves it as the game lays it out. The interface scaler (by a whole number) is retired for 1.0 |
 | The screen must offer the size at 32-bit colour | Otherwise the game would fall back near 800x600 |
 | The refresh rate written is one the screen offers at that size: 60 if offered, else the nearest | The same fallback. This also corrected version 0.1.0, which always wrote 60 |
@@ -175,15 +177,15 @@ is in upstream's notes, not re-derived by us.)
 If you only make the engine accept 3840x2160, the result is a menu the size of a postcard in the middle of
 a large screen, with text too small to read. That is exactly the state with Relight's engine change alone.
 Making the game usable at a new size therefore has two halves: the engine must accept and use the size
-(Relight's change: built, not yet seen to work in the game), and the interface must be laid out and scaled
-for it (chapter 10 covers the part Relight built).
+(Relight's change, seen working in the game at four sizes), and the interface must be laid out and scaled
+for it (not in version 1; chapter 10 covers what Relight built).
 
 ## What must change for a full-size interface
 
 This is the complete list, as upstream worked it out. Row 1 is Relight's engine change (since 0.2.0). Row
 10 was done in 0.1.0. Row 2 Relight answers at install time instead (it checks the screen's modes, so the
-fallback is not reached). The rest is not in version 1, apart from what the experimental scaler covers
-(chapter 10).
+fallback is not reached). Row 4 Relight answers by moving the chosen layout's controls. The rest is not in
+version 1 (the scaler that covered part of rows 3, 7 and 8 is retired; chapter 10).
 
 | # | Area | What the unmodified game does | What has to happen | Known sites (addresses) |
 |---|------|-------------------------------|--------------------|-------------------------|
@@ -252,11 +254,12 @@ retired for 1.0.
 
 In the Steam game the fonts are TPC textures (the game's own texture format) inside
 `TexturePacks/swpc_tex_gui.erf`, each with its TXI measurements: 18 fonts, one of them a double-size
-`dialogfont32x32` ({G}).
+`dialogfont32x32` (seen in the real game's files, 2026-12-13).
 
 ## What the game's own interface files hold
 
-Read from the real Steam game's files on the owner's PC ({G}); described here, nothing copied:
+Read from the real Steam game's files on the owner's PC (seen in the real game's files, 2026-12-13); described
+here, nothing copied:
 
 | What | Seen |
 |------|------|
@@ -289,32 +292,47 @@ unchanged: the whole HUD in the top-left 800x600 of the screen (seen on the real
 and 3840x2160). Only 1600x900 among Relight's sizes gets another layout, the 1600x1200 one, which is taller
 than the screen.
 
-Since 1.0.0-rc.9, right after the HUD's layout has been loaded, Relight moves its controls in memory, by the
-rule the open-source engine reone uses for its HUD. With the layout `w x h` and the screen `W x H`:
+Since 1.0.0-rc.9, right after the HUD's layout has been loaded, Relight moves its controls in memory, each
+at its original size. The rule of 1.0.0 (rule v2) has three columns across and two halves down. With the layout
+`w x h` and the screen `W x H`:
 
 ```
    for each control of the HUD:
-     left of the layout's centre  (left < w/2)  ──► stays
-     right of it                  (left >= w/2) ──► moves right by W - w
-     above the centre             (top < h/2)   ──► stays
-     below it                     (top >= h/2)  ──► moves down by H - h
-     its size                                   ──► unchanged
+     its middle in the left third of the layout    ──► stays
+     its middle in the middle third                ──► moves right by (W - w) / 2
+     its middle in the right third                 ──► moves right by W - w
+     its top in the upper half                     ──► stays
+     its top in the lower half                     ──► moves down by H - h
+     its size                                      ──► unchanged, with one exception:
+     it reaches from the left third into the right ──► not moved across; made wider by W - w
+                                                       (and taller by H - h, if it lies across
+                                                       the middle line)
 
    800x600 layout on a 1920x1080 screen: right-hand controls move 1120 to the right,
-   bottom controls 480 down
+   controls in the middle 560, bottom controls 480 down
 
    ┌──────────────────────────────────────────────┐
    │ minimap                         menu buttons │
    │                                              │
    │                                              │
-   │ portraits                         action bar │
+   │ portraits        combat queue     action bar │
    └──────────────────────────────────────────────┘
 ```
 
-So each control keeps its distance from the nearest edge, at its original size. A control in the middle (the
-combat queue) moves with one side or stays; it is not centred. Where the layout is larger than the screen
-(1600x1200 at 1600x900), the bottom controls move up. The rule, the checks and the log are in chapter 10 and
-[ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md). New in 1.0.0-rc.9, not yet tried on a real PC.
+So a control near an edge keeps its distance from that edge, and what the game put in the middle of the bottom
+row (the combat queue) stays together, in the middle. A control that reaches across the layout (the combat
+message, the box the target arrows move in) is stretched to the screen's width instead of moved. Where the
+layout is larger than the screen (1600x1200 at 1600x900), the bottom controls move up.
+
+This is how the game's own HUD layouts for 1024x768, 1280x960 and 1600x1200 differ from its 800x600 one: applied
+to the 800x600 layout, the rule puts all 108 controls within a few pixels of where those layouts have them
+(checked against the game's files on the development machine).
+
+The first rule, in 1.0.0-rc.9, had two halves across (the rule of the open-source engine reone) and no
+stretching. It was seen on the real PC (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440: the HUD ran along
+the edges, and the game played. But the combat queue lies across the middle of the layout, so its icon went to
+the right edge alone and left an empty circle behind. The rule, the checks and the log are in chapter 10 and
+[ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md).
 
 ## The old way and the in-memory way
 
@@ -373,11 +391,11 @@ first use in upstream's cache building, which the new design must avoid.
 | 3840x2160 in the game | Upstream: explicitly untested in game. With Relight: runs (seen on the real PC, 2026-12-14); the interface is tiny, as expected. |
 | 16:10 (1920x1200) | A first-class target for Relight, equal to 16:9. Mostly unverified on Windows upstream. With Relight: runs (seen on the real PC, 2026-12-14). |
 | 16:9 (1920x1080) | A first-class target. Upstream: Steam was checked there in the main menu, character creation, options and one movie. With Relight: runs (seen on the real PC, 2026-12-14). |
-| 1600x900, 1680x1050, 2560x1440, 2560x1600 | Added in 1.0.0-rc.7. Not tried with Relight. By the HUD selector's rule, 1600x900 gets the 1600x1200 layout and the others the 800x600 one. |
-| The HUD pinned to the screen's edges | New in 1.0.0-rc.9, not yet tried on a real PC. Whether the HUD's own code moves some controls back after loading (portraits, the action description) is to be seen. |
-| Intel or AMD graphics | Not tested at all upstream. With Relight: one Intel Arc PC (chapter 6); AMD not tried. |
+| 1600x900, 1680x1050, 2560x1440, 2560x1600 | Added in 1.0.0-rc.7. 2560x1440 runs (seen on the real PC, 2026-12-14, with 1.0.0-rc.9); the other three have not been tried. By the HUD selector's rule, 1600x900 gets the 1600x1200 layout and the others the 800x600 one. |
+| The HUD pinned to the screen's edges | Seen on the real PC (2026-12-14, version 1.0.0-rc.9, the first rule) at 1920x1080, 1920x1200 and 2560x1440; one flaw, the combat queue's icon alone at the right edge. The rule of 1.0.0 (three columns) is checked against the game's own layout files; for its check in the game see the changelog's 1.0.0 section. A HUD from a mod's layout files has not been tried. |
+| Intel or AMD graphics | Not tested at all upstream. With Relight: one Intel Arc PC (chapter 6); AMD and NVIDIA not tried. |
 | The HUD built from the game's own files without KMRP's art | Claimed in upstream code comments; not demonstrated. |
-| Steam start-up race (chapter 3) | A late patch means the widescreen size is rejected and the game runs at 800x600. Relight's start gate is built for this and was reached in the real game in the second PC test (2026-12-13); the starts then crashed in Intel's graphics driver (chapter 6). If it is missed, `relight verify` says "too late". |
+| Steam start-up race (chapter 3) | A late patch means the widescreen size is rejected and the game runs at 800x600. Relight's start gate is built for this and was reached in the real game in the second PC test (2026-12-13) and the third, where widescreen then applied (seen on the real PC, 2026-12-14). If it is missed, `relight verify` says "too late". |
 | Does 16:9 show more of the scene, or crop it? | Unknown. Upstream's notes do not say whether the 3D view widens or loses top and bottom. To be seen on the PC. |
 | Changing the size in the game's own options | Once the validator accepts the size, the game's options screen may offer it and switch live. Relight has done nothing about that path; untested. |
 | Anti-aliasing at large sizes | Upstream records a black rectangle (1600x1200) in some set-ups, not reproduced by them. To be looked for on the PC. |
@@ -389,7 +407,8 @@ first use in upstream's cache building, which the new design must avoid.
 Two things, in [chapter 10](10-how-the-interface-is-drawn.md). The interface scaler (0.3.0, `--ui-scale`)
 enlarged the full-screen menus and doubled all text; on the real PC it emptied the buttons of the screens it
 did not enlarge, and it is retired for 1.0, its code kept switched off. The HUD pinning (1.0.0-rc.9,
-`--hud`, above) moves the HUD's controls to the screen's edges; not yet tried on a real PC.
+`--hud`, above) moves the HUD's controls to the screen's edges; seen on the real PC (2026-12-14) under its
+first rule, and given a three-column rule in 1.0.0.
 
 ## How we know
 
@@ -403,7 +422,8 @@ did not enlarge, and it is retired for 1.0, its code kept switched off. The HUD 
 | HUD selector compares with 1024, 1280, 1600 at `0x0068C4E3`; KMRP fixes it to 3440 | KMRP: `reverse-engineering/binary-inventory.md`, `docs/windows-engine-source.md`; UniWS `patches.ini` via research archive | No - from upstream docs |
 | At any other width the HUD loads `mipc28x6` (800x600) with absolute positions, so it sits in the top-left corner | KMRP's reverse-engineering notes on `CSWGuiMainInterface` (`0x0068C100`) | Seen on the real PC (2026-12-14): the HUD in the top-left corner at 1920x1080 and 3840x2160 |
 | Widescreen at 1920x1080, 1920x1200 and 3840x2160 runs with the graphics fix on; saving and loading worked in the same test | The owner's report zips and notes of the third PC test (version 1.0.0-rc.8), kept outside this repository | Seen on the real PC (2026-12-14) |
-| The HUD pinning rule (left/top of the centre stays, right/bottom moves by the difference, sizes unchanged) | reone's `PositionRelativeToCenter`; Relight source: `native/loader/ui.c`, `native/tests/host_tests.c` | Designed and host-tested; not yet tried on a real PC |
+| The first HUD pinning rule (1.0.0-rc.9: left/top of the centre stays, right/bottom moves by the difference, sizes unchanged) | reone's `PositionRelativeToCenter`; the owner's report zips and photos of the fourth PC test (version 1.0.0-rc.9), kept outside this repository | Seen on the real PC (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440; the combat queue's icon alone at the right edge |
+| The HUD rule of 1.0.0 (three columns, two halves, stretching); it lands all 108 controls of the 800x600 layout within a few pixels of the game's own 1024x768, 1280x960 and 1600x1200 layouts | Relight source: `native/loader/ui.c` (`hud_place`), `native/tests/host_tests.c`; the game's own HUD layout files, read on the development machine | Host-tested, and checked against the real game's files. For its check in the game see the changelog's 1.0.0 section |
 | Movies switch to 640x480; three operand pairs; width-only scaling at `0x004057AC` | KMRP: `reverse-engineering/movies.md`, `reverse-engineering/resolution-switch.md` (section 9) | No - from upstream docs |
 | What the game rebuilds on a size change; mode switch `0x005F1830`, KMRP's hook at `0x005F18F6` | KMRP: `reverse-engineering/resolution-switch.md` (sections 2 to 4), `reverse-engineering/runtime-resolution-preview.md` | No - upstream says sections 1 to 4 were not traced in a running game |
 | `s = max(1, H/720)` and the values at 1080, 1440, 2160 | KMRP: `docs/universal-resolution-math.md` ("Executable fields") | No - from upstream docs |
@@ -419,14 +439,14 @@ did not enlarge, and it is retired for 1.0, its code kept switched off. The HUD 
 | Layout calibration carried from 21:9 as a ratio | Our bug hunt (KMRP `macos/tools/kmrp-guiadapt.c`) | No - code reading only |
 | 3840x2160 untested in game; 16:10 mostly unverified; Intel/AMD untested | KMRP: `docs/universal-resolution-math.md` ("Validation status"), `docs/kpm-edition.md` (section 7); our RE-notes report | No - upstream says untested |
 | 16:9 and 16:10 are both first-class targets (1920x1080, 3840x2160, 1920x1200) | Relight plan (owner's decision, 2026-12-12) | All three ran in the game (seen on the real PC, 2026-12-14) |
-| 1600x900, 1680x1050, 2560x1440 and 2560x1600 accepted too | Relight plan (owner's decision, 2026-12-14); `native/loader/cfg.c`, `GameFiles`; `native/tests/host_tests.c`, `WidescreenTests`, the contract cases in `tests/contract/cfg` | Unit-tested and tested on a fake game; not tried in the game |
+| 1600x900, 1680x1050, 2560x1440 and 2560x1600 accepted too | Relight plan (owner's decision, 2026-12-14); `native/loader/cfg.c`, `GameFiles`; `native/tests/host_tests.c`, `WidescreenTests`, the contract cases in `tests/contract/cfg` | Unit-tested and tested on a fake game. 2560x1440 ran in the game (seen on the real PC, 2026-12-14); the other three not tried |
 | Relight changes the validator's two numbers and nothing else in the engine | Relight source: `native/loader/patches.c` (group `wide`); `native/tests/host_tests.c` (`test_wide`, golden bytes for four of the seven sizes, the two numbers checked at each) | Unit-tested; built and inspected; in the second PC test the widescreen starts with the graphics fix on crashed in Intel's OpenGL driver (chapter 6); in the third, widescreen worked at 1920x1080, 1920x1200 and 3840x2160 (seen on the real PC, 2026-12-14) |
 | What KMRP's 75 sites are each for; the centring sites switch the game's centring off | Our reading of KMRP `src/engine/windows-sites.json`, `tools/build_windows_engine.py`, `reverse-engineering/resolution-switch.md` (section 3), 2026-12-12 | No - code reading only |
 | Without the HUD-selector patch the game falls through to one of its own HUD layouts at other widths | The same reading; KMRP's notes describe its modified exe, so the stock behaviour is an inference | Seen on the real PC (2026-12-14): the 800x600 layout at 1920x1080 and 3840x2160 |
 | The game needs size, 32-bit colour and refresh rate to match one display mode | KMRP: `reverse-engineering/resolution-switch.md` (the mode-setting function at `0x0070D220`) | No - from upstream docs |
 | `--resolution`: the seven sizes, the screen must offer the size, the refresh rate is one the screen offers, refusal when the ini cannot be written, `off` puts the old values back | Relight source: `InstallPlanner`; `WidescreenTests` | Tested on a fake game |
 | The "Screen" check in `relight doctor` | Relight source: `ScreenCheck`; `WidescreenTests.Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to` | Tested on a fake game |
-| Reading the screen's modes on Windows (`EnumDisplaySettings`) | Relight source: `WindowsDisplayModes` | Our own code, read; not yet checked on a Windows PC |
+| Reading the screen's modes on Windows (`EnumDisplaySettings`) | Relight source: `WindowsDisplayModes` | Our own code. It ran on the one PC tested (install read the screen's modes there for each size); not checked beyond that |
 | Three of KMRP's interface groups derive from an unlicensed project | Our reading of KMRP's notes on the dialogue bars, list rows and minimap | No - from upstream docs |
 | Full-size movies, enlarged menus and HD fonts are not in version 1; the interface scaler is retired for 1.0 and the HUD pinned instead | Relight's plan for version 1; [ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md) | Decided (2026-12-14) |
 

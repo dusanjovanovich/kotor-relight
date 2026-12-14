@@ -1,11 +1,13 @@
 # 0018: The HUD is pinned to the screen's edges at its original size; interface scaling is retired for 1.0
 
 Status: accepted (2026-12-14). Amends 0014. New in 1.0.0-rc.9; designed and tested on the development Mac,
-not yet run on a real PC.
+then seen on the real PC (2026-12-14, version 1.0.0-rc.9: the HUD pinned at 1920x1080, 1920x1200 and
+2560x1440). Amended for 1.0.0: the rule has three columns and stretches what reaches across
+([below](#amendment-100-three-columns-and-stretching)).
 
 ## Context
 
-The PC test of 1.0.0-rc.8 (an Intel Arc 140V laptop with a 1920x1200 panel and a 4K monitor, seen on the
+The PC test of 1.0.0-rc.8 (an Intel Arc laptop with a 1920x1200 panel and a 4K monitor, seen on the
 real PC on 2026-12-14) ran without a crash. It showed three problems with the interface:
 
 - **The HUD stays in the top-left corner at widescreen.** The game's HUD (`CSWGuiMainInterface`, built at
@@ -82,3 +84,42 @@ the right edge, and the same for top and bottom. No size changes.
 - Proven so far by host tests on made-up HUD panels and a stand-in HUD in the self-test kit. The real proof is
   a start on the PC at 1920x1080, 1920x1200 and 3840x2160, with screenshots and the `hud` lines of the log
   ([testing.md](../testing.md)).
+
+## Amendment (1.0.0): three columns and stretching
+
+**What the PC showed.** The test of 1.0.0-rc.9 (2026-12-14, the same Intel Arc laptop) pinned the HUD at
+1920x1080, 1920x1200 and 2560x1440: 67 controls moved, and combat, dialogue, saving and loading worked. One
+flaw: the largest circle of the combat queue was empty.
+
+**Why two halves failed.** The decision above splits the layout at its centre line. The combat queue sits in
+the middle of the bottom row and straddles that line: part of it begins left of the centre, and its icon and
+one button begin right of it. So the icon and the button moved to the right edge of the screen, and the rest
+stayed where it was. The same split left two wide controls (the combat message, and the box the target
+arrows move in) at their 800-pixel width on a wider screen. The Consequences above expected a control in the
+middle to "move with one edge or stay"; they did not expect one group of controls to be cut in two.
+
+**The amended rule (rule v2, loader 9).** The decision to pin the HUD at its original size stands. Only the
+placing rule changes. With the layout `w` wide and `h` high, and the screen wider by `dx` and taller by `dy`:
+
+- **Three columns across.** A control whose middle lies in the left third of the layout stays. In the right
+  third it moves right by `dx`. In the middle third it moves right by half of `dx`, so what the game put in the
+  middle stays together and in the middle.
+- **Two halves down**, as before. A control whose top lies in the lower half moves down by `dy`.
+- **What reaches across is stretched, not moved.** A control that begins in the left third and ends in the right
+  third is made wider by `dx`. If it also lies across the middle line from top to bottom, it is made taller by
+  `dy`. This is the one case in which a size changes.
+
+**Why this rule.** It is how the game's own HUD layouts differ from each other. Applied to the game's 800x600
+layout, the rule puts all 108 controls within a few pixels of where the game's own layouts for 1024x768,
+1280x960 and 1600x1200 have them (checked against the game's files on the development machine; sixteen
+representative controls are held in the host tests against the game's own 1600x1200 numbers). reone's rule was
+a good first guess; the game's own files are the better reference.
+
+**What else changed with it.** The log is version 9: `hud pinned <layout> <w>x<h> to <W>x<H>: moved=N kept=M
+stretched=K`, and a line `hud stretch <l>,<t> -> <l>,<t> <W>x<H>` for each stretched control. The safety rules
+are unchanged: every control is checked first, each is placed through its own set-rectangle function, and one
+refused control leaves the panel as it was.
+
+**What is proven.** Host tests on made-up HUD panels, the comparison with the game's own layout files, and the
+self-test kit's stand-in HUD. The first rule was seen in the real game (above). The amended rule is checked in
+the real game with 1.0.0-rc.10, the code of 1.0.0; the changelog's 1.0.0 section records the result.
