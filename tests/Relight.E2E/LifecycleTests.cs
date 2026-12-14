@@ -158,7 +158,7 @@ public sealed class LifecycleTests : IDisposable
         await using (var zip = await System.IO.Compression.ZipFile.OpenReadAsync(report, TestContext.Current.CancellationToken))
         {
             Assert.Equal(
-                ["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.cfg", "relight/journal.json"], // no windows-record.txt: the host has no crash record
+                ["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.cfg", "game/swkotor.ini-sections.txt", "relight/journal.json"], // no windows-record.txt: the host has no crash record
                 zip.Entries.Select(e => e.FullName).Where(n => !n.StartsWith("relight/relight-", StringComparison.Ordinal)));
             Assert.Single(zip.Entries, e => e.FullName.StartsWith("relight/relight-", StringComparison.Ordinal)); // today's log of the tool
         }
