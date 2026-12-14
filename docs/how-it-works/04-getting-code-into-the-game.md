@@ -6,8 +6,9 @@ unit-tested. It ran inside the real game for the first time in the second test o
 1.0.0-rc.5, 2026-12-13): it reached the start gate, applied its crash guards and loaded the graphics fix, but
 every start with its changes applied crashed. The crash dumps showed two causes: the loader wrote the crash
 guards while Steam was still unpacking the game's code (chapter 3), and Intel's OpenGL driver crashed inside
-the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, waiting for the PC test
-([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). It has never been run under Wine
+the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8; in the third test (version
+1.0.0-rc.8, 2026-12-14) no start crashed (seen on the real PC, 2026-12-14;
+[known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). It has never been run under Wine
 (Wine could not be installed on the development Mac: Homebrew's Wine packages are disabled because they fail
 Apple's Gatekeeper check).
 

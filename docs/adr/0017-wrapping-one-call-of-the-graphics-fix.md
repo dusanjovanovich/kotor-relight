@@ -1,7 +1,9 @@
 # 0017: Relight's loader wraps one call of the bundled graphics fix, for Intel's OpenGL driver
 
-Status: accepted (2026-12-14). New in 1.0.0-rc.8; designed and tested on the development Mac, not yet run on
-a real PC. Builds on 0011 (the graphics fix is shipped unmodified) and 0009 (our own loader).
+Status: accepted (2026-12-14). New in 1.0.0-rc.8; designed and tested on the development Mac, then seen
+working on the real PC (2026-12-14: the Intel Arc 140V laptop, no crash, every fragment program handed over
+terminated). With that, 1.0.0-rc.9 switches the graphics fix on by default on Intel Arc (`--graphics-fix auto`
+is on everywhere). Builds on 0011 (the graphics fix is shipped unmodified) and 0009 (our own loader).
 
 ## Context
 

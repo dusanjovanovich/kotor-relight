@@ -16,7 +16,8 @@ Two things that ship together:
 2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
    small loader, `native/loader`, built as `binkw32.dll` (about 39 KB). It forwards the game's
    video calls, loads the pinned graphics fix (with a workaround for Intel's OpenGL driver), and applies the crash guards, widescreen, the
-   experimental interface scaler (with its line-breaker guard) and the experimental save fix.
+   HUD pinning (since 1.0.0-rc.9) and the experimental save fix. The interface scaler (with its
+   line-breaker guard) is retired for 1.0 and kept dormant ([ADR 0018](docs/adr/0018-pin-the-hud-retire-interface-scaling.md)).
 
 The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
 
@@ -123,9 +124,9 @@ then, each time the game starts:
                        ──► wait: the game's first own call is held at the gate
                            (or, without a gate, until Steam has unwrapped the code)
                        ──► patch groups, each all or none: crash guards, widescreen,
-                           and (opt-in) the interface scaler, whose three hooks the game
-                           then calls itself when it loads a panel or a font, with the
-                           line-breaker guard; and (opt-in) the save fix, whose handler
+                           with widescreen the HUD pinning, whose two hooks the game
+                           then calls itself when it loads a panel (the interface scaler's
+                           hooks, dormant since 1.0.0-rc.9); and (opt-in) the save fix, whose handler
                            the game calls each time it writes part of a save
                        ──► release the gate ──► relight\relight.log
                            (read back by status, doctor, verify)
@@ -139,7 +140,7 @@ then, each time the game starts:
 | `log.c` | `relight\relight.log` |
 | `gate.c` | The start gate |
 | `apply.c` | Checking and writing a patch group, all or none |
-| `interface.c` | Switching the interface scaler on (the line-breaker guard first, then the enlarged text); writing its notes to the log |
+| `interface.c` | Switching the HUD pinning on; writing the notes to the log. The interface scaler's switching (the line-breaker guard first, then the enlarged text) is kept, dormant since 1.0.0-rc.9 |
 | `save.c` | Switching the save fix on; the evidence it logs once; the call into the game's `free`; flushing its counts |
 | `k1dc.c` | The workaround for Intel's OpenGL driver, Windows side: writing the graphics fix's `GetProcAddress` slot after loading it; flushing the counts |
 | `diag.c` | Only in the separate diagnostic build |

@@ -112,7 +112,8 @@ New values may also be added to the string lists below; treat a value you do not
 | `lastRun` | object | What the loader reported the last time the game started, below |
 | `dataFolder` | string or null | Where the record and backups for this game are |
 | `wide` | string or null | The widescreen size this install was set up for, as `"1920x1200"`; `null` when off |
-| `interfaceScale` | number | The interface scale this install was set up for: 2 or 4; 0 when the scaler is off |
+| `interfaceScale` | number | The interface scale this install was set up for: 2 or 4; 0 when the scaler is off. Since 1.0.0-rc.9 the scaler is retired and this is 0 |
+| `hud` | boolean | The HUD pinning as set up in `relight.cfg` (`hud=1`); `false` when it is off, without widescreen, or the file cannot be read. Added in 1.0.0-rc.9 |
 | `saveFix` | number | The save fix as set up in `relight.cfg`: 0 off, 1 on, 2 observing |
 | `graphicsFix` | boolean | The graphics fix as set up in `relight.cfg` (`k1dc=1`); `false` when it is off or the file cannot be read. Added in M5f |
 | `notes` | array of strings | Things worth knowing that are not problems, such as `relight.cfg` edited by hand |
@@ -130,10 +131,11 @@ New values may also be added to the string lists below; treat a value you do not
 | `strikes` | number | Starts in a row that began applying and did not report a good end (the crash guard's count) |
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
-| `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 7`); 0 when unknown |
+| `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it (always, from loader 8 on: the scaler is retired) |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 8`); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
+| `hud` | object or null | The HUD pinning at that start (loader 8); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
 
 `relight.lastRun.saveFix`:
 
@@ -162,7 +164,19 @@ New values may also be added to the string lists below; treat a value you do not
 | `noMem` | number | No memory for a copy: passed on unchanged |
 | `missing` | number | No driver function to call: nothing done |
 
-`relight.lastRun.interface`:
+`relight.lastRun.hud` (docs/adr/0018):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pinned` | boolean | The HUD was pinned to the screen's edges |
+| `layout` | string or null | The HUD's layout the game loaded, such as `mipc28x6` |
+| `base` | string or null | That layout's size, as `"800x600"` |
+| `screen` | string or null | The screen size it was pinned to, as `"1920x1080"` |
+| `moved` | number | Controls moved to the right or down |
+| `kept` | number | Controls left where they were |
+| `problem` | string or null | The loader's own words when it was not pinned (`hud not pinned: ...`), or that it is off in `relight.cfg` |
+
+`relight.lastRun.interface` (the interface scaler, retired in 1.0.0-rc.9; read from logs of loader 7 and older):
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -208,7 +222,8 @@ The ids of `doctor` (19), in today's order: `platform`, `not-elevated`, `this-co
 `graphics-card` in M5f; added checks, so `schemaVersion` stays `1`). `graphics-card` names the graphics adapters and
 warns when the graphics fix is on with Intel Arc graphics and nothing else (Intel's current OpenGL driver crashed the
 game with it); since 1.0.0-rc.8 it is `Pass` there once the last start's log shows Relight's workaround for Intel's
-driver in and a good end. It is `Skip` where the adapters cannot be read. Checks are added between releases, so the order is not
+driver in and a good end. Since 1.0.0-rc.9, with the fix on by default on Intel Arc, the time before such a start
+is a note in `detail`, not a warning. It is `Skip` where the adapters cannot be read. Checks are added between releases, so the order is not
 fixed: go by `id`, not by position.
 
 The ids of `verify`: `install`, then, only when an install record can be read,
@@ -216,7 +231,8 @@ The ids of `verify`: `install`, then, only when an install record can be read,
 `doctor`; added in M5f), `last-run`, `windows-record`. Because a row can be there or not, the order
 is not fixed: go by `id`, not by position. The last one
 ("Windows crash record") is `Skip` when not on Windows, `Pass` when Windows recorded no crash of
-the game in seven days, `Warn` for a crash (naming the file and whose it is) and `Fail` when
+the game in seven days, `Warn` for a crash (naming the file and whose it is; since 1.0.0-rc.9 a crash recorded
+before the last start that ended well, `healthy` in a newer loader log, is a `Pass` with a note instead) and `Fail` when
 Windows refused to load Relight's loader or the graphics fix. A refusal of the loader older than
 the loader's latest log is over (the loader has run since); a refusal of the graphics fix is over
 only when that newer log also says `k1dc loaded`. One that is over is named in a `Pass`.

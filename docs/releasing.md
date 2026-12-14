@@ -227,7 +227,7 @@ gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-rel
 
 The first command proves the zip was built by this repository's release workflow from the tagged
 commit; the second shows the bill of materials attested to it. The steps for players are in the
-[README](../README.md#download-and-check).
+[README](../README.md#verify-a-download).
 
 ## Signing
 
