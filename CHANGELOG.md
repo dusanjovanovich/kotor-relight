@@ -4,10 +4,18 @@ All notable changes to Relight are written here, in the style of
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0, anything may change between versions.
 
-As of 2026-12-13 no version has been published. The versions below 1.0.0 were local development
+As of 2026-12-14 no version has been published. The versions below 1.0.0 were local development
 steps; their tags are never pushed.
 
 ## [Unreleased]
+
+## [1.0.0-rc.7] - 2026-12-14
+
+The crash round: the PC test of rc.5 crashed on every start with Relight's changes applied, and full
+crash dumps showed why. Relight patched the game's code while Steam was still unpacking it (fixed),
+and Intel Arc's OpenGL driver crashes inside the graphics fix (the fix is now off there by default).
+The crash guard, `run`, `verify` and `report` notice a start that dies within seconds. Four more
+widescreen sizes. None of it has run in the game yet: the PC test of this build decides.
 
 ### Added
 
@@ -15,7 +23,7 @@ steps; their tags are never pushed.
   3840x2160. No whole-number interface scale fits the added sizes, so the interface keeps its
   original size there: `--ui-scale auto` says so and writes no scale. The loader's list and the
   installer's grow together; `native/LOADER.lock` is updated.
-- `install --graphics-fix auto`: the graphics fix on, but off on Intel Arc graphics (an Intel
+- `install --graphics-fix auto`: the graphics fix on, but off where Intel Arc is the only graphics (an Intel
   adapter named Arc, or on Intel's Xe2 OpenGL driver), read from the machine-wide display adapter
   key. A first install does this. `--graphics-fix on` still forces the fix there, with a warning.
   `doctor` has a new check, "Graphics card" (nineteen checks), which warns when the fix is on with
@@ -61,7 +69,8 @@ steps; their tags are never pushed.
 
 ### Changed
 
-- The graphics fix is off by default on Intel Arc graphics. Crash dumps from the second PC test
+- The graphics fix is off by default where Intel Arc is the only graphics (an AMD or NVIDIA card
+  beside it keeps it on). Crash dumps from the second PC test
   (Intel Arc 140V, driver 32.0.101.8991) showed Intel's 32-bit OpenGL driver crashing while the fix
   compiles its shader programs, 3-4 s after start, at a different program each start; without the
   fix the game ran, widescreen included. An install that keeps an existing setting warns on Intel
@@ -663,8 +672,9 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Eight health checks with advice.
 
 <!-- Link placeholders. They lead somewhere only for versions published on GitHub; 1.0.0-rc.1,
-     1.0.0-rc.2 to 1.0.0-rc.6 are local candidates whose tags are not pushed. -->
-[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.6...HEAD
+     1.0.0-rc.2 to 1.0.0-rc.7 are local candidates whose tags are not pushed. -->
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0-rc.7...HEAD
+[1.0.0-rc.7]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.7
 [1.0.0-rc.6]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.6
 [1.0.0-rc.5]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0-rc.4

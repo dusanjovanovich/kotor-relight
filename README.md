@@ -18,12 +18,12 @@ command puts everything back.
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Status: release candidate, not published yet.** The current build is 1.0.0-rc.6. Version 1.0.0-rc.5 was tried on one real PC
+> **Status: release candidate, not published yet.** The current build is 1.0.0-rc.7. Version 1.0.0-rc.5 was tried on one real PC
 > (2026-12-13): install, verify and a byte-exact restore worked on a copy of the game, and Relight's loader
 > ran inside the game. But **every start with Relight's changes applied crashed** on that PC (Intel Arc), with
 > widescreen and without. Its crash dumps showed two causes: Relight's own bug (the crash guards went in while
 > Steam was still unpacking the game's code) and Intel's OpenGL driver crashing inside the graphics fix. Fixes
-> for both are in 1.0.0-rc.7, waiting for the PC test ([known issues](docs/known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+> for both are in this build, waiting for the PC test ([known issues](docs/known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 > The interface scaler and the save fix have not been tried in the game yet. Until version
 > 1.0.0, Relight is for people who want to help test: run `relight doctor` first, send a report,
 > and undo everything if something looks wrong.
