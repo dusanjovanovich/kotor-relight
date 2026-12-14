@@ -70,8 +70,18 @@ public class ContractTests
         game.Files.File.WriteAllBytes(game.InGame("relight/relight.log"), File.ReadAllBytes(Path.Combine(folder, name + ".log")));
         var state = rig.Inspector.Inspect(null);
 
-        Assert.Equal(died, state.Relight.LastRun.DiedAfterApplying());
+        var run = state.Relight.LastRun;
+        Assert.Equal(died, run.DiedAfterApplying());
         Assert.Equal(died, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
+
+        // The interface step (rl_guard_decide): a start that died after "applying hud" or "applying ui" switches that
+        // step off, where the log's first line did not say so already. The tool reads the same lines the same way.
+        if (run.Lines[0].EndsWith(" ui=on", StringComparison.Ordinal))
+        {
+            var switchedOff = expected.Split(' ').Single(w => w.StartsWith("ui_off=", StringComparison.Ordinal)) == "ui_off=1";
+            Assert.Equal(switchedOff, run.DiedAfterApplying() && (run.AppliedHud() || run.Has("applying ui")));
+            Assert.Equal(switchedOff && run.AppliedHud(), run.HudOffByGuard(gameRunning: false));
+        }
     }
 
     [Fact]
@@ -79,7 +89,7 @@ public class ContractTests
     {
         var cases = Directory.EnumerateFiles(Path.Combine(RepoPaths.Root, "tests", "contract", "guard"), "*.log").ToList();
 
-        Assert.True(cases.Count >= 20);
+        Assert.True(cases.Count >= 33, $"{cases.Count} cases");   // the count when the line-reading cases came (M6): none may get lost
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 

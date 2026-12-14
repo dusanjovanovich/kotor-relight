@@ -230,8 +230,8 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return new LoaderRun(false, false, false, null, false, []);
         }
 
-        var lines = ReadLines(log);
-        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog));
+        var lines = ReadLines(log, asTheGuard: true);
+        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog), asTheGuard: false);
         const string strikes = "strikes=";
         const string wide = "wide applied ";
         var header = lines.Count > 0 ? lines[0] : string.Empty;
@@ -430,7 +430,12 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             problem);
     }
 
-    private List<string> ReadLines(string path)
+    /// <summary>
+    /// The lines of a log. The loader's own log is read line by line as the loader's crash guard reads it
+    /// (<paramref name="asTheGuard"/>, see <see cref="Lines"/>); the graphics fix's log is another program's, and its
+    /// lines are trimmed as before.
+    /// </summary>
+    private List<string> ReadLines(string path, bool asTheGuard)
     {
         if (!files.File.Exists(path))
         {
@@ -445,13 +450,13 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (stream.Length <= 2 * LogPart)
             {
-                return Lines(Read(stream, (int)stream.Length), cutStart: false, cutEnd: false);
+                return Lines(Read(stream, (int)stream.Length), cutStart: false, cutEnd: false, asTheGuard);
             }
 
             var head = Read(stream, LogPart);
             stream.Seek(-LogPart, SeekOrigin.End);
             var tail = Read(stream, LogPart);
-            return [.. Lines(head, cutStart: false, cutEnd: true), .. Lines(tail, cutStart: true, cutEnd: false)];
+            return [.. Lines(head, cutStart: false, cutEnd: true, asTheGuard), .. Lines(tail, cutStart: true, cutEnd: false, asTheGuard)];
         }
         catch (IOException)
         {
@@ -469,8 +474,17 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return System.Text.Encoding.Latin1.GetString(buffer, 0, read);
     }
 
-    /// <summary>The lines of a piece of log; a line cut in two where the piece begins or ends is left out.</summary>
-    private static List<string> Lines(string text, bool cutStart, bool cutEnd)
+    /// <summary>
+    /// The lines of a piece of log; a line cut in two where the piece begins or ends is left out. With
+    /// <paramref name="asTheGuard"/> a line is read as the loader's crash guard reads it (native/loader/guard.c,
+    /// rl_guard_feed; tests/contract/guard cases 30 to 33):
+    /// it ends at a line feed, and what follows a carriage return in it does not count. Nothing is trimmed: the guard
+    /// matches its words ("applying", "healthy", "exit", "gate reached", "applying hud", "applying ui") from the very
+    /// start of a line to its end, so " healthy" and "healthy " are not "healthy" here either. An empty line, and one
+    /// with anything but printable ASCII before its carriage return, is left out: it can match no word, and is not
+    /// shown to anyone. Without it (another program's log) a line is trimmed of spaces at both ends.
+    /// </summary>
+    private static List<string> Lines(string text, bool cutStart, bool cutEnd, bool asTheGuard)
     {
         var lines = text.Split('\n').ToList();
         if (cutStart && lines.Count > 0)
@@ -483,6 +497,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             lines.RemoveAt(lines.Count - 1);
         }
 
-        return [.. lines.Select(l => l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~'))];
+        static string BeforeCarriageReturn(string line) => line.IndexOf('\r', StringComparison.Ordinal) is >= 0 and var at ? line[..at] : line;
+        return [.. lines.Select(l => asTheGuard ? BeforeCarriageReturn(l) : l.Trim()).Where(l => l.Length > 0 && l.All(c => c is >= ' ' and <= '~'))];
     }
 }
