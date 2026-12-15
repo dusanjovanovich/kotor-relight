@@ -56,8 +56,10 @@ $claudeTrailerAddress = 'noreply@anthropic.com'
 
 # --- arguments -------------------------------------------------------------------------------------
 
-if ($Email -cnotmatch '^(\d+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$') {
-    throw "-Email must be a GitHub noreply address (<id>+<login>@users.noreply.github.com), not '$Email'."
+# The form with the account's number: GitHub links that one to the account for certain (the older form without a
+# number depends on the login, which can change).
+if ($Email -cnotmatch '^\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com$') {
+    throw "-Email must be a GitHub noreply address with the account's number (<id>+<login>@users.noreply.github.com; GitHub: Settings > Emails, or 'gh api user --jq .id'), not '$Email'."
 }
 if ($PSBoundParameters.ContainsKey('Name') -and ($Name -notmatch '\S' -or $Name -match "[<>'`r`n]")) {
     throw "-Name must be a plain name, without <, >, ' or line breaks."
