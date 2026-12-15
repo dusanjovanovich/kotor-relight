@@ -47,6 +47,9 @@ add_library(relight_bink SHARED testgame/fakebink.c testgame/fakebink.def)
 target_link_options(relight_bink PRIVATE /ENTRY:DllEntry)
 add_library(fakegl SHARED testgame/fakegl.c testgame/fakegl.def)
 target_link_options(fakegl PRIVATE /ENTRY:DllEntry)
-add_library(fakeasi SHARED testgame/fakeasi.c)
+# MSVC's /O2 turns the byte-copy loop in fakeasi.c into a call to memcpy, and /NODEFAULTLIB leaves
+# none: link the loader's own (loader/crt.c), as the loader targets do. eng/native.ps1's clang build
+# does not need it and stays as it is (adding it there would change the stand-in's bytes, so its pin).
+add_library(fakeasi SHARED testgame/fakeasi.c loader/crt.c)
 target_link_options(fakeasi PRIVATE /ENTRY:DllEntry)
 target_link_libraries(fakeasi PRIVATE kernel32)
