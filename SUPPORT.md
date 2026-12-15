@@ -37,8 +37,8 @@ version, and what you did step by step.
 Never attach game files, and never the game's exe. A Windows crash dump holds the game's memory and may
 hold your user name: never attach one to a public issue. Say that you have it, and send it only when a
 maintainer asks. The guide for your graphics card says how to make the report and, for a crash nobody can
-explain, a dump: [Intel](docs/guides/intel.md#9-report-a-bug), [AMD](docs/guides/amd.md#9-report-a-bug),
-[NVIDIA](docs/guides/nvidia.md#9-report-a-bug).
+explain, a dump: [Intel](docs/guides/intel.md#8-report-a-bug), [AMD](docs/guides/amd.md#8-report-a-bug),
+[NVIDIA](docs/guides/nvidia.md#8-report-a-bug).
 
 ## What is out of scope
 

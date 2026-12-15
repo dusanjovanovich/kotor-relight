@@ -33,12 +33,12 @@ the game's exe, and it never touches your saves (it only copies them to its own 
 install).
 
 One limit to know before you start: menus and text keep their size in pixels, so they look small at high
-resolutions. Interface scaling is not in 1.0. Section 3 says which size to choose.
+resolutions. Interface scaling is not in 1.0. Section 2 says which size to choose.
 
 > [!WARN]
 > **Untested by the project on AMD graphics.** Nobody in the project has seen Relight run with an AMD Radeon
 > card. Nothing is known against it, and every step can be undone, but your report is how it gets tested
-> (section 9), also when everything works.
+> (section 8), also when everything works.
 
 > [!NOTE]
 > **Tested by the project on one real PC:** a laptop with Intel Arc graphics (Intel driver 32.0.101.8991),
@@ -46,7 +46,7 @@ resolutions. Interface scaling is not in 1.0. Section 3 says which size to choos
 > crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned by its rule
 > with three columns (the combat queue stays at the bottom centre, target arrows reach the screen's edges);
 > saving and loading, also an old Steam Cloud save; combat; dialogue. `verify` and `doctor` were green, and
-> the five self-tests passed.
+> the project's own five self-tests (a developer tool, not part of a release) passed on that PC.
 
 > [!NOTE]
 > **Not yet tried by the project:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the
@@ -60,40 +60,32 @@ terminal, not one opened as administrator. Relight supports the Steam version on
 
 The files are on the project's Releases page:
 [https://github.com/dusanjovanovich/kotor-relight/releases](https://github.com/dusanjovanovich/kotor-relight/releases).
-Download `relight-1.0.0-win-x64.zip` (the tool: `relight.exe`, the licences and these guides in `guides/`),
-`relight-selftest-1.0.0-win-x86.zip` (the self-test) and `SHA256SUMS.txt`.
+Download `relight-1.0.0-win-x64.zip` (the tool: `relight.exe`, the licences and these guides in `guides/`) and
+`SHA256SUMS.txt`.
 
 | # | Do | What you should see |
 |---|---|---|
-| 1.1 | Put the three files in a folder that stays, for example `Documents\relight` (not Downloads: you need `relight.exe` again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run: ``Get-FileHash .\relight-1.0.0-win-x64.zip -Algorithm SHA256`` ``Get-FileHash .\relight-selftest-1.0.0-win-x86.zip -Algorithm SHA256`` | Each long number equals the line for that file in `SHA256SUMS.txt` (open it with Notepad; capital or small letters do not matter). If one differs: download again, and do not run it. |
-| 1.2 | Right-click each zip, "Properties", tick "Unblock" if it is there, OK. Then right-click each zip and choose "Extract All". | Two new folders: `relight-1.0.0-win-x64` and `relight-selftest-1.0.0-win-x86`. |
-| 1.3 | Open the folder `relight-1.0.0-win-x64`, open a terminal in it as in 1.1, and run: ``.\relight --version`` | A version that starts with `1.0.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 7 (Smart App Control). |
+| 1.1 | Put the two files in a folder that stays, for example `Documents\relight` (not Downloads: you need `relight.exe` again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run: ``Get-FileHash .\relight-1.0.0-win-x64.zip -Algorithm SHA256`` | The long number equals the line for that file in `SHA256SUMS.txt` (open it with Notepad; capital or small letters do not matter). If it differs: download again, and do not run it. |
+| 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.0.0-win-x64`. |
+| 1.3 | Open the folder `relight-1.0.0-win-x64`, open a terminal in it as in 1.1, and run: ``.\relight --version`` | A version that starts with `1.0.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
+
+<!-- ANTIVIRUS -->
 
 > [!NOTE]
 > Every command in this guide is typed in that terminal, in the folder with `relight.exe`, in the form
 > `.\relight ...`. `.\relight --help` lists the commands, and `.\relight install --help` lists the options of
 > one command.
 
-## 2. The self-test {#selftest nav="2 Self-test"}
-
-The self-test runs Relight's loader in a small stand-in game. It takes about half a minute. It does not need
-the real game and does not touch it; nothing outside its folder is read or written.
-
-| # | Do | What you should see |
-|---|---|---|
-| 2.1 | Open the folder `relight-selftest-1.0.0-win-x86` and double-click `run-all.cmd`. ("More info", "Run anyway" if Windows asks.) | A window with five lines, each ending in **PASS**: crash guards and graphics fix; widescreen and the start gate; HUD pinned to the screen's edges; save fix; Intel driver workaround. Press a key to close it. |
-| 2.2 | If a line says FAIL, Windows shows an error, or an antivirus removes a file: **stop here**. The game has not been touched. | Keep the five `result-*.txt` files from that folder, note what Windows or the antivirus said and which product it was, and report it (section 9). |
-
-## 3. Install {#install nav="3 Install"}
+## 2. Install {#install nav="2 Install"}
 
 Close the game and its launcher window first. Use a normal terminal: Relight refuses to change the game from a
 terminal opened as administrator.
 
 | # | Do | What you should see |
 |---|---|---|
-| 3.1 | Look first. This changes nothing: ``.\relight doctor`` | A list of health checks, then **Everything looks good.** **Graphics card** names your Radeon and says "nothing known against the graphics fix". A line marked `[warn]` is advice: read it. A line marked `[FAIL]` means Relight would refuse to change the game; the line says what to do. If the game is not found: start it once from Steam, close it, try again, or name the folder: `.\relight doctor --game-dir "D:\Games\swkotor"`. |
-| 3.2 | Install with a size from the table below, for example: ``.\relight install --resolution 1920x1080`` Read the plan it shows, then answer `y`. | The plan says: graphics fix on, crash fixes on, widescreen at your size, HUD pinned to the screen edges. It ends with **Relight is installed.** Nothing is changed before you answer. |
-| 3.3 | Run: ``.\relight status`` | The game and its folder; under RELIGHT: "Installed.", "Widescreen" with your size, and "HUD" with "pinned to the screen edges". |
+| 2.1 | Look first. This changes nothing: ``.\relight doctor`` | A list of health checks, then **Everything looks good.** **Graphics card** names your Radeon and says "nothing known against the graphics fix". A line marked `[warn]` is advice: read it. A line marked `[FAIL]` means Relight would refuse to change the game; the line says what to do. If the game is not found: start it once from Steam, close it, try again, or name the folder: `.\relight doctor --game-dir "D:\Games\swkotor"`. |
+| 2.2 | Install with a size from the table below, for example: ``.\relight install --resolution 1920x1080`` Read the plan it shows, then answer `y`. | The plan says: graphics fix on, crash fixes on, widescreen at your size, HUD pinned to the screen edges. It ends with **Relight is installed.** Nothing is changed before you answer. |
+| 2.3 | Run: ``.\relight status`` | The game and its folder; under RELIGHT: "Installed.", "Widescreen" with your size, and "HUD" with "pinned to the screen edges". |
 
 ### Which size
 
@@ -113,22 +105,22 @@ The sizes 1600x900, 1680x1050 and 2560x1600 are accepted but have not been tried
 size by running `install` again with another `--resolution`. While widescreen is on, do not change the size in
 the game's own options: its list does not show these sizes.
 
-## 4. Play and verify {#play nav="4 Play and verify"}
+## 3. Play and verify {#play nav="3 Play and verify"}
 
 | # | Do | What you should see |
 |---|---|---|
-| 4.1 | Start the game from Steam as always. Or run ``.\relight run`` which starts the game, waits until you close it, and then shows what `verify` shows. | The picture fills the screen at your size. The intro movies and the main menu stay small and centred: that is expected. |
-| 4.2 | Load a save or start a new game. Look at the HUD and the lighting. | Minimap top-left, menu buttons top-right, portraits bottom-left, action bar bottom-right. No black or flickering surfaces, no missing characters, no wrong colours. |
-| 4.3 | If you can: start a fight, go through a door into another area, save, and load that save. | The combat queue at the bottom centre. Everything works as usual and the HUD stays in place. |
-| 4.4 | Quit from the game's menu after five to ten minutes. Then run: ``.\relight verify`` | **The install is whole.** The line "Last game start" says: "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 1920x1080 in place; HUD pinned to 1920x1080 (9 element(s) moved)", with your size and your numbers, and then what the fix itself reports. The "Intel driver workaround" is in on every card: a driver that follows the OpenGL specification never reads the byte it adds. These words come from the project's Intel PC; on AMD nobody has seen this line yet, so please report what yours says. |
-| 4.5 | Run: ``.\relight doctor`` | **Everything looks good.** This is the state to come back to after any change. |
+| 3.1 | Start the game from Steam as always. Or run ``.\relight run`` which starts the game, waits until you close it, and then shows what `verify` shows. | The picture fills the screen at your size. The intro movies and the main menu stay small and centred: that is expected. |
+| 3.2 | Load a save or start a new game. Look at the HUD and the lighting. | Minimap top-left, menu buttons top-right, portraits bottom-left, action bar bottom-right. No black or flickering surfaces, no missing characters, no wrong colours. |
+| 3.3 | If you can: start a fight, go through a door into another area, save, and load that save. | The combat queue at the bottom centre. Everything works as usual and the HUD stays in place. |
+| 3.4 | Quit from the game's menu after five to ten minutes. Then run: ``.\relight verify`` | **The install is whole.** The line "Last game start" says: "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 1920x1080 in place; HUD pinned to 1920x1080 (9 element(s) moved)", with your size and your numbers, and then what the fix itself reports. The "Intel driver workaround" is in on every card: a driver that follows the OpenGL specification never reads the byte it adds. These words come from the project's Intel PC; on AMD nobody has seen this line yet, so please report what yours says. |
+| 3.5 | Run: ``.\relight doctor`` | **Everything looks good.** This is the state to come back to after any change. |
 
 > [!NOTE]
 > "HUD pinned" appears only after a HUD has loaded, so only after you were in the game itself, not just in the
 > main menu. A line marked `[warn]` in `verify` is something to look at; the text under it says what it means
 > and which command to try.
 
-## 5. Change a setting {#change nav="5 Change a setting"}
+## 4. Change a setting {#change nav="4 Change a setting"}
 
 Every setting is changed by running `install` again with the option. What you do not name stays as it is. Each
 time Relight shows the plan and asks first; `--dry-run` shows the plan and stops.
@@ -143,7 +135,7 @@ time Relight shows the plan and asks first; `--dry-run` shows the plan and stops
 | `.\relight install --save-fix observe` | **Experimental.** Only watches what the game does with a buffer when it saves, and counts. It changes nothing in the game. The next step, `--save-fix on`, frees that buffer and **can damage saves if it is wrong for this game**. It has never been used in the real game. Leave the save fix off unless you want to help test it, and read the user guide first. |
 | `.\relight install` | Repair: puts Relight's files back as they should be, and resets Relight's crash guard. Use it after Steam's "Verify integrity of game files" or after a game update. |
 
-## 6. Your card: AMD Radeon {#card nav="6 Your card"}
+## 5. Your card: AMD Radeon {#card nav="5 Your card"}
 
 > [!WARN]
 > **Untested by the project.** Everything in this section comes from how Relight is built and from other
@@ -165,7 +157,7 @@ Relight's list of known issues says this about AMD cards:
 > try it with the fix first; the switch is the game's own and Relight leaves it as you set it.
 
 So: play with the fix first. Only if the game crashes or the picture is broken, set `Frame Buffer=0`. Section
-7 has the order of the steps.
+6 has the order of the steps.
 
 **How to set it.** `.\relight status` shows the game's folder. Open `swkotor.ini` in that folder with Notepad,
 find the section `[Graphics Options]`, and change the line `Frame Buffer=1` to `Frame Buffer=0` (add the line
@@ -189,7 +181,7 @@ Buffer Effects" is the same switch. `.\relight status` shows the value under SET
 `.\relight doctor` names every card the PC has. Follow the guide of the card the game runs on. To make Windows
 use the Radeon: Settings, System, Display, Graphics, add `swkotor.exe`, choose "High performance".
 
-## 7. If something goes wrong {#trouble nav="7 If it goes wrong"}
+## 6. If something goes wrong {#trouble nav="6 If it goes wrong"}
 
 > [!STOP]
 > **First, always:** run `.\relight report` right after the problem and **before you start the game again**.
@@ -200,11 +192,11 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 
 | # | Do | What it tells you |
 |---|---|---|
-| 7.1 | **Start the game again.** If it closed during its first seconds, Relight has noticed: this start runs without Relight's changes, and the start after it tries again. | A later start that works: a one-off. Two failed starts in a row: Relight switches itself off until you run `.\relight install`; go on with the next step. |
-| 7.2 | **The picture is wrong (black, flickering, garbled), or the game closes when the 3D picture appears:** set `Frame Buffer=0` in `swkotor.ini` under `[Graphics Options]` (section 6 says how). Then ``.\relight install`` to reset the crash guard, and start the game. | If this helps, the game's frame buffer effects do not agree with your Radeon driver. That is the known AMD problem. |
-| 7.3 | **Still wrong:** ``.\relight install --graphics-fix off`` Start the game. | If this helps, the bundled graphics fix is involved on your card. The crash guards, widescreen and the HUD pinning still work. |
-| 7.4 | **The HUD is in the wrong place, or the game closes when a save loads:** ``.\relight install --hud original`` | The game's own HUD layout (top-left corner) is back. Everything else stays. |
-| 7.5 | **Nothing helps:** ``.\relight uninstall`` | The game is as it was before Relight (section 10). |
+| 6.1 | **Start the game again.** If it closed during its first seconds, Relight has noticed: this start runs without Relight's changes, and the start after it tries again. | A later start that works: a one-off. Two failed starts in a row: Relight switches itself off until you run `.\relight install`; go on with the next step. |
+| 6.2 | **The picture is wrong (black, flickering, garbled), or the game closes when the 3D picture appears:** set `Frame Buffer=0` in `swkotor.ini` under `[Graphics Options]` (section 5 says how). Then ``.\relight install`` to reset the crash guard, and start the game. | If this helps, the game's frame buffer effects do not agree with your Radeon driver. That is the known AMD problem. |
+| 6.3 | **Still wrong:** ``.\relight install --graphics-fix off`` Start the game. | If this helps, the bundled graphics fix is involved on your card. The crash guards, widescreen and the HUD pinning still work. |
+| 6.4 | **The HUD is in the wrong place, or the game closes when a save loads:** ``.\relight install --hud original`` | The game's own HUD layout (top-left corner) is back. Everything else stays. |
+| 6.5 | **Nothing helps:** ``.\relight uninstall`` | The game is as it was before Relight (section 9). |
 
 > [!NOTE]
 > After each step that did not help: `.\relight report` again, before the next start, and rename that zip too
@@ -216,11 +208,11 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 |---|---|
 | The game closes during its first seconds | Start it again. After one failed start Relight applies nothing for one start, then tries again. After two in a row `verify` says "two starts in a row did not finish; switched off until 'relight install' is run". Run `.\relight install` to try again. |
 | The game closes when a save loads, or the HUD looks broken | Start again. If the game ended within five seconds of the HUD appearing, the HUD pinning is now off by itself; `status` and `verify` say so, and `.\relight install` switches it back on. Otherwise `.\relight install --hud original`. Report it with a photo of the whole screen. |
-| Wrong lighting, a black or garbled picture | Set `Frame Buffer=0` first (section 6), then `.\relight install --graphics-fix off`. |
+| Wrong lighting, a black or garbled picture | Set `Frame Buffer=0` first (section 5), then `.\relight install --graphics-fix off`. |
 | `verify` says "the game's own video library is back" | Steam's file check or a game update put the game's file back, so Relight does not load. `.\relight install` repairs it. |
 | `verify` says "wide not applied: too late, the game had already started" | Relight could not act before the game read its settings at that start. Start again. If it repeats, report it. |
 | `verify` says "HUD not pinned:" and a reason | Relight left the HUD alone and says why. If you changed the size in the game's options, set it again with `.\relight install --resolution`. Otherwise report it. |
-| Menus and text are tiny | Expected at high resolutions. On a 4K screen use `.\relight install --resolution 1920x1080` (section 3). |
+| Menus and text are tiny | Expected at high resolutions. On a 4K screen use `.\relight install --resolution 1920x1080` (section 2). |
 | "Windows protected your PC" | SmartScreen, because Relight is not code-signed. Check the download (section 1), then "More info" and "Run anyway". |
 | Windows blocks `relight.exe` or the game's `binkw32.dll`, and there is no "Run anyway" | Smart App Control is on. It may block the loader outright, and Relight offers no way around it. `.\relight uninstall` puts the game back. |
 | An antivirus removes or quarantines `binkw32.dll` | Note the product and the name it gave the detection. Restore the file from the quarantine, then run `.\relight install`. Report it to the project, and as a false positive to the vendor. Relight never asks you to switch protection off or to add an exclusion. |
@@ -228,7 +220,7 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 | `doctor` shows `[FAIL]` for the game exe or for other mods | Relight refuses to change a game it cannot identify, or one with a mod that changes the same parts. The line says what to do first. |
 | The game does not start at all | `.\relight uninstall`. If even that is not possible: Steam, the game, Properties, Installed Files, "Verify integrity of game files"; then delete `relight_bink.dll` and the `relight` folder from the game folder. |
 
-## 8. Reading the log {#log nav="8 The log"}
+## 7. Reading the log {#log nav="7 The log"}
 
 The loader writes one log for each start of the game: `relight\relight.log` in the game folder
 (`.\relight status` shows the folder). The next start replaces it. `verify` reads it for you; this table is
@@ -259,17 +251,17 @@ for reading it yourself. Loader version 9 is the one in Relight 1.0.0.
 You will also see `ui off` (interface scaling, which is not in 1.0), `savefix off` and `done` (the end of the
 start-up part). The graphics fix writes its own log, `logs\K1DriverCompat.log` in the game folder.
 
-## 9. Report a bug {#report nav="9 Report a bug"}
+## 8. Report a bug {#report nav="8 Report a bug"}
 
 Relight is a free tool made in spare time. A clear report usually gets an answer, and on AMD graphics it is
 also how Relight gets tested.
 
 | # | Do | What to include |
 |---|---|---|
-| 9.1 | Right after the problem, before the next start of the game: ``.\relight report`` | One zip, `relight-report-...zip`, on your Desktop (or in the current folder if there is no Desktop); it prints where. The zip holds the logs and a description of the game's files and the PC's graphics. Your Windows user name and the PC's name are replaced in it. The tool sends nothing anywhere. |
-| 9.2 | Open the zip and look inside before you attach it: you decide what leaves your PC. | Logs, settings and what `status`, `doctor` and `verify` print, as text. Never add game files or the game's exe. |
-| 9.3 | Open an issue, "Something does not work": [https://github.com/dusanjovanovich/kotor-relight/issues/new/choose](https://github.com/dusanjovanovich/kotor-relight/issues/new/choose). Drag the zip into it. | Say: what `.\relight --version` prints; your graphics card and its driver version; your Windows version (Win+R, `winver`); the size you used and Windows' display scaling; what you did, step by step; what you expected and what you saw. Add a photo or screenshot of the whole screen if the problem is visual, and say which step of section 7 helped. |
-| 9.4 | **Everything works?** Say so in Discussions: [https://github.com/dusanjovanovich/kotor-relight/discussions](https://github.com/dusanjovanovich/kotor-relight/discussions), with your graphics card and driver version. | That is a test result too. |
+| 8.1 | Right after the problem, before the next start of the game: ``.\relight report`` | One zip, `relight-report-...zip`, on your Desktop (or in the current folder if there is no Desktop); it prints where. The zip holds the logs and a description of the game's files and the PC's graphics. Your Windows user name and the PC's name are replaced in it. The tool sends nothing anywhere. |
+| 8.2 | Open the zip and look inside before you attach it: you decide what leaves your PC. | Logs, settings and what `status`, `doctor` and `verify` print, as text. Never add game files or the game's exe. |
+| 8.3 | Open an issue, "Something does not work": [https://github.com/dusanjovanovich/kotor-relight/issues/new/choose](https://github.com/dusanjovanovich/kotor-relight/issues/new/choose). Drag the zip into it. | Say: what `.\relight --version` prints; your graphics card and its driver version; your Windows version (Win+R, `winver`); the size you used and Windows' display scaling; what you did, step by step; what you expected and what you saw. Add a photo or screenshot of the whole screen if the problem is visual, and say which step of section 6 helped. |
+| 8.4 | **Everything works?** Say so in Discussions: [https://github.com/dusanjovanovich/kotor-relight/discussions](https://github.com/dusanjovanovich/kotor-relight/discussions), with your graphics card and driver version. | That is a test result too. |
 
 > [!NOTE]
 > The driver version is in Device Manager: Display adapters, your card, Properties, Driver. Something that
@@ -315,7 +307,7 @@ Remove-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\Loca
 
 Delete the dumps you no longer need; they are not removed by `relight uninstall`.
 
-## 10. Undo {#undo nav="10 Undo"}
+## 9. Undo {#undo nav="9 Undo"}
 
 | Command | What it does |
 |---|---|

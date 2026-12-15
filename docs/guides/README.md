@@ -1,8 +1,8 @@
 # Guides for your graphics card
 
 Three guides for Relight 1.0.0, one for each family of graphics cards. Each goes from the download to a
-checked install in the same ten sections: get the files, the self-test, install, play and verify, change a
-setting, your card, if something goes wrong, reading the log, report a bug, undo. Only section 6, "Your
+checked install in the same nine sections: get the files, install, play and verify, change a setting, your
+card, if something goes wrong, reading the log, report a bug, undo. Only section 5, "Your
 card", and a few lines of the troubleshooting differ.
 
 | Your graphics card | Guide | As a page |
@@ -30,14 +30,14 @@ installed.
 Many laptops have two: an integrated chip (Intel or AMD) and a second one (NVIDIA or AMD). **Follow the
 guide of the card the game runs on.** Windows may run this old game on the integrated chip. To choose:
 Settings, System, Display, Graphics, add `swkotor.exe`, and pick "High performance" for the second chip.
-Everything except section 6 is the same in the three guides, so you lose nothing if you started with the
+Everything except section 5 is the same in the three guides, so you lose nothing if you started with the
 other one.
 
 ## What has been tested, and where
 
 | | Tested by the project |
 |---|---|
-| Intel Arc | **Yes, on one real PC**: a laptop, Intel driver 32.0.101.8991, Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. No crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned; saving and loading (also an old Steam Cloud save); combat; dialogue; `verify` and `doctor` green; the five self-tests pass |
+| Intel Arc | **Yes, on one real PC**: a laptop, Intel driver 32.0.101.8991, Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. No crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned; saving and loading (also an old Steam Cloud save); combat; dialogue; `verify` and `doctor` green; the project's own five self-tests (a developer tool, not part of a release) pass |
 | Older Intel graphics (not Arc) | Not yet |
 | AMD Radeon | Not yet |
 | NVIDIA GeForce | Not yet |
@@ -48,7 +48,7 @@ other one.
 | Other mods next to Relight | Not yet |
 
 So the AMD and NVIDIA guides say plainly that they are untested by the project. Your report is how they get
-tested, also when everything works: section 9 of each guide says what to send and where. The full list of
+tested, also when everything works: section 8 of each guide says what to send and where. The full list of
 limits is in [known issues](../known-issues.md#known-limits-of-100).
 
 ## For maintainers
