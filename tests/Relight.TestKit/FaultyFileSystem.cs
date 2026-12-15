@@ -78,7 +78,7 @@ public sealed class Faults
     /// does), and every change made to anything under it is recorded in <see cref="ThroughLinks"/> (the in-memory
     /// disk cannot model links itself).
     /// </summary>
-    public HashSet<string> Links { get; } = new(StringComparer.Ordinal);
+    public LinkSet Links { get; } = new();
 
     /// <summary>Bytes read through streams opened for reading only (a report must not read a huge log whole).</summary>
     public long BytesRead { get; internal set; }
@@ -86,8 +86,39 @@ public sealed class Faults
     /// <summary>Every change made to a path inside one of <see cref="Links"/>: a change to the link's target.</summary>
     public List<string> ThroughLinks { get; } = [];
 
-    /// <summary>True for a path strictly inside one of <see cref="Links"/>.</summary>
-    internal bool InsideLink(string path) => Links.Any(link => path.Length > link.Length && path.StartsWith(link, StringComparison.Ordinal) && path[link.Length] is '/' or '\\');
+    /// <summary>
+    /// The path rules of the disk being wrapped (set by <see cref="FaultyFileSystem"/>): a path is matched to
+    /// <see cref="Links"/> in that disk's full form, which is the form the disk itself hands back.
+    /// </summary>
+    internal IPath? Disk { get; set; }
+
+    /// <summary>
+    /// The path as <see cref="Links"/> holds paths: the disk's full path, one kind of separator, no separator at the
+    /// end. Null for a path that names no place on a disk (not rooted, such as a registry value's name).
+    /// </summary>
+    internal string? Full(string path)
+    {
+        var disk = Disk ?? LinkSet.Host;
+        if (string.IsNullOrEmpty(path) || !disk.IsPathRooted(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var full = disk.GetFullPath(path).Replace(disk.AltDirectorySeparatorChar, disk.DirectorySeparatorChar);
+            return disk.TrimEndingDirectorySeparator(full);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>True for a path strictly inside one of <see cref="Links"/>, however it is spelled.</summary>
+    internal bool InsideLink(string path) =>
+        Full(path) is { } full
+        && Links.Any(link => full.Length > link.Length && full.StartsWith(link, LinkSet.Comparison) && full[link.Length] == (Disk ?? LinkSet.Host).DirectorySeparatorChar);
 
     /// <summary>Called before each operation with its number and description (the end-to-end host kills itself here).</summary>
     public Action<int, string>? Watcher { get; set; }
@@ -133,6 +164,54 @@ public sealed class Faults
 }
 
 /// <summary>
+/// The folders (or files) that <see cref="Faults.Links"/> marks as links, each by its full path: what
+/// Path.GetFullPath gives for it, with no separator at the end. A path in any other form is refused when it is added,
+/// so a badly written test fails at once rather than by a link check that quietly finds nothing. Paths are compared
+/// as the disk compares names: without regard to case on Windows (NTFS, and the in-memory disk there, treat "Logs" and
+/// "logs" as one folder), exactly elsewhere (the in-memory disk on macOS and Linux tells them apart, as Linux does).
+/// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1710:Identifiers should have correct suffix", Justification = "A set of links, named as the tests read it.")]
+public sealed class LinkSet : IEnumerable<string>
+{
+    /// <summary>How link paths are compared on this machine.</summary>
+    public static readonly StringComparison Comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>This machine's path rules, for a path checked before any disk is wrapped.</summary>
+    internal static readonly IPath Host = new FileSystem().Path;
+
+    private readonly HashSet<string> links = new(StringComparer.FromComparison(Comparison));
+
+    public int Count => links.Count;
+
+    /// <summary>Marks the folder (or file) at a full path as a link.</summary>
+    /// <exception cref="ArgumentException">The path is not in its full form.</exception>
+    public void Add(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var full = Host.IsPathFullyQualified(path) ? Host.TrimEndingDirectorySeparator(Host.GetFullPath(path)) : null;
+        if (full is null || !string.Equals(full, path, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"A link is registered by its full path, as Path.GetFullPath gives it, with no separator at the end; '{path}' is not one"
+                + (full is null ? " (it is not fully qualified on this machine: build it from the disk's own root with Path.Combine)." : $" (it would be '{full}')."),
+                nameof(path));
+        }
+
+        links.Add(path);
+    }
+
+    /// <summary>True when the full path given is one of the links.</summary>
+    public bool Contains(string full) => links.Contains(full);
+
+    /// <summary>The link is gone (deleted as a link).</summary>
+    internal void Forget(string full) => links.Remove(full);
+
+    public IEnumerator<string> GetEnumerator() => links.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>
 /// A file system that counts every change made through it and can fail any one of them: a
 /// <see cref="SimulatedCrash"/> or a persistent IOException at the Nth file create, write, move,
 /// copy, delete or attribute change, folder create, delete or move. Reads pass straight through.
@@ -147,6 +226,7 @@ public sealed class FaultyFileSystem : IFileSystem
     {
         this.inner = inner;
         Faults = faults;
+        faults.Disk = inner.Path;
         File = new FaultyFile(inner.File, this);
         Directory = new FaultyDirectory(inner.Directory, this);
         FileStream = new FaultyFileStreamFactory(inner.FileStream, this);
@@ -215,7 +295,7 @@ public sealed class FaultyFileSystem : IFileSystem
     internal void CreatingFolder(string path) => Faults.Step("create folder", path);
 
     /// <summary>A folder in <see cref="Faults.Links"/> carries the reparse-point flag, as a junction does on Windows.</summary>
-    internal FileAttributes Attributes(string path, FileAttributes attributes) => Faults.Links.Contains(path.TrimEnd('/', '\\')) ? attributes | FileAttributes.ReparsePoint : attributes;
+    internal FileAttributes Attributes(string path, FileAttributes attributes) => Faults.Full(path) is { } full && Faults.Links.Contains(full) ? attributes | FileAttributes.ReparsePoint : attributes;
 
     /// <summary>
     /// A non-recursive delete of a link removes the link, not its target: the in-memory disk holds the target's view
@@ -223,8 +303,8 @@ public sealed class FaultyFileSystem : IFileSystem
     /// </summary>
     internal bool DeletedLink(string path, bool recursive)
     {
-        var link = path.TrimEnd('/', '\\');
-        if (recursive || !Faults.Links.Contains(link))
+        var link = Faults.Full(path);
+        if (recursive || link is null || !Faults.Links.Contains(link))
         {
             return false;
         }
@@ -236,7 +316,7 @@ public sealed class FaultyFileSystem : IFileSystem
         }
 
         inner.Directory.Delete(link, recursive: true);
-        Faults.Links.Remove(link);
+        Faults.Links.Forget(link);
         return true;
     }
 

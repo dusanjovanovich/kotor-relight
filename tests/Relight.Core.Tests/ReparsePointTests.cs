@@ -13,16 +13,25 @@ namespace Relight.Core.Tests;
 /// </summary>
 public class ReparsePointTests
 {
-    private const string Folder = "/pc/data/games/0123456789ABCDEF/backups/incomplete-saves-20261213-120000";
+    /// <summary>The machine's root, as <see cref="FakeGame"/> roots it: a path the disk takes as full on Windows too.</summary>
+    private static readonly string Root = OperatingSystem.IsWindows() ? @"C:\pc" : "/pc";
+
+    private readonly MockFileSystem disk = new();
+
+    private string Data => In("data");
+
+    private string Folder => In("data", "games", "0123456789ABCDEF", "backups", "incomplete-saves-20261213-120000");
+
+    /// <summary>A path under the root, joined as the product joins it: with the disk's own Path.Combine.</summary>
+    private string In(params string[] parts) => disk.Path.Combine([Root, .. parts]);
 
     [Fact]
     public void Deleting_a_folder_removes_a_link_inside_it_and_touches_nothing_it_points_to()
     {
-        var disk = new MockFileSystem();
-        disk.AddFile(Folder + "/000001 - Game1/SAVEGAME.sav", new MockFileData("copied save") { Attributes = FileAttributes.ReadOnly });
-        var link = Folder + "/000002 - Game2";
-        disk.AddFile(link + "/SAVEGAME.sav", new MockFileData("the player's real save, through a junction") { Attributes = FileAttributes.ReadOnly });
-        disk.AddDirectory(link + "/empty");
+        disk.AddFile(disk.Path.Combine(Folder, "000001 - Game1", "SAVEGAME.sav"), new MockFileData("copied save") { Attributes = FileAttributes.ReadOnly });
+        var link = disk.Path.Combine(Folder, "000002 - Game2");
+        disk.AddFile(disk.Path.Combine(link, "SAVEGAME.sav"), new MockFileData("the player's real save, through a junction") { Attributes = FileAttributes.ReadOnly });
+        disk.AddDirectory(disk.Path.Combine(link, "empty"));
         var faults = new Faults();
         faults.Links.Add(link);
 
@@ -36,8 +45,7 @@ public class ReparsePointTests
     [Fact]
     public void Deleting_a_folder_that_is_itself_a_link_removes_only_the_link()
     {
-        var disk = new MockFileSystem();
-        disk.AddFile(Folder + "/SAVEGAME.sav", new MockFileData("through the link") { Attributes = FileAttributes.ReadOnly });
+        disk.AddFile(disk.Path.Combine(Folder, "SAVEGAME.sav"), new MockFileData("through the link") { Attributes = FileAttributes.ReadOnly });
         var faults = new Faults();
         faults.Links.Add(Folder);
 
@@ -50,16 +58,15 @@ public class ReparsePointTests
     [Fact]
     public void Tidying_the_data_folder_never_removes_empty_folders_inside_a_link()
     {
-        var disk = new MockFileSystem();
-        var link = "/pc/data/games/0123456789ABCDEF";
-        disk.AddDirectory(link + "/someone-elses/empty");
+        var link = In("data", "games", "0123456789ABCDEF");
+        disk.AddDirectory(disk.Path.Combine(link, "someone-elses", "empty"));
         var faults = new Faults();
         faults.Links.Add(link);
 
-        ChangeEngine.TidyDataFolder(new FaultyFileSystem(disk, faults), "/pc/data", removeDataFolder: false);
+        ChangeEngine.TidyDataFolder(new FaultyFileSystem(disk, faults), Data, removeDataFolder: false);
 
         Assert.Empty(faults.ThroughLinks);
-        Assert.True(disk.Directory.Exists(link + "/someone-elses/empty"));
+        Assert.True(disk.Directory.Exists(disk.Path.Combine(link, "someone-elses", "empty")));
     }
 
     [Theory]
@@ -139,16 +146,15 @@ public class ReparsePointTests
     [Fact]
     public void Tidying_the_data_folder_never_removes_empty_folders_inside_a_linked_games_folder()
     {
-        var disk = new MockFileSystem();
-        var games = "/pc/data/games";
-        disk.AddDirectory(games + "/someone-elses/empty");
+        var games = In("data", "games");
+        disk.AddDirectory(disk.Path.Combine(games, "someone-elses", "empty"));
         var faults = new Faults();
         faults.Links.Add(games);
 
-        ChangeEngine.TidyDataFolder(new FaultyFileSystem(disk, faults), "/pc/data", removeDataFolder: false);
+        ChangeEngine.TidyDataFolder(new FaultyFileSystem(disk, faults), Data, removeDataFolder: false);
 
         Assert.Empty(faults.ThroughLinks);
-        Assert.True(disk.Directory.Exists(games + "/someone-elses/empty"));
+        Assert.True(disk.Directory.Exists(disk.Path.Combine(games, "someone-elses", "empty")));
     }
 
     [Theory]
@@ -191,13 +197,12 @@ public class ReparsePointTests
     [Fact]
     public void Tidying_the_data_folder_removes_a_linked_logs_folder_as_a_link_only()
     {
-        var disk = new MockFileSystem();
-        var logs = "/pc/data/logs";
-        disk.AddFile(logs + "/relight-20261213.log", new MockFileData("a log of the target folder's own"));
+        var logs = In("data", "logs");
+        disk.AddFile(disk.Path.Combine(logs, "relight-20261213.log"), new MockFileData("a log of the target folder's own"));
         var faults = new Faults();
         faults.Links.Add(logs);
 
-        ChangeEngine.TidyDataFolder(new FaultyFileSystem(disk, faults), "/pc/data", removeDataFolder: false);
+        ChangeEngine.TidyDataFolder(new FaultyFileSystem(disk, faults), Data, removeDataFolder: false);
 
         Assert.Empty(faults.ThroughLinks);
         Assert.Contains(faults.Seen, s => s.Contains("delete link " + logs, StringComparison.Ordinal));
@@ -208,29 +213,27 @@ public class ReparsePointTests
     {
         // Final M5e safety L4: a read-only command creates nothing, not even the folder RELIGHT_HOME names; the first
         // command that changes something creates and marks it. In the usual folder the log goes on as before.
-        var disk = new MockFileSystem();
-        var named = new FakeEnvironment("/pc/named");
-        named.Variables["RELIGHT_HOME"] = "/pc/named";
+        var named = new FakeEnvironment(In("named"));
+        named.Variables["RELIGHT_HOME"] = In("named");
         new Relight.Infrastructure.FileLog(disk, named, TimeProvider.System).LogInformation("a line");
-        Assert.False(disk.Directory.Exists("/pc/named"));
+        Assert.False(disk.Directory.Exists(In("named")));
 
-        new Relight.Infrastructure.FileLog(disk, new FakeEnvironment("/pc/usual"), TimeProvider.System).LogInformation("a line");
-        Assert.Single(disk.Directory.GetFiles("/pc/usual/logs"));
+        new Relight.Infrastructure.FileLog(disk, new FakeEnvironment(In("usual")), TimeProvider.System).LogInformation("a line");
+        Assert.Single(disk.Directory.GetFiles(In("usual", "logs")));
     }
 
     [Fact]
     public void The_log_writes_and_deletes_nothing_through_a_linked_logs_folder()
     {
-        var disk = new MockFileSystem();
-        var logs = "/pc/data/logs";
-        disk.AddFile(logs + "/relight-20200101.log", new MockFileData("an old log in the target folder") { LastWriteTime = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero) });
+        var logs = In("data", "logs");
+        disk.AddFile(disk.Path.Combine(logs, "relight-20200101.log"), new MockFileData("an old log in the target folder") { LastWriteTime = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero) });
         var faults = new Faults();
         faults.Links.Add(logs);
-        var log = new Relight.Infrastructure.FileLog(new FaultyFileSystem(disk, faults), new FakeEnvironment("/pc/data"), TimeProvider.System);
+        var log = new Relight.Infrastructure.FileLog(new FaultyFileSystem(disk, faults), new FakeEnvironment(Data), TimeProvider.System);
 
         log.LogInformation("a line");
 
         Assert.Empty(faults.ThroughLinks);
-        Assert.True(disk.File.Exists(logs + "/relight-20200101.log"));
+        Assert.True(disk.File.Exists(disk.Path.Combine(logs, "relight-20200101.log")));
     }
 }

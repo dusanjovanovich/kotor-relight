@@ -118,4 +118,48 @@ public class FaultyFileSystemTests
             Directory.Delete(temp, recursive: true);
         }
     }
+
+    [Fact]
+    public void A_link_is_found_whatever_spelling_names_the_same_folder()
+    {
+        // The product names a folder as Path.Combine and the disk hand it over; a link must be found by the folder it
+        // is, not by the string it was registered with (on Windows "/pc/data\logs" and "C:\pc\data\logs" are one).
+        var root = OperatingSystem.IsWindows() ? @"C:\pc" : "/pc";
+        var link = disk.Path.Combine(root, "data", "logs");
+        disk.AddDirectory(link);
+        faults.Links.Add(link);
+        var dotted = disk.Path.Combine(root, "data", ".", "logs");
+        var trailing = link + disk.Path.DirectorySeparatorChar;
+
+        Assert.True(files.File.GetAttributes(dotted).HasFlag(FileAttributes.ReparsePoint));
+        Assert.True(files.File.GetAttributes(trailing).HasFlag(FileAttributes.ReparsePoint));
+        files.File.WriteAllText(disk.Path.Combine(dotted, "relight.log"), "x");
+        Assert.Single(faults.ThroughLinks);
+        files.Directory.Delete(dotted);
+        Assert.False(disk.Directory.Exists(link));
+        Assert.Empty(faults.Links);
+    }
+
+    [Theory]
+    [InlineData("relative")]
+    [InlineData("dotted")]
+    [InlineData("trailing")]
+    [InlineData("doubled")]
+    public void A_link_registered_by_a_path_that_is_not_full_is_refused(string spelling)
+    {
+        // A badly written test must fail here, loudly, not by a link check that quietly finds nothing.
+        var root = OperatingSystem.IsWindows() ? @"C:\pc" : "/pc";
+        var path = spelling switch
+        {
+            "relative" => Path.Combine("pc", "data", "logs"),
+            "dotted" => Path.Combine(root, "data", ".", "logs"),
+            "trailing" => Path.Combine(root, "data", "logs") + Path.DirectorySeparatorChar,
+            _ => root + Path.DirectorySeparatorChar + Path.DirectorySeparatorChar + "data",
+        };
+
+        var refused = Assert.Throws<ArgumentException>(() => faults.Links.Add(path));
+
+        Assert.Contains(path, refused.Message, StringComparison.Ordinal);
+        Assert.Empty(faults.Links);
+    }
 }
