@@ -66,7 +66,7 @@ foreach ($chapter in Get-ChildItem docs/how-it-works -Filter '[0-9]*.md' -ErrorA
 # The guides in docs/guides (a page and a Markdown file each) are built files: one not built again after its
 # source changed, or changed by hand, is a problem.
 $guides = @(pwsh -NoProfile -File "$PSScriptRoot/guides.ps1" -Check)
-if ($LASTEXITCODE -ne 0) { $problems += $guides }
+if ($LASTEXITCODE -ne 0) { $problems += $guides; $problems += 'docs/guides: eng/guides.ps1 -Check failed (a guide is stale, or its source could not be converted)' }
 if ($problems) { $problems | ForEach-Object { Write-Output $_ }; throw "$($problems.Count) documentation problem(s)." }
 Write-Output "$($files.Count) markdown files checked."
 exit 0

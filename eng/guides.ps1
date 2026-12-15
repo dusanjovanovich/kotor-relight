@@ -66,6 +66,10 @@ function ConvertTo-GuideInline([string]$Text) {
             [void]$html.Append('<code>').Append((ConvertTo-GuideText $piece.Trim('`'))).Append('</code>')
         } else {
             $piece = ConvertTo-GuideText $piece
+            # A link's target goes into an attribute: only https, an anchor or a relative path, and no quote.
+            foreach ($target in [regex]::Matches($piece, '\[[^\]]+\]\(([^)\s]+)\)') | ForEach-Object { $_.Groups[1].Value }) {
+                if ($target -match '["''<>]' -or ($target -match '^[A-Za-z][A-Za-z0-9+.-]*:' -and $target -notmatch '^https://')) { throw "guides: a link target that is not https, an anchor or a relative path: $target" }
+            }
             $piece = [regex]::Replace($piece, '\[([^\]]+)\]\(([^)\s]+)\)', '<a href="$2">$1</a>')
             # Bold may reach across a code span ("**`passed` must be 0.**"): each ** switches it on or off.
             $parts = $piece.Split('**')
@@ -184,6 +188,8 @@ function ConvertTo-GuideHtml([string]$Source, [string]$Badge) {
             $out.Add('</ul>')
         } elseif ($first.StartsWith('<!--')) {
             if (-not $lines[-1].TrimEnd().EndsWith('-->')) { throw "guides: a comment paragraph ends with -->: $first" }
+            $whole = ($lines -join "`n").TrimEnd()
+            if ($whole.IndexOf('-->', [StringComparison]::Ordinal) -ne $whole.Length - 3) { throw "guides: a comment paragraph is one comment and nothing else: $first" }
             $out.Add($lines -join "`n")
         } elseif ($first.StartsWith('{foot} ')) {
             $out.Add('')
@@ -239,7 +245,7 @@ foreach ($name in $guides.Keys) {
         $target = Join-Path $folder $file
         if ($Check) {
             $now = if (Test-Path -LiteralPath $target) { [IO.File]::ReadAllText($target, $utf8).Replace("`r`n", "`n") } else { $null }
-            if ($now -cne $built[$file]) { $stale += "docs/guides/$file" }
+            if (-not [string]::Equals($now, $built[$file], [StringComparison]::Ordinal)) { $stale += "docs/guides/$file" }   # ordinal: -cne ignores invisible characters
         } else {
             [IO.File]::WriteAllText($target, $built[$file], $utf8)
             Write-Output ("docs/guides/{0}  {1} bytes" -f $file, $utf8.GetByteCount($built[$file]))

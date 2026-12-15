@@ -81,7 +81,12 @@ if (trace is not null || failAt is not null || holdAt is not null)
 
         if (operation == failAt)
         {
-            Environment.FailFast("relight-e2e: killed at " + line);
+            // Killed, not crashed: FailFast leaves a crash record with the operating system for each of the kill
+            // points and costs the crash reporter's time; a kill ends the process as abruptly.
+            Console.Error.WriteLine("relight-e2e: killed at " + line);
+            Console.Error.Flush();
+            System.Diagnostics.Process.GetCurrentProcess().Kill();
+            Thread.Sleep(Timeout.Infinite);
         }
 
         if (!held && holdAt is not null && line.Contains(holdAt, StringComparison.Ordinal))
