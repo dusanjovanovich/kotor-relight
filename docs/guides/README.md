@@ -48,12 +48,12 @@ other one.
 | Starting `swkotor.exe` without Steam | Not yet |
 | Other mods next to Relight | Not yet |
 
-So the AMD and NVIDIA guides say plainly that they are untested by the project. Your report is how they get
-tested, also when everything works: section 8 of each guide says what to send and where. The full list of
-limits is in [known issues](../known-issues.md#known-limits-of-100). No antivirus engine on VirusTotal flagged
-the files of 1.0.0 (2026-12-15); an earlier test build's loader was flagged by three. Each guide says so in section
-1, and the full account is in
-[security.md](../security.md#what-antivirus-scanners-say-about-relight).
+So the AMD and NVIDIA guides say plainly that they are untested by the project. Your report is how they get tested, also
+when everything works: section 8 of each guide says what to send and where. The full list of limits is in [known
+issues](../known-issues.md#known-limits-of-100). No antivirus engine on VirusTotal flagged the files of the last
+candidate, 1.0.0-rc.11 (the code of 1.0.0; the same loader), on 2026-12-15; an earlier test build's loader was flagged
+by three. The files built for the release are scanned again before they are published. Each guide says so in section 1,
+and the full account is in [security.md](../security.md#what-antivirus-scanners-say-about-relight).
 
 ## For maintainers
 

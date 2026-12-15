@@ -67,16 +67,16 @@ Download `relight-1.0.0-win-x64.zip` (the tool: `relight.exe`, the licences and 
 | 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.0.0-win-x64`. |
 | 1.3 | Open the folder `relight-1.0.0-win-x64`, open a terminal in it as in 1.1, and run: `.\relight --version` | A version that starts with `1.0.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
 
-> **Antivirus scanners.** On VirusTotal (2026-12-15) no engine flagged the files of 1.0.0: `relight.exe` 0 of
-> 67, and the loader 0 of 69. The loader is the file `binkw32.dll` that `install` puts into the game folder. It
-> is a small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the
-> game's code in memory. Malware does the same things, so a scanner that judges a file by its shape may flag
-> it: three engines' machine-learning models flagged the loader of an earlier test build. Version information
-> was added to the file, and the scan is clean since. A verdict can change with a scanner's next update. If a
-> scanner removes or blocks the file, the game does not start: section 6 says how to bring it back, and what
-> to tell the project (the product and the exact label). The project's self-test kit is not part of a
-> release: scanners flag its stand-in game by heuristics. The numbers, the reason and how to check the file
-> yourself:
+> [!NOTE] **Antivirus scanners.** On VirusTotal (2026-12-15) no engine flagged the files of the last candidate,
+> 1.0.0-rc.11 (the code of 1.0.0; the same loader): `relight.exe` 0 of 67, and the loader 0 of 69. The loader is the
+> file `binkw32.dll` that `install` puts into the game folder. It is a small unsigned DLL that stands in for the game's
+> video library, loads the graphics fix and changes the game's code in memory. Malware does the same things, so a
+> scanner that judges a file by its shape may flag it: three engines' machine-learning models flagged the loader of an
+> earlier test build (version 9). Loader version 10 (version information and hardening) was not flagged; which change
+> made the difference is not known. A verdict can change with a scanner's next update. If a scanner removes or blocks
+> the file, the game does not start: section 6 says how to bring it back, and what to tell the project (the product and
+> the exact label). The project's self-test kit is not part of a release: scanners flag its stand-in game by heuristics.
+> The numbers, the reason and how to check the file yourself:
 > [docs/security.md](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight).
 
 > Every command in this guide is typed in that terminal, in the folder with `relight.exe`, in the form

@@ -251,14 +251,15 @@ false positive to its vendor and to us; `relight install` puts the file back. Wh
 Control blocks Relight, it cannot be used on that PC; Relight never asks you to switch protection
 off or to add an exclusion. Why version 1 is unsigned: [ADR 0015](docs/adr/0015-signing.md).
 
-**My antivirus says the loader is a trojan.** On 2026-12-15 the files of 1.0.0 were uploaded to VirusTotal.
-`relight.exe`: flagged by 0 of 67 engines. The loader, the small `binkw32.dll` Relight puts into the game folder
-(version 10): 0 of 69. The loader of an earlier test build (version 9) was flagged by 3 of 69 engines, with
-labels from machine-learning models, which judge a file by its shape. Version information was added to the
-file, and the scan is clean since. A scanner's verdict can change with its next update. The loader has a shape
-such models question, for a plain reason: it is a small unsigned DLL that stands in for the game's video
-library, loads the graphics fix and changes the game's code in memory. Malware does the same things. Relight
-does them in the open: each is documented, the source is in this repository, and the loader is built
+**My antivirus says the loader is a trojan.** On 2026-12-15 the files of the last candidate, 1.0.0-rc.11 (the code of
+1.0.0; the same loader), were uploaded to VirusTotal. The files built for the release are scanned again before they are
+published. `relight.exe`: flagged by 0 of 67 engines. The loader, the small `binkw32.dll` Relight puts into the game
+folder (version 10): 0 of 69. The loader of an earlier test build (version 9) was flagged by 3 of 69 engines, with
+labels from machine-learning models, which judge a file by its shape. Loader version 10 (version information and
+hardening) was not flagged; which change made the difference is not known. A scanner's verdict can change with its next
+update. The loader has a shape such models question, for a plain reason: it is a small unsigned DLL that stands in for
+the game's video library, loads the graphics fix and changes the game's code in memory. Malware does the same things.
+Relight does them in the open: each is documented, the source is in this repository, and the loader is built
 reproducibly, so its SHA-256 (in `native/LOADER.lock`, and printed by `relight about`) must equal that of the
 `binkw32.dll` in your game folder. Microsoft Defender did not block the installed loader on the tested PC.
 
@@ -367,7 +368,7 @@ difference):
 Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
 ```
 
-Version 1.0.0 has checksums only. The repository was private when it was built, and there are no
+Version 1.0.0 has checksums only. It is built while the repository is private, and there are no
 build-provenance attestations while it is private; they come with the first release after it is public. From
 that release on, GitHub's command-line tool can check that a zip was built by this repository's release
 workflow from a tagged commit:

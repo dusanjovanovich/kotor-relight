@@ -546,13 +546,13 @@ Expected: the game draws its interface at its original pixel sizes. Play at 1920
 
 ### An antivirus program removed `binkw32.dll` (or another file)
 
-On VirusTotal (2026-12-15) no engine flagged the files of 1.0.0: `relight.exe` 0 of 67, and the loader 0 of 69.
-The loader is the `binkw32.dll` Relight puts into the game folder. The loader of an earlier test build (version
-9) was flagged by 3 of 69 engines, with labels from machine-learning models. Version information was added to
-the file, and the scan is clean since. A scanner's verdict can change with its next update: the loader is a
-small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
-code in memory. Malware does the same things, so a scanner that judges a file by its shape may call it a
-trojan.
+On VirusTotal (2026-12-15) no engine flagged the files of the last candidate, 1.0.0-rc.11 (the code of 1.0.0; the same
+loader): `relight.exe` 0 of 67, and the loader 0 of 69. The loader is the `binkw32.dll` Relight puts into the game
+folder. The loader of an earlier test build (version 9) was flagged by 3 of 69 engines, with labels from
+machine-learning models. Loader version 10 (version information and hardening) was not flagged; which change made the
+difference is not known. A scanner's verdict can change with its next update: the loader is a small unsigned DLL that
+stands in for the game's video library, loads the graphics fix and changes the game's code in memory. Malware does the
+same things, so a scanner that judges a file by its shape may call it a trojan.
 
 The game cannot start without `binkw32.dll`. `.\relight status` then says the install is
 damaged. Each of these brings the game back:

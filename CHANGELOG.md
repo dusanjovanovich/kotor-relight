@@ -79,14 +79,14 @@ release. Each open point, and how it will be verified:
 
 ### What antivirus scanners say
 
-On 2026-12-15 the files of 1.0.0 were uploaded to VirusTotal, one by one. `relight.exe`: flagged by 0 of 67
-engines. The loader `binkw32.dll` (version 10, SHA-256 starting `ad365f6a`, the value in `native/LOADER.lock`):
-flagged by 0 of 69.
+On 2026-12-15 the files of the last candidate, 1.0.0-rc.11 (the code of 1.0.0; the same loader), were uploaded to
+VirusTotal, one by one. `relight.exe`: flagged by 0 of 67 engines. The loader `binkw32.dll` (version 10, SHA-256
+starting `ad365f6a`, the value in `native/LOADER.lock`): flagged by 0 of 69.
 
 The loader of an earlier candidate (version 9, without version information) was flagged by 3 of 69 engines:
 Microsoft, Symantec and Cynet, with labels from machine-learning models, which judge a file by its shape.
-Version information and the hardening of loader version 10 followed, and the scan of version 10 is clean. No
-false-positive report was needed or sent.
+Loader version 10 (version information and hardening) was not flagged; which change made the difference is not
+known. No false-positive report was sent.
 
 A scanner's verdict can change with its next update. The loader is a small unsigned DLL that stands in for the
 game's video library, loads the graphics fix and changes the game's code in memory, and malware does the same

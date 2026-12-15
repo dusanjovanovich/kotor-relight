@@ -19,7 +19,7 @@
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
 
-The last row runs only on Windows: in CI once the repository is public, and by hand on a Windows machine. It
+The last row runs only on Windows: in CI from its first run, and by hand on a Windows machine. It
 has never run. The self-test kit runs the same stand-in programs in five tests; it passed on the real PC, last
 with version 1.0.0-rc.9 (five PASS). The kit is a developer tool and not part of a release
 ([below](#the-stand-in-game)). Running it on the Mac under Wine

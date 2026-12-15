@@ -92,16 +92,15 @@ further down only say more about the same points.
 - **Relight is not code-signed.** SmartScreen asks on the first run ("More info", then "Run anyway", after
   checking the download). Smart App Control, where it is on, may block `relight.exe` or the loader inside the
   game, and Relight offers no way around it ([below](#windows-may-refuse-the-unsigned-loader)).
-- **An antivirus program may flag the loader.** On VirusTotal (2026-12-15) no engine flagged the files of 1.0.0:
-  `relight.exe` 0 of 67, the loader 0 of 69. Three engines flagged the loader of an earlier candidate, and a
-  verdict can change. If an antivirus program removes `binkw32.dll`, the game does not start until the file is
-  back
-  ([below](#antivirus-programs-and-smart-app-control)).
+- **An antivirus program may flag the loader.** On VirusTotal (2026-12-15) no engine flagged the files of the last
+  candidate, 1.0.0-rc.11 (the code of 1.0.0; the same loader): `relight.exe` 0 of 67, the loader 0 of 69. Three engines
+  flagged the loader of an earlier candidate, and a verdict can change. If an antivirus program removes `binkw32.dll`,
+  the game does not start until the file is back ([below](#antivirus-programs-and-smart-app-control)).
 - **Eight limits of the design itself**, decided and left as they are for 1.0: [Design limits](#design-limits).
 - **The graphics fix is a third party's work.** It is Synchro's K1 Modern Driver Compatibility 2.0.1, shipped
   unmodified. Relight did not write or review its inside; the loader loads the file only when its SHA-256 is
   the one compiled into the loader, and reports what the fix logs.
-- **No build attestation for 1.0.0.** The repository was private when 1.0.0 was built, and GitHub's build
+- **No build attestation for 1.0.0.** 1.0.0 is built while the repository is private, and GitHub's build
   attestations come with the first release after it is public. Until then a download is checked by its SHA-256
   in `SHA256SUMS.txt` ([README](../README.md#verify-a-download)).
 
@@ -397,10 +396,12 @@ video library, loads the graphics fix and changes the game's code in memory. Mal
 antivirus programs sometimes flag such a file, for any game mod built that way; vendors that have flagged such
 files in public reports include McAfee, Trapmine and Arctic Wolf.
 
-What scanners said about the files of 1.0.0, on VirusTotal on 2026-12-15: `relight.exe` was flagged by 0 of 67
+What scanners said about the files of the last candidate, 1.0.0-rc.11 (the code of 1.0.0; the same loader), on
+VirusTotal on 2026-12-15: `relight.exe` was flagged by 0 of 67
 engines, and the loader (version 10) by 0 of 69. The loader of an earlier candidate (version 9) was flagged by 3
 of 69: Microsoft, Symantec and Cynet, with labels from machine-learning models, which judge a file by its shape;
-none named a known malware family. Version information was added to the file, and the scan is clean since.
+none named a known malware family. Loader version 10 (version information and hardening) was not flagged; which
+change made the difference is not known.
 Microsoft Defender did not block the installed loader on the tested PC. A scanner's verdict can change with its
 next update, so the advice below stays.
 

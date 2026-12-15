@@ -223,12 +223,13 @@ Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.m
 
 ## What antivirus scanners say about Relight
 
-No engine flagged the files of 1.0.0. An earlier version of Relight's loader, the small `binkw32.dll` that Relight
-puts into the game folder, was flagged by three engines, and a scanner's verdict can change with its next update.
-This section gives the numbers, the history, the reason, a way to check the file yourself, and what to do.
+No engine flagged the files of the last candidate, 1.0.0-rc.11 (the code of 1.0.0; the same loader). An earlier version
+of Relight's loader, the small `binkw32.dll` that Relight puts into the game folder, was flagged by three engines, and a
+scanner's verdict can change with its next update. This section gives the numbers, the history, the reason, a way to
+check the file yourself, and what to do.
 
-**What was scanned.** On 2026-12-15 the files of 1.0.0 were uploaded to VirusTotal (https://www.virustotal.com),
-one by one. They are the files of the last candidate, 1.0.0-rc.11, which is the code of 1.0.0.
+**What was scanned.** On 2026-12-15 the files of the last candidate, 1.0.0-rc.11, were uploaded to VirusTotal
+(https://www.virustotal.com), one by one. Its code is the code of 1.0.0, and its loader is the loader of 1.0.0.
 
 | File | Engines that flagged it | Labels |
 |---|---|---|

@@ -76,11 +76,11 @@ or switch off Smart App Control.
 - On a PC with Smart App Control switched on, version 1 may not run at all, and the game may
   refuse to load the loader. The README has to say this plainly and offer no workaround.
   Reports of it are a reason to move to step 2.
-- An antivirus program may question the loader for its shape, and some do: on VirusTotal (2026-12-15) 3 of 69
-  engines flagged loader version 9 with machine-learning labels
-  ([security.md](../security.md#what-antivirus-scanners-say-about-relight)). A false positive is
-  reported to the vendor by the owner (docs/releasing.md); with a signature this would be
-  rarer, not gone.
+- An antivirus program may question the loader for its shape: on VirusTotal (2026-12-15) 3 of 69 engines
+  flagged loader version 9 with machine-learning labels; none of 69 flagged version 10, the loader of 1.0.0
+  ([security.md](../security.md#what-antivirus-scanners-say-about-relight)). No false-positive report was
+  sent. If a scan of release files is flagged, the owner reports the false positive to the vendor
+  (docs/releasing.md); with a signature this would be rarer, not gone.
 - With SignPath the publisher shown would be "SignPath Foundation", not the project; with
   Certum it would be the owner's legal name. The second is a privacy decision for the owner.
 - A signature changes a file's bytes. The fingerprint in `native/LOADER.lock` describes the

@@ -18,7 +18,7 @@ of 1.0.0. What no test has run yet is listed under [Not yet verified](testing.md
 | The game is damaged | A patch written over the wrong bytes; a half-finished install | Refuse on unknown state; journal; all-or-nothing |
 | The damage cannot be undone | Original files overwritten without a copy | Backups outside the game folder; `restore` replays the journal backwards |
 | The user's Windows is affected | A machine-wide setting changed; admin rights used | Per-user only; no administrator rights, ever |
-| The tool is mistaken for malware | Packed exe, DLL injection, network calls | Plain unpacked exe, source in the open, no network, checksums for every release (build provenance once the repository is public), a loader that is built reproducibly and carries version information. Some scanners still flag the loader: [what they say, and what to do](security.md#what-antivirus-scanners-say-about-relight) |
+| The tool is mistaken for malware | Packed exe, DLL injection, network calls | Plain unpacked exe, source in the open, no network, checksums for every release (build provenance once the repository is public), a loader that is built reproducibly and carries version information. A scanner may still flag the loader by its shape (none flagged the loader of 1.0.0): [what they say, and what to do](security.md#what-antivirus-scanners-say-about-relight) |
 | A bug report gives a person away | A log with the user's name in a folder path, posted in public | `relight report` replaces user, home folder and PC names; nothing is ever sent by the tool |
 | The tool *is* a supply-chain risk | A dependency or bundled binary is swapped | Locked dependencies, pinned fingerprints, builds from tagged source in public |
 | Saves are lost | A crash loop after a bad patch corrupts a save | Saves are backed up before the first install; crash-loop guard |
@@ -630,8 +630,8 @@ read-through of KotOR Patch Manager's runtime, 2026-12-12):
 
 Unpacked, uncompressed, untrimmed single exe; version resource, icon and manifest; a loader whose fingerprint is
 locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of everything inside; a software bill of
-materials; and, from the first release after the repository is public, build provenance (1.0.0 was built while
-it was private and has checksums only). Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft
+materials; and, from the first release after the repository is public, build provenance (1.0.0 is built while
+the repository is private and has checksums only). Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft
 Defender scan and an upload to VirusTotal by the owner before publishing; what the scanners said is in
 [security.md](security.md#what-antivirus-scanners-say-about-relight). The self-test kit is not part of a
 release. See [releasing.md](releasing.md).

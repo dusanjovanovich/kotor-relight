@@ -279,11 +279,11 @@ gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight
       `relight install` writes it) to https://www.virustotal.com (the files are about to be public anyway; an
       upload is shared with the antivirus vendors). A few detections by unknown engines are common for an
       unsigned exe that writes into a game folder. A label from Microsoft's scanner, or a named malware
-      family from several major engines: do not make the release public; report a false positive to each
-      vendor (Microsoft: https://www.microsoft.com/wdsi/filesubmission , "Software developer") and wait for
-      the answer. A release to invited people in the private repository may go ahead, with the result
-      written into [security.md](security.md#what-antivirus-scanners-say-about-relight) and the release
-      notes. Where this stands: on 2026-12-15 the files of 1.0.0-rc.11, the code of 1.0.0, were scanned.
+      family from several major engines: do not publish the draft release; hold it back and report the false
+      positive to each vendor (Microsoft: https://www.microsoft.com/wdsi/filesubmission , "Software developer").
+      It stays a draft until the label is understood and answered. Write the result into
+      [security.md](security.md#what-antivirus-scanners-say-about-relight) and the release notes either way.
+      Where this stands: on 2026-12-15 the files of 1.0.0-rc.11, the code of 1.0.0, were scanned.
       `relight.exe`: 0 of 67. The loader (version 10, the locked one): 0 of 69. An earlier candidate's loader
       (version 9) had 3 of 69, Microsoft among them. The files the release workflow builds are scanned again
       before they are published, and the loader in them must be the locked one.

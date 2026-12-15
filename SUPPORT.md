@@ -25,14 +25,14 @@ files", then delete `relight_bink.dll` and the `relight` folder from the game fo
 
 ## If an antivirus program flags or removes a file
 
-On VirusTotal (2026-12-15) no engine flagged the files of 1.0.0: `relight.exe` 0 of 67, and the loader 0 of 69.
-The loader is the file `binkw32.dll` that Relight puts into the game folder. The loader of an earlier test build
-was flagged by three engines' machine-learning models. Version information was added to the file, and the scan
-is clean since. A scanner's verdict can change with its next update. Such a model judges the file by its shape:
-a small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
-code in memory. The numbers, the reason and a way to check the file yourself are in
-[docs/security.md](docs/security.md#what-antivirus-scanners-say-about-relight). The project's self-test kit is
-not part of a release: scanners flag its stand-in game by heuristics (16 of 69 engines).
+On VirusTotal (2026-12-15) no engine flagged the files of the last candidate, 1.0.0-rc.11 (the code of 1.0.0; the same
+loader): `relight.exe` 0 of 67, and the loader 0 of 69. The loader is the file `binkw32.dll` that Relight puts into the
+game folder. The loader of an earlier test build was flagged by three engines' machine-learning models. Loader version
+10 (version information and hardening) was not flagged; which change made the difference is not known. A scanner's
+verdict can change with its next update. Such a model judges the file by its shape: a small unsigned DLL that stands in
+for the game's video library, loads the graphics fix and changes the game's code in memory. The numbers, the reason and
+a way to check the file yourself are in [docs/security.md](docs/security.md#what-antivirus-scanners-say-about-relight).
+The project's self-test kit is not part of a release: scanners flag its stand-in game by heuristics (16 of 69 engines).
 
 What to do: when `binkw32.dll` is removed or blocked, the game does not start. Each of these brings it back:
 
