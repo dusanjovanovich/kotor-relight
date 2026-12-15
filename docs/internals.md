@@ -9,7 +9,10 @@ Version 1.0.0-rc.5 (2026-12-13) crashed there on every start with its changes ap
 two causes (the crash guards written while Steam was still unpacking the code; Intel's OpenGL driver crashing
 inside the graphics fix), fixed in 1.0.0-rc.7 and worked around in 1.0.0-rc.8. With 1.0.0-rc.8 no start crashed,
 and with 1.0.0-rc.9 the HUD pinning (log version 8) ran, and `verify` and `doctor` were fully green (seen on the
-real PC, 2026-12-14; [known issues](known-issues.md#what-the-pc-tests-found)). So the Windows adapters behind
+real PC, 2026-12-14; [known issues](known-issues.md#what-the-pc-tests-found)). With 1.0.0-rc.10 (log version 9)
+the three-column HUD rule was seen there (2026-12-15).
+<!-- RC11 --> The loader of 1.0.0 (log version 10) has not run on a real PC yet.
+So the Windows adapters behind
 the checks of `verify` and `doctor` have run on that one PC; nothing more is claimed for them. What has not run
 anywhere: the save fix in the real game, the stand-in suite `eng/loader-run.ps1`, and the GitHub workflows.
 
@@ -351,7 +354,7 @@ The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `s
 portable C with unit tests in `native/tests/host_tests.c`; `glwrap.c` also through a simulated end-to-end
 run (a made-up graphics fix image, the real slot search and write, a fake `GetProcAddress` and
 `wglGetProcAddress`, and a fake driver that ignores the length, as Intel's does). The built loader is about
-39 KB and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
+55 KB and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
 The log, `relight\relight.log` (version 10 now; version 9 in 1.0.0-rc.10, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
@@ -475,12 +478,12 @@ file; 5: no access), says when the panel notes stopped at the size limit, and ca
 counts missing when the size limit was reached and the game did not exit normally. With a log of version 7
 and the fix loaded, `verify`'s last-run row says "Intel driver workaround in: N program(s) handed over
 terminated" (N from `terminated=`), or names the reason it is not in; a `declined=` count that is not 0 (version 10)
-is a worry of its own, "N lookup(s) declined", and keeps doctor's graphics-card row from calling the workaround seen at work. With a log of version 8 or 9 and
+is a worry of its own, "N lookup(s) declined", and keeps doctor's graphics-card row from calling the workaround seen at work. With a log of version 8 or later and
 widescreen, it says "HUD pinned to WxH (N element(s) moved)" from the `hud pinned` line, or gives the reason
 from `hud not pinned:`. `status --json` and `verify --json` carry the same as `relight.lastRun.hud`, and the
 setting as `relight.hud` ([json.md](json.md)).
 
-`relight.cfg` keys acted on, as of version 9: `enabled`, `k1dc`, `memfix`, `width`, `height`, `hud`, `savefix`.
+`relight.cfg` keys acted on, as of version 10: `enabled`, `k1dc`, `memfix`, `width`, `height`, `hud`, `savefix`.
 `ui`, `uifonts` and `uirows` are parsed as before (the contract cases are unchanged) and not acted on: the
 scaler is retired ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)).
 
@@ -504,6 +507,6 @@ version is not expected: such a build is reported as a developer build, and fail
 `pwsh eng/native.ps1 -UpdateLock` records it on purpose. `eng/loader-run.ps1` runs the loader in the stand-in
 game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
 opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
-`native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game and
-in the self-test kit's stand-in game on one PC; neither the CI jobs (the Microsoft build among them) nor
+`native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game (up to version 9) and
+in the self-test kit's stand-in game (up to version 8, with 1.0.0-rc.9) on one PC; neither the CI jobs (the Microsoft build among them) nor
 `eng/loader-run.ps1` have run anywhere yet.

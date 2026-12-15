@@ -12,8 +12,8 @@ the third test (version 1.0.0-rc.8, 2026-12-14) no start crashed (seen on the re
 [known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). Since 1.0.0-rc.9
 the graphics fix is on by default on Intel Arc too, the HUD is pinned with widescreen (`--hud`), and the interface
 scaler (`--ui-scale`) is retired. In the fourth test (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at
-three sizes and `verify` and `doctor` were fully green. The save fix has **never been applied in the real
-game**.
+three sizes and `verify` and `doctor` were fully green. In the fifth (version 1.0.0-rc.10, 2026-12-15) the
+three-column HUD rule was seen. The save fix has **never been applied in the real game**.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
 chapter is that list.
@@ -131,7 +131,7 @@ Written later, when the game runs, not by the tool:
 
 | File | Written by | On uninstall |
 |------|-----------|--------------|
-| `relight\relight.log` | Relight's loader, at every game start. It is "version 9" in 1.0.0: it starts with `relight-loader 9 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the HUD's lines and the counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | removed |
+| `relight\relight.log` | Relight's loader, at every game start. It is "version 10" in 1.0.0: it starts with `relight-loader 10 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the HUD's lines and the counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | removed |
 | `relight\relight.previous.log` | not the loader: `relight install` renames `relight.log` to this when it resets the crash guard, so the log of the start that went wrong survives the repair; the one kept before becomes `relight\relight.previous2.log` (two generations; the loader reads neither) | removed |
 | `logs\K1DriverCompat.log`, `K1DriverCompat.ini` (and `.toml` files of the same name, if any) | the graphics fix | removed, unless the file was already there before install |
 

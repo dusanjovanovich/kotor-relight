@@ -257,12 +257,15 @@ k1dc nul guard in                                                  (the slot poi
 k1dc nul guard not in: the fix's image cannot be read              (or: the fix does not import GetProcAddress
                                                                     by name / its GetProcAddress slot is empty /
                                                                     its GetProcAddress slot could not be written)
-k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N
-                                                                   (when the counts change, and at exit)
+k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N declined=N
+                                                                   (when the counts change, and at exit;
+                                                                    "declined=" since loader version 10)
 ```
 
 `terminated` counts the programs handed over with their zero byte; it should be above 0 after a start with the
 fix on. `missing` counts calls for which the driver had no function to give (the call then does nothing).
+`declined` counts lookups the workaround did not wrap, because a later lookup of the same name gave another
+address than the first; it should be 0, and `relight verify` says so when it is not.
 `relight verify` turns the first two lines and `terminated` into its "Last game start" row. On Intel Arc a
 start that ends badly is still caught by the crash guard, and `--graphics-fix auto` or `off` takes the fix out
 again.

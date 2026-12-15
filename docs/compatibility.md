@@ -1,7 +1,7 @@
 # Compatibility with other mods and tools
 
-What is known about Relight next to other mods. Relight 1.0.0 has been tried on one real PC (an
-Intel Arc laptop, Windows 11), with no other mods, so **nothing in this table has been tried
+What is known about Relight next to other mods. Relight has been tried on one real PC (a
+laptop with Intel Arc graphics, Windows 11), with no other mods, so **nothing in this table has been tried
 together with Relight**: every entry says what follows from how the two are built, and is marked as such.
 `relight doctor` recognises the ones in the first group and says so before anything is
 installed.

@@ -7,11 +7,13 @@ report a problem privately is in [SECURITY.md](../SECURITY.md). The full safety 
 the tests that enforce it, are in [safety.md](safety.md).
 
 **Status.** Version 1.0.0. The guards below are enforced by unit and end-to-end tests on a simulated PC
-and by build checks. Relight has been tried on one real PC (an Intel Arc laptop, Windows 11); what was
-seen there is in the [README](../README.md) and [testing.md](testing.md). Where a guard has not yet run
-on Windows, this page does not claim it has.
+and by build checks. Relight has been tried on one real PC (a laptop with Intel Arc graphics, Windows 11); what
+was seen there is in the [README](../README.md#what-is-tested) and [testing.md](testing.md). Where a guard has
+not yet run on Windows, this page does not claim it has.
+<!-- RC11 --> The loader of 1.0.0 (version 10) has not run on a real PC yet; the tests on the PC used versions 5 to 9.
 
-The repository is first published private and made public later. While it is private there are no
+The repository is first published private and made public later: only after a new scan shows that Microsoft's
+scanner no longer flags the loader ([below](#what-antivirus-scanners-say-about-relight)). While it is private there are no
 build attestations (1.0.0 has checksums only; attestations come with the first release after it is
 public), and CodeQL, the OpenSSF Scorecard and dependency review do not run. The repository settings
 below (rulesets, immutable releases, the approval step) are set up by `eng/setup-repo.ps1`.
@@ -136,7 +138,8 @@ each group only if every byte it replaces is the one expected:
 
 - four crash guards: small jumps at four fixed places in the game's code;
 - with widescreen on: two numbers of one comparison, and, for the first moments of the start, a
-  few of the game's own import slots (the start gate, [ADR 0013](adr/0013-start-gate.md));
+  few of the game's own import slots (the start gate, [ADR 0013](adr/0013-start-gate.md); what happens when
+  the gate is missed is a [design limit](known-issues.md#design-limits));
 - with widescreen and the HUD pinning on (since 1.0.0-rc.9): hooks in two of the game's functions,
   through which the HUD's controls are moved to the screen's edges, and the few that reach across the
   layout are stretched
@@ -150,6 +153,9 @@ each group only if every byte it replaces is the one expected:
 - with the experimental save fix on: a call to Relight's code at one place in the game's save
   routine. It is off by default and can damage saves if it is wrong for this game
   ([ADR 0016](adr/0016-fixes-from-kmrp-research.md), [safety.md](safety.md)).
+
+Eight things this design does not do, each decided and left as it is for 1.0, are listed in plain words under
+[Design limits](known-issues.md#design-limits) in the known issues.
 
 ## Environment variables
 
@@ -173,7 +179,7 @@ System variables read: `LOCALAPPDATA` and `ProgramFiles(x86)` (where to look), `
 
 ## How to check a download
 
-Each release has `SHA256SUMS.txt` beside the zips. On Windows:
+Each release has `SHA256SUMS.txt` beside the zip. On Windows:
 
 ```
 Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
@@ -212,35 +218,90 @@ Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.m
   download as above, then "More info" and "Run anyway".
 - **Smart App Control**, where it is switched on, may block the exe, or the loader inside the
   game, with no way past it. Relight offers none. `relight uninstall` puts the game back.
-- **Antivirus programs** may question the loader. It replaces `binkw32.dll` with a small DLL
-  that passes the video calls on and loads one more DLL into the game: the same shape some
-  malware has. The loader is plain C in `native/loader`, not packed, imports a short list of
-  ordinary `kernel32.dll` functions and nothing else, and loads only the file whose fingerprint is
-  compiled into it.
+- **Antivirus programs** may flag the loader, and some do. The next section says which, why, and what to do.
 
-**VirusTotal.** Before a release is published, the owner uploads each release zip and the
-`relight.exe` inside the tool zip to https://www.virustotal.com and links the results in the
-release notes. You can look a file up there by its SHA-256 without uploading anything. A few
-detections with generic names ("Generic", "Heuristic", "ML", "Suspicious", "Unsafe") from less
-known engines are common for a new, unsigned tool that writes a DLL into another program's
-folder: they are guesses from the file's shape, not a found piece of malware. A detection by
-Microsoft Defender, or a named malware family from several major engines, is taken seriously: the
-release is not published, or is withdrawn, until it is understood.
+## What antivirus scanners say about Relight
 
-**If your antivirus flags a Relight file:**
+Some antivirus scanners flag Relight's loader, the small `binkw32.dll` that Relight puts into the game folder.
+This section gives the numbers, the reason, a way to check the file yourself, and what to do.
 
-1. Check the download (the hash and, where the release has one, the attestation, above). If a check
-   fails, do not run it, and report
-   it privately ([SECURITY.md](../SECURITY.md)).
-2. If the checks pass, it is most likely a false positive. Report it to the vendor: each has a
-   false-positive form (Microsoft: https://www.microsoft.com/wdsi/filesubmission ). Name the file,
-   the release version and the detection name.
-3. Tell the project too: an issue with the antivirus program, its version, the detection name,
-   the file and the release. Reports like these decide when signing comes.
+**What was scanned.** On 2026-12-15 the files of the last test build (1.0.0-rc.10) were uploaded to VirusTotal
+(https://www.virustotal.com), one by one:
 
-Never add an exclusion, and never switch protection off, for Relight or for anything else.
-If a file was removed, `relight verify` shows what is wrong, and `relight uninstall` or Steam's
-"Verify integrity of game files" puts the game back.
+| File | Engines that flagged it | Labels |
+|---|---|---|
+| `relight.exe`, the tool | 0 of 66 | None |
+| `binkw32.dll`, the loader (version 9, SHA-256 `48f35033…`) | 3 of 69 | Microsoft: `Trojan:Win32/Wacatac.B!ml`. Symantec: `ML.Attribute.HighConfidence`. Cynet |
+| The stand-in game of the self-test kit (a developer tool) | 16 of 69 | It imitates the layout of the Steam game's exe, and scanners read that layout as "packed" |
+| The other stand-in files of the self-test kit | 1 to 4 of 69 each | |
+
+The three labels on the loader come from machine-learning models. Such a model gives a score to the shape of a
+file. None of the three names a known malware family. Microsoft Defender did not block the installed loader on
+the tested PC in any test.
+
+<!-- RC11 --> These numbers are for loader version 9. The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet.
+
+Version 10 does the same job as version 9. It also carries version information (a file description, a product
+name and a copyright line), because heuristic models give a bare DLL a worse score.
+
+**Why a heuristic flags the loader.** The loader openly does four things:
+
+- It is a small DLL without a code signature.
+- It stands in for the game's video library: it has that library's name, so the game loads it, and it passes
+  every video call on to the real library.
+- It loads one more DLL into the game: the graphics fix.
+- It changes the game's code in memory.
+
+Malware does the same four things. A model that sees only the file cannot know what they are for. In Relight
+each one is documented ([how it works, chapter 4](how-it-works/04-getting-code-into-the-game.md) and
+[chapter 5](how-it-works/05-hooks-and-byte-patches.md)) and limited: the loader loads only the one file whose
+fingerprint is compiled into it, and it changes the game's code only where the original bytes are exactly the
+expected ones. The loader is plain C in `native/loader`. It is not packed, and it imports nineteen ordinary
+`kernel32.dll` functions and nothing else.
+
+**How anyone can check the loader.**
+
+1. Read the source in `native/loader`.
+2. Compare fingerprints. The loader is built reproducibly: the same source and the same compiler version give
+   the same file, byte for byte. Its SHA-256 is in `native/LOADER.lock`. `relight about` prints the SHA-256 of
+   the loader inside your copy of Relight. This command prints the SHA-256 of the installed file:
+   `Get-FileHash "<game folder>\binkw32.dll" -Algorithm SHA256`. The three numbers must be equal.
+3. Look the SHA-256 up on VirusTotal. That needs no upload.
+
+**If an antivirus program removes or blocks `binkw32.dll`.** The game then does not start, because it needs a
+file of that name. Nothing else is damaged, and your saves are not touched. `relight verify` shows what is
+missing. Each of these three ways brings the game back:
+
+- To keep Relight: restore the file from the antivirus program's quarantine, or allow it there, and run
+  `relight install`. Whether to allow a file is your decision. Relight never asks you to switch protection off
+  or to add an exclusion.
+- To remove Relight: `relight uninstall`. It puts the game's own video library back.
+- Without the tool: Steam > the game > Properties > Installed Files > "Verify integrity of game files". Steam
+  puts the game's own file back.
+
+**Reports to the vendors.** The project reports the loader to Microsoft and to Symantec as a false positive,
+after the scan of 1.0.0's loader.
+
+<!-- RC11 --> Status of those reports: not yet sent.
+
+You can help in two steps:
+
+1. Check the download first (the hash and, where the release has one, the attestation, above). If a check
+   fails, do not run the file, and report it privately ([SECURITY.md](../SECURITY.md)).
+2. If the checks pass, tell the vendor through its false-positive form (Microsoft:
+   https://www.microsoft.com/wdsi/filesubmission ), and tell the project ([SUPPORT.md](../SUPPORT.md)): the
+   product's name and version, the exact label, the file and the Relight version.
+
+**What the project decided because of this.**
+
+- The self-test kit is no longer part of a release. Its stand-in game drew the most detections, and a player
+  does not need it. It is a developer tool now ([testing.md](testing.md#the-stand-in-game)).
+- The repository is published private first. It is made public only after a new scan shows that Microsoft's
+  scanner no longer flags the loader.
+- Before a release is published, the owner uploads the tool zip, `relight.exe` and the loader to VirusTotal.
+  A label from Microsoft's scanner, or a named malware family from several major engines, holds the public
+  release back until it is understood and answered.
+- Code signing would help most. Why version 1 is unsigned, and the plan: [ADR 0015](adr/0015-signing.md).
 
 ## The self-contained .NET runtime
 
@@ -274,7 +335,7 @@ For reviewers who want to read the real code rather than this page:
 | Redaction in reports | `Redactor` in `src/Relight.Core/Reports/ReportBuilder.cs`, `ReportWriter` | `RemovalTests.Names_are_taken_out_of_a_report` |
 | No network | `eng/banned/BannedSymbols.Network.txt` (a build error) | `ArchitectureTests.No_shipped_assembly_references_networking` |
 | Graphics fix pinned | `Payload` (`src/Relight.Infrastructure`), `native/loader/k1dc_pin.h`, `load_graphics_fix` in `native/loader/loader.c` | `FileFormatTests.The_pin_compiled_into_the_loader_is_the_manifest_fingerprint_of_the_bundled_file` |
-| Workaround for Intel's driver: one slot of the fix, written once and read back; every other name unchanged | `native/loader/glwrap.c`, `wrap_graphics_fix` in `native/loader/k1dc.c` | the simulated end-to-end in `native/tests/host_tests.c`; scenarios in `eng/loader-run.ps1` |
+| Workaround for Intel's driver: one slot of the fix, written once and read back; every other name unchanged | `native/loader/glwrap.c`, `wrap_graphics_fix` in `native/loader/k1dc.c` | the simulated end-to-end in `native/tests/host_tests.c`; `native/fuzz/fuzz_glwrap.c`; scenarios in `eng/loader-run.ps1` |
 | Patches all or none, after original-byte checks | `group_is_stock` and `apply_group` in `native/loader/apply.c` | `native/tests/host_tests.c` |
 | Start gate (widescreen only if the loader got in first) | `native/loader/gate.c` | scenarios in `eng/loader-run.ps1` |
 | Crash guard (a start that died switches Relight off) | `rl_guard` in `native/loader/guard.c` | `test_guard*` in `native/tests/host_tests.c`, `native/fuzz/fuzz_guard.c` |
@@ -285,8 +346,9 @@ For reviewers who want to read the real code rather than this page:
 Before 1.0.0 the whole repository was reviewed once more, with extra depth on what had changed since
 1.0.0-rc.6. **These were reviews directed by the maintainer and carried out with AI coding tools; they
 are not an independent, third-party audit.** No finding was rated high or critical. Everything found
-is listed here with what became of it; the items that stay open are in
-[known issues](known-issues.md#known-limits-of-100).
+is listed here with what became of it. A last round before 1.0.0 (loader version 10) closed ten hardening
+items in the loader and the open items in the tool. What was weighed and left as it is, is no longer "open":
+those eight points are the [design limits](known-issues.md#design-limits) in the known issues.
 
 | Review | Scope and method |
 |---|---|
@@ -296,7 +358,7 @@ is listed here with what became of it; the items that stay open are in
 | Tests and build files | Every test read for assertions that prove nothing and for behaviour without a test; the project and packaging files for build mistakes |
 | Whole-repository review | Bugs, dead code and contradictions between code and documentation |
 | Against the real game | The bytes Relight expects at each of its 33 places in the game compared with the unwrapped game in memory (all 33 equal); the import reader run on the real game image and the real graphics fix; the 85 exports of the game's video library against the list the proxy is built from |
-| Fuzzing | The settings reader, the game-settings reader, the import reader and the crash guard's log reader (the last against an independent second implementation), forty seconds each in the gate |
+| Fuzzing | Seven targets, 25 seconds each in the gate: the settings reader, the game-settings reader, the import reader, the crash guard's log reader (against an independent second implementation) and, new with loader 10, the HUD hooks, the workaround for Intel's driver and the save fix's handler |
 
 ### In the loader
 
@@ -312,14 +374,22 @@ is listed here with what became of it; the items that stay open are in
 | The graphics fix's file was fingerprinted without a size limit (the byte count would wrap past 4 GiB, and reading would hold the game's start) | Low | Fixed: a file over 64 MiB is refused |
 | Handler slots handed to the patch builder were left uninitialised for groups that do not use them | Info | Fixed: zeroed |
 | The hexadecimal writer trusted its caller's digit count | Info | Fixed: bounded |
-| The call helpers did not clear the processor's direction flag after calling the game's function; the note ring between the game's thread and the loader's relied on the compiler keeping an order; the start gate's time could be moved by a later call | Low | Fixed (three older deferred items) |
-| The fingerprint check holds the graphics fix's file open, but Windows loads it by path, so the folder could be swapped in between | Info | Not fixable from inside the loader; needs write access to the game folder, which already allows replacing the loader itself. Documented |
-| The log is created through a name that follows links; the proxy forwards the video library's functions by module name | Info | The same precondition (write access to the game folder). Documented |
-| Code is patched in place, which is only safe while the game is held at the start gate; when the gate is missed some patches still go in | Low | Open, as designed: widescreen is refused on a missed gate; the crash guards and the save fix check the code first. A known limit |
-| Page protection of an import slot is changed for an instant without execute rights; a failed restore is not checked | Low | Open: a known limit |
-| The single-thread guard of the interface hooks is a check and a set, not one atomic step | Low | Open: the game calls these hooks from one thread |
-| The experimental save fix frees a buffer on the strength of address checks and third-party notes | Low (it is opt-in and marked experimental) | Open: the reason it is experimental and off by default |
-| The game's own section headers are trusted for the bounds of its code | Low | Open: the executable is checked by size and timestamp first; a hostile executable is out of scope |
+| The call helpers did not clear the processor's direction flag after calling the game's function; the note ring between the game's thread and the loader's relied on the compiler keeping an order; the start gate's time could be moved by a later call | Low | Fixed (three older items) |
+| Page protection of an import slot was changed for an instant without execute rights; a failed restore was not checked | Low | Fixed in loader 10: a slot is written without taking execute off its page, and a restore that fails is reported in the log |
+| The single-thread guard of the HUD hooks was a check and a set, not one atomic step | Low | Fixed in loader 10: the first thread claims the hooks in one atomic step |
+| The game's headers and import table were read without asking first whether that memory can be read | Low | Fixed in loader 10: they are checked, and bounded to the image, before they are read; a game that fails the check is left alone, with the reason in the log |
+| The counts of the workaround for Intel's driver were not atomic, and a lookup the workaround did not wrap was not counted | Low | Fixed in loader 10: atomic counters, and a `declined=` count in the log line, which `verify` reads |
+| The crash guard's read loop existed in three copies (the loader, the tests, the fuzzer) | Info | Fixed in loader 10: one read loop, shared with the tests and the fuzzer |
+| A HUD left part-way was logged with the words of a HUD not touched; a lost result line was read as "no HUD" | Low | Fixed in loader 10: each case has its own line |
+| The save fix's scan for callers read the game's code without asking whether it can be read | Low | Fixed in loader 10: checked first |
+| The fingerprint check pins the graphics fix's file, but Windows loads it by path, so the folder could be swapped in between | Info | A [design limit](known-issues.md#design-limits) (6): it needs write access to the game folder, which already allows replacing the loader itself |
+| The log is created through a name that follows links; the proxy forwards the video library's functions by module name | Info | The same design limit (6), with the same precondition |
+| Code is patched in place, which is only safe while the game is held at the start gate; when the gate is missed the crash guards (and the save fix) still go in | Low | A design limit (1): widescreen is refused on a missed gate; the crash guards and the save fix check the code first |
+| The graphics fix is fingerprinted and loaded before the start gate is answered | Low | A design limit (2) |
+| The experimental save fix frees a buffer on the strength of address checks and third-party notes; observe mode cannot prove that a buffer is still in use | Low (it is opt-in and marked experimental) | A design limit (3): the reason it is experimental and off by default |
+| A crash that the game's C runtime turns into an orderly exit more than ten seconds after the start is read as a clean close | Low | A design limit (4): `verify` reads Windows' crash record for that case |
+| The game's own section headers are trusted for the bounds of its code | Low | A design limit (5): the executable must pass its identity check first, and since loader 10 the headers are checked for readability and bounds; a hostile executable is out of scope |
+| `hud held` proves that the process lived five seconds, not that the game was responsive; the HUD's crash rule ends five seconds after the HUD first appeared | Low | Design limits (7) and (8) |
 
 ### In the tool
 
@@ -334,19 +404,37 @@ is listed here with what became of it; the items that stay open are in
 | `restore` without an install record said it had put the settings file back, and had not | Low (misleading) | Fixed: refused, with the reason |
 | `uninstall` wrote the settings file before putting the game's video library back, against its own plan and safety rule 4 | Low | Fixed: the library first, and the step is shown in the plan |
 
+Closed in the last round before 1.0.0, in the tool:
+
+- `uninstall`'s plan and its engine place the settings step by one shared rule, so the plan shows the order that
+  is carried out.
+- `doctor`'s Screen row, when the install record cannot be read, advises a command that works there.
+- The tool reads the first line of the loader's log exactly as the loader's crash guard reads it.
+- The game's video library is recognised by its export table. A foreign DLL under that name is called what it
+  is, and `install` refuses it.
+- When an install is changed several times and stops half-way, the record remembers the one earlier value that
+  is on the PC.
+- The tool reads and shows loader 10's new lines, among them the `declined` count.
+
 ### In the tests and scripts
 
 - The Windows-only scenario script (`eng/loader-run.ps1`) had two mistakes that would have stopped its first
   run; both are fixed, and a new gate step checks the shape of every scenario on any machine.
 - Test logs are now built in the loader's real order and wording, and one test holds every line the tool
   looks for against the loader's source.
-- The end-to-end suite grew from 15 to 101 tests of the real program; it found the last three "in the tool"
-  rows above.
+- The end-to-end suite grew from 15 to 101 tests of the real program; it found the last three rows of the
+  table "in the tool" above. In the last round it grew to 119: `--version` and the help's first lines are
+  asserted on the real program, and a real process is killed at eighteen moments of install, uninstall and
+  restore and finished by a second run.
+- Three fuzz targets were added (the HUD hooks, the workaround for Intel's driver, the save fix's handler):
+  seven in all.
+- `summary.json`, which the full gate writes, names the coverage floor the run was held to.
 
 ### What these reviews did not cover
 
-- Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) have not run
-  anywhere yet; the loader itself has run in the real game on one PC ([testing](testing.md)).
+- Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) have never run
+  anywhere; the loader itself has run in the real game on one PC, up to version 9 ([testing](testing.md)).
+- <!-- RC11 --> Loader version 10, the one in 1.0.0, has not run on a real PC and has not been scanned yet.
 - Graphics drivers other than the one PC's, and the save fix in the real game.
 - The third-party graphics fix's own code: it is loaded by fingerprint, not reviewed
   ([out of scope](#out-of-scope)).
@@ -382,9 +470,9 @@ is listed here with what became of it; the items that stay open are in
   checks the exe carries it byte for byte.
 - **Releases.** Built by GitHub's machines from a tagged commit on `main`, in a job with a
   read-only token. A second job, which runs no repository code, waits for the owner's approval,
-  checks the release files (two zips, the bill of materials, `SHA256SUMS.txt`) against their
+  checks the release files (the tool zip, the bill of materials, `SHA256SUMS.txt`) against their
   checksums, makes build-provenance attestations for every file and attests the bill of materials to
-  the zips (once the repository is public), then creates a **draft**. Nothing is public
+  the zip (once the repository is public), then creates a **draft**. Nothing is public
   until the owner has reviewed the draft and pressed Publish. Version tags cannot be moved or
   deleted, and published releases cannot be changed: a mistake is fixed by the next version.
   The steps are in [releasing.md](releasing.md).

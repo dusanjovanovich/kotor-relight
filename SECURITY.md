@@ -17,7 +17,7 @@ tampered file be published.
 **Out of scope:** the game itself; Steam; the internals of Synchro's graphics fix (report those
 upstream: https://codeberg.org/Synchro/kotor-modern-driver-compatibility ); attacks that need a
 Windows account that is already compromised; an antivirus detection of a genuine release file
-(a false positive: see [docs/security.md](docs/security.md#smartscreen-smart-app-control-and-antivirus-programs)
+(a false positive: see [docs/security.md](docs/security.md#what-antivirus-scanners-say-about-relight)
 and open an ordinary issue). Bugs that cannot harm anything are ordinary issues too.
 
 ## Reporting a problem

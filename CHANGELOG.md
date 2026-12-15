@@ -5,7 +5,7 @@ All notable changes to Relight are written here, in the style of
 [Semantic Versioning](https://semver.org/). Before 1.0, anything may change between versions.
 
 1.0.0 is the first published version. Everything before it was a local development step: the candidates
-1.0.0-rc.1 to 1.0.0-rc.10 and the 0.x versions were never published, and their tags were never pushed. They are
+1.0.0-rc.1 to 1.0.0-rc.11 and the 0.x versions were never published, and their tags were never pushed. They are
 kept below as [development history](#development-history-local-candidates-never-published).
 
 ## [Unreleased]
@@ -53,9 +53,10 @@ the Steam game. Each test used a local candidate of this version.
   Combat, dialogue, saving and loading worked. `relight verify` and `relight doctor` were fully green. The
   self-test kit passed (five PASS). One flaw: the largest circle of the combat queue was empty, because its icon
   had been moved to the right edge of the screen. The new HUD rule below answers it.
-- **1.0.0-rc.10 (2026-12-15):** the same code as 1.0.0, at 2560x1440 and 1920x1200. With the new HUD rule the
+- **1.0.0-rc.10 (2026-12-15):** at 2560x1440 and 1920x1200. With the new HUD rule (three columns) the
   combat queue sat together in the middle of the bottom row, its icon in its circle, and everything else worked
-  as with 1.0.0-rc.9.
+  as with 1.0.0-rc.9. Its loader was version 9.
+- <!-- RC11 --> **1.0.0 itself (loader version 10):** the changes made after 1.0.0-rc.10 (hardening and version information, listed below) have passed the automated tests. They have not run on a real PC yet.
 
 Also checked, on the development machine, against the real game's code as the PC's crash dumps hold it
 (unpacked): all 33 places Relight can patch hold exactly the bytes Relight expects; the start gate's functions
@@ -64,8 +65,24 @@ exports exactly the 85 functions Relight's loader forwards.
 
 Not tried: AMD and NVIDIA graphics; Intel graphics other than that one Arc chip and driver; Windows 10; the
 sizes 1600x900, 1680x1050 and 2560x1600; the save fix in the real game; a direct start of `swkotor.exe` without
-Steam; other mods next to Relight. The Windows stand-in suite (`eng/loader-run.ps1`, 41 scenarios) has not run
-yet; the self-test kit, which uses the same stand-in programs, has.
+Steam; other mods next to Relight. The Windows stand-in suite (`eng/loader-run.ps1`, 41 scenarios) has never
+run. The self-test kit, which uses the same stand-in programs in five tests, has (with 1.0.0-rc.9); it is a
+developer tool and not part of this release.
+
+### What antivirus scanners say
+
+On 2026-12-15 the files of 1.0.0-rc.10 were uploaded to VirusTotal, one by one. `relight.exe`: flagged by 0 of
+66 engines. The loader `binkw32.dll` (version 9): flagged by 3 of 69, namely Microsoft
+(`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`) and Cynet. These are labels from
+machine-learning models, which judge a file by its shape; none names a known malware family. The loader is a
+small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
+code in memory, and malware does the same things. Microsoft Defender did not block the installed loader on the
+tested PC in any test. If an antivirus program removes `binkw32.dll`, the game does not start until the file
+is back: restore or allow the file and run `relight install`, or run `relight uninstall`, or use Steam's
+"Verify integrity of game files". How to check the loader against its published SHA-256, and the full account:
+[What antivirus scanners say about Relight](https://github.com/dusanjovanovich/kotor-relight/blob/v1.0.0/docs/security.md#what-antivirus-scanners-say-about-relight).
+
+<!-- RC11 --> The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet, and the false-positive reports to Microsoft and Symantec have not been sent yet.
 
 ### Known limits
 
@@ -79,14 +96,19 @@ The main ones:
   at 2560x1440.
 - The crash guard counts only a start that dies in its first half minute. For the HUD pinning alone it also
   sees a game that ends within five seconds of the HUD's first change.
-- Relight is not code-signed. SmartScreen asks on the first run, and Smart App Control may block it.
-- The release files are two zips (`relight-1.0.0-win-x64.zip`, the tool; `relight-selftest-1.0.0-win-x86.zip`,
-  the self-test kit), `SHA256SUMS.txt` and a bill of materials. This release has checksums and no build
-  attestation.
+- Relight is not code-signed. SmartScreen asks on the first run, and Smart App Control may block it. Some
+  antivirus scanners flag the loader (above).
+- The release has three files: `relight-1.0.0-win-x64.zip` (the tool, with the guides for each graphics card
+  in its folder `guides`), `SHA256SUMS.txt` and the bill of materials `relight-1.0.0.spdx.json`. It has
+  checksums and no build attestation. The repository is private at first; it is made public only after a new
+  scan shows that Microsoft's scanner no longer flags the loader.
+- Eight limits of the design itself were weighed and left as they are. They are listed in plain words under
+  [Design limits](https://github.com/dusanjovanovich/kotor-relight/blob/v1.0.0/docs/known-issues.md#design-limits).
 
 ### Changes since 1.0.0-rc.9
 
-For those who followed the candidates. The loader's log is now version 9.
+For those who followed the candidates. The loader's log is version 10 (it was version 9 in 1.0.0-rc.10). The
+items marked "(after rc.10)" are the last round; they have not run on a real PC yet (see above).
 
 #### Changed
 
@@ -102,8 +124,28 @@ For those who followed the candidates. The loader's log is now version 9.
   `hud stretch <l>,<t> -> <l>,<t> <W>x<H>` for each stretched control, next to the `hud control` lines.
 - `--ui-scale` is no longer listed in `relight install --help`. It stays retired, and its code stays in Relight,
   switched off.
-- A release has two zips. The diagnostic build of the loader (`relight-diag-saveleak`) is no longer shipped; its
-  source stays in `native/diag` and is still compiled by the gates.
+- **Loader version 10 (after rc.10).** The DLL now carries version information (a file description, a product
+  name, a copyright line), because heuristic antivirus models give a bare DLL a worse score. What the loader
+  does is unchanged.
+- The loader's log, version 10 (after rc.10). The counts line of the workaround for Intel's driver ends with
+  `declined=N`. New lines, each written only when it happened:
+  `gate: the protection of N import slot(s) could not be put back`,
+  `k1dc nul guard: the protection of the fix's import page could not be put back`,
+  `hud not pinned: stopped after some controls were moved: the panel can no longer be written` and
+  `hud: a HUD layout was seen; the line that says what became of it was lost`. A game whose headers cannot be
+  read is refused with one of three new reasons. `relight status` and `relight verify` read and show all of
+  them.
+- **A release has three files (after rc.10):** the tool zip, `SHA256SUMS.txt` and the bill of materials. The
+  self-test kit is no longer part of a release: antivirus scanners flag its stand-in game more than any other
+  file (16 of 69 engines), and a player does not need it. It is a developer tool now, built and checked by the
+  gates; `pwsh eng/pack.ps1 -SelfTest` writes it to `artifacts/selftest`. The diagnostic build of the loader
+  (`relight-diag-saveleak`) is no longer shipped either; its source stays in `native/diag` and is still
+  compiled by the gates.
+- **The guides (after rc.10).** The three guides for Intel, AMD and NVIDIA graphics are built from one source
+  each (`docs/guides/src/<card>.md`, `pwsh eng/guides.ps1`), have nine sections, and are in the tool zip, in
+  the folder `guides`.
+- `--json` (after rc.10): `bink.kind` can be `Other` (a DLL under the video library's name with another export
+  table), `relight.lastRun.nulGuard` has `declined`, and `relight.lastRun.hud.problem` has one more text.
 - The self-test kit's third test is named for the HUD: `run-selftest-hud.cmd` and `result-3-hud.txt` (before:
   `run-selftest-ui.cmd`, `result-3-interface.txt`).
 
@@ -145,12 +187,27 @@ For those who followed the candidates. The loader's log is now version 9.
   default place no longer makes the game look installed twice.
 - `relight run` tells an early end from a failed start, a start the crash guard skipped, and Steam handing the
   start on. A lifetime is cut to tenths of a second, never rounded up.
+- Hardening of the loader (after rc.10; ten items). An import slot is written without taking execute off its
+  page, and a protection that cannot be put back is reported. The game's headers and import table are checked
+  before they are read. The first thread claims the HUD hooks in one atomic step. The counts of the workaround
+  for Intel's driver are atomic. The crash guard has one read loop, shared with the tests. A HUD left part-way
+  says so, and a lost HUD result line is said, not mistaken for "no HUD". The save fix's scan for callers
+  checks that the code can be read.
+- In the tool (after rc.10). `relight uninstall`'s plan and its engine place the settings step by one rule.
+  `relight doctor`'s Screen row gives advice that works when the install record cannot be read. The log's
+  first line is read exactly as the loader's crash guard reads it. The game's video library is recognised by
+  its export table, so a foreign DLL under that name is called what it is. A record remembers the earlier
+  value that is on the PC when a change stops half-way.
+- Tests (after rc.10). Three new fuzz targets (the HUD hooks, the workaround for Intel's driver, the save
+  fix): seven in all. The end-to-end suite asserts `--version` and the help on the real program and kills a
+  real process at eighteen moments of install, uninstall and restore: 119 tests. `summary.json` of the full
+  gate names the coverage floor.
 
 ## Development history (local candidates, never published)
 
 The sections below are the notes of each local candidate and development version, as they were written at the
-time. A sentence such as "not yet tried on a real PC" describes that day, not version 1.0.0. The last candidate,
-1.0.0-rc.10, has no section: it is the code of 1.0.0.
+time. A sentence such as "not yet tried on a real PC" describes that day, not version 1.0.0. The last two
+candidates, 1.0.0-rc.10 and 1.0.0-rc.11, have no section: their changes are in the 1.0.0 section above.
 
 ### 1.0.0-rc.9 - 2026-12-14
 

@@ -8,7 +8,8 @@ screens it did not enlarge (seen on the real PC, 2026-12-14). It is **retired fo
 ([ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md)). The **HUD pinning** (1.0.0-rc.9, `--hud`)
 moves the in-game display to the screen's edges at its original size. It was seen on the real PC with
 1.0.0-rc.9 (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440, under that version's rule, which left one flaw
-(an empty circle in the combat queue). The rule 1.0.0 ships has three columns and is described below. How the
+(an empty circle in the combat queue). The rule 1.0.0 ships has three columns and is described below; it was
+seen on the same PC with 1.0.0-rc.10 (2026-12-15) at 2560x1440 and 1920x1200. How the
 game works inside comes from other people's notes; what the game's interface files hold
 was read on the PC and is marked "seen in the real game's files (2026-12-13)".*
 
@@ -226,7 +227,7 @@ development machine. Everything else the game draws is left as it is: the menus 
 original size.
 
 It is on whenever widescreen is (`hud=1` in `relight\relight.cfg`); `relight install --hud original` switches
-it off (`hud off in relight.cfg` in the log). The loader's log says what it did (version 9):
+it off (`hud off in relight.cfg` in the log). The loader's log says what it did (since version 9; 1.0.0 has version 10):
 
 ```
 hud hooks in                                (at start: the two hooks are about to go in)
@@ -271,5 +272,5 @@ files has not been tried.
 | KMRP tried the same global font doubling and abandoned it | KMRP's notes and history | No - from upstream docs |
 | The HUD layout is picked by width; any width but 1024, 1280 and 1600 gets `mipc28x6` (800x600) | KMRP's notes on `CSWGuiMainInterface` (`0x0068C100`) | Seen on the real PC (2026-12-14): the HUD in the top-left corner at 1920x1080 and 3840x2160 |
 | The first pinning rule (1.0.0-rc.9): left/top of the centre stays, right/bottom moves by the difference, sizes unchanged | reone's `PositionRelativeToCenter`; the owner's report zips and photos of the PC test of 1.0.0-rc.9, kept outside this repository | Seen on the real PC (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440: 67 controls moved; the combat queue's icon alone at the right edge |
-| The rule of 1.0.0: three columns, two halves, a control that reaches across is stretched | Relight source: `native/loader/ui.c` (`hud_place`); host tests on made-up HUD panels in `native/tests/host_tests.c` (16 representative controls against the game's own 1600x1200 numbers); the self-test kit's HUD test | Host-tested. For its check in the real game see the changelog's 1.0.0 section |
+| The rule of 1.0.0: three columns, two halves, a control that reaches across is stretched | Relight source: `native/loader/ui.c` (`hud_place`); host tests on made-up HUD panels in `native/tests/host_tests.c` (16 representative controls against the game's own 1600x1200 numbers); the self-test kit's HUD test | Host-tested. Seen on the real PC with 1.0.0-rc.10 (2026-12-15) at 2560x1440 and 1920x1200: the combat queue whole, in the middle |
 | Applied to the 800x600 layout, the rule of 1.0.0 puts all 108 controls within a few pixels of the game's own 1024x768, 1280x960 and 1600x1200 layouts | The game's own HUD layout files, read on the development machine; nothing of them is in this repository | Checked against the real game's files |

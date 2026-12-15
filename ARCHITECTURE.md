@@ -4,9 +4,10 @@ The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); th
 the big choices are in [docs/adr](docs/adr/README.md).
 
 State: version 1.0.0. Everything on this page is built. The tool is checked by unit tests on a
-simulated PC, the native code by unit tests on made-up memory. Both have run on one real PC (an
-Intel Arc laptop, Windows 11) and on no other; what was seen there is in
+simulated PC, the native code by unit tests on made-up memory. Both have run on one real PC (a
+laptop with Intel Arc graphics, Windows 11) and on no other; what was seen there is in
 [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
+<!-- RC11 --> The loader of 1.0.0 (version 10) has not run on a real PC yet; the loaders of the candidates up to 1.0.0-rc.10 have.
 
 ## What it is
 
@@ -15,7 +16,7 @@ Two things that ship together:
 1. **`relight`**, a portable console tool (C#, .NET 10) that inspects the game install and
    installs, verifies and removes the mod.
 2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
-   small loader, `native/loader`, built as `binkw32.dll` (about 39 KB). It forwards the game's
+   small loader, `native/loader`, built as `binkw32.dll` (about 55 KB). It forwards the game's
    video calls, loads the pinned graphics fix (with a workaround for Intel's OpenGL driver), and applies the crash guards, widescreen, the
    HUD pinning and the experimental save fix. The interface scaler (with its
    line-breaker guard) is retired for 1.0 and kept dormant ([ADR 0018](docs/adr/0018-pin-the-hud-retire-interface-scaling.md)).
@@ -179,8 +180,9 @@ crashing the engine at every step and demanding a byte-identical PC after undo, 
 test of install-then-restore over 300 random PCs. The tool and the loader read the same contract
 files for `relight.cfg`. The loader's logic is
 unit-tested on the build machine and the built DLL is inspected; running it needs Windows. It has
-run in the real game and in the self-test kit's stand-in game on one PC; the larger stand-in suite
-(`eng/loader-run.ps1`, 39 scenarios) has not run yet. See [docs/testing.md](docs/testing.md).
+run in the real game and in the self-test kit's stand-in game on one PC (the kit is a developer tool, not part
+of a release); the larger stand-in suite (`eng/loader-run.ps1`, 41 scenarios) has never run. Seven fuzz
+targets run in the full gate. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true
 
