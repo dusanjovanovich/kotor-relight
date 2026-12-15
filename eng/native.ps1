@@ -159,7 +159,21 @@ $entryInBind = $bind -and $entry -ge $bind.Start -and $entry -lt ($bind.Start + 
 $manifest = Get-Content (Join-Path $RepoRoot 'third_party/k1dc/MANIFEST.json') -Raw | ConvertFrom-Json
 # The disassembly the no-SSE check searches: a failed or empty run proves nothing, so it fails the check.
 $disassembly = @(llvm-objdump -d "$out/binkw32.dll")
-$disassembled = $LASTEXITCODE -eq 0 -and @($disassembly | Where-Object { $_ -match '^\s*[0-9a-f]+:\s' }).Count -gt 100
+$disassembled = $LASTEXITCODE -eq 0 -and @($disassembly | Where-Object { $_ -cmatch '^\s*[0-9a-f]{8}:\s' }).Count -gt 100
+# Instruction lines only: objdump prints an i386 address as 8 lowercase hex digits, a colon and a space.
+# Case-sensitive (-cmatch), or the Windows header line "D:\...\binkw32.dll:<TAB>file format coff-i386"
+# passes as an address with an "f..." instruction (the first CI run's false alarm).
+$fpPattern = '^\s*[0-9a-f]{8}:\s.*(\b(xmm\d|mm\d|st\(\d\))|\tf[a-z0-9]+\b|\temms\b)'
+# The pattern's own self-test, every run: it must ignore that header and still catch x87 and SSE.
+$fpProbes = [ordered]@{
+    "D:\a\x\native\build\x86-clang/binkw32.dll:`tfile format coff-i386" = $false
+    "10001000: ff 15 88 dd 00 10            `tcalll`t*0x1000dd88" = $false
+    "  10001000: d9 e8                      `tfld1" = $true
+    "10001000: 0f 57 c0                     `txorps`t%xmm0, %xmm0" = $true
+}
+$fpBad = @($fpProbes.GetEnumerator() | Where-Object { ($_.Key -cmatch $fpPattern) -ne $_.Value })
+if ($fpBad) { Write-Output 'native: FAILED, the floating-point check''s pattern misreads its probes:'; $fpBad | ForEach-Object { Write-Output "  expected $($_.Value): $($_.Key)" }; exit 1 }
+$fpFound = @($disassembly -cmatch $fpPattern)
 
 $checks = [ordered]@{
     'loader is a 32-bit x86 DLL'                         = $headers -match 'IMAGE_FILE_MACHINE_I386' -and $headers -match 'IMAGE_FILE_DLL'
@@ -175,7 +189,7 @@ $checks = [ordered]@{
     'stand-in video library exports the same 85 names and ordinals' = $fakeNames.Count -eq 85 -and $fakeOrdinals.Count -eq 85 -and -not (Compare-Object @($contract) $fakeGot -SyncWindow 0)
     'loader carries the pinned fingerprint'              = $dllText.Contains($pinText)
     'pin matches third_party/k1dc/MANIFEST.json'         = (Sha $pinned) -eq $manifest.sha256 -and (Get-Item $pinned).Length -eq $manifest.size
-    'no floating-point or SSE instruction in the loader'  = $disassembled -and -not ($disassembly -match '^\s*[0-9a-f]+:.*(\b(xmm\d|mm\d|st\(\d\))|\tf[a-z0-9]+\b|\temms\b)')
+    'no floating-point or SSE instruction in the loader'  = $disassembled -and $fpFound.Count -eq 0
     'the shipped loader has no diagnostic code'          = -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('diag-saveleak')))
     'the diagnostic build is a separate file with it'    = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/diag/binkw32.dll")).Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('relight diagnostic 1')))
     'test loader does not carry the real pin'            = -not [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32-test.dll")).Contains($pinText)
@@ -191,7 +205,7 @@ $checks = [ordered]@{
 }
 $failed = $checks.GetEnumerator() | Where-Object { -not $_.Value }
 $checks.GetEnumerator() | ForEach-Object { Write-Output ("  {0} {1}" -f $(if ($_.Value) { 'ok  ' } else { 'FAIL' }), $_.Key) }
-if ($failed) { Write-Output ($imports -split "`n" | Select-Object -First 40); Write-Output ($exports -split "`n" | Select-Object -First 30); exit 1 }
+if ($failed) { if ($fpFound) { Write-Output "  floating-point or SSE lines ($($fpFound.Count), first 20):"; Write-Output ($fpFound | Select-Object -First 20) }; Write-Output ($imports -split "`n" | Select-Object -First 40); Write-Output ($exports -split "`n" | Select-Object -First 30); exit 1 }
 
 # A ready-to-run test folder, laid out like an installed game.
 $self = Join-Path $RepoRoot 'native/build/selftest'
