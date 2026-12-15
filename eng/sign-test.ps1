@@ -12,7 +12,10 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-sign-test-' + [Guid]::
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $keep = $env:RELIGHT_SIGN_COMMAND
 try {
-    $file = Join-Path $scratch "it's a file; with spaces.exe"
+    # On Windows sign.ps1 then asks Windows for the signature, and the recorder signs nothing: an unsigned file must be
+    # refused. A script is a file type Windows reads signatures of, so an unsigned one is reliably 'NotSigned'
+    # (a text file named .exe gives 'UnknownError'); hence .ps1 there. Elsewhere there is no such check.
+    $file = Join-Path $scratch ("it's a file; with spaces" + $(if ($IsWindows) { '.ps1' } else { '.exe' }))
     Set-Content -LiteralPath $file -Value 'not really an exe'
     $recorder = Join-Path $scratch 'recorder.ps1'
     $record = Join-Path $scratch 'args.json'
@@ -26,7 +29,11 @@ try {
 
     $value = ConvertTo-Json -Compress @($pwsh, '-NoProfile', '-File', $recorder, 'sign', '/fd', 'SHA256', "x; New-Item '$pwned'", '$(New-Item pwned)')
     $code, $said = Sign $value
-    Expect ($code -eq 0 -and $said -match 'signing: signed') "a JSON array command did not run: exit $code, '$said'"
+    if ($IsWindows) {
+        Expect ($code -ne 0 -and $said -match "is 'NotSigned', not Valid" -and $said -notmatch 'signing: signed') "an unsigned file was not refused on Windows: exit $code, '$said'"
+    } else {
+        Expect ($code -eq 0 -and $said -match 'signing: signed') "a JSON array command did not run: exit $code, '$said'"
+    }
     $got = if (Test-Path -LiteralPath $record) { @(Get-Content -LiteralPath $record -Raw | ConvertFrom-Json) } else { @() }
     Expect (($got -join '|') -eq ("sign|/fd|SHA256|x; New-Item '$pwned'|`$(New-Item pwned)|" + (Resolve-Path -LiteralPath $file).Path)) "the program got the arguments: $($got -join '|')"
     Expect (-not (Test-Path -LiteralPath $pwned)) 'a part of the command was run as code'
