@@ -3,10 +3,12 @@
 Relight changes how another program runs on someone's daily PC. This page says what could go
 wrong, what the design does about it, and what enforces each rule. Every rule on this page is
 built. One thing no rule can replace is seeing it work. As of version 1.0.0 the tool and the part
-that runs inside the game have run on one real PC (an Intel Arc laptop, Windows 11), and nowhere
+that runs inside the game have run on one real PC (a laptop with Intel Arc graphics, Windows 11), and nowhere
 else; the save fix has never been applied in the real game. What was seen there, and what is
 still open, is in [testing.md](testing.md) and in
-[the known limits](known-issues.md#known-limits-of-100).
+[the known limits](known-issues.md#known-limits-of-100). What the design itself does not do is listed as
+[design limits](known-issues.md#design-limits).
+<!-- RC11 --> The loader of 1.0.0 (version 10) has not run on a real PC yet; the PC tests used the candidates up to 1.0.0-rc.10.
 
 ## What could go wrong
 
@@ -15,7 +17,7 @@ still open, is in [testing.md](testing.md) and in
 | The game is damaged | A patch written over the wrong bytes; a half-finished install | Refuse on unknown state; journal; all-or-nothing |
 | The damage cannot be undone | Original files overwritten without a copy | Backups outside the game folder; `restore` replays the journal backwards |
 | The user's Windows is affected | A machine-wide setting changed; admin rights used | Per-user only; no administrator rights, ever |
-| The tool is mistaken for malware | Packed exe, DLL injection, network calls | Plain unpacked exe, source in the open, no network, checksums for every release (build provenance once the repository is public) |
+| The tool is mistaken for malware | Packed exe, DLL injection, network calls | Plain unpacked exe, source in the open, no network, checksums for every release (build provenance once the repository is public), a loader that is built reproducibly and carries version information. Some scanners still flag the loader: [what they say, and what to do](security.md#what-antivirus-scanners-say-about-relight) |
 | A bug report gives a person away | A log with the user's name in a folder path, posted in public | `relight report` replaces user, home folder and PC names; nothing is ever sent by the tool |
 | The tool *is* a supply-chain risk | A dependency or bundled binary is swapped | Locked dependencies, pinned fingerprints, builds from tagged source in public |
 | Saves are lost | A crash loop after a bad patch corrupts a save | Saves are backed up before the first install; crash-loop guard |
@@ -306,8 +308,9 @@ on by default there too.
 *Enforced by:* the simulated end-to-end test of `native/loader/glwrap.c` in `native/tests/host_tests.c`
 (a made-up fix image, the real slot search and write, a fake driver that ignores the length; it fails
 without the workaround); `eng/native.ps1` (nineteen imports; the test build's words are not in the
-shipped loader); the self-test kit's test 5 (Windows only; it passed on the one PC tested, with 1.0.0-rc.9)
-and scenarios in `eng/loader-run.ps1` (not yet run).
+shipped loader); the fuzz target `native/fuzz/fuzz_glwrap.c`; the self-test kit's test 5 (a developer tool,
+Windows only; it passed on the one PC tested, with 1.0.0-rc.9) and scenarios in `eng/loader-run.ps1` (never
+run).
 
 ### 8. Fail whole, fail loud
 
@@ -323,6 +326,11 @@ more rules. A size is written into the game only if it is on a list of seven tha
 and the loader share. And it is applied only if the loader got in before the game's own code ran
 (the start gate, [ADR 0013](adr/0013-start-gate.md)); otherwise it is left out for that start
 and reported as "too late". No thread of the game is ever paused from outside.
+
+Two limits of the start gate are decided and stay as they are ([design limits](known-issues.md#design-limits), 1
+and 2). When the gate is missed, the crash guards (and the save fix, when it is on) are still written into code
+the game may be running; only widescreen is refused. And the graphics fix is fingerprinted and loaded before
+the gate is answered.
 
 *Enforced by:* `apply_group` in `native/loader/apply.c`; `native/tests/host_tests.c` (a size off
 the list builds nothing; golden bytes for four of the seven sizes, the two numbers checked at
@@ -361,8 +369,9 @@ kept its size is what triggers that loop. If the guard could not go in, the enla
 
 *Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` and the HUD
 pinning's cases (fake HUD panels; a refused control leaves the panel untouched; a panel that is not a HUD is
-left alone) in `native/tests/host_tests.c`; `eng/native.ps1` ("no floating-point or SSE instruction in the
-loader": the built DLL is disassembled and searched).
+left alone; two threads that call a hook in the same instant) in `native/tests/host_tests.c`; the fuzz target
+`native/fuzz/fuzz_ui.c`; `eng/native.ps1` ("no floating-point or SSE instruction in the loader": the built DLL
+is disassembled and searched).
 
 ### 8b. The save fix (experimental)
 
@@ -404,15 +413,18 @@ written, including an older save being overwritten. So ([ADR 0016](adr/0016-fixe
   loader writes its last counts when the game exits, so a save made just before quitting counts.
 
 This handler is the one exception to the rule "no memory work in code the game calls"
-([ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
+([ADR 0016](adr/0016-fixes-from-kmrp-research.md)). One limit is decided and stays: observe mode has no proof
+that a buffer is still in use, so a clean observe run is evidence and not proof
+([design limits](known-issues.md#design-limits), 3).
 
 *Enforced by:* `SaveFixTests` (among them `Switching_it_on_with_a_first_install_is_refused_but_observing_is_not`,
 `Switching_it_on_warns_in_plain_words_and_copies_the_saves_as_they_are_now`,
 `A_save_fix_written_into_the_settings_by_hand_is_said_so`); `test_savefix` and `test_cdecl_thunk`
 in `native/tests/host_tests.c` (each seen to fail with the fix never switching itself off, with
 one wrong original byte at the site, and with the stack check dropped);
-`BehaviourTests.A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice`; the self-test kit's test 4 (a
-stand-in game; it passed on the one PC tested) and scenarios in `eng/loader-run.ps1` (not yet run). The save
+`BehaviourTests.A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice`; the fuzz target
+`native/fuzz/fuzz_savefix.c`; the self-test kit's test 4 (a developer tool with a stand-in game; it passed on
+the one PC tested, with 1.0.0-rc.9) and scenarios in `eng/loader-run.ps1` (never run). The save
 fix has never been applied in the real game.
 
 ### 9. Kill switch and crash guard
@@ -434,7 +446,7 @@ loaded the loader, at the start of the game's process). If the previous log has 
 neither of the others, that start died early. So did a start whose `exit` came less than ten
 seconds after `applying`: the game's 2004 C runtime turns a crash into an orderly close, so the
 loader still writes `exit`, and nobody quits the game before its opening logos are over (the
-owner's PC, M5f: crashes in the graphics driver 1 and 3-4 seconds in, each logged as `exit`).
+tested PC, 1.0.0-rc.5: crashes 1 and 3-4 seconds in, each logged as `exit`).
 That counts only with `gate reached` between `applying` and `exit`: the gate is set on every start
 that changes anything, so that line proves the game's own code ran. Without it (or with `gate
 missed`) a quick exit is no strike: started directly, the first process is often Steam's wrapper
@@ -490,8 +502,10 @@ start that the game's own C runtime ends after its first ten seconds (a message 
 "R6025 pure virtual function call" or "abnormal program termination", then the game closes) is an
 orderly close to Windows: the loader writes `exit`, and it counts as a good start, not a strike.
 The loader cannot tell that from a quit: Windows sets the process's exit code only after every DLL
-has been told the process is ending, so at that moment it still reads "still running" (a known
-limit). `verify` closes part of that gap afterwards: a Windows crash record of the game between
+has been told the process is ending, so at that moment it still reads "still running" (a
+[design limit](known-issues.md#design-limits), 4; limits 7 and 8 there are the two of the HUD rule: `hud held`
+proves that the process lived five seconds, not that the game answered, and the rule ends five seconds after
+the HUD first appeared). `verify` closes part of that gap afterwards: a Windows crash record of the game between
 the log's start (its last write minus the time on `exit`) and its `exit` makes "Last game start"
 say the start crashed, whatever the log ends with; the guard's count does not change. The
 next start replaces the log, so the lines of a start that died are lost unless `relight report`
@@ -617,5 +631,6 @@ Unpacked, uncompressed, untrimmed single exe; version resource, icon and manifes
 locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of everything inside; a software bill of
 materials; and, from the first release after the repository is public, build provenance (1.0.0 was built while
 it was private and has checksums only). Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft
-Defender scan by the owner before publishing; an upload to VirusTotal is the owner's decision. See
-[releasing.md](releasing.md).
+Defender scan and an upload to VirusTotal by the owner before publishing; what the scanners said is in
+[security.md](security.md#what-antivirus-scanners-say-about-relight). The self-test kit is not part of a
+release. See [releasing.md](releasing.md).

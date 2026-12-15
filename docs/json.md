@@ -98,7 +98,7 @@ New values may also be added to the string lists below; treat a value you do not
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kind` | string | `Missing`, `Original` (the game's own video library: a 32-bit DLL with its own code and the export table, names and numbers, that Relight's loader forwards), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader: its exports point at another DLL), `Invalid` (not a 32-bit DLL) or `Other` (a 32-bit DLL with its own code and another export table: another mod's file, another version of the library, or some other DLL under that name; added after 1.0.0, before that such a file was `Original`) |
+| `kind` | string | `Missing`, `Original` (the game's own video library: a 32-bit DLL with its own code and the export table, names and numbers, that Relight's loader forwards), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader: its exports point at another DLL), `Invalid` (not a 32-bit DLL) or `Other` (a 32-bit DLL with its own code and another export table: another mod's file, another version of the library, or some other DLL under that name; added in 1.0.0, in the candidates before it such a file was `Original`) |
 | `sha256` | string or null | Fingerprint |
 | `size` | number | Bytes |
 | `exports` | array of strings | Every name the file exports, in the file's order. Before an install (or after Steam put its file back) this is the game's own video library. A file whose table is not exactly the one the loader forwards (`tests/contract/binkw32-exports.txt`) has kind `Other`: `install` refuses it and names each function the loader would not pass on. The report's `status.json` carries the same list |
@@ -133,10 +133,10 @@ New values may also be added to the string lists below; treat a value you do not
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it. From loader 8 on the scaler is retired, and only `switchedOff` can still be `true` (the log's first line says `ui=off` after a start that died with the HUD pinning in: the crash guard's interface step) |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 9` in 1.0.0); 0 when unknown |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
-| `hud` | object or null | The HUD pinning at that start (loader 8 and 9); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
+| `hud` | object or null | The HUD pinning at that start (loader 8 and later); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
 
 `relight.lastRun.saveFix`:
 
@@ -164,7 +164,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `passed` | number | Passed on unchanged (another target or format, a negative length, no text, too long) |
 | `noMem` | number | No memory for a copy: passed on unchanged |
 | `missing` | number | No driver function to call: nothing done |
-| `declined` | number | Lookups the workaround declined to wrap (a later lookup of a name that returned another address): the graphics fix got the driver's own function there. The loader's last count, written from log version 10 on; `0` for a log of version 7 to 9, which has no such count. Added after 1.0.0 |
+| `declined` | number | Lookups the workaround declined to wrap (a later lookup of a name that returned another address): the graphics fix got the driver's own function there. The loader's last count, written from log version 10 on; `0` for a log of version 7 to 9, which has no such count. Added in 1.0.0 |
 
 `relight.lastRun.hud` (docs/adr/0018):
 
@@ -174,10 +174,10 @@ New values may also be added to the string lists below; treat a value you do not
 | `layout` | string or null | The HUD's layout the game loaded, such as `mipc28x6` |
 | `base` | string or null | That layout's size, as `"800x600"` |
 | `screen` | string or null | The screen size it was pinned to, as `"1920x1080"` |
-| `moved` | number | Controls moved (`moved=` in the log's `hud pinned` line); a control that loader 9 stretched is not among them |
+| `moved` | number | Controls moved (`moved=` in the log's `hud pinned` line); a control that the loader stretched (version 9 and later) is not among them |
 | `kept` | number | Controls left where they were |
-| `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of loader 9's `hud pinned` line); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
-| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong), or `a HUD layout was seen; the line that says what became of it was lost` (log version 10: a HUD did load, and the log does not say what became of it; `pinned` is `false` because it is not known, and nothing is known to be wrong. Added after 1.0.0) |
+| `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of the `hud pinned` line, loader 9 and later); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
+| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong), or `a HUD layout was seen; the line that says what became of it was lost` (log version 10: a HUD did load, and the log does not say what became of it; `pinned` is `false` because it is not known, and nothing is known to be wrong. Added in 1.0.0) |
 
 `relight.lastRun.interface` (the interface scaler, retired in 1.0.0-rc.9; read from logs of loader 7 and older):
 

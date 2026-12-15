@@ -43,6 +43,11 @@ resolutions. Interface scaling is not in 1.0. Section 2 says which size to choos
 > saving and loading, also an old Steam Cloud save; combat; dialogue. `verify` and `doctor` were green, and
 > the project's own five self-tests (a developer tool, not part of a release) passed on that PC.
 
+<!-- RC11 -->
+
+These tests used the test builds up to 1.0.0-rc.10. The last changes of 1.0.0 (loader version 10: hardening and
+version information, no new feature) were made after them and have not run on a real PC yet.
+
 > **Not yet tried by the project:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the
 > sizes 1600x900, 1680x1050 and 2560x1600; the experimental save fix in the real game; starting `swkotor.exe`
 > without Steam; other mods next to Relight.
@@ -63,7 +68,20 @@ Download `relight-1.0.0-win-x64.zip` (the tool: `relight.exe`, the licences and 
 | 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.0.0-win-x64`. |
 | 1.3 | Open the folder `relight-1.0.0-win-x64`, open a terminal in it as in 1.1, and run: `.\relight --version` | A version that starts with `1.0.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
 
-<!-- ANTIVIRUS -->
+> **Your antivirus may call Relight's loader a trojan.** The loader is the file `binkw32.dll` that `install`
+> puts into the game folder. It is a small unsigned DLL that stands in for the game's video library, loads the
+> graphics fix and changes the game's code in memory. Malware does the same things, so some scanners flag the
+> file by its shape. On VirusTotal (2026-12-15) 3 of 69 engines flagged the loader, with labels from
+> machine-learning models: Microsoft (`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`)
+> and Cynet. None names a known malware family. `relight.exe` was flagged by none of 66. Microsoft Defender did
+> not block the installed loader on the tested PC. If a scanner removes the file, the game does not start:
+> section 6 says how to bring it back. The numbers, the reason and how to check the file yourself:
+> [docs/security.md](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight).
+
+<!-- RC11 -->
+
+Those numbers are for loader version 9, from the test build 1.0.0-rc.10. Relight 1.0.0 has loader version 10.
+The scan of 1.0.0's loader has not been made yet.
 
 > Every command in this guide is typed in that terminal, in the folder with `relight.exe`, in the form
 > `.\relight ...`. `.\relight --help` lists the commands, and `.\relight install --help` lists the options of
@@ -196,7 +214,7 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 | Menus and text are tiny | Expected at high resolutions. On a 4K screen use `.\relight install --resolution 1920x1080` (section 2). |
 | "Windows protected your PC" | SmartScreen, because Relight is not code-signed. Check the download (section 1), then "More info" and "Run anyway". |
 | Windows blocks `relight.exe` or the game's `binkw32.dll`, and there is no "Run anyway" | Smart App Control is on. It may block the loader outright, and Relight offers no way around it. `.\relight uninstall` puts the game back. |
-| An antivirus removes or quarantines `binkw32.dll` | Note the product and the name it gave the detection. Restore the file from the quarantine, then run `.\relight install`. Report it to the project, and as a false positive to the vendor. Relight never asks you to switch protection off or to add an exclusion. |
+| An antivirus calls `binkw32.dll` a trojan, or removes, quarantines or blocks it | Known for some scanners (section 1). Without the file the game does not start. Note the product and the exact label it gave. To keep Relight: restore or allow the file in the antivirus program (your decision), then run `.\relight install`. To go back: `.\relight uninstall`, or Steam's "Verify integrity of game files". Report it to the project (section 8), and as a false positive to the vendor. Relight never asks you to switch protection off or to add an exclusion. |
 | A crash later in a long session | The game itself also crashes now and then on modern PCs, and Relight's crash guard only sees early crashes. `.\relight verify` reads Windows' crash record and names the file the crash was in. If it names `nvoglv32.dll`, the crash was inside the graphics driver: update the driver, try `--graphics-fix off`, and report it. |
 | `doctor` shows `[FAIL]` for the game exe or for other mods | Relight refuses to change a game it cannot identify, or one with a mod that changes the same parts. The line says what to do first. |
 | The game does not start at all | `.\relight uninstall`. If even that is not possible: Steam, the game, Properties, Installed Files, "Verify integrity of game files"; then delete `relight_bink.dll` and the `relight` folder from the game folder. |
@@ -205,11 +223,11 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 
 The loader writes one log for each start of the game: `relight\relight.log` in the game folder
 (`.\relight status` shows the folder). The next start replaces it. `verify` reads it for you; this table is
-for reading it yourself. Loader version 9 is the one in Relight 1.0.0.
+for reading it yourself. Loader version 10 is the one in Relight 1.0.0.
 
 | Line | Meaning |
 |---|---|
-| `relight-loader 9 strikes=0 ui=on` | Loader version 9. No failed start is counted. The HUD pinning is allowed (`ui=off`: the crash guard keeps it off). |
+| `relight-loader 10 strikes=0 ui=on` | Loader version 10. No failed start is counted. The HUD pinning is allowed (`ui=off`: the crash guard keeps it off). |
 | `applying t=N` | From here Relight changes things. A start that dies after this line counts as a failed start. N is milliseconds since the game's process started. |
 | `k1dc loaded` | The graphics fix is loaded. |
 | `k1dc nul guard in` | The workaround for Intel's driver is in. |
@@ -221,7 +239,7 @@ for reading it yourself. Loader version 9 is the one in Relight 1.0.0.
 | `hud control ...`, `hud stretch ...` | One line for each HUD part that was moved or made wider: from where to where. |
 | `hud pinned ... moved=N kept=M stretched=K` | One line for each HUD load: N parts moved, M left in place, K made wider. |
 | `hud held` | Five seconds after the HUD was first changed the game was still running: the pinning is fine. |
-| `k1dc nul guard ... terminated=N passed=0` | The workaround at work: N shader programs were handed to the driver with a terminating zero. `passed` should be 0. |
+| `k1dc nul guard ... terminated=N passed=0 ... declined=0` | The workaround at work: N shader programs were handed to the driver with a terminating zero. `passed` should be 0, and so should `declined` (lookups the workaround did not wrap). |
 | `healthy` | Half a minute after the start the game was still running: the start counts as good. |
 | `exit t=N` | The game closed in an orderly way. |
 | `stopped: ...` | Relight applied nothing at this start, and says why (for example the crash guard after two failed starts). |

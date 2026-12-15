@@ -5,7 +5,7 @@ The short version, the licence of contributions and the code of conduct are in
 
 As of version 1.0.0 the project builds and tests on macOS only in practice: the Windows side of
 the scripts and the GitHub workflows are written and have never run. The built tool and loader have
-run on one real Windows PC ([testing.md](testing.md#first-run-on-a-real-pc)).
+run on one real Windows PC, up to the candidate 1.0.0-rc.10 ([testing.md](testing.md#first-run-on-a-real-pc)).
 
 ## Setup
 
@@ -46,7 +46,7 @@ the commit message. Never update the lock to make a gate pass.
 | `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file that is in the repository (not a gitignored one); every script in `eng/` the docs name exists; every how-it-works chapter has a diagram and a "How we know" section |
 | `pwsh eng/leak-check.ps1` | before a push (part of verify) | no tracked file is on the internal list (`eng/internal-paths.txt`) or holds this computer's user name, home folder or host name (read at run time), an address other than a GitHub noreply one, or image metadata (PNG/ICO text chunks); `-SelfTest` proves it catches each |
 | `pwsh eng/verify-full.ps1` | before a release | verify + the Windows zip + fresh screenshots |
-| `pwsh eng/pack.ps1` | to try the tool on Windows | builds the loader, then `artifacts/release/`: the tool zip, the self-test zip and `SHA256SUMS.txt` ([releasing.md](releasing.md)) |
+| `pwsh eng/pack.ps1` | to try the tool on Windows | builds the loader, then `artifacts/release/`: the tool zip and `SHA256SUMS.txt` ([releasing.md](releasing.md)). With `-SelfTest` it also writes the self-test kit to `artifacts/selftest/`: a developer tool for a test on a Windows PC, never part of a release ([testing.md](testing.md#the-stand-in-game)) |
 | `pwsh eng/screens.ps1` | after changing what the tool prints | re-renders `docs/screens/*.png` |
 | `dotnet run --project src/Relight.Cli -- status` | while developing | runs the tool from source |
 | `dotnet format Relight.slnx` | when `check` complains about format | fixes it |

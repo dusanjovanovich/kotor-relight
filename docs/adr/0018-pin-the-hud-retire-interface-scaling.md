@@ -122,5 +122,7 @@ refused control leaves the panel as it was.
 
 **What is proven.** Host tests on made-up HUD panels, the comparison with the game's own layout files, and the
 self-test kit's stand-in HUD. The first rule was seen in the real game (above). The amended rule was seen in
-the real game with 1.0.0-rc.10, the code of 1.0.0 (2026-12-15, at 2560x1440 and 1920x1200): the combat queue
-sat together in the middle with its icon in its circle.
+the real game with 1.0.0-rc.10 (2026-12-15, at 2560x1440 and 1920x1200): the combat queue
+sat together in the middle with its icon in its circle. 1.0.0 keeps that rule unchanged and has loader version
+10, which adds hardening and two clearer log lines for the HUD.
+<!-- RC11 --> Loader version 10 has not run on a real PC yet.

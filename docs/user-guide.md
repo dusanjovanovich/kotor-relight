@@ -2,8 +2,9 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-Status: this guide describes version 1.0.0. Relight has been tried on one real PC (an Intel Arc laptop,
-Windows 11; candidates rc.8 to rc.10, December 2026).
+Status: this guide describes version 1.0.0. Relight has been tried on one real PC (a laptop with Intel Arc
+graphics, Windows 11; candidates rc.8 to rc.10, December 2026).
+<!-- RC11 --> The last changes of 1.0.0 (loader version 10) were made after those tests and have not run on a real PC yet.
 It has not been tried on AMD or NVIDIA graphics yet. On that PC no start crashed, the graphics fix ran with its
 lighting, widescreen worked at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD was pinned to the
 screen's edges, and saving and loading worked ([known issues](known-issues.md#what-the-pc-tests-found)). What
@@ -67,9 +68,8 @@ Relight are in [known-issues.md](known-issues.md); other mods in [compatibility.
 
 ## 2. Download and check
 
-A release has two zips: `relight-<version>-win-x64.zip`, the tool, and
-`relight-selftest-<version>-win-x86.zip`, a self-test of the loader in a stand-in game (you do not need it
-to use Relight). Download the tool zip and `SHA256SUMS.txt` from
+A release has one zip, `relight-<version>-win-x64.zip` (the tool), the checksum file `SHA256SUMS.txt` and a
+bill of materials, `relight-<version>.spdx.json`. Download the zip and `SHA256SUMS.txt` from
 https://github.com/dusanjovanovich/kotor-relight/releases .
 In PowerShell, in the folder with the download:
 
@@ -84,7 +84,8 @@ the file. Version 1.0.0 has checksums only; later releases also have a build att
 ## 3. Unzip and open a terminal
 
 Unzip anywhere you like. The folder holds `relight.exe`, this project's licence and notices, a
-`licenses` folder, `SOURCE.txt` (which source the exe was built from) and `first-test.ps1` (a
+`licenses` folder, `SOURCE.txt` (which source the exe was built from), a `guides` folder (the three guides as
+pages that work offline) and `first-test.ps1` (a
 script for a first trial on a copy of the game; [testing.md](testing.md#first-run-on-a-real-pc)).
 Nothing is installed by unzipping.
 
@@ -95,7 +96,8 @@ choose "Open in Terminal". Commands are typed as `.\relight <command>`. If you d
 Windows may show "Windows protected your PC" the first time, because the exe is not
 code-signed ([ADR 0015](adr/0015-signing.md)). If you checked the download: "More info", then
 "Run anyway". Where Smart App Control is switched on, Windows may block the exe with no such
-button; Relight then cannot be used on that PC and offers no workaround.
+button; Relight then cannot be used on that PC and offers no workaround. Some antivirus programs flag
+Relight's loader: see [section 9](#an-antivirus-program-removed-binkw32dll-or-another-file).
 
 ## 4. Look first: `relight doctor`
 
@@ -545,12 +547,28 @@ Expected: the game draws its interface at its original pixel sizes. Play at 1920
 
 ### An antivirus program removed `binkw32.dll` (or another file)
 
+Some antivirus scanners flag Relight's loader, the `binkw32.dll` it puts into the game folder. The loader is
+a small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
+code in memory. Malware does the same things, so a scanner that judges a file by its shape may call it a
+trojan. On VirusTotal (2026-12-15, the files of 1.0.0-rc.10) 3 of 69 engines flagged the loader (version 9):
+Microsoft (`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`) and Cynet. These are labels
+from machine-learning models; none names a known malware family. `relight.exe` was flagged by 0 of 66.
+
+<!-- RC11 --> The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet.
+
 The game cannot start without `binkw32.dll`. `.\relight status` then says the install is
-damaged, and `.\relight install` puts the file back. If it is removed again, note the
-product's name and the exact detection name, and report it (label "false-positive").
-Relight never asks you to switch protection off or to add an exclusion; that decision is yours
-alone. `.\relight uninstall` returns the game's own file. If the file was emptied or cut short
-rather than removed, uninstall replaces it with the game's own as well.
+damaged. Each of these brings the game back:
+
+- Restore the file from the antivirus program's quarantine, or allow it there, and run `.\relight install`,
+  which puts back what is missing. Relight never asks you to switch protection off or to add an exclusion;
+  that decision is yours alone.
+- `.\relight uninstall` returns the game's own file. If the file was emptied or cut short rather than
+  removed, uninstall replaces it with the game's own as well.
+- Steam's "Verify integrity of game files" returns the game's own file too.
+
+Please note the product's name and the exact label, and report it (label "false-positive";
+[SUPPORT.md](../SUPPORT.md)). How to check the loader against its published SHA-256, and what the project
+does about the detections: [security.md](security.md#what-antivirus-scanners-say-about-relight).
 
 ### Steam's "Verify integrity of game files" put the original file back
 

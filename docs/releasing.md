@@ -15,14 +15,20 @@ approves and publishes.
 | File | What it is |
 |---|---|
 | `relight-<version>-win-x64.zip` | The tool, below |
-| `relight-selftest-<version>-win-x86.zip` | The loader self-test: a stand-in game, `run-all.cmd` and a README. Needs no game and touches nothing outside its folder |
 | `SHA256SUMS.txt` | The SHA-256 of each file |
 
 The release workflow adds `relight-<version>.spdx.json` (a software bill of materials: the NuGet
-packages compiled into the exe) and its line in `SHA256SUMS.txt`, and, once the repository is
-public, stores two kinds of signed statement with GitHub (attestations): **build provenance** for
-every one of the four files (which repository, workflow and commit built it, on GitHub's machine)
-and the **bill of materials** attested to each of the two zips.
+packages compiled into the exe) and its line in `SHA256SUMS.txt`. So a release has three files. Once the
+repository is public, the workflow also stores two kinds of signed statement with GitHub (attestations):
+**build provenance** for every one of the three files (which repository, workflow and commit built it, on
+GitHub's machine) and the **bill of materials** attested to the zip.
+
+The self-test kit (the loader in a stand-in game) is no longer part of a release (since 1.0.0). Antivirus
+scanners flag its stand-in game more than any other file, and a player does not need it
+([security.md](security.md#what-antivirus-scanners-say-about-relight)). It is a developer tool now: the gates
+build and check it on every run, and `pwsh eng/pack.ps1 -SelfTest` also writes it to `artifacts/selftest`
+(`relight-selftest-<version>-win-x86.zip`) for a developer's own test on a PC
+([testing.md](testing.md#the-stand-in-game)). Nothing in `artifacts/selftest` is published.
 
 The diagnostic build of the loader (`native/diag`) is no longer part of a release (since 1.0.0):
 the save fix's observe mode answers what it was made for. It is still compiled and checked by
@@ -35,7 +41,8 @@ Inside `relight-<version>-win-x64.zip`:
 | `relight.exe` | One self-contained exe. It carries the loader and Synchro's graphics fix inside itself |
 | `LICENSE`, `NOTICE.md`, `THIRD_PARTY_NOTICES.md`, `CREDITS.md`, `README.md` | As in the repository |
 | `SOURCE.txt` | Which commit this exact build was made from, and where the source is |
-| `guides/intel.html`, `guides/amd.html`, `guides/nvidia.html` | The guides for each graphics card, as self-contained pages for offline use ([docs/guides](guides/README.md); built by `eng/guides.ps1`) |
+| `first-test.ps1` | The script for a first trial on a copy of the game ([testing.md](testing.md#first-run-on-a-real-pc)) |
+| `guides/intel.html`, `guides/amd.html`, `guides/nvidia.html` | The guides for each graphics card, as self-contained pages for offline use ([docs/guides](guides/README.md); built by `eng/guides.ps1` from one source each, `docs/guides/src/<card>.md`) |
 | `licenses/K1-Modern-Driver-Compatibility-MPL-2.0.txt`, `licenses/K1-Modern-Driver-Compatibility-THIRD-PARTY-NOTICES.txt` | The graphics fix's licence and its own notices |
 | `licenses/KotOR-Patch-Manager-MIT.txt` | The licence of the crash guards' source |
 | `licenses/dotnet-runtime-LICENSE.txt`, `licenses/dotnet-runtime-THIRD-PARTY-NOTICES.txt` | From the .NET runtime pack that is inside the exe |
@@ -110,14 +117,14 @@ it:
           the tag is a version, its commit is on main, the build calls itself that version
           LLVM and gitleaks: pinned downloads, checked by SHA-256 (eng/tools.ps1)
           eng/verify.ps1 (the full gate; gitleaks reads the whole history and must run)
-          eng/pack.ps1 ─► the two zips + SHA256SUMS.txt ─► bill of materials (.spdx.json)
+          eng/pack.ps1 ─► the tool zip + SHA256SUMS.txt ─► bill of materials (.spdx.json)
           release notes: the CHANGELOG section for the version + how to check the download
           ─► one workflow artifact
         │
         ▼
  publish  Linux, waits for the owner's approval (the "release" environment, v* tags only)
-          exactly four files, each matching SHA256SUMS.txt
-          build provenance for every file; the bill of materials attested to the zips
+          exactly three files, each matching SHA256SUMS.txt
+          build provenance for every file; the bill of materials attested to the zip
           gh release create --draft --verify-tag   (--prerelease for vX.Y.Z-rc.N)
           (a private repository: the job "publish-private" instead, the same without the
            approval and the attestations)
@@ -127,7 +134,7 @@ it:
 ```
 
 - **A dry run:** Actions > release > Run workflow, from any branch or tag. Only `build` runs:
-  everything above up to the workflow artifact, which holds the zips for seven days. Nothing is
+  everything above up to the workflow artifact, which holds the files for seven days. Nothing is
   attested and no release, draft or tag is made. A run started by hand cannot publish: unticking
   "dry-run" makes it fail.
 - Every action is pinned to a commit SHA; every job starts with Harden-Runner in audit mode (it
@@ -137,7 +144,7 @@ it:
   step says the same), and `ci.yml`'s jobs may follow; `actionlint` and `zizmor` check the workflows
   on every pull request (the `workflows` job of `ci.yml`, and the `workflows` step of
   `eng/verify.ps1` when the tools are installed: `pwsh eng/tools.ps1 -Name actionlint,zizmor`).
-- `ci.yml` packs on every run, so packing is proven before a tag is pushed, but keeps the zips (the
+- `ci.yml` packs on every run, so packing is proven before a tag is pushed, but keeps the files (the
   `zips-not-a-release` artifact) only for pushes to `main`; a pull request keeps nothing.
 - The published exe is built by GitHub's Windows machine, so it is not byte for byte the exe of a
   local build. The loader inside must be: same source, same LLVM version, same lock.
@@ -145,12 +152,13 @@ it:
 ## While the repository is private
 
 The repository is published private first, so that a few invited people can try 1.0.0, and made
-public later. A private repository on GitHub's free plan lacks some of what the rest of this page
-relies on. What changes, and only until it is public:
+public later: only after a new scan shows that Microsoft's scanner no longer flags the loader
+([security.md](security.md#what-antivirus-scanners-say-about-relight)). A private repository on GitHub's free
+plan lacks some of what the rest of this page relies on. What changes, and only until it is public:
 
 | | Private | Public |
 |---|---|---|
-| Release files | The same four files, a draft the owner reviews and publishes; visible to invited people only | The same, for everyone |
+| Release files | The same three files, a draft the owner reviews and publishes; visible to invited people only | The same, for everyone |
 | Build attestations | **None.** `publish-private` runs in place of `publish`; `SHA256SUMS.txt` is the only check, and the release notes say so | Provenance and the bill of materials, from the first release made after it is public |
 | Approval before publishing (the `release` environment) | None: the tag push goes straight to the draft | The owner approves each run |
 | Rulesets for `main` and version tags, immutable releases | Applied if GitHub allows them there, otherwise they wait (`pwsh eng/setup-repo.ps1 -Visibility private` lists which) | Applied |
@@ -167,6 +175,9 @@ collaborator of a personal repository can push.
 
 Making it public, once:
 
+- [ ] The loader of the release has been scanned again on VirusTotal, and Microsoft's scanner no longer flags
+      it. The false-positive reports to Microsoft and Symantec come first.
+      <!-- RC11 --> As of 2026-12-15 the loader of 1.0.0 (version 10) has not been scanned, and no report has been sent.
 - [ ] With the publishing kit: `./publish.sh --make-public relight`. It checks the whole published
       history again on a fresh clone, lists the workflow runs whose logs and artifacts become
       public with the repository, and only then changes the visibility.
@@ -256,24 +267,29 @@ cd release-check
 tr -d '\r' < SHA256SUMS.txt | shasum -a 256 -c -
 gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight
 gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight --predicate-type https://spdx.dev/Document/v2.3
-gh attestation verify relight-selftest-X.Y.Z-win-x86.zip -R dusanjovanovich/kotor-relight
 ```
 
-- [ ] The draft lists exactly four files: two zips, `SHA256SUMS.txt`, `relight-X.Y.Z.spdx.json`.
+- [ ] The draft lists exactly three files: `relight-X.Y.Z-win-x64.zip`, `SHA256SUMS.txt`,
+      `relight-X.Y.Z.spdx.json`.
 - [ ] Every line of `shasum` says OK; every `gh attestation verify` succeeds and names this
       repository and `.github/workflows/release.yml` (a release made while the repository was
-      private has no attestation: leave the three `gh attestation` lines out).
+      private has no attestation: leave the two `gh attestation` lines out).
 - [ ] `relight.exe --version` and `relight about` on a Windows PC name the tagged version and the
       tagged commit.
-- [ ] **VirusTotal:** upload each zip and `relight.exe` from inside the tool zip to
-      https://www.virustotal.com (the files are about to be public anyway; an upload is shared
-      with the antivirus vendors). A few detections by unknown engines are common for an
-      unsigned exe that writes into a game folder. A detection by Microsoft Defender or by
-      several major engines: do not publish; report a false positive to each vendor (Microsoft:
-      https://www.microsoft.com/wdsi/filesubmission , "Software developer") and wait for the
-      answer.
-- [ ] **On a Windows PC:** scan the unzipped folders with Microsoft Defender; run the self-test
-      and the first-run walk ([testing.md](testing.md#first-run-on-a-real-pc)) with these files.
+- [ ] **VirusTotal:** upload the zip, `relight.exe` from inside it, and the loader (`binkw32.dll`, as
+      `relight install` writes it) to https://www.virustotal.com (the files are about to be public anyway; an
+      upload is shared with the antivirus vendors). A few detections by unknown engines are common for an
+      unsigned exe that writes into a game folder. A label from Microsoft's scanner, or a named malware
+      family from several major engines: do not make the release public; report a false positive to each
+      vendor (Microsoft: https://www.microsoft.com/wdsi/filesubmission , "Software developer") and wait for
+      the answer. A release to invited people in the private repository may go ahead, with the result
+      written into [security.md](security.md#what-antivirus-scanners-say-about-relight) and the release
+      notes. Where this stands: on 2026-12-15 the files of 1.0.0-rc.10 were scanned (the loader, version 9: 3
+      of 69, Microsoft among them).
+      <!-- RC11 --> The loader of 1.0.0 (version 10) has not been scanned yet.
+- [ ] **On a Windows PC:** scan the unzipped folder with Microsoft Defender; run the first-run walk
+      ([testing.md](testing.md#first-run-on-a-real-pc)) with these files. The self-test kit is not among
+      them: a developer builds it with `pwsh eng/pack.ps1 -SelfTest`.
 - [ ] The notes read well and promise nothing that was not tried.
 
 ## How anyone can check a download
@@ -312,17 +328,19 @@ may get a certificate, what happens to the loader, and the plan after the first 
 
 ## A local release candidate
 
-A candidate such as `1.0.0-rc.10` is made on the development Mac for a test on a real PC. It is
+A candidate such as `1.0.0-rc.11` is made on the development Mac for a test on a real PC. It is
 not a public release: it is not attested, and it is built on macOS, not by the release workflow.
 Its `SOURCE.txt` names a commit of the local history, which the cleaning for publishing replaces.
 
 - [ ] `CHANGELOG.md` has a section for the version, with its date.
 - [ ] `THIRD_PARTY_NOTICES.md` matches what ships.
 - [ ] `pwsh eng/verify-full.ps1` passes, by exit code (verify, then pack, then screenshots).
-- [ ] The commit is tagged locally: `git tag -a v1.0.0-rc.10 -m "Relight 1.0.0-rc.10"`. The tag is not pushed.
-- [ ] `pwsh eng/pack.ps1` once more, so the file names and the exe carry the tagged version.
-- [ ] `artifacts/release/` holds two zips and `SHA256SUMS.txt`; the loader's fingerprint
+- [ ] The commit is tagged locally: `git tag -a v1.0.0-rc.11 -m "Relight 1.0.0-rc.11"`. The tag is not pushed.
+- [ ] `pwsh eng/pack.ps1 -SelfTest` once more, so the file names and the exe carry the tagged version.
+- [ ] `artifacts/release/` holds the tool zip and `SHA256SUMS.txt`; the loader's fingerprint
       printed by `eng/native.ps1` is the one in `native/LOADER.lock`; the tool zip holds
-      `first-test.ps1`; the self-test zip holds `run-all.cmd` and five `run-selftest*.cmd`.
+      `first-test.ps1` and the folder `guides`. `artifacts/selftest/` holds the self-test zip, with
+      `run-all.cmd` and five `run-selftest*.cmd`: it is the developer's own tool for this test and is not
+      published.
 - [ ] The owner copies the files to the PC and follows
-      [testing.md](testing.md#first-run-on-a-real-pc), self-test first.
+      [testing.md](testing.md#first-run-on-a-real-pc), self-test first (stage 0).

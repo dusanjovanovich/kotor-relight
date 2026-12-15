@@ -18,12 +18,15 @@ rights and no internet, and one command puts everything back.
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Status: 1.0.0.** Tried on one real PC (an Intel Arc laptop, Windows 11; candidates rc.8 to rc.10, December 2026).
-> Not yet tried on AMD or NVIDIA graphics. On that PC no start crashed, the graphics fix ran with its
-> lighting, widescreen worked at four sizes, the HUD was pinned to the screen's edges, and combat, dialogue,
-> saving and loading worked. What exactly was tried is under [What is tested](#what-is-tested); what 1.0.0 does
-> not do is in the [known limits](docs/known-issues.md#known-limits-of-100). On any other PC, run
+> **Status: 1.0.0.** Tried on one real PC (a laptop with Intel Arc graphics, Windows 11; candidates rc.8 to
+> rc.10, December 2026). Not yet tried on AMD or NVIDIA graphics. On that PC no start crashed, the graphics fix
+> ran with its lighting, widescreen worked at four sizes, the HUD was pinned to the screen's edges, and combat,
+> dialogue, saving and loading worked. What exactly was tried is under [What is tested](#what-is-tested); what
+> 1.0.0 does not do is in the [known limits](docs/known-issues.md#known-limits-of-100). On any other PC, run
 > `relight doctor` first, and undo everything if something looks wrong: `relight uninstall`.
+>
+> <!-- RC11 --> The last changes of 1.0.0 (loader version 10: hardening and version information, no new
+> feature) were made after the test of rc.10. They have not run on a real PC yet.
 
 **Contents:** [What it fixes](#what-it-fixes) · [What is tested](#what-is-tested) ·
 [Who it is for](#who-it-is-for) · [Quick start](#quick-start) · [How to](#how-to) · [Safety and undo](#safety-and-undo) ·
@@ -58,15 +61,18 @@ driver 32.0.101.8991), Windows 11, the Steam game.
 | The crash guards and the start gate | Yes: in on every start, no crash (1.0.0-rc.8) | Starting `swkotor.exe` directly, without Steam |
 | The graphics fix with the workaround for Intel's driver | Yes: its lighting back; 67 programs for each drawing context handed over with a zero byte at the end, none without (1.0.0-rc.8) | AMD and NVIDIA graphics; other Intel chips and drivers |
 | Widescreen | Yes, at 1920x1080, 1920x1200, 3840x2160 (1.0.0-rc.8) and 2560x1440 (1.0.0-rc.9) | 1600x900, 1680x1050, 2560x1600 |
-| The HUD pinned | Yes, at 1920x1080, 1920x1200 and 2560x1440 with 1.0.0-rc.9, whose rule left the combat queue's icon alone at the right edge. 1.0.0 has a three-column rule for that; its check on the PC is in the [changelog](CHANGELOG.md) | A HUD from a mod's layout files |
+| The HUD pinned | Yes, at 1920x1080, 1920x1200 and 2560x1440 with 1.0.0-rc.9, whose rule left the combat queue's icon alone at the right edge. The three-column rule of 1.0.0 was seen at 2560x1440 and 1920x1200 (1.0.0-rc.10): the combat queue whole, in the middle | A HUD from a mod's layout files |
 | Saving and loading, combat, dialogue | Yes, also an old save from Steam Cloud | The memory check of the test walk: no result on record |
 | The save fix | No | Never applied in the real game |
-| The self-test kit (a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9) | The larger stand-in suite of 41 scenarios has not run yet (it needs Windows) |
+| The self-test kit (a developer tool, not part of a release: a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9) | The larger stand-in suite of 41 scenarios has never run (it needs Windows) |
 
 Also checked without the PC, against the real game's code as that PC's crash dumps hold it: all 33 places
 Relight can patch hold exactly the bytes Relight expects, the functions of the start gate are found (the game
 imports three of the four), and the game's video library exports exactly the 85 functions the loader forwards.
 The walk behind this table, step by step: [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
+
+<!-- RC11 --> The code of 1.0.0 is that of 1.0.0-rc.10 plus the changes the [changelog](CHANGELOG.md) lists
+(loader version 10). This last state has passed the automated tests. It has not run on a real PC yet.
 
 ## Who it is for
 
@@ -114,7 +120,7 @@ connection.
 
 Windows may say "Windows protected your PC" the first time, because Relight is not code-signed:
 check the hash as above, then "More info" and "Run anyway". See the [FAQ](#faq) for antivirus
-programs and Smart App Control.
+programs (some flag the loader) and Smart App Control.
 
 ## How to
 
@@ -243,6 +249,25 @@ false positive to its vendor and to us; `relight install` puts the file back. Wh
 Control blocks Relight, it cannot be used on that PC; Relight never asks you to switch protection
 off or to add an exclusion. Why version 1 is unsigned: [ADR 0015](docs/adr/0015-signing.md).
 
+**My antivirus says the loader is a trojan.** Some scanners flag Relight's loader, the small `binkw32.dll` it
+puts into the game folder. On 2026-12-15 the files of the last test build (1.0.0-rc.10) were uploaded to
+VirusTotal. `relight.exe`: 0 of 66 engines. The loader (version 9): 3 of 69, namely Microsoft
+(`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`) and Cynet. These are labels from
+machine-learning models, which judge a file by its shape. None names a known malware family. The loader has
+that shape for a plain reason: it is a small unsigned DLL that stands in for the game's video library, loads
+the graphics fix and changes the game's code in memory. Malware does the same things. Relight does them in the
+open: each is documented, the source is in this repository, and the loader is built reproducibly, so its
+SHA-256 (in `native/LOADER.lock`, and printed by `relight about`) must equal that of the `binkw32.dll` in your
+game folder. Microsoft Defender did not block the installed loader on the tested PC.
+
+<!-- RC11 --> The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet.
+
+If an antivirus removes or blocks `binkw32.dll`, the game does not start. Each of these brings it back:
+restore or allow the file in the antivirus program (your decision) and run `relight install`; or
+`relight uninstall`; or Steam's "Verify integrity of game files". Tell us the product's name and the exact
+label ([SUPPORT.md](SUPPORT.md)). The full account:
+[what antivirus scanners say about Relight](docs/security.md#what-antivirus-scanners-say-about-relight).
+
 **Steam's "Verify integrity of game files" undid it.** That is expected: Steam puts its own
 `binkw32.dll` back, and Relight's loader no longer loads. `relight status` says so, and
 `relight install` puts the loader back. Nothing breaks either way.
@@ -323,7 +348,7 @@ LLVM (clang and lld) at the version recorded in [`native/LOADER.lock`](native/LO
 ```
 pwsh eng/check.ps1     the fast gate: build, format, tests
 pwsh eng/verify.ps1    the full gate, as CI runs it
-pwsh eng/pack.ps1      the release zips, into artifacts/
+pwsh eng/pack.ps1      the release files, into artifacts/release
 ```
 
 The released loader must match the fingerprint in `native/LOADER.lock` byte for byte, so a build
@@ -332,10 +357,10 @@ from the same commit with the same LLVM gives the same file. Details:
 
 ### Verify a download
 
-A release has four files: `relight-<version>-win-x64.zip` (the tool), `relight-selftest-<version>-win-x86.zip`
-(the self-test kit: the loader in a stand-in game, no game needed), `SHA256SUMS.txt` and
-`relight-<version>.spdx.json` (the bill of materials: which packages are inside). In PowerShell, compare the
-hash with the zip's line in `SHA256SUMS.txt` (capital or small letters make no difference):
+A release has three files: `relight-<version>-win-x64.zip` (the tool, with the guides in its folder `guides`),
+`SHA256SUMS.txt` and `relight-<version>.spdx.json` (the bill of materials: which packages are inside). In
+PowerShell, compare the hash with the zip's line in `SHA256SUMS.txt` (capital or small letters make no
+difference):
 
 ```
 Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256

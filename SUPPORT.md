@@ -23,6 +23,25 @@ If the game will not start at all: `relight uninstall` puts everything back. If 
 not possible, use Steam > the game > Properties > Installed Files > "Verify integrity of game
 files", then delete `relight_bink.dll` and the `relight` folder from the game folder.
 
+## If an antivirus program flags or removes a file
+
+Some antivirus scanners flag Relight's loader, the file `binkw32.dll` that Relight puts into the game folder.
+They judge it by its shape: a small unsigned DLL that stands in for the game's video library, loads the
+graphics fix and changes the game's code in memory. The known results, the reason and a way to check the file
+yourself are in [docs/security.md](docs/security.md#what-antivirus-scanners-say-about-relight).
+
+What to do: when `binkw32.dll` is removed or blocked, the game does not start. Each of these brings it back:
+
+- restore or allow the file in the antivirus program (your decision), then `relight install`;
+- `relight uninstall`;
+- Steam's "Verify integrity of game files".
+
+Relight never asks you to switch protection off or to add an exclusion.
+
+What to tell us, in an issue with the label "false-positive": the product's name and version, the **exact
+label** it gave (for example `Trojan:Win32/Wacatac.B!ml`), the file it named, and what `relight --version`
+prints. Do not attach the flagged file.
+
 ## What to attach
 
 Run `relight report`. It makes one zip with `relight.log`, `relight.cfg`, `K1DriverCompat.log`,
@@ -52,8 +71,10 @@ explain, a dump: [Intel](docs/guides/intel.md#8-report-a-bug), [AMD](docs/guides
 
 ## What has been tried
 
-Version 1.0.0 has been tried on one real PC: an Intel Arc laptop with Windows 11 and the Steam game. It has
-not been tried on AMD or NVIDIA graphics yet. A report from another PC is welcome, also when everything
+Relight has been tried on one real PC: a laptop with Intel Arc graphics, Windows 11 and the Steam game, with
+the candidates up to 1.0.0-rc.10.
+<!-- RC11 --> The last changes of 1.0.0 (loader version 10) have not run on a real PC yet.
+It has not been tried on AMD or NVIDIA graphics yet. A report from another PC is welcome, also when everything
 works: say so in Discussions, with your graphics chip and driver version. What 1.0.0 does not do is listed in
 [the known limits](docs/known-issues.md#known-limits-of-100).
 

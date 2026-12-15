@@ -3,8 +3,9 @@
 Problems a player may meet with Relight installed. Most belong to the game itself and are there
 without Relight too; the last group is Relight's own limits. Each says what to do.
 
-Status: version 1.0.0. Relight has been tried on one real PC: an Intel Arc laptop with Windows 11 and the
-Steam game, with the candidates 1.0.0-rc.8 to 1.0.0-rc.10 (December 2026).
+Status: version 1.0.0. Relight has been tried on one real PC: a laptop with Intel Arc graphics, Windows 11 and
+the Steam game, with the candidates 1.0.0-rc.8 to 1.0.0-rc.10 (December 2026).
+<!-- RC11 --> The last changes of 1.0.0 (loader version 10) were made after those tests and have not run on a real PC yet.
 It has not been tried on AMD or NVIDIA graphics. So most of this list comes from the game's history, from
 [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic),
 from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
@@ -19,8 +20,9 @@ resolved on that PC in 1.0.0-rc.8.
 
 The game's own problems, by kind: [saving](#saving), [movies](#movies),
 [graphics drivers](#graphics-drivers), [during play](#during-play) and
-[Windows, security and Steam](#windows-security-and-steam). Then [Relight's own limits](#relights-own-limits)
-in detail.
+[Windows, security and Steam](#windows-security-and-steam) (with
+[what antivirus programs say about the loader](#antivirus-programs-and-smart-app-control)). Then
+[Relight's own limits](#relights-own-limits) in detail, and the eight [design limits](#design-limits).
 
 ## Known limits of 1.0.0
 
@@ -44,9 +46,11 @@ further down only say more about the same points.
   Steam and Steam starts the game again; Relight is built for that (the first, short process is not counted as
   a crash), but it was not seen on the PC. Start the game from Steam or with `.\relight run`.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
-- **The Windows stand-in suite has not run yet.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
-  in 41 scenarios, on Windows only; a Windows virtual machine for it is planned. The self-test kit, which uses
-  the same stand-in programs in five tests, passed on the PC.
+- **The Windows stand-in suite has never run.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
+  in 41 scenarios, on Windows only. The self-test kit, which uses the same stand-in programs in five tests,
+  passed on the PC with 1.0.0-rc.9. The kit is a developer tool and not part of a release
+  ([testing.md](testing.md#the-stand-in-game)).
+- <!-- RC11 --> **The last state of 1.0.0 has not run on a real PC yet.** The PC tests used the candidates up to 1.0.0-rc.10 (loader version 9). 1.0.0 has loader version 10: hardening and version information, no new feature. It has passed the automated tests only.
 
 **What 1.0.0 does not do**
 
@@ -85,6 +89,11 @@ further down only say more about the same points.
 - **Relight is not code-signed.** SmartScreen asks on the first run ("More info", then "Run anyway", after
   checking the download). Smart App Control, where it is on, may block `relight.exe` or the loader inside the
   game, and Relight offers no way around it ([below](#windows-may-refuse-the-unsigned-loader)).
+- **Some antivirus scanners flag the loader.** On VirusTotal, 3 of 69 engines flagged it, with labels from
+  machine-learning models; `relight.exe` was flagged by none. If an antivirus program removes `binkw32.dll`,
+  the game does not start until the file is back
+  ([below](#antivirus-programs-and-smart-app-control)).
+- **Eight limits of the design itself**, decided and left as they are for 1.0: [Design limits](#design-limits).
 - **The graphics fix is a third party's work.** It is Synchro's K1 Modern Driver Compatibility 2.0.1, shipped
   unmodified. Relight did not write or review its inside; the loader loads the file only when its SHA-256 is
   the one compiled into the loader, and reports what the fix logs.
@@ -379,18 +388,33 @@ other monitor while you play.
 
 ### Antivirus programs and Smart App Control
 
-Relight puts a small DLL into the game folder that loads one more file into the game. Antivirus
-programs sometimes question that shape, for any game mod built that way; vendors that have
-flagged such files in public reports include McAfee, Trapmine and Arctic Wolf. If yours removes
-or blocks a Relight file:
+Relight puts a small DLL into the game folder, its loader `binkw32.dll`. The loader stands in for the game's
+video library, loads the graphics fix and changes the game's code in memory. Malware does the same things, so
+antivirus programs sometimes flag such a file, for any game mod built that way; vendors that have flagged such
+files in public reports include McAfee, Trapmine and Arctic Wolf.
 
-- Check that your download is genuine (its SHA-256 against `SHA256SUMS.txt`, see the
-  [README](../README.md#verify-a-download)).
-- Report the false positive to the antivirus vendor (each has a form for it) and to Relight
-  (label "false-positive", with the vendor, the product and the file's name). Relight never asks
-  you to switch protection off or to add an exclusion.
-- `relight install` puts a removed file back from its backup; `relight uninstall` puts the game
-  back as it was.
+What scanners said about Relight's own files, on VirusTotal on 2026-12-15 (the files of 1.0.0-rc.10):
+`relight.exe` was flagged by 0 of 66 engines. The loader (version 9) was flagged by 3 of 69: Microsoft
+(`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`) and Cynet. These are labels from
+machine-learning models, which judge a file by its shape; none names a known malware family. Microsoft Defender
+did not block the installed loader on the tested PC.
+
+<!-- RC11 --> The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet.
+
+The numbers, the reason, and how to check the loader against its published SHA-256 are in
+[security.md](security.md#what-antivirus-scanners-say-about-relight).
+
+If your antivirus program removes or blocks `binkw32.dll`, the game does not start, because it needs a file of
+that name. Nothing else is damaged. Each of these brings the game back:
+
+- Restore the file from the quarantine, or allow it there, and run `relight install`. Whether to allow a file
+  is your decision: Relight never asks you to switch protection off or to add an exclusion.
+- `relight uninstall` puts the game back as it was.
+- Steam's "Verify integrity of game files" puts the game's own file back.
+
+Then please tell us (label "false-positive"): the product's name, the exact label it gave, and the file's
+name. Check first that your download is genuine (its SHA-256 against `SHA256SUMS.txt`, see the
+[README](../README.md#verify-a-download)).
 
 Smart App Control is a Windows 11 protection that blocks programs Windows does not know. Newer
 Windows 11 updates let it be switched on or off in Windows Security without resetting Windows.
@@ -535,3 +559,45 @@ Relight, switched off, for a later version that lays out each screen properly
 KMRP has an unsolved report of a black screen on AMD with two monitors (issue 91). Relight has not
 been tried with two monitors. If the game shows black, try with one monitor connected, and send a
 report (`relight report`).
+
+## Design limits
+
+Eight things that Relight's design does not do. Each was weighed before 1.0.0 and left as it is: these are
+decisions, not work that waits to be done. None of them needs anything from you. Each entry says what it means
+in practice.
+
+1. **When the start gate is missed, the crash guards still go in.** Relight normally changes the game's code
+   while the game waits at its first step (the start gate). On a start where that moment is missed, widescreen
+   is left out. The four crash guards, and the save fix if you switched it on, are still written, into code the
+   game may already be running. Relight checks the original bytes first, but a crash at that moment cannot be
+   ruled out. The loader's log then says `gate missed`, and `relight verify` reports widescreen as "too late".
+2. **The graphics fix is loaded before the start gate answers.** The loader checks the fix's fingerprint and
+   loads it first. Only afterwards does it learn whether the gate was reached. So the fix is in the game also
+   on a start where the gate is missed. `relight install --graphics-fix off` takes the fix out.
+3. **The save fix's observe mode cannot prove that a buffer is still in use.** It counts what the game does
+   with the memory. A clean count is evidence, not proof. That is why the save fix is experimental and off by
+   default, and why `--save-fix on` can damage saves ([saving](#saving)).
+4. **A late crash can look like a normal close.** The game's own C runtime turns some crashes into an orderly
+   exit. When that happens more than ten seconds after the start, the loader reads it as a clean close, and the
+   crash guard counts nothing. `relight verify` reads Windows' crash record and says so when Windows recorded
+   a crash.
+5. **The game's section headers are trusted once the exe passed its identity check.** Relight changes nothing
+   until the game's exe is identified as the Steam build. After that it believes what the exe's own headers say
+   about where its code lies. An exe made to pass the check and to lie in its headers is outside what Relight
+   defends against. For you this means: use Steam's own exe.
+6. **Three things rely on nobody else writing into the game folder.** The fingerprint check pins the graphics
+   fix's file, not its path. The loader's log is created through a name that follows links. The loader passes
+   the video functions on to `relight_bink.dll` by its name. A program that can write into your game folder
+   could misuse each of these, but such a program could already replace the loader or the game's files.
+7. **`hud held` means that the game's process was alive, not that the game answered.** Five seconds after the
+   HUD is first changed, the loader writes `hud held` if the process still runs. A game that hangs with a
+   frozen picture also counts as "held". If the game freezes with the HUD pinned, use
+   `relight install --hud original` and send a report.
+8. **The HUD's crash rule ends five seconds after the HUD first appeared.** A crash later than that is not
+   blamed on the HUD pinning, and the pinning stays on. `relight verify` then reads Windows' crash record, and
+   with the HUD pinned it advises `relight install --hud original`
+   ([above](#the-crash-guard-can-switch-relight-off-after-two-quick-kills)).
+
+For reviewers: the same eight points, with the code they belong to, are in the tables of
+[security.md](security.md#reviews-before-100-and-what-they-found), and the crash guard's rules are in
+[safety.md](safety.md#9-kill-switch-and-crash-guard).
