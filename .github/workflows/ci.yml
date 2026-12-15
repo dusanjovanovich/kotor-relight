@@ -248,9 +248,10 @@ jobs:
         run: ./eng/supply-chain.ps1 -Check workflows
 
   # The docs check (eng/docs-check.ps1: every relative link points at a committed file, every
-  # script the docs name exists, every how-it-works chapter has its diagram) and the leak check
-  # (eng/leak-check.ps1: no internal path, private address or image metadata in a tracked file). Both
-  # are also inside the Windows verify; here they cover a docs-only change, which skips it.
+  # script the docs name exists, every how-it-works chapter has its diagram), also inside the Windows
+  # verify; here it covers a docs-only change, which skips that. The leak check is not run here: it
+  # looks for the names of the machine it runs on, and this runner's user name, "runner", is a word in
+  # many file names. It runs in the local verify before a pull request is marked ready.
   docs:
     name: docs
     needs: changes
@@ -269,8 +270,6 @@ jobs:
           persist-credentials: false
       - name: Check the docs
         run: ./eng/docs-check.ps1
-      - name: Check for leaks
-        run: ./eng/leak-check.ps1
 
   # The one check the main ruleset requires. Skipped with everything else on a draft.
   passed:
