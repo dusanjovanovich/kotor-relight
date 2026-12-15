@@ -1,12 +1,22 @@
 # Releasing
 
-How a Relight release is made, checked and published, and how anyone can check a download. As of
-2026-12-15 nothing has been released: the repository is not on GitHub yet
-(`https://github.com/dusanjovanovich/kotor-relight` once it is) and the workflows in
-`.github/workflows` have never run. The repository is first published **private** and made public
-later; what that changes is in [While the repository is private](#while-the-repository-is-private).
-Releases are the owner's to make: an agent may prepare a change, but only the owner tags, pushes,
-approves and publishes.
+How a Relight release is made, checked and published, and how anyone can check a download. Relight
+1.0.0 was released on 2026-12-15 from GitHub (`https://github.com/dusanjovanovich/kotor-relight`,
+private for now; what that changes is in [While the repository is private](#while-the-repository-is-private)).
+GitHub is the source of truth: `main` moves only through pull requests, and a release is made only
+by the release workflow on GitHub, never from a developer's machine (`eng/pack.ps1` builds the same
+files locally to check them, not to publish them).
+
+Who does what:
+
+| | Who |
+|---|---|
+| Push a work branch, open or update its pull request, mark it ready | Anyone working on the change, a coding agent included |
+| Merge a pull request (squash) | The owner, on GitHub |
+| Push a version tag (`vX.Y.Z`), from a merged commit of `main` | The owner, from their own terminal. The pre-push guard refuses a tag from a coding agent's session |
+| Approve a release run, publish the draft release | The owner |
+| Start a workflow by hand (a release dry run, CI with macOS) | The owner |
+| Push `main`, force-push someone else's branch, change a remote or a repository setting | Nobody: the pre-push guard refuses `main`, and the rest is the owner's on GitHub |
 
 ## What a release consists of
 
@@ -82,8 +92,11 @@ see [CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) holds every push to tha
 when it is a release tag `vX.Y.Z` or a release-candidate tag `vX.Y.Z-rc.N` (X and N from 1, no
 other suffix), so a tag push goes through the same guard as any other push. A candidate tag is
 pushed only for the release rehearsal below; the candidates made for tests on a PC stay local. The
-guard is local and can be skipped (`--no-verify`, never for a release); GitHub's rulesets guard
-`main` and the tags on the server.
+guard also refuses a push to `main`, any tag pushed from a coding agent's session (where `CLAUDECODE`
+is set), and commits in which gitleaks finds a secret (without gitleaks it refuses the push). It is
+local and can be skipped (`--no-verify`: never). Once GitHub allows them (a public repository, or a
+paid plan), its rulesets guard `main` and the tags on the server too; until then the guard is what
+holds them.
 
 On GitHub a pushed `v*` tag can never be moved or deleted (the "version tags" ruleset), and with
 immutable releases a published release and its files cannot be changed. A mistake in a release is
@@ -144,8 +157,9 @@ it:
   step says the same), and `ci.yml`'s jobs may follow; `actionlint` and `zizmor` check the workflows
   on every pull request (the `workflows` job of `ci.yml`, and the `workflows` step of
   `eng/verify.ps1` when the tools are installed: `pwsh eng/tools.ps1 -Name actionlint,zizmor`).
-- `ci.yml` packs on every run, so packing is proven before a tag is pushed, but keeps the files (the
-  `zips-not-a-release` artifact) only for pushes to `main`; a pull request keeps nothing.
+- `ci.yml` packs on every ready pull request that changes code, so packing is proven before a tag is
+  pushed, but keeps the files (the `zips-not-a-release` artifact) only from a run the owner starts by
+  hand on `main`; a pull request keeps nothing.
 - The published exe is built by GitHub's Windows machine, so it is not byte for byte the exe of a
   local build. The loader inside must be: same source, same LLVM version, same lock.
 
@@ -164,15 +178,35 @@ plan lacks some of what the rest of this page relies on. What changes, and only 
 | Secret scanning with push protection, private vulnerability reporting | Wait | Applied |
 | CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
 | Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
-| The macOS job of `ci.yml` | Skipped: a private repository has a monthly allowance of Actions minutes and a macOS minute counts ten times. `ci passed` accepts that one skip while private | Runs |
-| Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrive | Weekly |
+| The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes ([CI minutes](#ci-minutes)) and a macOS minute counts ten times | Runs on every ready pull request that changes code |
+| Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrive | Monthly |
 
 The workflows decide this from `github.event.repository.private`, so nothing has to be edited in
 them when the repository becomes public. While it is private, gitleaks (in the Windows gate) and the
 pre-push guard are what keep secrets out, and only people the owner trusts are collaborators: a
 collaborator of a personal repository can push.
 
-Making it public, once:
+### CI minutes
+
+GitHub's free plan gives 2,000 Actions minutes a month to all of the owner's private repositories
+together. A Windows minute counts twice, a macOS minute ten times, and each job is rounded up to a
+whole minute. When they run out, CI stops in every private repository until the month ends. So CI
+runs once per change, sized to it:
+
+| Run | When | Minutes (measured 2026-12-15) |
+|---|---|---|
+| A draft pull request | Never: every job is skipped | 0 |
+| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | About 30 (Windows verify 12 x 2, MSVC 1 x 2, four Linux jobs 1 each) |
+| A ready pull request that changes only docs | The same | About 4 (the four Linux jobs) |
+| A squash merge into `main` | Never: the pull request's run checked that code | 0 |
+| A release (a pushed tag) | When the owner tags | About 29 (build 14 x 2, publish 1) |
+| CI with macOS, by hand | When the owner asks | Not measured yet; at 15 minutes it would be 150 |
+
+A pull request is marked ready only after `pwsh eng/verify.ps1` passed locally, so a run seldom has to
+be repeated. Pushing to a ready pull request runs CI again: push the fixes for a review in one go,
+or turn the pull request back into a draft (`gh pr ready --undo`) while working on it.
+
+### Making it public, once
 
 - [ ] The files of the newest release were scanned on VirusTotal before they were published (the check list
       under [The first release](#the-first-release)), and the loader in its zip is the locked one
@@ -189,7 +223,8 @@ Making it public, once:
 
 ## The first release
 
-Done once, by the owner, when the repository goes on GitHub. The order matters: **no version tag
+Done once, by the owner, when the repository went on GitHub: `v1.0.0` was released on 2026-12-15 (a
+private repository, no attestations). Kept as the record of how. The order matters: **no version tag
 reaches GitHub before the repository is set up**, because a pushed `v*` tag starts the release
 workflow. So no tag `v1.0.0` is made locally before the first push either (the publishing kit pushes
 `main` and every local `vX.Y.Z` tag).
@@ -234,13 +269,16 @@ workflow. So no tag `v1.0.0` is made locally before the first push either (the p
 
 - [ ] **Branch** from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
 - [ ] **Fix**, with a test that fails before the fix and passes after it. `pwsh eng/check.ps1`
-      before each commit; `pwsh eng/verify.ps1` before the pull request.
+      before each commit.
 - [ ] **CHANGELOG.md:** a section `## [X.Y.Z] - <date>` with what changed, in the words a player
       would use, and the link line `[X.Y.Z]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/vX.Y.Z`.
       The release workflow refuses a tag without its section. Bump the patch number for fixes, the
       minor number for new features.
-- [ ] **Pull request** into `main`; it merges (squash) once `ci passed` is green.
-- [ ] **Tag** the merged commit on `main`, and push **only that tag**:
+- [ ] **Pull request** into `main`: push the branch (`git push -u origin fix/<what>`), open it as a
+      **draft** (`gh pr create --draft`), run `pwsh eng/verify.ps1` locally, then mark it ready
+      (`gh pr ready`). CI runs on the ready pull request; the owner squash-merges it on GitHub once
+      `ci passed` is green.
+- [ ] **Tag** (the owner, from their own terminal) the merged commit on `main`, and push **only that tag**:
 
 ```
 git switch main && git pull --ff-only

@@ -21,7 +21,11 @@ Run `pwsh eng/install-hooks.ps1` once in each clone, before your first push. It 
 - an author, committer or tagger address that is not a GitHub noreply one (set
   `git config user.email <id>+<login>@users.noreply.github.com` first),
 - a tag other than a release tag `vX.Y.Z` or a release-candidate tag `vX.Y.Z-rc.N` (X and N from
-  1, no other suffix).
+  1, no other suffix),
+- the branch `main`: changes reach it only through a pull request,
+- any tag from a coding agent's session,
+- a secret that gitleaks finds in the commits (install gitleaks first: `brew install gitleaks`, or
+  `pwsh eng/tools.ps1 -Name gitleaks`).
 
 `git push --no-verify` skips the guard: do not. Its tests: `pwsh eng/pre-push-test.ps1` (part of `check`).
 
@@ -32,8 +36,9 @@ Run `pwsh eng/install-hooks.ps1` once in each clone, before your first push. It 
 | `pwsh eng/check.ps1` | before each commit: format, build (warnings are errors), unit and command-line tests, the eng scripts' tests |
 | `pwsh eng/verify.ps1` | before a pull request: all of the above, the native build, coverage, end-to-end tests, audit, docs |
 
-The scripts are quiet when things pass. Read the last line and the exit code. A pull request is
-merged only when `verify` passes on GitHub's Windows and macOS machines as well.
+The scripts are quiet when things pass. Read the last line and the exit code. Open a pull request
+as a draft, mark it ready once `verify` passes locally, and it is merged only when `ci passed` is
+green on GitHub ([docs/contributing.md](docs/contributing.md#branches-pull-requests-and-commits)).
 
 You need the .NET SDK named in `global.json`, PowerShell 7, and LLVM (clang and lld) for the part
 that runs inside the game. Nothing here needs the game itself, and no game file may ever be added.

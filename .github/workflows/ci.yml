@@ -1,33 +1,44 @@
-# Runs on every push to main and every pull request: the same gate a developer runs locally
-# (eng/verify.ps1), on Windows and macOS, a compile of the loader with Microsoft's compiler, and
-# the workflows' own lint (actionlint, zizmor). gitleaks reads the whole history inside the
-# Windows verify (its "secret scan" step).
+# Runs once per change, on a pull request that is ready for review (drafts run nothing), and by
+# hand (Actions > ci > Run workflow, the owner's). The same gate a developer runs locally
+# (eng/verify.ps1) on Windows, a compile of the loader with Microsoft's compiler, the docs check and
+# the workflows' own lint (actionlint, zizmor). gitleaks reads the whole history inside the Windows
+# verify (its "secret scan" step). Nothing runs on main after a squash merge: the pull request's run
+# was the check of that exact code.
 #
-# This workflow has never run. It was written before the repository was on GitHub. Its first run
-# is also the first time the loader runs on Windows at all.
+# Sized to the change (docs/releasing.md, "CI minutes"): the first job, "changes", marks a pull request
+# that changes only docs: docs/ except docs/guides/ (built into the zip), the top-level ARCHITECTURE,
+# CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and SUPPORT pages, the issue forms, the pull request
+# template and the labels. README, CHANGELOG, CREDITS and the notices are not docs here: the zip
+# carries them, the release reads the changelog and a test reads CREDITS.md. A docs-only change runs
+# the two Linux jobs only (docs, workflows).
+# From the jobs' times on 2026-12-15 (run 49560710607), a code change costs about 30 of the shared
+# monthly minutes (Windows minutes count twice) and a docs-only change about 4.
 #
-# The main ruleset requires one check only, "ci passed" (eng/setup-repo.ps1). It needs every
-# other job, so a job can be added or renamed here without touching the ruleset.
+# The macOS job runs on a ready pull request once the repository is public, and while it is private
+# only by hand with "macos" ticked: a macOS minute counts ten times. Harden-Runner (audit mode) runs
+# only in a public repository; its free tier is for public repositories.
+#
+# The main ruleset, once GitHub allows it (docs/releasing.md), requires one check only, "ci passed"
+# (eng/setup-repo.ps1). It needs every other job, so a job can be added or renamed here without
+# touching the ruleset.
 #
 # Every tool downloaded here is pinned and refused unless its SHA-256 is the one in eng/tools.ps1.
-# In a public repository every job starts with Harden-Runner in audit mode: it records what the job
-# reached on the network and blocks nothing.
-#
-# While the repository is private (docs/releasing.md, "While the repository is private") the macOS
-# job and Harden-Runner are skipped: a private repository has a monthly allowance of minutes, a
-# macOS minute counts ten times, and Harden-Runner's free tier is for public repositories. The
-# Windows job is the release platform and always runs.
 name: ci
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Also run the macOS gate (about ten times the minutes of a Linux job)
+        type: boolean
+        default: false
 
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -35,11 +46,41 @@ defaults:
     shell: pwsh
 
 jobs:
+  # Which lanes this change needs. Skipped on a draft, and with it every job below.
+  changes:
+    name: changes
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the list of changed files
+    outputs:
+      docs-only: ${{ steps.files.outputs.docs-only }}
+    steps:
+      - name: Changed files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if (-not $env:PR) { Write-Output 'Run by hand: every lane.'; "docs-only=false" >> $env:GITHUB_OUTPUT; exit 0 }
+          $files = @(gh pr diff $env:PR --repo $env:REPO --name-only)
+          if ($LASTEXITCODE -ne 0 -or $files.Count -eq 0) { Write-Output 'The changed files could not be listed: every lane.'; "docs-only=false" >> $env:GITHUB_OUTPUT; exit 0 }
+          $docs = '^(docs/(?!guides/).+|(ARCHITECTURE|CONTRIBUTING|CODE_OF_CONDUCT|SECURITY|SUPPORT)\.md|\.github/ISSUE_TEMPLATE/.+|\.github/pull_request_template\.md|\.github/labels\.yml)$'
+          $code = @($files | Where-Object { $_ -notmatch $docs })
+          Write-Output "$($files.Count) changed file(s), $($code.Count) outside the docs."
+          $code | Select-Object -First 20 | ForEach-Object { Write-Output "  $_" }
+          "docs-only=$(($code.Count -eq 0).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
   # The release platform. Everything is strict here: the compiler version is pinned, so the
   # loader must come out byte for byte as recorded in native/LOADER.lock, and the loader must
   # really run in the stand-in game (eng/loader-run.ps1).
   verify-windows:
     name: verify-windows
+    needs: changes
+    if: ${{ needs.changes.outputs.docs-only != 'true' }}
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -89,10 +130,11 @@ jobs:
       # are not attested and are deleted after two weeks.
       - name: Pack
         run: ./eng/pack.ps1
-      # Only from a push to main (M5e audit L7): a pull request's zips, a fork's included, never sit
-      # among the repository's own artifacts where someone could take them for Relight's.
+      # Only from a run started by hand on main (M5e audit L7): a pull request's zips, a fork's
+      # included, never sit among the repository's own artifacts where someone could take them for
+      # Relight's.
       - name: Keep the zips
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zips-not-a-release
@@ -120,7 +162,10 @@ jobs:
   # against the SHA-256 in its formula.
   verify-macos:
     name: verify-macos
-    if: ${{ !github.event.repository.private }}
+    needs: changes
+    if: >-
+      ${{ needs.changes.outputs.docs-only != 'true' && ((github.event_name == 'pull_request' && !github.event.repository.private)
+      || (github.event_name == 'workflow_dispatch' && inputs.macos)) }}
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -154,6 +199,8 @@ jobs:
   # No generator is named, so CMake picks whatever Visual Studio the image has.
   msvc-compiles:
     name: msvc-compiles
+    needs: changes
+    if: ${{ needs.changes.outputs.docs-only != 'true' }}
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
@@ -177,6 +224,7 @@ jobs:
   # audits (known-vulnerable actions, impostor commits) through this job's read-only token.
   workflows:
     name: workflows
+    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -199,11 +247,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./eng/supply-chain.ps1 -Check workflows
 
-  # The one check the main ruleset requires.
+  # The docs check (eng/docs-check.ps1: every relative link points at a committed file, every
+  # script the docs name exists, every how-it-works chapter has its diagram), also inside the Windows
+  # verify; here it covers a docs-only change, which skips that. The leak check is not run here: it
+  # looks for the names of the machine it runs on, and this runner's user name, "runner", is a word in
+  # many file names. It runs in the local verify before a pull request is marked ready.
+  docs:
+    name: docs
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (audit only)
+        if: ${{ !github.event.repository.private }}
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the docs
+        run: ./eng/docs-check.ps1
+
+  # The one check the main ruleset requires. Skipped with everything else on a draft.
   passed:
     name: ci passed
-    if: ${{ always() }}
-    needs: [verify-windows, verify-macos, msvc-compiles, workflows]
+    if: ${{ always() && needs.changes.result != 'skipped' }}
+    needs: [changes, verify-windows, verify-macos, msvc-compiles, workflows, docs]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -213,12 +285,31 @@ jobs:
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
-      # Every job must have succeeded. One exception: the macOS job may be skipped while the
-      # repository is private (it is skipped there on purpose, see the top of this file).
-      - name: A job failed, was cancelled or was skipped
-        if: >-
-          ${{ needs.verify-windows.result != 'success' || needs.msvc-compiles.result != 'success' || needs.workflows.result != 'success'
-          || !(needs.verify-macos.result == 'success' || (needs.verify-macos.result == 'skipped' && github.event.repository.private)) }}
-        run: exit 1
-      - name: Every job passed
-        run: Write-Output 'Every job passed.'
+      # Every job this change needs must have succeeded. A job may be skipped only on purpose: the
+      # Windows and MSVC jobs on a docs-only change, the macOS job when it was not asked for (see the
+      # top of this file).
+      - name: Every job this change needs passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
+          WINDOWS: ${{ needs.verify-windows.result }}
+          MACOS: ${{ needs.verify-macos.result }}
+          MSVC: ${{ needs.msvc-compiles.result }}
+          WORKFLOWS: ${{ needs.workflows.result }}
+          DOCS: ${{ needs.docs.result }}
+          EVENT: ${{ github.event_name }}
+          PRIVATE: ${{ github.event.repository.private }}
+          MACOS_ASKED: ${{ inputs.macos }}
+        run: |
+          $docsOnly = $env:DOCS_ONLY -eq 'true'
+          $macosWanted = -not $docsOnly -and (($env:EVENT -eq 'pull_request' -and $env:PRIVATE -ne 'true') -or ($env:EVENT -eq 'workflow_dispatch' -and $env:MACOS_ASKED -eq 'true'))
+          $wanted = [ordered]@{ changes = $true; workflows = $true; docs = $true; 'verify-windows' = -not $docsOnly; 'msvc-compiles' = -not $docsOnly; 'verify-macos' = $macosWanted }
+          $result = @{ changes = $env:CHANGES; workflows = $env:WORKFLOWS; docs = $env:DOCS; 'verify-windows' = $env:WINDOWS; 'msvc-compiles' = $env:MSVC; 'verify-macos' = $env:MACOS }
+          $bad = @()
+          foreach ($job in $wanted.Keys) {
+            $ok = if ($wanted[$job]) { $result[$job] -eq 'success' } else { $result[$job] -eq 'skipped' }
+            Write-Output ("{0,-15} {1,-8} {2}" -f $job, $result[$job], $(if ($wanted[$job]) { 'needed' } else { 'not needed' }))
+            if (-not $ok) { $bad += $job }
+          }
+          if ($bad) { throw "Not as needed: $($bad -join ', ')." }
+          Write-Output 'Every job this change needs passed.'

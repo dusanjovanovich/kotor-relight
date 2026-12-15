@@ -9,7 +9,14 @@
 #     cannot let internal notes through;
 #   - has an author, committer or tagger address that is not a GitHub noreply one;
 #   - is a tag other than a release tag vX.Y.Z or a release-candidate tag vX.Y.Z-rc.N (X and N from 1; the
-#     release rehearsal in docs/releasing.md pushes one, and release.yml makes it a pre-release).
+#     release rehearsal in docs/releasing.md pushes one, and release.yml makes it a pre-release);
+#   - is the branch main: main moves only through a pull request the owner merges on GitHub
+#     (GitHub's free plan cannot protect a private repository's main, so this guard does);
+#   - is any tag while CLAUDECODE is set: a coding agent's session never tags. The owner pushes a
+#     release tag from their own terminal (docs/releasing.md);
+#   - holds a secret gitleaks finds in the commits it sends (the pinned copy in artifacts/tools, else
+#     gitleaks on PATH). Without gitleaks the push is refused: it stands in for the push protection a
+#     private repository on GitHub's free plan does not have.
 # Deleting a remote ref sends nothing and passes (the rulesets on GitHub guard main and the tags).
 # A ref whose remote object is not here (not fetched yet) is refused: fetch first.
 # Plain POSIX sh and git only, so it runs in Git for Windows' sh as well.
@@ -20,6 +27,7 @@ remote="${1:-origin}"
 noreply='@users\.noreply\.github\.com$'
 release_tag='^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$'
 top="$(git rev-parse --show-toplevel)" || exit 1
+cd "$top" || exit 1
 work="$(mktemp -d "${TMPDIR:-/tmp}/relight-pre-push.XXXXXX")" || exit 1
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 failed=0
@@ -36,6 +44,13 @@ plans/**
 **/CLAUDE.md
 eng/hooks-test.ps1
 LIST
+
+# gitleaks: the pinned copy (pwsh eng/tools.ps1 -Name gitleaks), else the one on PATH.
+gitleaks=""
+if [ -d "$top/artifacts/tools/gitleaks" ]; then
+    gitleaks="$(find "$top/artifacts/tools/gitleaks" -type f \( -name gitleaks -o -name gitleaks.exe \) 2>/dev/null | head -1)"
+fi
+[ -n "$gitleaks" ] || gitleaks="$(command -v gitleaks 2>/dev/null || true)"
 
 # One list file's patterns: comments and blank lines dropped.
 patterns_of() { sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' | grep -v '^$' || true; }
@@ -55,6 +70,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     case "$remote_ref" in
         refs/tags/*)
             tag="${remote_ref#refs/tags/}"
+            if [ -n "${CLAUDECODE:-}" ]; then
+                refuse "tag $tag: a coding agent's session never pushes a tag; the owner tags a merged commit of main from their own terminal"
+            fi
             if ! printf '%s\n' "$tag" | grep -Eq "$release_tag"; then
                 refuse "tag $tag is not a release tag vX.Y.Z or vX.Y.Z-rc.N (no v0, no other suffix): local tags stay local"
             fi
@@ -65,6 +83,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
                     refuse "tag $tag: tagger address $tagger is not a GitHub noreply one"
                 fi
             fi
+            ;;
+        refs/heads/main)
+            refuse "main: main moves only through a pull request merged on GitHub; push a branch and open a pull request"
             ;;
         refs/heads/*) ;;
         *) refuse "$remote_ref: only branches and release tags are pushed" ;;
@@ -92,6 +113,15 @@ while read -r local_ref local_sha remote_ref remote_sha; do
             refuse "$remote_ref: a commit has the address $address, which is not a GitHub noreply one (git config user.email <id>+<login>@users.noreply.github.com)"
         fi
     done < "$work/addresses"
+
+    if [ -s "$work/commits" ]; then
+        if [ -z "$gitleaks" ]; then
+            refuse "$remote_ref: gitleaks is not installed, so the commits cannot be checked for secrets (brew install gitleaks, or pwsh eng/tools.ps1 -Name gitleaks)"
+        elif ! "$gitleaks" git "$top" --log-opts="$range" --redact --no-banner --exit-code 1 > "$work/gitleaks" 2>&1; then
+            sed 's/^/  /' "$work/gitleaks" >&2
+            refuse "$remote_ref: gitleaks found a secret in the commits to push (shown redacted above)"
+        fi
+    fi
 
     while IFS= read -r commit; do
         # The internal list as the commit itself has it counts too.

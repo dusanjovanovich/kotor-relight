@@ -12,11 +12,26 @@ $good = '1+someone@users.noreply.github.com'
 $private = 'someone' + '@' + 'example.org' # built from pieces: the leak gate reads this file
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-pre-push-test-' + [Guid]::NewGuid().ToString('N'))
 $saved = @{}
-foreach ($name in 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+foreach ($name in 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'CLAUDECODE', 'PATH') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'empty.gitconfig'
 Set-Content -LiteralPath $env:GIT_CONFIG_GLOBAL -Value ''
 $env:GIT_CONFIG_NOSYSTEM = '1'
+$env:CLAUDECODE = $null # this may run inside a coding agent's session; the cases below set it themselves
+
+# The real gitleaks, if there is one, for one case; every other case uses a stand-in on PATH that
+# reports a secret when a commit holds the marker below, so the cases run the same on every machine.
+$realGitleaks = Get-Command gitleaks -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+$marker = 'PLANTED' + '-SECRET-' + 'MARKER' # built from pieces, so this file itself holds no marker
+$stubs = Join-Path $scratch 'bin'
+New-Item -ItemType Directory -Path $stubs | Out-Null
+$stub = Join-Path $stubs 'gitleaks'
+Set-Content -LiteralPath $stub -NoNewline -Value "#!/bin/sh`nif git log -p --all | grep -q '$marker'; then echo 'leak: $marker'; exit 1; fi`nexit 0`n"
+if (-not $IsWindows) { chmod +x $stub }
+$sep = [IO.Path]::PathSeparator
+# PATH without any folder that holds a gitleaks, for the stand-in and for the "missing" case.
+$bare = (($saved['PATH'] -split [regex]::Escape($sep)) | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'gitleaks')) -and -not (Test-Path -LiteralPath (Join-Path $_ 'gitleaks.exe')) }) -join $sep
+$env:PATH = $stubs + $sep + $bare
 
 function Use-Identity([string]$Author = $good, [string]$Committer = $good) {
     $env:GIT_AUTHOR_NAME = 'Someone'; $env:GIT_AUTHOR_EMAIL = $Author
@@ -63,7 +78,7 @@ function RemoteHas([string]$Work, [string]$Ref) {
 try {
     $w = New-Case 'clean'
     Add-Commit $w 'src/a.txt'
-    $code, $said = Push $w 'main'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -eq 0) "a clean push was refused: $said"
     git -C $w branch -q other HEAD
     $code, $said = Push $w 'other'
@@ -72,7 +87,7 @@ try {
     $w = New-Case 'internal'
     Add-Commit $w 'internal/notes.md'
     Add-Commit $w 'src/b.txt'
-    $code, $said = Push $w 'main'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -ne 0 -and $said -match 'internal paths' -and $said -match 'internal/notes\.md') "a push holding internal/notes.md was not refused: $said"
     Expect ((git -C (git -C $w remote get-url origin) log --format=%s main | Select-Object -First 1) -eq 'first') 'a refused push changed the remote'
 
@@ -84,23 +99,23 @@ try {
     $w = New-Case 'shortened'
     Set-Content -LiteralPath (Join-Path $w 'eng/internal-paths.txt') -Value 'nothing/**'
     Add-Commit $w 'plans/secret.md'
-    $code, $said = Push $w 'main'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -ne 0 -and $said -match 'plans/secret\.md') "a shortened list let plans/ through: $said"
     $w = New-Case 'agents'
     Add-Commit $w 'src/AGENTS.md'
-    $code, $said = Push $w 'main'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -ne 0 -and $said -match 'src/AGENTS\.md') "an AGENTS.md was not refused: $said"
 
     $w = New-Case 'author'
     Use-Identity -Author $private
     Add-Commit $w 'src/c.txt'
-    $code, $said = Push $w 'main'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -ne 0 -and $said -match [regex]::Escape($private)) "an author address that is not noreply was not refused: $said"
 
     $w = New-Case 'committer'
     Use-Identity -Committer $private
     Add-Commit $w 'src/d.txt'
-    $code, $said = Push $w 'main'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -ne 0 -and $said -match 'noreply') "a committer address that is not noreply was not refused: $said"
 
     $w = New-Case 'tags'
@@ -127,6 +142,51 @@ try {
     git -C $w push -q origin v1.2.3 2>$null
     $code, $said = Push $w ':refs/tags/v1.2.3'
     Expect ($code -eq 0) "deleting a remote tag (nothing sent) was refused: $said"
+
+    # main moves only through a pull request merged on GitHub.
+    $w = New-Case 'main'
+    Add-Commit $w 'src/e.txt'
+    $code, $said = Push $w 'main'
+    Expect ($code -ne 0 -and $said -match 'pull request' -and ((git -C (git -C $w remote get-url origin) log --format=%s main | Select-Object -First 1) -eq 'first')) "a push to main was not refused: $said"
+    $code, $said = Push $w 'HEAD:refs/heads/main'
+    Expect ($code -ne 0 -and $said -match 'pull request') "a push of HEAD to main was not refused: $said"
+
+    # A coding agent's session never pushes a tag; the owner's terminal may push a release tag.
+    $w = New-Case 'agent-tag'
+    git -C $w tag v1.4.0
+    $env:CLAUDECODE = '1'
+    try { $code, $said = Push $w 'refs/tags/v1.4.0' } finally { $env:CLAUDECODE = $null }
+    Expect ($code -ne 0 -and $said -match 'agent' -and -not (RemoteHas $w 'refs/tags/v1.4.0')) "a tag push from an agent's session was not refused: $said"
+    $code, $said = Push $w 'refs/tags/v1.4.0'
+    Expect ($code -eq 0 -and (RemoteHas $w 'refs/tags/v1.4.0')) "the owner's release tag v1.4.0 was refused: $said"
+    $env:CLAUDECODE = '1'
+    try { $code, $said = Push $w 'HEAD:refs/heads/agent-work' } finally { $env:CLAUDECODE = $null }
+    Expect ($code -eq 0) "an agent's push of its own branch was refused: $said"
+
+    # A secret in the commits to push (the stand-in gitleaks), and no gitleaks at all.
+    $w = New-Case 'secret'
+    Add-Commit $w 'src/config.txt' "token = $marker"
+    $code, $said = Push $w 'HEAD:refs/heads/work'
+    Expect ($code -ne 0 -and $said -match 'gitleaks found' -and -not (RemoteHas $w 'refs/heads/work')) "a commit with a secret was not refused: $said"
+    $w = New-Case 'no-gitleaks'
+    Add-Commit $w 'src/f.txt'
+    $env:PATH = $bare
+    try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:PATH = $stubs + $sep + $bare }
+    Expect ($code -ne 0 -and $said -match 'gitleaks is not installed') "a push without gitleaks was not refused: $said"
+
+    # The real gitleaks, when this machine has one: a key-shaped string (built from pieces) is found.
+    if ($realGitleaks) {
+        $w = New-Case 'real-gitleaks'
+        Add-Commit $w 'src/aws.txt' ('aws_access_key_id = ' + 'AKIA' + 'Z7QX3NP5RW2TY6UV')
+        $env:PATH = (Split-Path -Parent $realGitleaks) + $sep + $bare
+        try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:PATH = $stubs + $sep + $bare }
+        Expect ($code -ne 0 -and $said -match 'gitleaks found') "the real gitleaks did not stop a key-shaped string: $said"
+        $w = New-Case 'real-gitleaks-clean'
+        Add-Commit $w 'src/g.txt'
+        $env:PATH = (Split-Path -Parent $realGitleaks) + $sep + $bare
+        try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:PATH = $stubs + $sep + $bare }
+        Expect ($code -eq 0) "the real gitleaks refused a clean push: $said"
+    }
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue

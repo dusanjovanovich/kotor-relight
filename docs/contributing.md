@@ -3,10 +3,10 @@
 The short version, the licence of contributions and the code of conduct are in
 [CONTRIBUTING.md](../CONTRIBUTING.md). This page is the detail for building and changing the code.
 
-As of version 1.0.0 the project builds and tests on macOS only in practice: the Windows side of
-the scripts and the GitHub workflows are written and have never run. The built tool and loader have
-run on one real Windows PC, up to the candidate 1.0.0-rc.11, the code of 1.0.0
-([testing.md](testing.md#first-run-on-a-real-pc)).
+The project is developed on macOS. Since 2026-12-15 the GitHub workflows run the Windows side: the
+gate on GitHub's Windows machine for every ready pull request, and the release build (1.0.0 was the
+first). The built tool and loader have run on one real Windows PC, up to the candidate 1.0.0-rc.11,
+the code of 1.0.0 ([testing.md](testing.md#first-run-on-a-real-pc)).
 
 ## Setup
 
@@ -39,7 +39,7 @@ the commit message. Never update the lock to make a gate pass.
 
 | Command | When | What it runs |
 |---|---|---|
-| `pwsh eng/install-hooks.ps1` | once per clone, before the first push | turns on the pre-push guard (`eng/hooks/pre-push`): no path on the internal list, no address but a GitHub noreply one, no tag but `vX.Y.Z` or `vX.Y.Z-rc.N` ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) |
+| `pwsh eng/install-hooks.ps1` | once per clone, before the first push | turns on the pre-push guard (`eng/hooks/pre-push`): no path on the internal list, no address but a GitHub noreply one, no tag but `vX.Y.Z` or `vX.Y.Z-rc.N`, never `main`, no tag from a coding agent's session, no secret gitleaks finds ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) |
 | `pwsh eng/check.ps1` | before each commit | format check, the eng scripts' own check (`eng/scripts-check.ps1`: every script parses, every scenario of `loader-run.ps1` has its shape), build with analyzers, unit and command-line tests, the tests of the first-test, signing and pre-push guard scripts |
 | `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (80%), end-to-end tests, dependency audit, docs check, leak check |
 | `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
@@ -63,16 +63,31 @@ The scripts are quiet when things pass. Read the last line and the exit code.
 - Warnings are errors. A switched-off analyzer rule needs its reason next to it in `.editorconfig`.
 - A check or refusal is never weakened to make something pass. If one is wrong, fix it with a test.
 
-## Branches and commits
+## Branches, pull requests and commits
 
-- `main` is always green. Work happens on `feat/mN-name`, `fix/...`, `docs/...`, `chore/...`.
+GitHub is the source of truth: `main` moves only through a pull request, merged (squash) by the
+owner on GitHub.
+
+1. Branch from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
+2. Commit as you go, each commit after `pwsh eng/check.ps1` passed.
+3. Push the branch (`git push -u origin fix/<what>`) and open a **draft** pull request
+   (`gh pr create --draft`). A draft runs no CI.
+4. When the change is done: `pwsh eng/verify.ps1` locally, by exit code, then `gh pr ready`. CI runs
+   once, sized to the change ([releasing.md](releasing.md#ci-minutes)).
+5. The owner reviews and squash-merges. Afterwards: `git switch main && git pull --ff-only`.
+
+A coding agent works the same way: it may push its own branch and open, update and mark ready its
+pull request. It never pushes `main` or a tag, never force-pushes a branch it did not make, never
+merges, and never changes a remote or a repository setting. Merging, tagging, releasing and starting
+a workflow by hand are the owner's ([releasing.md](releasing.md)).
+
+- `main` is always green. Work happens on `feat/mN-name`, `fix/...`, `docs/...`, `ci/...`, `chore/...`.
 - Conventional Commits. Scopes: `core`, `cli`, `infra`, `native`, `tests`, `docs`, `ai`, `eng`,
   `ci`, `deps`, `release`. Subjects are lowercase and describe the result, not the action:
   `feat(cli): doctor warns about old-windows compatibility modes`.
 - The body says why, in two to four lines.
-- Nothing is pushed, tagged, released or uploaded without the owner asking for it each time.
-- Once the repository is public, changes arrive as pull requests, and a pull request is merged
-  only when `verify` passes on GitHub's Windows and macOS machines ([releasing.md](releasing.md)).
+- A pull request is merged only when `ci passed` is green on it. macOS is checked by hand while the
+  repository is private, and on every ready pull request once it is public.
 
 ## Dependencies
 
