@@ -68,6 +68,19 @@ public sealed class ReportTests : IDisposable
         }
     }
 
+    /// <summary>On Windows, the record of what Windows itself logged starts with the product's heading; elsewhere there is none.</summary>
+    private static void AssertWindowsRecord(OrderedDictionary<string, string> entries)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.StartsWith("What Windows recorded about the game in the last seven days (Application log event 1000; code-integrity events 3033/3077):", entries["windows-record.txt"], StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.False(entries.ContainsKey("windows-record.txt"));
+        }
+    }
+
     [Theory]
     [InlineData("Jane Doe", "JANES-PC")]
     [InlineData("Zo\u00EB O'Neil", "ZOES-LAPTOP")] // a letter outside ASCII and an apostrophe: JSON spells both as \uXXXX
@@ -156,12 +169,16 @@ public sealed class ReportTests : IDisposable
         var before = pc.Tree();
         var zip = Path.Combine(pc.Temp, "real.zip");
 
+        // The real program on Windows reads the real Windows crash log, so its report also holds what Windows recorded
+        // (docs/user-guide.md: "on Windows only"), after the game's entries; the simulated host has no crash log.
+        string[] host = OperatingSystem.IsWindows() ? ["windows-record.txt"] : [];
         var report = await pc.Relight("report", "--output", zip, "--game-dir", pc.Game);
 
         Assert.Equal(0, report.Exit);
         var entries = await Entries(zip);
-        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json", "game/swkotor.ini-sections.txt"], entries.Keys);
-        AssertNoNames(entries, "Jane Doe", profile, "JANES-PC");
+        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json", "game/swkotor.ini-sections.txt", .. host], entries.Keys);
+        AssertNoNames(entries, "Jane Doe", profile, "JANES-PC"); // windows-record.txt too: it is redacted like the rest
+        AssertWindowsRecord(entries);
         using (var status = JsonDocument.Parse(entries["status.json"]))
         {
             Assert.Equal("Unknown", status.RootElement.GetProperty("result").GetProperty("exe").GetProperty("kind").GetString());
@@ -177,8 +194,9 @@ public sealed class ReportTests : IDisposable
         var none = Path.Combine(pc.Temp, "none.zip");
         Assert.Equal(0, (await pc.Relight("report", "--output", none, "--game-dir", empty)).Exit);
         entries = await Entries(none);
-        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json"], entries.Keys);
+        Assert.Equal(["about.txt", "status.json", "doctor.json", "verify.json", .. host], entries.Keys);
         AssertNoNames(entries, "Jane Doe", profile, "JANES-PC");
+        AssertWindowsRecord(entries);
         using var missing = JsonDocument.Parse(entries["status.json"]);
         Assert.False(missing.RootElement.GetProperty("result").GetProperty("location").GetProperty("found").GetBoolean());
         Assert.Equal($"No swkotor.exe in {Path.Combine("<home>", "Games", "empty")}.", missing.RootElement.GetProperty("result").GetProperty("location").GetProperty("detail").GetString());
