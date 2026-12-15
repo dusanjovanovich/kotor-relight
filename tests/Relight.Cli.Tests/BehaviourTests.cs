@@ -514,7 +514,8 @@ public class BehaviourTests
         Assert.False(doctor.GetProperty("healthy").GetBoolean());
         var found = doctor.GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "game-found");
         Assert.Equal("Fail", found.GetProperty("status").GetString());
-        Assert.Equal("Found in the Steam library {PC}/Steam, and in 1 more. Choose one with --game-dir.", found.GetProperty("detail").GetString());
+        // JSON writes a Windows path with doubled backslashes, which the runner's {PC} cleaning does not see: clean the value.
+        Assert.Equal("Found in the Steam library {PC}/Steam, and in 1 more. Choose one with --game-dir.", found.GetProperty("detail").GetString()!.Replace(game.Root, "{PC}", StringComparison.Ordinal).Replace('\\', '/'));
         Assert.Equal("Relight never guesses which copy to change: run the command again with --game-dir <folder> for the copy you mean.", found.GetProperty("advice").GetString());
         Assert.DoesNotContain("Everything looks good", (await CliRunner.Run(game, ["doctor"])).Out, StringComparison.Ordinal);
 

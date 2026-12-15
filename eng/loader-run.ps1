@@ -18,6 +18,7 @@ if (-not (Test-Path "$self/fakegame.exe")) {
 if (-not $IsWindows) { Write-Output 'loader-run: SKIPPED (this is not Windows; the loader has NOT been run here)'; exit 0 }
 
 $work = Join-Path $RepoRoot 'native/build/selftest-run'
+$global:RelightHeld = $null   # a file a scenario keeps open (two scenarios set it); set here, since strict mode refuses an unset variable
 function Scenario {
     param([string]$Name, [string]$Mode, [scriptblock]$Arrange, [string[]]$LogHas, [bool]$FixLoaded, [string[]]$LogLacks = @())
     Step $Name {

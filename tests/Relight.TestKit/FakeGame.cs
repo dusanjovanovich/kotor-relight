@@ -112,7 +112,9 @@ public sealed class FakeGame
     public static FakeGame Create(FakeGameOptions? options = null)
     {
         options ??= new FakeGameOptions();
-        var game = new FakeGame(OperatingSystem.IsWindows() ? @"C:\FakePC" : "/FakePC");
+        // The same length on both systems, so a path near the screen's 100 columns wraps the same way in every snapshot
+        // (C:\FakePC is two characters longer than /FakePC and wrapped the saves line on Windows only).
+        var game = new FakeGame(OperatingSystem.IsWindows() ? @"C:\Fake" : "/FakePC");
         var files = game.Files;
         var library = options.SecondLibrary ? files.Path.Combine(game.Root, "Games", "SteamLibrary") : game.SteamRoot;
         game.GameFolder = files.Path.Combine(library, "steamapps", "common", "swkotor");
