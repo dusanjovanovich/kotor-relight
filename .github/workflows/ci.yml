@@ -11,8 +11,8 @@
 # template and the labels. README, CHANGELOG, CREDITS and the notices are not docs here: the zip
 # carries them, the release reads the changelog and a test reads CREDITS.md. A docs-only change runs
 # the two Linux jobs only (docs, workflows).
-# Measured on 2026-12-15 (run 49560710607), a code change costs about 28 of the shared monthly
-# minutes (Windows minutes count twice) and a docs-only change about 3.
+# From the jobs' times on 2026-12-15 (run 49560710607), a code change costs about 30 of the shared
+# monthly minutes (Windows minutes count twice) and a docs-only change about 4.
 #
 # The macOS job runs on a ready pull request once the repository is public, and while it is private
 # only by hand with "macos" ticked: a macOS minute counts ten times. Harden-Runner (audit mode) runs
