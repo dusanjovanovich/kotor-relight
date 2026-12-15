@@ -37,7 +37,8 @@ other one.
 
 | | Tested by the project |
 |---|---|
-| Intel Arc | **Yes, on one real PC**: a laptop, Intel driver 32.0.101.8991, Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. No crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned; saving and loading (also an old Steam Cloud save); combat; dialogue; `verify` and `doctor` green; the project's own five self-tests (a developer tool, not part of a release) pass |
+| Intel Arc | **Yes, on one real PC**: a laptop, Intel driver 32.0.101.8991, Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. No crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned; saving and loading (also an old Steam Cloud save); combat; dialogue; `verify` and `doctor` green; the project's own five self-tests (a developer tool, not part of a release) pass. These tests used the test builds up to 1.0.0-rc.10 |
+| The last changes of 1.0.0 (loader version 10: hardening and version information) | <!-- RC11 --> Not yet run on a real PC |
 | Older Intel graphics (not Arc) | Not yet |
 | AMD Radeon | Not yet |
 | NVIDIA GeForce | Not yet |
@@ -49,7 +50,9 @@ other one.
 
 So the AMD and NVIDIA guides say plainly that they are untested by the project. Your report is how they get
 tested, also when everything works: section 8 of each guide says what to send and where. The full list of
-limits is in [known issues](../known-issues.md#known-limits-of-100).
+limits is in [known issues](../known-issues.md#known-limits-of-100). Some antivirus scanners flag Relight's
+loader; each guide says so in section 1, and the full account is in
+[security.md](../security.md#what-antivirus-scanners-say-about-relight).
 
 ## For maintainers
 
