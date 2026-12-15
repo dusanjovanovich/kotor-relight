@@ -43,10 +43,9 @@ resolutions. Interface scaling is not in 1.0. Section 2 says which size to choos
 > saving and loading, also an old Steam Cloud save; combat; dialogue. `verify` and `doctor` were green, and
 > the project's own five self-tests (a developer tool, not part of a release) passed on that PC.
 
-<!-- RC11 -->
-
-These tests used the test builds up to 1.0.0-rc.10. The last changes of 1.0.0 (loader version 10: hardening and
-version information, no new feature) were made after them and have not run on a real PC yet.
+These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the code of 1.0.0 (loader version
+10). It was checked on that PC on 2026-12-15, at 2560x1440 and 1920x1200: a fight, saving and loading, with
+`verify` and `doctor` green.
 
 > [!WARN]
 > **Not yet tried by the project:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the
@@ -70,21 +69,18 @@ Download `relight-1.0.0-win-x64.zip` (the tool: `relight.exe`, the licences and 
 | 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.0.0-win-x64`. |
 | 1.3 | Open the folder `relight-1.0.0-win-x64`, open a terminal in it as in 1.1, and run: ``.\relight --version`` | A version that starts with `1.0.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
 
-> [!WARN]
-> **Your antivirus may call Relight's loader a trojan.** The loader is the file `binkw32.dll` that `install`
-> puts into the game folder. It is a small unsigned DLL that stands in for the game's video library, loads the
-> graphics fix and changes the game's code in memory. Malware does the same things, so some scanners flag the
-> file by its shape. On VirusTotal (2026-12-15) 3 of 69 engines flagged the loader, with labels from
-> machine-learning models: Microsoft (`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`)
-> and Cynet. None names a known malware family. `relight.exe` was flagged by none of 66. Microsoft Defender did
-> not block the installed loader on the tested PC. If a scanner removes the file, the game does not start:
-> section 6 says how to bring it back. The numbers, the reason and how to check the file yourself:
+> [!NOTE]
+> **Antivirus scanners.** On VirusTotal (2026-12-15) no engine flagged the files of 1.0.0: `relight.exe` 0 of
+> 67, and the loader 0 of 69. The loader is the file `binkw32.dll` that `install` puts into the game folder. It
+> is a small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the
+> game's code in memory. Malware does the same things, so a scanner that judges a file by its shape may flag
+> it: three engines' machine-learning models flagged the loader of an earlier test build. Version information
+> was added to the file, and the scan is clean since. A verdict can change with a scanner's next update. If a
+> scanner removes or blocks the file, the game does not start: section 6 says how to bring it back, and what
+> to tell the project (the product and the exact label). The project's self-test kit is not part of a
+> release: scanners flag its stand-in game by heuristics. The numbers, the reason and how to check the file
+> yourself:
 > [docs/security.md](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight).
-
-<!-- RC11 -->
-
-Those numbers are for loader version 9, from the test build 1.0.0-rc.10. Relight 1.0.0 has loader version 10.
-The scan of 1.0.0's loader has not been made yet.
 
 > [!NOTE]
 > Every command in this guide is typed in that terminal, in the folder with `relight.exe`, in the form
@@ -221,7 +217,7 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 | Menus and text are tiny | Expected at high resolutions. On a 4K screen use `.\relight install --resolution 1920x1080` (section 2). |
 | "Windows protected your PC" | SmartScreen, because Relight is not code-signed. Check the download (section 1), then "More info" and "Run anyway". |
 | Windows blocks `relight.exe` or the game's `binkw32.dll`, and there is no "Run anyway" | Smart App Control is on. It may block the loader outright, and Relight offers no way around it. `.\relight uninstall` puts the game back. |
-| An antivirus calls `binkw32.dll` a trojan, or removes, quarantines or blocks it | Known for some scanners (section 1). Without the file the game does not start. Note the product and the exact label it gave. To keep Relight: restore or allow the file in the antivirus program (your decision), then run `.\relight install`. To go back: `.\relight uninstall`, or Steam's "Verify integrity of game files". Report it to the project (section 8), and as a false positive to the vendor. Relight never asks you to switch protection off or to add an exclusion. |
+| An antivirus calls `binkw32.dll` a trojan, or removes, quarantines or blocks it | Possible: a scanner judges the file by its shape (section 1). Without the file the game does not start. Note the product and the exact label it gave. To keep Relight: restore or allow the file in the antivirus program (your decision), then run `.\relight install`. To go back: `.\relight uninstall`, or Steam's "Verify integrity of game files". Report it to the project (section 8), and as a false positive to the vendor. Relight never asks you to switch protection off or to add an exclusion. |
 | A crash later in a long session | The game itself also crashes now and then on modern PCs, and Relight's crash guard only sees early crashes. `.\relight verify` reads Windows' crash record and names the file the crash was in. If it names an `ig...icd32.dll`, the crash was inside the graphics driver: update the driver, try `--graphics-fix off`, and report it. |
 | `doctor` shows `[FAIL]` for the game exe or for other mods | Relight refuses to change a game it cannot identify, or one with a mod that changes the same parts. The line says what to do first. |
 | The game does not start at all | `.\relight uninstall`. If even that is not possible: Steam, the game, Properties, Installed Files, "Verify integrity of game files"; then delete `relight_bink.dll` and the `relight` folder from the game folder. |

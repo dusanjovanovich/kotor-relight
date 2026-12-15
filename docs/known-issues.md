@@ -4,8 +4,7 @@ Problems a player may meet with Relight installed. Most belong to the game itsel
 without Relight too; the last group is Relight's own limits. Each says what to do.
 
 Status: version 1.0.0. Relight has been tried on one real PC: a laptop with Intel Arc graphics, Windows 11 and
-the Steam game, with the candidates 1.0.0-rc.8 to 1.0.0-rc.10 (December 2026).
-<!-- RC11 --> The last changes of 1.0.0 (loader version 10) were made after those tests and have not run on a real PC yet.
+the Steam game, with the candidates 1.0.0-rc.8 to 1.0.0-rc.11 (December 2026). The last candidate is the code of 1.0.0.
 It has not been tried on AMD or NVIDIA graphics. So most of this list comes from the game's history, from
 [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic),
 from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
@@ -50,7 +49,11 @@ further down only say more about the same points.
   in 41 scenarios, on Windows only. The self-test kit, which uses the same stand-in programs in five tests,
   passed on the PC with 1.0.0-rc.9. The kit is a developer tool and not part of a release
   ([testing.md](testing.md#the-stand-in-game)).
-- <!-- RC11 --> **The last state of 1.0.0 has not run on a real PC yet.** The PC tests used the candidates up to 1.0.0-rc.10 (loader version 9). 1.0.0 has loader version 10: hardening and version information, no new feature. It has passed the automated tests only.
+- **The code of 1.0.0 ran on that PC in one short check.** It is the candidate 1.0.0-rc.11 (loader version 10,
+  2026-12-15): uninstall, install, a fight, saving and loading at 2560x1440 and 1920x1200, with `verify` and
+  `doctor` green. The loader's refusals that play cannot trigger are tested on the build machine only.
+- **Every open point in one table**, with how it will be verified:
+  [Not yet verified](testing.md#not-yet-verified).
 
 **What 1.0.0 does not do**
 
@@ -89,9 +92,10 @@ further down only say more about the same points.
 - **Relight is not code-signed.** SmartScreen asks on the first run ("More info", then "Run anyway", after
   checking the download). Smart App Control, where it is on, may block `relight.exe` or the loader inside the
   game, and Relight offers no way around it ([below](#windows-may-refuse-the-unsigned-loader)).
-- **Some antivirus scanners flag the loader.** On VirusTotal, 3 of 69 engines flagged it, with labels from
-  machine-learning models; `relight.exe` was flagged by none. If an antivirus program removes `binkw32.dll`,
-  the game does not start until the file is back
+- **An antivirus program may flag the loader.** On VirusTotal (2026-12-15) no engine flagged the files of 1.0.0:
+  `relight.exe` 0 of 67, the loader 0 of 69. Three engines flagged the loader of an earlier candidate, and a
+  verdict can change. If an antivirus program removes `binkw32.dll`, the game does not start until the file is
+  back
   ([below](#antivirus-programs-and-smart-app-control)).
 - **Eight limits of the design itself**, decided and left as they are for 1.0: [Design limits](#design-limits).
 - **The graphics fix is a third party's work.** It is Synchro's K1 Modern Driver Compatibility 2.0.1, shipped
@@ -393,13 +397,12 @@ video library, loads the graphics fix and changes the game's code in memory. Mal
 antivirus programs sometimes flag such a file, for any game mod built that way; vendors that have flagged such
 files in public reports include McAfee, Trapmine and Arctic Wolf.
 
-What scanners said about Relight's own files, on VirusTotal on 2026-12-15 (the files of 1.0.0-rc.10):
-`relight.exe` was flagged by 0 of 66 engines. The loader (version 9) was flagged by 3 of 69: Microsoft
-(`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`) and Cynet. These are labels from
-machine-learning models, which judge a file by its shape; none names a known malware family. Microsoft Defender
-did not block the installed loader on the tested PC.
-
-<!-- RC11 --> The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet.
+What scanners said about the files of 1.0.0, on VirusTotal on 2026-12-15: `relight.exe` was flagged by 0 of 67
+engines, and the loader (version 10) by 0 of 69. The loader of an earlier candidate (version 9) was flagged by 3
+of 69: Microsoft, Symantec and Cynet, with labels from machine-learning models, which judge a file by its shape;
+none named a known malware family. Version information was added to the file, and the scan is clean since.
+Microsoft Defender did not block the installed loader on the tested PC. A scanner's verdict can change with its
+next update, so the advice below stays.
 
 The numbers, the reason, and how to check the loader against its published SHA-256 are in
 [security.md](security.md#what-antivirus-scanners-say-about-relight).
@@ -415,6 +418,9 @@ that name. Nothing else is damaged. Each of these brings the game back:
 Then please tell us (label "false-positive"): the product's name, the exact label it gave, and the file's
 name. Check first that your download is genuine (its SHA-256 against `SHA256SUMS.txt`, see the
 [README](../README.md#verify-a-download)).
+
+The project's self-test kit is not part of a release: scanners flag its stand-in game by heuristics (16 of 69
+engines), and a player does not need it.
 
 Smart App Control is a Windows 11 protection that blocks programs Windows does not know. Newer
 Windows 11 updates let it be switched on or off in Windows Security without resetting Windows.

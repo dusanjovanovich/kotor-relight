@@ -22,7 +22,9 @@ What was seen on a real PC, all on one laptop with Intel Arc graphics and Window
   three-column rule (chapters 7 and 10).
 - **Fifth test (1.0.0-rc.10, 2026-12-15):** the three-column rule at 2560x1440 and 1920x1200: the combat queue
   whole, in the middle; everything else as in the fourth test.
-- <!-- RC11 --> The last changes of 1.0.0 (loader version 10: hardening and version information) have not run on a real PC yet.
+- **Sixth test (1.0.0-rc.11, the code of 1.0.0, 2026-12-15):** loader version 10 at 2560x1440 and 1920x1200:
+  uninstall, install, a fight (the combat queue whole in the middle, the target arrows at the screen's edges),
+  saving and loading; `verify` and `doctor` green.
 
 Not tried: AMD and NVIDIA graphics, three of the seven sizes, and the save fix in the real game.
 
@@ -81,7 +83,7 @@ candidate.
 | 1.0.0-rc.8 | Relight's workaround for Intel's OpenGL driver: the graphics fix's programs handed over with a zero byte at the end (the fix still off by default on Intel Arc, `--graphics-fix on` to try it); self-test 5 | the version of the third PC test (2026-12-14): no crash, the workaround and the fix's lighting seen working, widescreen at three sizes, saves; the HUD in the top-left corner |
 | 1.0.0-rc.9 | The HUD pinned to the screen's edges, `--hud`; `--ui-scale` retired; the graphics fix on by default on Intel Arc | the version of the fourth PC test (2026-12-14): the HUD pinned at three sizes, `verify` and `doctor` fully green, the self-test kit five PASS; the combat queue's icon alone at the right edge |
 | 1.0.0-rc.10 | The HUD rule with three columns and stretching; the crash guard's HUD lines in time; loader log version 9 | the version of the fifth PC test (2026-12-15): the combat queue whole, in the middle, at 2560x1440 and 1920x1200 |
-| 1.0.0 | Loader version 10: version information in the DLL and ten hardening items; three more fuzz targets; a release of three files, without the self-test kit; the guides built from one source each | the first published version. <!-- RC11 --> Its last changes have not run on a real PC yet |
+| 1.0.0 | Loader version 10: version information in the DLL and ten hardening items; three more fuzz targets; a release of three files, without the self-test kit; the guides built from one source each | the first published version; its code is that of 1.0.0-rc.11, the version of the sixth PC test (2026-12-15): a fight, saving and loading at 2560x1440 and 1920x1200, `verify` and `doctor` green |
 
 Enlarged menus and text, sharp fonts, full-size movies and other sizes are not in version 1.
 

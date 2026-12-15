@@ -3,8 +3,7 @@
 From download to uninstall, with the exact commands and what each screen means.
 
 Status: this guide describes version 1.0.0. Relight has been tried on one real PC (a laptop with Intel Arc
-graphics, Windows 11; candidates rc.8 to rc.10, December 2026).
-<!-- RC11 --> The last changes of 1.0.0 (loader version 10) were made after those tests and have not run on a real PC yet.
+graphics, Windows 11; candidates rc.8 to rc.11, December 2026). The last candidate, rc.11, is the code of 1.0.0.
 It has not been tried on AMD or NVIDIA graphics yet. On that PC no start crashed, the graphics fix ran with its
 lighting, widescreen worked at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD was pinned to the
 screen's edges, and saving and loading worked ([known issues](known-issues.md#what-the-pc-tests-found)). What
@@ -547,14 +546,13 @@ Expected: the game draws its interface at its original pixel sizes. Play at 1920
 
 ### An antivirus program removed `binkw32.dll` (or another file)
 
-Some antivirus scanners flag Relight's loader, the `binkw32.dll` it puts into the game folder. The loader is
-a small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
+On VirusTotal (2026-12-15) no engine flagged the files of 1.0.0: `relight.exe` 0 of 67, and the loader 0 of 69.
+The loader is the `binkw32.dll` Relight puts into the game folder. The loader of an earlier test build (version
+9) was flagged by 3 of 69 engines, with labels from machine-learning models. Version information was added to
+the file, and the scan is clean since. A scanner's verdict can change with its next update: the loader is a
+small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
 code in memory. Malware does the same things, so a scanner that judges a file by its shape may call it a
-trojan. On VirusTotal (2026-12-15, the files of 1.0.0-rc.10) 3 of 69 engines flagged the loader (version 9):
-Microsoft (`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`) and Cynet. These are labels
-from machine-learning models; none names a known malware family. `relight.exe` was flagged by 0 of 66.
-
-<!-- RC11 --> The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet.
+trojan.
 
 The game cannot start without `binkw32.dll`. `.\relight status` then says the install is
 damaged. Each of these brings the game back:
@@ -567,8 +565,9 @@ damaged. Each of these brings the game back:
 - Steam's "Verify integrity of game files" returns the game's own file too.
 
 Please note the product's name and the exact label, and report it (label "false-positive";
-[SUPPORT.md](../SUPPORT.md)). How to check the loader against its published SHA-256, and what the project
-does about the detections: [security.md](security.md#what-antivirus-scanners-say-about-relight).
+[SUPPORT.md](../SUPPORT.md)). The project's self-test kit is not part of a release: scanners flag its stand-in
+game by heuristics. How to check the loader against its published SHA-256, and the full account:
+[security.md](security.md#what-antivirus-scanners-say-about-relight).
 
 ### Steam's "Verify integrity of game files" put the original file back
 

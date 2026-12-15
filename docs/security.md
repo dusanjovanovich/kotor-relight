@@ -10,10 +10,10 @@ the tests that enforce it, are in [safety.md](safety.md).
 and by build checks. Relight has been tried on one real PC (a laptop with Intel Arc graphics, Windows 11); what
 was seen there is in the [README](../README.md#what-is-tested) and [testing.md](testing.md). Where a guard has
 not yet run on Windows, this page does not claim it has.
-<!-- RC11 --> The loader of 1.0.0 (version 10) has not run on a real PC yet; the tests on the PC used versions 5 to 9.
+The loader of 1.0.0 (version 10) ran in the real game on that PC with the candidate 1.0.0-rc.11 (2026-12-15); the
+earlier tests used versions 5 to 9.
 
-The repository is first published private and made public later: only after a new scan shows that Microsoft's
-scanner no longer flags the loader ([below](#what-antivirus-scanners-say-about-relight)). While it is private there are no
+The repository is first published private and made public later. While it is private there are no
 build attestations (1.0.0 has checksums only; attestations come with the first release after it is
 public), and CodeQL, the OpenSSF Scorecard and dependency review do not run. The repository settings
 below (rulesets, immutable releases, the approval step) are set up by `eng/setup-repo.ps1`.
@@ -218,33 +218,43 @@ Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.m
   download as above, then "More info" and "Run anyway".
 - **Smart App Control**, where it is switched on, may block the exe, or the loader inside the
   game, with no way past it. Relight offers none. `relight uninstall` puts the game back.
-- **Antivirus programs** may flag the loader, and some do. The next section says which, why, and what to do.
+- **Antivirus programs** may flag the loader. No engine flagged the loader of 1.0.0; three flagged an earlier
+  one. The next section says which, why, and what to do.
 
 ## What antivirus scanners say about Relight
 
-Some antivirus scanners flag Relight's loader, the small `binkw32.dll` that Relight puts into the game folder.
-This section gives the numbers, the reason, a way to check the file yourself, and what to do.
+No engine flagged the files of 1.0.0. An earlier version of Relight's loader, the small `binkw32.dll` that Relight
+puts into the game folder, was flagged by three engines, and a scanner's verdict can change with its next update.
+This section gives the numbers, the history, the reason, a way to check the file yourself, and what to do.
 
-**What was scanned.** On 2026-12-15 the files of the last test build (1.0.0-rc.10) were uploaded to VirusTotal
-(https://www.virustotal.com), one by one:
+**What was scanned.** On 2026-12-15 the files of 1.0.0 were uploaded to VirusTotal (https://www.virustotal.com),
+one by one. They are the files of the last candidate, 1.0.0-rc.11, which is the code of 1.0.0.
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
-| `relight.exe`, the tool | 0 of 66 | None |
-| `binkw32.dll`, the loader (version 9, SHA-256 `48f35033…`) | 3 of 69 | Microsoft: `Trojan:Win32/Wacatac.B!ml`. Symantec: `ML.Attribute.HighConfidence`. Cynet |
+| `relight.exe`, the tool | 0 of 67 | None |
+| `binkw32.dll`, the loader (version 10, SHA-256 `ad365f6a…`, the value in `native/LOADER.lock`) | 0 of 69 | None |
+
+**The history.** Files of earlier candidates, scanned on the same day:
+
+| File | Engines that flagged it | Labels |
+|---|---|---|
+| The loader of an earlier candidate (version 9, SHA-256 `48f35033…`, without version information) | 3 of 69 | Microsoft: `Trojan:Win32/Wacatac.B!ml`. Symantec: `ML.Attribute.HighConfidence`. Cynet |
 | The stand-in game of the self-test kit (a developer tool) | 16 of 69 | It imitates the layout of the Steam game's exe, and scanners read that layout as "packed" |
 | The other stand-in files of the self-test kit | 1 to 4 of 69 each | |
 
-The three labels on the loader come from machine-learning models. Such a model gives a score to the shape of a
-file. None of the three names a known malware family. Microsoft Defender did not block the installed loader on
-the tested PC in any test.
+The three labels on the version 9 loader came from machine-learning models. Such a model gives a score to the
+shape of a file. None of the three named a known malware family. Microsoft Defender did not block the installed
+loader on the tested PC in any test.
 
-<!-- RC11 --> These numbers are for loader version 9. The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet.
+Version 10 followed. It does the same job as version 9. It carries version information (a file description, a
+product name and a copyright line), because heuristic models give a bare DLL a worse score, and it has ten
+hardening items. Its scan is clean. Which of the changes moved the three models is not known.
 
-Version 10 does the same job as version 9. It also carries version information (a file description, a product
-name and a copyright line), because heuristic models give a bare DLL a worse score.
+**A verdict can change.** A scanner's models are updated often, and the loader still has the shape described
+below. A clean scan on one day does not promise a clean scan later, so the advice in this section stays.
 
-**Why a heuristic flags the loader.** The loader openly does four things:
+**Why a heuristic may flag the loader.** The loader openly does four things:
 
 - It is a small DLL without a code signature.
 - It stands in for the game's video library: it has that library's name, so the game loads it, and it passes
@@ -279,12 +289,8 @@ missing. Each of these three ways brings the game back:
 - Without the tool: Steam > the game > Properties > Installed Files > "Verify integrity of game files". Steam
   puts the game's own file back.
 
-**Reports to the vendors.** The project reports the loader to Microsoft and to Symantec as a false positive,
-after the scan of 1.0.0's loader.
-
-<!-- RC11 --> Status of those reports: not yet sent.
-
-You can help in two steps:
+**Reports to the vendors.** The project sent no false-positive report: the scan of 1.0.0's loader was clean, so
+none was needed. If a scanner flags a file of Relight on your PC, you can help in two steps:
 
 1. Check the download first (the hash and, where the release has one, the attestation, above). If a check
    fails, do not run the file, and report it privately ([SECURITY.md](../SECURITY.md)).
@@ -296,11 +302,11 @@ You can help in two steps:
 
 - The self-test kit is no longer part of a release. Its stand-in game drew the most detections, and a player
   does not need it. It is a developer tool now ([testing.md](testing.md#the-stand-in-game)).
-- The repository is published private first. It is made public only after a new scan shows that Microsoft's
-  scanner no longer flags the loader.
+- Loader version 10 carries version information.
 - Before a release is published, the owner uploads the tool zip, `relight.exe` and the loader to VirusTotal.
-  A label from Microsoft's scanner, or a named malware family from several major engines, holds the public
-  release back until it is understood and answered.
+  A label from Microsoft's scanner, or a named malware family from several major engines, holds the release
+  back until it is understood and answered.
+- The released loader must be the locked one: its SHA-256 equals the value in `native/LOADER.lock`.
 - Code signing would help most. Why version 1 is unsigned, and the plan: [ADR 0015](adr/0015-signing.md).
 
 ## The self-contained .NET runtime
@@ -433,8 +439,9 @@ Closed in the last round before 1.0.0, in the tool:
 ### What these reviews did not cover
 
 - Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) have never run
-  anywhere; the loader itself has run in the real game on one PC, up to version 9 ([testing](testing.md)).
-- <!-- RC11 --> Loader version 10, the one in 1.0.0, has not run on a real PC and has not been scanned yet.
+  anywhere; the loader itself has run in the real game on one PC, up to version 10 ([testing](testing.md)).
+- The loader's refusal paths that play cannot trigger, some of them new in version 10: tested on the build
+  machine only ([not yet verified](testing.md#not-yet-verified)).
 - Graphics drivers other than the one PC's, and the save fix in the real game.
 - The third-party graphics fix's own code: it is loaded by fingerprint, not reviewed
   ([out of scope](#out-of-scope)).

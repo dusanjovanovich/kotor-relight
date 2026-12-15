@@ -42,7 +42,8 @@ never edits the game's exe on disk, needs no administrator rights and no network
 ### What was tested on a real PC
 
 Everything below was seen on one PC: a laptop with Intel Arc graphics (Intel driver 32.0.101.8991), Windows 11,
-the Steam game. Each test used a local candidate of this version.
+the Steam game. Each test used a local candidate of this version. The last candidate, 1.0.0-rc.11, is the code of
+1.0.0: the same loader (version 10), and no change to the tool's code since.
 
 - **1.0.0-rc.8 (2026-12-14):** no start crashed. The start gate was reached and the four crash guards went in on
   every start. The graphics fix ran with its lighting and with Relight's workaround for Intel's driver: 67
@@ -52,11 +53,15 @@ the Steam game. Each test used a local candidate of this version.
 - **1.0.0-rc.9 (2026-12-14):** the HUD was pinned (67 elements moved) at 1920x1080, 1920x1200 and 2560x1440.
   Combat, dialogue, saving and loading worked. `relight verify` and `relight doctor` were fully green. The
   self-test kit passed (five PASS). One flaw: the largest circle of the combat queue was empty, because its icon
-  had been moved to the right edge of the screen. The new HUD rule below answers it.
+  had been moved to the right edge of the screen. The three-column HUD rule of 1.0.0 answers it.
 - **1.0.0-rc.10 (2026-12-15):** at 2560x1440 and 1920x1200. With the new HUD rule (three columns) the
   combat queue sat together in the middle of the bottom row, its icon in its circle, and everything else worked
   as with 1.0.0-rc.9. Its loader was version 9.
-- <!-- RC11 --> **1.0.0 itself (loader version 10):** the changes made after 1.0.0-rc.10 (hardening and version information, listed below) have passed the automated tests. They have not run on a real PC yet.
+- **1.0.0-rc.11 (2026-12-15), loader version 10:** `relight uninstall`, and then `relight status` named the
+  video library as the game's own. That recognition, by the library's export table, ran on a real PC for the
+  first time. Then install and play at 2560x1440 and at 1920x1200: a fight (the combat queue whole in the
+  middle, the target arrows at the screen's edges), saving and loading. `relight verify` and `relight doctor`
+  were green, and `relight report` wrote its zip.
 
 Also checked, on the development machine, against the real game's code as the PC's crash dumps hold it
 (unpacked): all 33 places Relight can patch hold exactly the bytes Relight expects; the start gate's functions
@@ -65,24 +70,32 @@ exports exactly the 85 functions Relight's loader forwards.
 
 Not tried: AMD and NVIDIA graphics; Intel graphics other than that one Arc chip and driver; Windows 10; the
 sizes 1600x900, 1680x1050 and 2560x1600; the save fix in the real game; a direct start of `swkotor.exe` without
-Steam; other mods next to Relight. The Windows stand-in suite (`eng/loader-run.ps1`, 41 scenarios) has never
-run. The self-test kit, which uses the same stand-in programs in five tests, has (with 1.0.0-rc.9); it is a
-developer tool and not part of this release.
+Steam; other mods next to Relight; the crash-dump steps of the guides. The Windows stand-in suite
+(`eng/loader-run.ps1`, 41 scenarios) has never run, so the loader's refusals that play cannot trigger are
+tested on the build machine only. The project's workflows have never run. The self-test kit, which uses the
+same stand-in programs in five tests, has run (with 1.0.0-rc.9); it is a developer tool and not part of this
+release. Each open point, and how it will be verified:
+[Not yet verified](https://github.com/dusanjovanovich/kotor-relight/blob/v1.0.0/docs/testing.md#not-yet-verified).
 
 ### What antivirus scanners say
 
-On 2026-12-15 the files of 1.0.0-rc.10 were uploaded to VirusTotal, one by one. `relight.exe`: flagged by 0 of
-66 engines. The loader `binkw32.dll` (version 9): flagged by 3 of 69, namely Microsoft
-(`Trojan:Win32/Wacatac.B!ml`), Symantec (`ML.Attribute.HighConfidence`) and Cynet. These are labels from
-machine-learning models, which judge a file by its shape; none names a known malware family. The loader is a
-small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
-code in memory, and malware does the same things. Microsoft Defender did not block the installed loader on the
-tested PC in any test. If an antivirus program removes `binkw32.dll`, the game does not start until the file
-is back: restore or allow the file and run `relight install`, or run `relight uninstall`, or use Steam's
-"Verify integrity of game files". How to check the loader against its published SHA-256, and the full account:
-[What antivirus scanners say about Relight](https://github.com/dusanjovanovich/kotor-relight/blob/v1.0.0/docs/security.md#what-antivirus-scanners-say-about-relight).
+On 2026-12-15 the files of 1.0.0 were uploaded to VirusTotal, one by one. `relight.exe`: flagged by 0 of 67
+engines. The loader `binkw32.dll` (version 10, SHA-256 starting `ad365f6a`, the value in `native/LOADER.lock`):
+flagged by 0 of 69.
 
-<!-- RC11 --> The loader of 1.0.0 is version 10. The scan of 1.0.0's loader has not been made yet, and the false-positive reports to Microsoft and Symantec have not been sent yet.
+The loader of an earlier candidate (version 9, without version information) was flagged by 3 of 69 engines:
+Microsoft, Symantec and Cynet, with labels from machine-learning models, which judge a file by its shape.
+Version information and the hardening of loader version 10 followed, and the scan of version 10 is clean. No
+false-positive report was needed or sent.
+
+A scanner's verdict can change with its next update. The loader is a small unsigned DLL that stands in for the
+game's video library, loads the graphics fix and changes the game's code in memory, and malware does the same
+things. Microsoft Defender did not block the installed loader on the tested PC in any test. If an antivirus program removes or blocks `binkw32.dll`, the game does not start until the file is
+back: restore or allow the file and run `relight install`, or run `relight uninstall`, or use Steam's "Verify
+integrity of game files". Then tell the project the product's name and the exact label it gave. The self-test
+kit is not part of a release, because scanners flag its stand-in game by heuristics (16 of 69 engines). How to
+check the loader against its published SHA-256, and the full account:
+[What antivirus scanners say about Relight](https://github.com/dusanjovanovich/kotor-relight/blob/v1.0.0/docs/security.md#what-antivirus-scanners-say-about-relight).
 
 ### Known limits
 
@@ -96,19 +109,33 @@ The main ones:
   at 2560x1440.
 - The crash guard counts only a start that dies in its first half minute. For the HUD pinning alone it also
   sees a game that ends within five seconds of the HUD's first change.
-- Relight is not code-signed. SmartScreen asks on the first run, and Smart App Control may block it. Some
-  antivirus scanners flag the loader (above).
+- Relight is not code-signed. SmartScreen asks on the first run, and Smart App Control may block it. An
+  antivirus program may flag the loader (above).
 - The release has three files: `relight-1.0.0-win-x64.zip` (the tool, with the guides for each graphics card
   in its folder `guides`), `SHA256SUMS.txt` and the bill of materials `relight-1.0.0.spdx.json`. It has
-  checksums and no build attestation. The repository is private at first; it is made public only after a new
-  scan shows that Microsoft's scanner no longer flags the loader.
+  checksums and no build attestation: the repository is private at first, and attestations come with the first
+  release after it is public.
 - Eight limits of the design itself were weighed and left as they are. They are listed in plain words under
   [Design limits](https://github.com/dusanjovanovich/kotor-relight/blob/v1.0.0/docs/known-issues.md#design-limits).
 
-### Changes since 1.0.0-rc.9
+### Changes since the local candidates
 
-For those who followed the candidates. The loader's log is version 10 (it was version 9 in 1.0.0-rc.10). The
-items marked "(after rc.10)" are the last round; they have not run on a real PC yet (see above).
+1.0.0 is the first published version, so there is no earlier release to compare it with. What changed between
+the local candidates 1.0.0-rc.9 and 1.0.0-rc.11 is in the
+[development history](https://github.com/dusanjovanovich/kotor-relight/blob/v1.0.0/CHANGELOG.md#100-rc10-and-100-rc11---2026-12-15).
+
+## Development history (local candidates, never published)
+
+The sections below are the notes of each local candidate and development version, as they were written at the
+time. A sentence such as "not yet tried on a real PC" describes that day, not version 1.0.0. The first section,
+for the last two candidates, was written with 1.0.0.
+
+### 1.0.0-rc.10 and 1.0.0-rc.11 - 2026-12-15
+
+The changes since 1.0.0-rc.9, written with 1.0.0. The loader's log is version 10 (it was version 9 in
+1.0.0-rc.10). The items marked "(after rc.10)" are the changes of 1.0.0-rc.11, which is the code of 1.0.0. It ran
+on the PC (2026-12-15); that was a normal install and play, so the new refusals and failure lines are tested on
+the build machine only.
 
 #### Changed
 
@@ -202,12 +229,6 @@ items marked "(after rc.10)" are the last round; they have not run on a real PC 
   fix): seven in all. The end-to-end suite asserts `--version` and the help on the real program and kills a
   real process at eighteen moments of install, uninstall and restore: 119 tests. `summary.json` of the full
   gate names the coverage floor.
-
-## Development history (local candidates, never published)
-
-The sections below are the notes of each local candidate and development version, as they were written at the
-time. A sentence such as "not yet tried on a real PC" describes that day, not version 1.0.0. The last two
-candidates, 1.0.0-rc.10 and 1.0.0-rc.11, have no section: their changes are in the 1.0.0 section above.
 
 ### 1.0.0-rc.9 - 2026-12-14
 

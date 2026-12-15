@@ -13,7 +13,8 @@ the third test (version 1.0.0-rc.8, 2026-12-14) no start crashed (seen on the re
 the graphics fix is on by default on Intel Arc too, the HUD is pinned with widescreen (`--hud`), and the interface
 scaler (`--ui-scale`) is retired. In the fourth test (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at
 three sizes and `verify` and `doctor` were fully green. In the fifth (version 1.0.0-rc.10, 2026-12-15) the
-three-column HUD rule was seen. The save fix has **never been applied in the real game**.
+three-column HUD rule was seen. In the sixth (version 1.0.0-rc.11, the code of 1.0.0, 2026-12-15) loader version
+10 ran: a fight, saving and loading. The save fix has **never been applied in the real game**.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
 chapter is that list.

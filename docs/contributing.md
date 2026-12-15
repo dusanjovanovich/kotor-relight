@@ -5,7 +5,8 @@ The short version, the licence of contributions and the code of conduct are in
 
 As of version 1.0.0 the project builds and tests on macOS only in practice: the Windows side of
 the scripts and the GitHub workflows are written and have never run. The built tool and loader have
-run on one real Windows PC, up to the candidate 1.0.0-rc.10 ([testing.md](testing.md#first-run-on-a-real-pc)).
+run on one real Windows PC, up to the candidate 1.0.0-rc.11, the code of 1.0.0
+([testing.md](testing.md#first-run-on-a-real-pc)).
 
 ## Setup
 

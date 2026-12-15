@@ -215,6 +215,22 @@ the tool itself on Windows, the refusal of an elevated run, the compatibility-mo
 `relight run` starting the game, the reading of Windows' crash record, and `first-test.ps1`.
 Those are tested by hand on Windows ([the walk below](#first-run-on-a-real-pc)).
 
+## Not yet verified
+
+Verified so far, on the build machine, by the gates: the unit tests, 119 end-to-end tests, seven fuzz targets and
+the contract cases. Verified in the real game, on one PC (a laptop with Intel Arc graphics, Windows 11, the Steam
+game): what [the walk below](#first-run-on-a-real-pc) marks "Done".
+
+| What | Why not yet | How it will be verified |
+|---|---|---|
+| The 41 stand-in scenarios of `eng/loader-run.ps1`, which run the loader inside a stand-in game | They run on Windows only, and the build machine is a Mac. They have never been executed on any machine | The first run of the project's CI, or a run on a Windows virtual machine |
+| The loader's refusal paths that play cannot trigger: a log that cannot be written; a previous log that cannot be read; a graphics-fix file over 64 MiB; a protection that cannot be put back; a missed start gate | They need a fault that a normal game start does not have | The same 41 scenarios |
+| The workflows themselves (CI, release, security), and Microsoft's compiler building the loader with its version resource | The repository is not on GitHub yet, so no workflow has run | Their first run after publishing |
+| In `first-test.ps1`: a Steam folder reached through a junction, and 8.3 short names | Nobody has set a PC up for it | A Windows machine set up for it |
+| The crash-dump steps of the guides | Nobody has walked them | One try on Windows |
+| AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the sizes 1600x900, 1680x1050 and 2560x1600; a start of the game without Steam; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)) |
+| The save fix in the real game | It can damage saves if it is wrong for this game, so it is not switched on untested | It stays experimental until an observe session and a test with copies of saves ([below](#the-save-fix-observe-first)) |
+
 ## First run on a real PC
 
 Players who want to try Relight on their own PC, and tell the project how it went, follow the guide for their
@@ -250,11 +266,14 @@ step was seen with. "Open" means nobody has done it, or no result is on record.
 | Stage C, the HUD, steps 42 and 43 | Done with the first rule (two halves): pinned at 1920x1080, 1920x1200 and 2560x1440, combat and dialogue fine, one flaw (the combat queue's icon alone at the right edge). The three-column rule of 1.0.0: seen on the same PC at 2560x1440 and 1920x1200, the combat queue whole in the middle | 1.0.0-rc.9; 1.0.0-rc.10 |
 | Stage C, steps 44 and 45 (`--hud original`; 1920x1080 on a 4K screen) | Open: no result on record | |
 | Sending the results (steps 46 to 48) | Done: the report zips and notes of the tests are what these docs cite | 1.0.0-rc.8, rc.9 |
-| Taking it out again (steps 49 to 52) on the Steam install | Open: no result on record (the restore of stage 1 was on a copy) | |
+| Taking it out again (steps 49 to 52) on the Steam install | Open as a whole: no result on record for steps 49, 51 and 52 (the restore of stage 1 was on a copy). `relight uninstall` ran on the Steam install with 1.0.0-rc.11 (next row) | |
+| A short check of the code of 1.0.0 (loader version 10), not the whole walk: `relight uninstall` and `relight status` on the Steam install, then install and play at 2560x1440 and 1920x1200 | Done: after uninstall, `status` named the video library as the game's own (the recognition by export table, names and ordinals: the first time on a real PC); a fight with the combat queue whole in the middle and the target arrows at the screen's edges; saving and loading; `verify` and `doctor` green; `report` made | 1.0.0-rc.11 (2026-12-15) |
 
 Not walked at all: any PC with AMD or NVIDIA graphics, and Windows 10.
 
-<!-- RC11 --> No step has been walked with the last state of 1.0.0 (loader version 10) yet; the newest candidate walked is 1.0.0-rc.10 (loader version 9).
+The newest candidate on the PC is 1.0.0-rc.11 (2026-12-15), which is the code of 1.0.0 (loader version 10). Its
+check was the short one in the last row. The steps marked "Done" with an earlier candidate were not repeated
+with it.
 
 **The rule for the whole walk:** when a step does not show what the table says, stop. Run
 `.\relight report`, take a screenshot, and go to [Backing out completely](#backing-out-completely).

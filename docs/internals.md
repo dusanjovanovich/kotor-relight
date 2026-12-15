@@ -11,7 +11,8 @@ inside the graphics fix), fixed in 1.0.0-rc.7 and worked around in 1.0.0-rc.8. W
 and with 1.0.0-rc.9 the HUD pinning (log version 8) ran, and `verify` and `doctor` were fully green (seen on the
 real PC, 2026-12-14; [known issues](known-issues.md#what-the-pc-tests-found)). With 1.0.0-rc.10 (log version 9)
 the three-column HUD rule was seen there (2026-12-15).
-<!-- RC11 --> The loader of 1.0.0 (log version 10) has not run on a real PC yet.
+With 1.0.0-rc.11, the code of 1.0.0 (log version 10), a fight, saving and loading were seen there at 2560x1440
+and 1920x1200, and `verify` and `doctor` were green (2026-12-15).
 So the Windows adapters behind
 the checks of `verify` and `doctor` have run on that one PC; nothing more is claimed for them. What has not run
 anywhere: the save fix in the real game, the stand-in suite `eng/loader-run.ps1`, and the GitHub workflows.
@@ -507,6 +508,6 @@ version is not expected: such a build is reported as a developer build, and fail
 `pwsh eng/native.ps1 -UpdateLock` records it on purpose. `eng/loader-run.ps1` runs the loader in the stand-in
 game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
 opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
-`native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game (up to version 9) and
+`native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game (up to version 10) and
 in the self-test kit's stand-in game (up to version 8, with 1.0.0-rc.9) on one PC; neither the CI jobs (the Microsoft build among them) nor
 `eng/loader-run.ps1` have run anywhere yet.

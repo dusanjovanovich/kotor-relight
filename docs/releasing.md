@@ -152,8 +152,7 @@ it:
 ## While the repository is private
 
 The repository is published private first, so that a few invited people can try 1.0.0, and made
-public later: only after a new scan shows that Microsoft's scanner no longer flags the loader
-([security.md](security.md#what-antivirus-scanners-say-about-relight)). A private repository on GitHub's free
+public later. A private repository on GitHub's free
 plan lacks some of what the rest of this page relies on. What changes, and only until it is public:
 
 | | Private | Public |
@@ -175,9 +174,9 @@ collaborator of a personal repository can push.
 
 Making it public, once:
 
-- [ ] The loader of the release has been scanned again on VirusTotal, and Microsoft's scanner no longer flags
-      it. The false-positive reports to Microsoft and Symantec come first.
-      <!-- RC11 --> As of 2026-12-15 the loader of 1.0.0 (version 10) has not been scanned, and no report has been sent.
+- [ ] The files of the newest release were scanned on VirusTotal before they were published (the check list
+      under [The first release](#the-first-release)), and the loader in its zip is the locked one
+      (`native/LOADER.lock`).
 - [ ] With the publishing kit: `./publish.sh --make-public relight`. It checks the whole published
       history again on a fresh clone, lists the workflow runs whose logs and artifacts become
       public with the repository, and only then changes the visibility.
@@ -284,9 +283,10 @@ gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight
       vendor (Microsoft: https://www.microsoft.com/wdsi/filesubmission , "Software developer") and wait for
       the answer. A release to invited people in the private repository may go ahead, with the result
       written into [security.md](security.md#what-antivirus-scanners-say-about-relight) and the release
-      notes. Where this stands: on 2026-12-15 the files of 1.0.0-rc.10 were scanned (the loader, version 9: 3
-      of 69, Microsoft among them).
-      <!-- RC11 --> The loader of 1.0.0 (version 10) has not been scanned yet.
+      notes. Where this stands: on 2026-12-15 the files of 1.0.0-rc.11, the code of 1.0.0, were scanned.
+      `relight.exe`: 0 of 67. The loader (version 10, the locked one): 0 of 69. An earlier candidate's loader
+      (version 9) had 3 of 69, Microsoft among them. The files the release workflow builds are scanned again
+      before they are published, and the loader in them must be the locked one.
 - [ ] **On a Windows PC:** scan the unzipped folder with Microsoft Defender; run the first-run walk
       ([testing.md](testing.md#first-run-on-a-real-pc)) with these files. The self-test kit is not among
       them: a developer builds it with `pwsh eng/pack.ps1 -SelfTest`.

@@ -7,7 +7,8 @@ State: version 1.0.0. Everything on this page is built. The tool is checked by u
 simulated PC, the native code by unit tests on made-up memory. Both have run on one real PC (a
 laptop with Intel Arc graphics, Windows 11) and on no other; what was seen there is in
 [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
-<!-- RC11 --> The loader of 1.0.0 (version 10) has not run on a real PC yet; the loaders of the candidates up to 1.0.0-rc.10 have.
+The loader of 1.0.0 (version 10) ran in the real game there with the candidate 1.0.0-rc.11 (2026-12-15), which
+is the code of 1.0.0.
 
 ## What it is
 

@@ -125,4 +125,5 @@ self-test kit's stand-in HUD. The first rule was seen in the real game (above). 
 the real game with 1.0.0-rc.10 (2026-12-15, at 2560x1440 and 1920x1200): the combat queue
 sat together in the middle with its icon in its circle. 1.0.0 keeps that rule unchanged and has loader version
 10, which adds hardening and two clearer log lines for the HUD.
-<!-- RC11 --> Loader version 10 has not run on a real PC yet.
+Loader version 10 ran in the real game with 1.0.0-rc.11 (2026-12-15, at 2560x1440 and 1920x1200): in a fight the
+combat queue was whole in the middle, and the target arrows were at the screen's edges.

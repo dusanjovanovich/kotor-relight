@@ -8,7 +8,8 @@ else; the save fix has never been applied in the real game. What was seen there,
 still open, is in [testing.md](testing.md) and in
 [the known limits](known-issues.md#known-limits-of-100). What the design itself does not do is listed as
 [design limits](known-issues.md#design-limits).
-<!-- RC11 --> The loader of 1.0.0 (version 10) has not run on a real PC yet; the PC tests used the candidates up to 1.0.0-rc.10.
+The loader of 1.0.0 (version 10) ran there with the last candidate, 1.0.0-rc.11 (2026-12-15), which is the code
+of 1.0.0. What no test has run yet is listed under [Not yet verified](testing.md#not-yet-verified).
 
 ## What could go wrong
 
