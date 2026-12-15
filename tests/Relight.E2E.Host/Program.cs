@@ -61,12 +61,7 @@ if (File.Exists(screen))
 var running = Path.Combine(pc, "game-running");
 var game = Environment.GetEnvironmentVariable("RELIGHT_E2E_GAME") is { Length: > 0 } script ? new ScriptedGame(script, running) : null;
 
-using var cancel = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
-{
-    e.Cancel = true;
-    cancel.Cancel();
-};
+using var cancel = Interrupt.OnCtrlC();
 
 IFileSystem files = new FileSystem();
 IRegistryStore settings = registry;

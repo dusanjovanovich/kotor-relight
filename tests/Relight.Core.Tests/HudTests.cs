@@ -12,7 +12,6 @@ namespace Relight.Core.Tests;
 /// </summary>
 public class HudTests
 {
-    private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
 
     /// <summary>A start of loader 8 (1.0.0-rc.9) with widescreen and the HUD pinning in, as the loader writes it (the test kit's builder).</summary>
     private static LoaderLogBuilder Start8 => LoaderLogBuilder.V8().Wide("1920x1200");
@@ -157,8 +156,7 @@ public class HudTests
             game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), cfg);
         }
 
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         return rig.Inspector.Inspect(null);
     }
 
@@ -307,8 +305,7 @@ public class HudTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten.UtcDateTime);
         return (game, new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock), rig);
     }
@@ -373,8 +370,7 @@ public class HudTests
         }
 
         game.Crashes.Available = kind != "no record";
-        game.Add("relight/relight.log", kind == "quick exit" ? LoaderLogBuilder.V9().Exit(3000) : LoaderLogBuilder.V9().Healthy().Exit(600000));
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(kind == "quick exit" ? LoaderLogBuilder.V9().Exit(3000) : LoaderLogBuilder.V9().Healthy().Exit(600000));
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), Now.AddHours(-1).UtcDateTime);
         game.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-65), false, "swkotor.exe", "c0000005"));
 
@@ -412,8 +408,7 @@ public class HudTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Install(options ?? Wide).Outcome);
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), logWritten.UtcDateTime);
         game.Crashes.Records.AddRange(records);
         var report = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock).Verify(rig.Inspector.Inspect(null));
@@ -518,7 +513,7 @@ public class HudTests
         {
             "died" => LoaderLogBuilder.V8().Exit(3000).Text(),
             "never healthy" => LoaderLogBuilder.V8().Exit(20000).Text(),
-            _ => "relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\ndone\r\nhealthy\r\nexit\r\n",
+            _ => LoaderLogBuilder.For(5).Healthy().Exit(0),
         };
         var (game, verifier, rig) = Installed(log, now.AddHours(-1));
         game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "ntdll.dll", "c0000005"));

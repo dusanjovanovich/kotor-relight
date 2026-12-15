@@ -166,6 +166,16 @@ public sealed class FakeGame
     }
 
     /// <summary>Adds a file to the game folder (forward slashes are fine).</summary>
+    /// <summary>
+    /// The game was started: the loader's log (relight\relight.log, usually from <see cref="LoaderLogBuilder"/>) and
+    /// the graphics fix's own log beside it, as a good start of the fix leaves it unless another is given.
+    /// </summary>
+    public void Played(string loaderLog, string fixLog = LoaderLogBuilder.FixLog)
+    {
+        Add("relight/relight.log", loaderLog);
+        Add("logs/K1DriverCompat.log", fixLog);
+    }
+
     public void Add(string relativePath, string content) =>
         Files.AddFile(Files.Path.Combine(GameFolder, relativePath.Replace('/', Files.Path.DirectorySeparatorChar)), new MockFileData(content));
 

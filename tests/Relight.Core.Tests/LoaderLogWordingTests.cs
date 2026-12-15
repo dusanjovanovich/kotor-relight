@@ -44,7 +44,7 @@ public partial class LoaderLogWordingTests
         var run = Source("src", "Relight.Core", "Games", "GameState.cs");
         // StateReader from ReadLastRun on, verify's LastRun class, and LoaderRun: the code that reads the loader's log.
         var code = reader[reader.IndexOf("private LoaderRun ReadLastRun", StringComparison.Ordinal)..]
-            + verifier[verifier.IndexOf("public static class LastRun", StringComparison.Ordinal)..]
+            + verifier[verifier.IndexOf("public static partial class LastRun", StringComparison.Ordinal)..]
             + run[run.IndexOf("public sealed record LoaderRun", StringComparison.Ordinal)..run.IndexOf("public sealed record SaveFixRun", StringComparison.Ordinal)];
         code = string.Join('\n', code.Split('\n').Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));   // not the comments
         var compared = Compared().Matches(code)
@@ -58,10 +58,10 @@ public partial class LoaderLogWordingTests
             new HashSet<string>(["k1dc loaded", "memfix applied ", "wide applied ", "wide not applied", "gate reached", "healthy", "applying", "exit", "applying hud", "applying ui",
                 "hud pinned ", "hud not pinned: ", "hud skipped: ", "hud skipped:", "hud: no HUD layout seen", "hud off in relight.cfg", "k1dc nul guard in", "k1dc nul guard not in: ",
                 "k1dc nul guard off (test build)", "savefix applied mode=", "savefix not applied", "savefix observed ", "savefix freed=", "savefix: log size limit reached",
-                "notes: limit reached", "stopped:", "did not finish", " off in relight.cfg", "strikes=", " ui=off", "relight-loader ", " disarmed=1", "ui not applied",
+                "notes: limit reached", "stopped:", "did not finish", " off in relight.cfg", "strikes=", "ui=off", "relight-loader ", " disarmed=1", "ui not applied",
                 "uifonts applied", "uirows applied", "panel ", " scaled", "stopped: relight\\relight.cfg cannot be read (error "]),
             new HashSet<string>(compared));
-        var unknown = compared.Where(text => !LoaderWords.Logs(text)).ToList();
+        var unknown = compared.Where(text => !LoaderWords.LogsOrWill(text)).ToList(); // "or will": announced for the loader, not yet in this branch's source
         Assert.True(unknown.Count == 0, "The tool looks for these in the loader's log, and no log_text call in native/loader writes them: \"" + string.Join("\", \"", unknown) + "\"");
 
         // The two patterns the reader matches whole lines with, piece by piece.
@@ -70,6 +70,10 @@ public partial class LoaderLogWordingTests
             Assert.Contains(piece, reader, StringComparison.Ordinal);
             Assert.True(LoaderWords.Logs(piece), piece);
         }
+
+        // Loader 10's last count: read already, and written by the loader's source or still only announced for it.
+        Assert.Contains(" declined=", reader, StringComparison.Ordinal);
+        Assert.True(LoaderWords.LogsOrWill(" declined="));
     }
 
     [GeneratedRegex("const struct rl_group rl_(\\w+) = \\{ \"(\\w+)\"")]
@@ -107,8 +111,7 @@ public partial class LoaderLogWordingTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);
-        game.Add("relight/relight.log", change(log));
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(change(log));
         return LastRun.Check(rig.Inspector.Inspect(null));
     }
 
@@ -156,8 +159,8 @@ public partial class LoaderLogWordingTests
     [Fact]
     public void A_line_announced_for_the_loader_is_allowed_only_until_the_loader_writes_it()
     {
-        // "applying hud t=N" is coming with loader 9 (the tool reads both forms already). Once native/loader writes
-        // it, LoaderWords.Announced must be emptied, and LoaderLogBuilder.V9 should write the time by default.
+        // "applying hud t=N" came with loader 9 this way; " declined=" is coming with loader 10 (the tool reads both
+        // forms of the counts line already). Once native/loader writes an announced text, it must leave LoaderWords.Announced.
         Assert.All(LoaderWords.Announced, text => Assert.False(LoaderWords.Logs(text), $"native/loader now writes \"{text}\": take it out of LoaderWords.Announced"));
         Assert.True(LoaderLogBuilder.V9().Wide("1920x1200").HudChangedAt(41250).HudPinned().Text().Contains("\r\napplying hud t=41250\r\n", StringComparison.Ordinal));
     }
@@ -171,8 +174,7 @@ public partial class LoaderLogWordingTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(log);
 
         var state = rig.Inspector.Inspect(null);
         var check = LastRun.Check(state);
@@ -185,6 +187,6 @@ public partial class LoaderLogWordingTests
         Assert.Equal(new NulGuardRun(true, null, 1, 3, 3, 0, 0, 0), run.NulGuard);
         Assert.Equal(new HudRun(true, "mipc28x6", "800x600", "1920x1200", 9, 14, null) { Stretched = version == 8 ? 0 : 2 }, run.Hud);
         Assert.Equal(CheckStatus.Pass, check.Status);
-        Assert.Equal($"Graphics fix loaded; Intel driver workaround in: 3 program(s) handed over terminated; crash guards applied; widescreen 1920x1200 in place; HUD pinned to 1920x1200 (9 element(s) moved{(version == 8 ? string.Empty : ", 2 stretched")}); the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", check.Detail);
+        Assert.Equal($"Graphics fix loaded; Intel driver workaround in: 3 program(s) handed over terminated; crash guards applied; widescreen 1920x1200 in place; HUD pinned to 1920x1200 (9 element(s) moved{(version == 8 ? string.Empty : ", 2 stretched")}); the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", check.Detail);
     }
 }

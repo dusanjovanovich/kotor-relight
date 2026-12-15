@@ -158,7 +158,7 @@ public sealed class UpgradeTests : IDisposable
         var cfg = await EarlierRelease.LeftByRc9(pc, "2560x1440");
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n", cfg);
         var log = LoaderLog.Played(LoaderLog.Rc9, Size("2560x1440"));
-        foreach (var line in new[] { LoaderLog.Header(LoaderLog.Rc9).TrimEnd(), "hud hooks in", "hud applied", "applying hud", "hud pinned mipc28x6 800x600 to 2560x1440: moved=67 kept=13", "hud control 700,4 -> 2460,4", "healthy", "exit t=95000" })
+        foreach (var line in new[] { LoaderLog.Header(LoaderLog.Rc9).TrimEnd(), "hud hooks in", "hud applied", "applying hud", "hud pinned mipc28x6 800x600 to 2560x1440: moved=67 kept=13", "hud control 548,6 -> 2308,6", "healthy", "exit t=95000" })
         {
             Assert.Contains(line + "\r\n", log, StringComparison.Ordinal); // the lines rc.9's loader writes for a pinned HUD
         }
@@ -188,7 +188,7 @@ public sealed class UpgradeTests : IDisposable
         Assert.Equal(0, verify.Exit);
         Assert.Equal(("Pass", "Installed."), verify.Row("install"));
         Assert.Equal(("Warn", "Installed by a different Relight version: binkw32.dll."), verify.Row("payload"));
-        Assert.Equal(("Pass", "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 2560x1440 in place; HUD pinned to 2560x1440 (67 element(s) moved); the fix reports: hooks installed=28/28 waited=0.3, accepted by the game."), verify.Row("last-run"));
+        Assert.Equal(("Pass", "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 2560x1440 in place; HUD pinned to 2560x1440 (67 element(s) moved); the fix reports: hooks installed=28/28 waited=0.345, accepted by the game."), verify.Row("last-run"));
         Assert.Contains("1 thing(s) worth a look; nothing is broken.", (await pc.Run("verify")).Out, StringComparison.Ordinal); // the older loader
         Assert.Equal(0, (await pc.Run("doctor")).Exit);
         Assert.Equal(left, pc.Tree());
@@ -252,8 +252,5 @@ public sealed class UpgradeTests : IDisposable
 
     /// <summary>The start of rc.8's loader after one that died with the interface scaler in: its first line says ui=off, and the scaler is skipped.</summary>
     private static string ScalerSwitchedOff() =>
-        LoaderLog.Header(LoaderLog.Rc8, interfaceStepOff: true)
-        + "applying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=310 ms\r\nsavefix off\r\nwide applied 1920x1080\r\n"
-        + "ui skipped: the game did not survive a start with it; off until 'relight install' is run\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n"
-        + "k1dc nul guard handed=1 calls=67 terminated=67 passed=0 nomem=0 missing=0\r\n\r\nexit t=95000\r\n";
+        LoaderLog.Start(LoaderLog.Rc8, Size("1920x1080"), interfaceStepOff: true).Scaler(2).Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
 }

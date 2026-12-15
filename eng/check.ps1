@@ -22,6 +22,14 @@ Step 'eng scripts' {
         if ($LASTEXITCODE -eq 0) { throw "scripts-check passed a scenario list with an unescaped apostrophe: $out" }
         $global:LASTEXITCODE = 0    # the failure was the expected one
     } finally { Remove-Item $bad -ErrorAction SilentlyContinue }
+    # The gates' own helpers (eng/lib.ps1): skipped tests are shown, a gate's facts reach summary.json.
+    pwsh -NoProfile -File "$PSScriptRoot/lib-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'lib-test failed' }
+    # The converter that builds the guides (page and Markdown from one source), and that the built guides are current.
+    pwsh -NoProfile -File "$PSScriptRoot/guides-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'guides-test failed' }
+    pwsh -NoProfile -File "$PSScriptRoot/guides.ps1" -Check
+    if ($LASTEXITCODE -ne 0) { throw 'the guides are not what their sources build' }
 }
 if ($Failures.Count -gt 0) { Complete 'check' } # stop before a test could overwrite an accepted snapshot
 

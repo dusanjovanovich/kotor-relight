@@ -188,7 +188,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         var bink = reader.Describe(proxy);
         var kept = reader.Describe(reader.InGame(journal.GamePath, GameFiles.Original));
         var stranded = bink.Kind == BinkKind.Missing
-            || (bink.Kind == BinkKind.RelightProxy && !(kept.Kind == BinkKind.Original && kept.Sha256 == journal.OriginalBinkSha256));
+            || (bink.Kind == BinkKind.RelightProxy && !(kept.HasOwnCode() && kept.Sha256 == journal.OriginalBinkSha256));
         if (!stranded)
         {
             return "The earlier install was left in place. Run 'relight install' again to finish, or 'relight uninstall' to remove it.";
@@ -228,10 +228,15 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         // The settings file may go back whole (PutSettingsBackWhole). That is decided and done where the first of its
         // values would be undone, never before the loop: the video library is the newest change and goes back FIRST
         // (rule 4), and what is done follows the plan that was shown (M6 end-to-end bug 6).
-        bool? settingsBack = restoreSettingsFile ? true : null;
-        foreach (var op in journal.Ops.Reverse())
+        var settingsBack = restoreSettingsFile;
+        foreach (var (op, settingsSlot) in UndoOrder(journal))
         {
-            if (op.Kind == OpKind.IniKey && (settingsBack ??= PutSettingsBackWhole(journal, done, problems)))
+            if (settingsSlot && !restoreSettingsFile)
+            {
+                settingsBack = PutSettingsBackWhole(journal, done, problems);
+            }
+
+            if (op.Kind == OpKind.IniKey && settingsBack)
             {
                 continue; // the whole settings file is put back (with restore: at the end, from the backup)
             }
@@ -506,10 +511,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
         // The game's own video library: the kept copy in the game folder, or failing that the
         // backup taken at install, if that folder still exists.
-        var original = kept.Kind == BinkKind.Original ? kept : reader.Describe(journals.BackupPath(game, GameFiles.Proxy));
-        if (original.Kind == BinkKind.Original)
+        var original = kept.HasOwnCode() ? kept : reader.Describe(journals.BackupPath(game, GameFiles.Proxy));
+        if (original.HasOwnCode())
         {
-            if (kept.Kind == BinkKind.Original)
+            if (kept.HasOwnCode())
             {
                 ops.Add(new JournalOp(OpKind.File, GameFiles.Original, null, kept.Sha256));
             }
@@ -524,6 +529,24 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         // loader's log, inside Relight's folder, is removed.
         string[] keep = [.. GameFiles.RuntimeFiles.Where(f => f is not (GameFiles.LoaderLog or GameFiles.PreviousLog or GameFiles.PreviousLog2)), "logs"];
         return new Journal(Journal.SchemaFor(ops), toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
+    }
+
+    /// <summary>
+    /// The order a removal goes through a record: newest change first. <c>SettingsSlot</c> marks the one place where
+    /// the settings file may go back whole (<see cref="SettingsBackWhole"/>): the newest setting of the record,
+    /// whether or not that setting alone has anything to undo. The removal plan (<see cref="RemovalPlanner"/>) and
+    /// <see cref="Remove"/> both walk this, so the plan shows the step where it is done (M6/RV-UNINST).
+    /// </summary>
+    public static IEnumerable<(JournalOp Op, bool SettingsSlot)> UndoOrder(Journal journal)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        var seen = false;
+        foreach (var op in journal.Ops.Reverse())
+        {
+            var slot = op.Kind == OpKind.IniKey && !seen;
+            seen |= slot;
+            yield return (op, slot);
+        }
     }
 
     /// <summary>
@@ -796,7 +819,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             // The recorded fingerprint and a library with its own code: a record that names Relight's loader
             // (or any proxy) as the game's own file is never believed here (H-C20).
             var found = reader.Describe(source);
-            if (found.Sha256 == journal.OriginalBinkSha256 && found.Kind == BinkKind.Original)
+            if (found.Sha256 == journal.OriginalBinkSha256 && found.HasOwnCode())
             {
                 return files.File.ReadAllBytes(source);
             }
@@ -814,9 +837,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
     private bool IsGamesOwn(Journal journal, string path)
     {
         var found = reader.Describe(path);
-        if (found.Kind != BinkKind.Original)
+        if (!found.HasOwnCode())
         {
-            return false;
+            return false; // removal judges by shape, as it always did: the export table is status', doctor's and install's (M5c/X3)
         }
 
         if (found.Sha256 == journal.OriginalBinkSha256)
@@ -852,7 +875,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
                 // Anything else that is not a usable library (cut short, emptied by an antivirus) is
                 // simply replaced by the game's own file below.
-                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind is BinkKind.ForeignProxy or BinkKind.Original)
+                if (state == OpState.Other && files.File.Exists(proxy) && reader.Describe(proxy).Kind is BinkKind.ForeignProxy or BinkKind.Original or BinkKind.Other)
                 {
                     problems.Add($"{GameFiles.Proxy} now belongs to another mod (it is neither Relight's loader nor the game's own file). It was left alone. Remove that mod, or use Steam's \"Verify integrity of game files\", then run this again.");
                     break;

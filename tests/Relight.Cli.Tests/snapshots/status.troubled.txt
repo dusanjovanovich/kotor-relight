@@ -4,7 +4,7 @@ GAME
                   Found in the Steam library {PC}/Steam.
   Exe             [FAIL] Unknown or modified exe
   Fingerprint     872A2DDF...3A638728  (4,042,752 bytes)
-  Video library   the game's own  (55EAB2C9...ED99252E)
+  Video library   the game's own  (2C52371F...685F2DC7)
   Running         [warn] yes
 
 RELIGHT

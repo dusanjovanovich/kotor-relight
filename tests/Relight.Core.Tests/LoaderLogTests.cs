@@ -9,7 +9,6 @@ namespace Relight.Core.Tests;
 /// <summary>How the tool reads the words of loader 5 (M5c): new reasons, size limits, the new order, and long logs.</summary>
 public class LoaderLogTests
 {
-    private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
 
     /// <summary>The log of a start after an install that had the interface scaler set up (rc.8, retired since rc.9: dormant).</summary>
     private static CheckResult AfterScaled(string log) => After(log, scaled: true);
@@ -24,8 +23,7 @@ public class LoaderLogTests
             game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), cfg);
         }
 
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         return LastRun.Check(rig.Inspector.Inspect(null));
     }
 
@@ -45,8 +43,7 @@ public class LoaderLogTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install();
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         var state = rig.Inspector.Inspect(null);
 
         Assert.Equal(died, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
@@ -80,7 +77,7 @@ public class LoaderLogTests
         var check = After("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\nhealthy\r\nexit\r\n");
 
         Assert.Equal(CheckStatus.Pass, check.Status);
-        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", check.Detail);
+        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", check.Detail);
     }
 
     [Theory]
@@ -173,15 +170,14 @@ public class LoaderLogTests
     }
 
     private static string V7(string guard, string end = "healthy\r\nk1dc nul guard handed=1 calls=3 terminated=2 passed=1 nomem=0 missing=0\r\n\r\nexit t=95000\r\n") =>
-        "relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\n" + guard + "gate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\n" + end;
+        LoaderLogBuilder.For(7).NulGuardLine(guard.Length == 0 ? null : guard.TrimEnd('\r', '\n')).Text() + end;
 
     private static LoaderRun Read(string log)
     {
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install();
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(log);
         return rig.Inspector.Inspect(null).Relight.LastRun;
     }
 
@@ -258,7 +254,7 @@ public class LoaderLogTests
         var check = After(V7("k1dc nul guard in\r\n"));
 
         Assert.Equal(CheckStatus.Pass, check.Status);
-        Assert.Equal("Graphics fix loaded; Intel driver workaround in: 2 program(s) handed over terminated; crash guards applied; the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", check.Detail);
+        Assert.Equal("Graphics fix loaded; Intel driver workaround in: 2 program(s) handed over terminated; crash guards applied; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", check.Detail);
     }
 
     [Fact]
@@ -289,6 +285,120 @@ public class LoaderLogTests
     }
 
     [Fact]
+    public void Loader_10_adds_the_lookups_it_declined_as_the_last_count_and_older_logs_have_none()
+    {
+        // Loader 10: "... missing=N declined=N" (a later lookup of a name that returned another address got the
+        // driver's own function, unwrapped). Loaders 7 to 9 end at "missing=".
+        var ten = Read(LoaderLogBuilder.V10().NulGuardCounts(1, 67, 67).Healthy().NulGuardCounts(2, 70, 67, declined: 3).Exit(95000));
+        Assert.Equal(10, ten.Version);
+        Assert.Equal(new NulGuardRun(true, null, 2, 70, 67, 0, 0, 0, 3), ten.NulGuard);
+        Assert.Contains("k1dc nul guard handed=2 calls=70 terminated=67 passed=0 nomem=0 missing=0 declined=3", ten.Lines);
+
+        var nine = Read(LoaderLogBuilder.V9().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
+        Assert.Equal(new NulGuardRun(true, null, 1, 67, 67, 0, 0, 0), nine.NulGuard);
+        Assert.Equal(0u, nine.NulGuard!.Declined);
+        Assert.DoesNotContain("declined", LoaderLogBuilder.V9().NulGuardCounts(1, 67, 67).Text(), StringComparison.Ordinal);
+        Assert.DoesNotContain("declined", LoaderLogBuilder.V8().NulGuardCounts(1, 67, 67).Text(), StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => LoaderLogBuilder.V9().NulGuardCounts(1, 67, 67, declined: 1));
+
+        // The new count is the LAST field and a whole number of 32 bits: anything else is no counts line, and the one before it stands.
+        var odd = Read(V7("k1dc nul guard in\r\n", "k1dc nul guard handed=1 calls=3 terminated=3 passed=0 nomem=0 missing=0 declined=1\r\nhealthy\r\n"
+            + "k1dc nul guard handed=2 calls=9 terminated=9 passed=0 nomem=0 missing=0 declined=9999999999\r\n"
+            + "k1dc nul guard handed=2 calls=9 terminated=9 passed=0 nomem=0 missing=0 declined=2 more=1\r\n"
+            + "k1dc nul guard handed=2 calls=9 terminated=9 passed=0 nomem=0 declined=2 missing=0\r\n\r\nexit t=95000\r\n"));
+        Assert.Equal(new NulGuardRun(true, null, 1, 3, 3, 0, 0, 0, 1), odd.NulGuard);
+    }
+
+    [Fact]
+    public void A_nul_guard_that_declined_a_lookup_is_a_worry_and_none_is_not_mentioned()
+    {
+        var declined = After(LoaderLogBuilder.V10().NulGuardCounts(1, 67, 67).Healthy().NulGuardCounts(2, 70, 67, declined: 3).Exit(95000));
+        Assert.Equal(CheckStatus.Warn, declined.Status);
+        Assert.Contains("the Intel driver workaround had 3 lookup(s) declined (the graphics fix got the driver's own function there, unwrapped), which matters on Intel Arc graphics", declined.Detail, StringComparison.Ordinal);
+
+        var none = After(LoaderLogBuilder.V10().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
+        Assert.Equal(CheckStatus.Pass, none.Status);
+        Assert.DoesNotContain("declined", none.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_reason_the_tool_has_never_seen_after_hud_not_pinned_is_shown_as_it_is()
+    {
+        // Loader 10 may leave the HUD with new reasons after the same prefix: the tool shows the loader's words, whatever they are.
+        var log = LoaderLogBuilder.V9().Wide("1920x1200").Healthy().Exit(95000).Text()
+            .Replace("hud: no HUD layout seen\r\n", "hud: no HUD layout seen\r\nlayout 0x0A3F1C20 mipc28x6\r\nhud not pinned: a reason of a later loader (7 of 9)\r\n", StringComparison.Ordinal);
+        Assert.Contains("(7 of 9)", log, StringComparison.Ordinal);
+
+        var check = After(log, new InstallOptions(Resolution: ResolutionChoice.Native));
+        var run = Read(log);
+
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, "a reason of a later loader (7 of 9)"), run.Hud);
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("HUD not pinned: a reason of a later loader (7 of 9)", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Loader_10s_lost_hud_line_is_said_mildly_and_is_not_no_layout_seen()
+    {
+        // Loader 10: "hud: a HUD layout was seen; the line that says what became of it was lost" (its note found the
+        // ring full, or the log had no room). The HUD did load: not "no layout seen yet", and no failure.
+        string log = LoaderLogBuilder.V10().Wide("1920x1200").HudResultLost().Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
+        Assert.Contains("healthy\r\nhud: a HUD layout was seen; the line that says what became of it was lost\r\n", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("no HUD layout seen", log, StringComparison.Ordinal);
+
+        var run = Read(log);
+        var check = After(log, new InstallOptions(Resolution: ResolutionChoice.Native));
+
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, HudRun.ResultLost), run.Hud);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("HUD pinning in; the game showed its HUD, but the log line that says what became of it was lost", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("no HUD layout seen yet", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_protection_the_loader_could_not_put_back_is_a_worry_each()
+    {
+        // Loader 10's two new warnings: the change itself worked, a page of imports stayed writable.
+        string log = LoaderLogBuilder.V10().GateSlotsLeftWritable(2).NulGuardPageLeftWritable().Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
+        Assert.Contains("k1dc nul guard in\r\nk1dc nul guard: the protection of the fix's import page could not be put back\r\ngate reached\r\ngate: the protection of 2 import slot(s) could not be put back\r\n", log, StringComparison.Ordinal);
+
+        var check = After(log);
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("the start gate could not put the protection of 2 import slot(s) of the game back (the gate worked; that memory stayed writable)", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("the Intel driver workaround could not put the protection of the graphics fix's import page back (the workaround is in; that memory stayed writable)", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("Intel driver workaround in: 67 program(s) handed over terminated", check.Detail, StringComparison.Ordinal);
+
+        var clean = After(LoaderLogBuilder.V10().Healthy().NulGuardCounts(1, 67, 67).Exit(95000));
+        Assert.Equal(CheckStatus.Pass, clean.Status);
+        Assert.DoesNotContain("protection", clean.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("headers not readable")]
+    [InlineData("odd optional header size")]
+    [InlineData("odd code section")]
+    public void A_new_reason_why_this_is_not_the_steam_game_is_shown_as_the_loader_wrote_it(string reason)
+    {
+        var check = After(LoaderLogBuilder.V10().Stopped($"this is not the Steam game Relight knows ({reason})").Exit(61000));
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Equal($"The loader stopped: this is not the Steam game Relight knows ({reason})", check.Detail);
+    }
+
+    [Fact]
+    public void Loader_10s_reason_for_a_hud_left_half_way_is_shown_as_it_is()
+    {
+        const string Reason = "stopped after some controls were moved: the panel can no longer be written";
+        string log = LoaderLogBuilder.V10().Wide("1920x1200").HudLeft(Reason).Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
+
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, Reason), Read(log).Hud);
+        var check = After(log, new InstallOptions(Resolution: ResolutionChoice.Native));
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("HUD not pinned: " + Reason, check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_loader_7_log_without_the_nul_guard_is_a_worry()
     {
         var log = V7(string.Empty, "healthy\r\n\r\nexit t=95000\r\n");
@@ -304,7 +414,7 @@ public class LoaderLogTests
     {
         var older = After(V7(string.Empty, "healthy\r\n\r\nexit t=95000\r\n").Replace("relight-loader 7", "relight-loader 6", StringComparison.Ordinal));
         Assert.Equal(CheckStatus.Pass, older.Status);
-        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.3, accepted by the game.", older.Detail);
+        Assert.Equal("Graphics fix loaded; crash guards applied; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.", older.Detail);
 
         var off = After("relight-loader 7 strikes=0 ui=on\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", cfg: "enabled=1\r\nk1dc=0\r\nmemfix=1\r\n");
         Assert.Equal(CheckStatus.Pass, off.Status);

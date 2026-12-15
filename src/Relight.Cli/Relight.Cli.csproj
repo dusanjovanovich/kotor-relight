@@ -9,15 +9,21 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>../../assets/relight.ico</ApplicationIcon>
     <AssemblyTitle>Relight - fixes for Star Wars: KOTOR on modern PCs</AssemblyTitle>
-    <!-- The release exe is one file (eng/pack.ps1). The single-file analyzer is on in every build, so the
-         package it needs (the SDK's ILLink tasks) is in the lock file for a build and a publish alike, and
-         the release restore can be held to the lock file (M5e audit L1). -->
-    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <!-- The release exe is one file (eng/pack.ps1); the single-file analyzer is on for all shipped code
+         (Directory.Build.props). -->
   </PropertyGroup>
-  <!-- Set only by eng/pack.ps1: not on the command line, where it would reach the libraries too and change
-       what they need from their lock files. -->
+  <!-- What a release exe is, in one place (ADR 0005; M6/B4): one self-contained file, not trimmed, not
+       compressed, nothing unpacked at start. Switched on by eng/pack.ps1 through RelightSingleFile: not as
+       command-line properties, which would reach the libraries too and change what they need from their lock
+       files. The runtime stays on the command line (-r win-x64): named here instead, it gives an exe of other
+       bytes (tried, M8). 'dotnet publish src/Relight.Cli -c Release -r win-x64 -p:RelightSingleFile=true
+       -p:ContinuousIntegrationBuild=true' after the locked restore gives the exe eng/pack.ps1 gives, byte for byte. -->
   <PropertyGroup Condition="'$(RelightSingleFile)' == 'true'">
     <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Relight.Core/Relight.Core.csproj" />

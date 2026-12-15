@@ -8,8 +8,7 @@ namespace Relight.Core.Tests;
 /// <summary>The save fix (docs/adr/0016): off unless asked for, observed before trusted, and never switched on without a copy of the saves and a plain warning.</summary>
 public class SaveFixTests
 {
-    private const string Head = "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\n";
-    private const string FixLog = "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n";
+
 
     private static FakeGame WithSaves()
     {
@@ -27,7 +26,13 @@ public class SaveFixTests
     private const string Plain = "enabled=1\r\nk1dc=1\r\nmemfix=1\r\n";
 
     /// <summary>The loader's log of an observe run that saw nothing wrong over two saves: what 'on' needs first.</summary>
-    private const string Observed = "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n";
+    /// <summary>A start of this old loader up to where the save fix's lines begin; a test's row goes on from there in the loader's exact words.</summary>
+    private static string HeadOf(int version) => LoaderLogBuilder.For(version).Text().Split("savefix off")[0];
+
+    private static string Head => HeadOf(4);
+
+    /// <summary>Loader 5 (the first with the save fix's evidence in the normal log): two saves watched, nothing handed out again.</summary>
+    private static string Observed => LoaderLogBuilder.For(5).SaveFix("observe").Healthy().SaveFixObserved(2, 42, 42).Exit(0);
 
     /// <summary>The game was played with the save fix observing, and the log says nothing was wrong.</summary>
     private static void Observe(FakeGame game) => game.Add("relight/relight.log", Observed);
@@ -51,7 +56,7 @@ public class SaveFixTests
         rig.Install();
         if (rest is not null)
         {
-            game.Add("relight/relight.log", "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\n" + rest);
+            game.Add("relight/relight.log", HeadOf(5) + rest);
         }
 
         if (flags is not null)
@@ -357,8 +362,7 @@ public class SaveFixTests
         var rig = game.Rig();
         rig.Install();
         game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), $"enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix={mode}\r\n");
-        game.Add("relight/relight.log", Head + rest);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(Head + rest);
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));
 

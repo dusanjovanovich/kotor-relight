@@ -60,7 +60,10 @@ public enum BinkKind
     /// <summary>There is no such file.</summary>
     Missing,
 
-    /// <summary>A plain 32-bit DLL with its own code: the game's video library.</summary>
+    /// <summary>
+    /// The game's video library: a 32-bit DLL with its own code whose export table (names and numbers) is the one
+    /// Relight's bundled loader forwards. A developer build without the loader cannot compare, and calls any such DLL this.
+    /// </summary>
     Original,
 
     /// <summary>Relight's loader.</summary>
@@ -71,10 +74,24 @@ public enum BinkKind
 
     /// <summary>Not a 32-bit DLL at all.</summary>
     Invalid,
+
+    /// <summary>
+    /// A 32-bit DLL with its own code that is not the game's video library: its export table differs (another mod's
+    /// stub-style proxy, another version of the library, or some other DLL under this name). Added after 1.0.0 (M5c/X3).
+    /// </summary>
+    Other,
 }
 
 /// <summary>The game's video library as found on disk.</summary>
-public sealed record BinkInfo(BinkKind Kind, string? Sha256, long Size, IReadOnlyList<string> Exports);
+public sealed record BinkInfo(BinkKind Kind, string? Sha256, long Size, IReadOnlyList<string> Exports)
+{
+    /// <summary>
+    /// True for a 32-bit DLL with its own code (no forwarders, not Relight's loader), whatever its export table:
+    /// <see cref="BinkKind.Original"/> or <see cref="BinkKind.Other"/>. Removal's rules are written for this shape,
+    /// as they were before the two were told apart. A method, so it is not part of status --json.
+    /// </summary>
+    public bool HasOwnCode() => Kind is BinkKind.Original or BinkKind.Other;
+}
 
 /// <summary>Whether Relight is installed in this game folder, and in what shape.</summary>
 public enum RelightStatus
@@ -184,9 +201,34 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// A game still running is not judged dead. A method, so it is not part of status --json.
     /// </summary>
     public bool HudOffByGuard(bool gameRunning) =>
-        (Lines.Count > 0 && Lines[0].Contains(" ui=off", StringComparison.Ordinal))
+        Interface is { SwitchedOff: true }
         || Lines.Any(l => l.StartsWith("hud skipped:", StringComparison.Ordinal))
         || (!gameRunning && ((AppliedHud() && DiedAfterApplying()) || HudEndedEarly()));
+
+    /// <summary>
+    /// What the loader's crash guard will make of this log at the next start: the twin of rl_guard_decide
+    /// (native/loader/guard.c), checked case by case against tests/contract/guard. <see cref="Strikes"/> and the
+    /// first line's "ui=off" are read as the guard reads them (StateReader.FirstLine). A method, so it is not part of
+    /// status --json.
+    /// </summary>
+    public GuardVerdict NextStart()
+    {
+        var off = Interface is { SwitchedOff: true } || HudEndedEarly();
+        var died = DiedAfterApplying();
+        if (died && (AppliedHud() || Lines.Contains("applying ui")))
+        {
+            return new GuardVerdict(Strikes, true, Strikes >= 2); // the interface step alone is held against it
+        }
+
+        if (died)
+        {
+            return new GuardVerdict(Strikes >= 8 ? 9 : Strikes + 1, off, true);
+        }
+
+        var ended = Lines.Contains("healthy") || Has("exit");
+        var strikes = ended && Has("applying") ? 0 : Strikes; // a start that applied something and ended well: a clean slate
+        return new GuardVerdict(strikes, off, strikes >= 2);
+    }
 
     /// <summary>
     /// An "exit" this soon after "applying" (both with their times) is a start that died: the game's 2004 C runtime
@@ -278,6 +320,12 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     public bool SaveFixCountsStale() => !Has("exit") && Lines.Any(l => l.StartsWith("savefix: log size limit reached", StringComparison.Ordinal));
 }
 
+/// <summary>The crash guard's verdict on a log, for the start after it (rl_guard_decide).</summary>
+/// <param name="Strikes">The count the next start writes on its first line.</param>
+/// <param name="InterfaceOff">The interface step (the HUD pinning) stays off: the next first line says "ui=off".</param>
+/// <param name="Skip">The next start applies nothing.</param>
+public readonly record struct GuardVerdict(int Strikes, bool InterfaceOff, bool Skip);
+
 /// <summary>The save fix at the last start of the game (docs/adr/0016).</summary>
 /// <param name="Mode">"observe" or "on" when it went in; null when it did not.</param>
 /// <param name="Problem">The loader's own words when it did not go in.</param>
@@ -307,7 +355,11 @@ public sealed record SaveFixRun(string? Mode, string? Problem, int Hits, int Fre
 /// <param name="Passed">Calls passed on unchanged (other targets or formats, a negative length, no text).</param>
 /// <param name="NoMem">Copies that could not be made; those calls went on unchanged.</param>
 /// <param name="Missing">Calls with no driver function to pass them to.</param>
-public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Calls, uint Terminated, uint Passed, uint NoMem, uint Missing);
+/// <param name="Declined">
+/// Loader 10: lookups the guard declined to wrap (a later lookup of a name that returned another address than the
+/// first), so the fix got the driver's own function there. The line's last count; 0 for loaders 7 to 9, which do not write it.
+/// </param>
+public sealed record NulGuardRun(bool In, string? Problem, uint Handed, uint Calls, uint Terminated, uint Passed, uint NoMem, uint Missing, uint Declined = 0);
 
 /// <summary>
 /// The game's HUD at the last start (loader 8 and later): pinned to the screen's edges at its original size, or why not.
@@ -332,6 +384,12 @@ public sealed record HudRun(bool Pinned, string? Layout, string? Base, string? S
 
     /// <summary>The <see cref="Problem"/> of a start whose pinning went in but that loaded no HUD before "healthy": no trouble.</summary>
     public const string NoLayoutYet = "no HUD layout seen yet";
+
+    /// <summary>
+    /// The <see cref="Problem"/> of a start (loader 10) that loaded a HUD whose result line never reached the log
+    /// ("hud: a HUD layout was seen; the line that says what became of it was lost"): the HUD did load; no trouble known.
+    /// </summary>
+    public const string ResultLost = "a HUD layout was seen; the line that says what became of it was lost";
 }
 
 /// <summary>

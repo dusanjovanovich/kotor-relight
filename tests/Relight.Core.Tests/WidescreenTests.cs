@@ -230,8 +230,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install(Native);
-        game.Add("relight/relight.log", "relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\ngate released held=4 ms\r\ndone\r\nhealthy\r\n");
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played("relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\ngate released held=4 ms\r\ndone\r\nhealthy\r\n");
 
         var state = rig.Inspector.Inspect(null);
         var run = state.Relight.LastRun;
@@ -251,8 +250,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install(Native);
-        game.Add("relight/relight.log", LoaderLogBuilder.V9().NulGuardCounts(1, 3, 3).Healthy().Exit(60000));
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played(LoaderLogBuilder.V9().NulGuardCounts(1, 3, 3).Healthy().Exit(60000));
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));
 
@@ -272,8 +270,7 @@ public class WidescreenTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install(Native);
-        game.Add("relight/relight.log", log);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played(log);
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));
 
@@ -342,6 +339,59 @@ public class WidescreenTests
         Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
 
         Assert.DoesNotContain(game.Files.AllFiles, f => f.EndsWith(AtomicFile.StagingSuffix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Two_changes_of_size_in_a_row_that_stop_half_way_can_still_be_undone()
+    {
+        // M5c/C7: the record keeps one earlier value per file and setting ("Prior"), and took it from the record
+        // before it, not from the disk. A change of size that stopped before it wrote anything, followed by another
+        // that stopped the same way, left a record that knew the second and the third size while the ini still held
+        // the first: Relight's own value, which no command would put back any more.
+        var game = FakeGame.Create();
+        game.Display.Connect(new DisplayMode(1920, 1200, 32, 60), new DisplayMode(1920, 1080, 32, 60), new DisplayMode(1600, 900, 32, 60), new DisplayMode(640, 480, 32, 60));
+        var before = game.Snapshot();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(Exact(1920, 1200)).Outcome);
+
+        foreach (var (w, h) in new[] { (1920, 1080), (1600, 900) })
+        {
+            rig.Engine.Checkpoint = name => { if (name == "journal") { throw new SimulatedCrash("the PC went off after the record was written"); } };
+            Assert.Throws<SimulatedCrash>(() => rig.Install(Exact(w, h)));
+            rig.Engine.Checkpoint = null;
+        }
+
+        Assert.Contains("Height=1200", game.Files.File.ReadAllText(game.InGame("swkotor.ini")), StringComparison.Ordinal); // still the first size
+        var height = rig.Journals.Read(game.GameFolder)!.Ops.Single(o => o.Key == "Height");
+        Assert.Equal(("960", "900", "1200"), (height.Before, height.After, height.Prior)); // what is on the disk is what is remembered
+
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Theory]
+    [InlineData("{ not json", "Run 'relight uninstall --forget-record' first (install refuses while Relight's record cannot be read), then run 'relight install --resolution 1920x1200' if that is the size you want.")]
+    [InlineData(null, "Use that newer version of Relight to change or remove this install.")]
+    public void The_screen_row_advises_what_works_when_the_record_cannot_be_used(string? record, string advice)
+    {
+        // M6/TL-SCREEN: with a record that cannot be read (or a newer Relight's), install refuses; the row said to run it.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install(Native);
+        var journal = game.Files.Path.Combine(rig.Journals.FolderFor(game.GameFolder), "journal.json");
+        game.Files.File.WriteAllText(journal, record ?? game.Files.File.ReadAllText(journal).Replace("\"schema\": 1", "\"schema\": 99", StringComparison.Ordinal));
+
+        var row = new ScreenCheck().Run(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Warn, row.Status);
+        Assert.Equal(advice, row.Advice);
+
+        // The other advice that names install: a size this screen does not offer.
+        game.Display.Connect(new DisplayMode(1920, 1080, 32, 60), new DisplayMode(640, 480, 32, 60));
+        var moved = new ScreenCheck().Run(rig.Inspector.Inspect(null));
+        Assert.Equal(CheckStatus.Warn, moved.Status);
+        Assert.Equal(record is null, !moved.Advice!.Contains("relight install", StringComparison.Ordinal));
+        Assert.Equal(record is not null, moved.Advice.Contains("'relight uninstall --forget-record' first", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -472,8 +522,7 @@ public class WidescreenTests
         var rig = game.Rig();
         rig.Install();
         var died = $"relight-loader 3 strikes={strikes} ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\ndone\r\n";
-        game.Add("relight/relight.log", died);
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.3\ncapability ati_fragment_shader=accepted\n");
+        game.Played(died);
         if (running)
         {
             game.Processes.Running.Add("swkotor");

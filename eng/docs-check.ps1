@@ -9,6 +9,9 @@ $problems = @()
 # ignored folders (plans/, artifacts/) may name things that do not exist yet.
 $files = @(git ls-files --cached --others --exclude-standard -- '*.md' | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-Item -LiteralPath $_ })
 foreach ($file in $files) {
+    # A guide's source (docs/guides/src/<card>.md) is not read where it lies: its links are those of the two files
+    # built from it one folder up, and are checked there (eng/guides.ps1; the built files are checked below).
+    if ($file.FullName.Replace('\', '/') -match '/docs/guides/src/[^/]+\.md$') { continue }
     $text = Get-Content $file.FullName -Raw
     $text = [regex]::Replace($text, '(?s)```.*?```', '')
     foreach ($match in [regex]::Matches($text, '\[[^\]]*\]\(([^)\s]+)\)')) {
@@ -60,7 +63,8 @@ foreach ($chapter in Get-ChildItem docs/how-it-works -Filter '[0-9]*.md' -ErrorA
     if ($text -notmatch '```') { $problems += "$($chapter.Name): no diagram" }
     if ($text -notmatch '(?m)^#+ How we know') { $problems += "$($chapter.Name): no 'How we know' section" }
 }
-# The guide pages in docs/guides are built files: one not built again after its source changed is a problem.
+# The guides in docs/guides (a page and a Markdown file each) are built files: one not built again after its
+# source changed, or changed by hand, is a problem.
 $guides = @(pwsh -NoProfile -File "$PSScriptRoot/guides.ps1" -Check)
 if ($LASTEXITCODE -ne 0) { $problems += $guides }
 if ($problems) { $problems | ForEach-Object { Write-Output $_ }; throw "$($problems.Count) documentation problem(s)." }

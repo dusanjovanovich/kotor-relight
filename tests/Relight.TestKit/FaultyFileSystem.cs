@@ -333,7 +333,7 @@ internal sealed class CountingStream : FileSystemStream
     }
 }
 
-/// <summary>A writing stream whose every write is a counted operation.</summary>
+/// <summary>A writing stream whose every write, and every push to the disk, is a counted operation.</summary>
 internal sealed class FaultyStream : FileSystemStream
 {
     private readonly FileSystemStream inner;
@@ -364,6 +364,17 @@ internal sealed class FaultyStream : FileSystemStream
     {
         faults.Step("write", path);
         inner.WriteByte(value);
+    }
+
+    /// <summary>Pushing the content to the disk (FlushFileBuffers, fsync) is an operation of its own: it is asked for, and it can fail.</summary>
+    public override void Flush(bool flushToDisk)
+    {
+        if (flushToDisk)
+        {
+            faults.Step("flush to disk", path);
+        }
+
+        inner.Flush(flushToDisk);
     }
 }
 

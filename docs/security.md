@@ -363,7 +363,11 @@ is listed here with what became of it; the items that stay open are in
   file would change. Not covered: the .NET runtime pack (`Microsoft.NETCore.App.Runtime.win-x64`)
   and the apphost pack are `PackageDownload`s, which NuGet does not record in `packages.lock.json`.
   They come from nuget.org at the version of the SDK that `global.json` pins exactly
-  (`rollForward: disable`), and NuGet checks their repository signature.
+  (`rollForward: disable`), and NuGet checks their repository signature. That is the decision for
+  now, not an oversight ([decided without an ADR](adr/README.md#decided-without-an-adr)): the two packs
+  are held by Microsoft's signature and the exact SDK pin, not by a hash committed here. A pack step
+  that compares each pack's `.nupkg.sha512` with a committed value would close it, and is the next
+  step if that trust is ever in doubt.
 - **Checks on every change.** gitleaks reads the whole history for secrets; actionlint and
   zizmor check the workflows; a dependency audit fails on any known-vulnerable package. Once the
   repository is public: CodeQL scans the C# and the C, dependency review runs on pull requests, and

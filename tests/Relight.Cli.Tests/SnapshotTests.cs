@@ -28,7 +28,6 @@ public class SnapshotTests
 
     /// <summary>The log of the very first loader, which had neither a crash guard nor times: still read.</summary>
     private const string FirstLoadersLog = "relight-loader 1\r\nk1dc loaded\r\nmemfix applied 4/4 waited=345 ms\r\ndone\r\n";
-    private const string FixLog = "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n";
 
     /// <summary>Snapshot of a command run on a game that something has already happened to.</summary>
     private static async Task CheckAfter(string name, Action<FakeGame> arrange, string[] args, string? typed = null)
@@ -42,8 +41,7 @@ public class SnapshotTests
     private static void InstalledAndPlayed(FakeGame game)
     {
         game.Rig().Install();
-        game.Add("relight/relight.log", PlayedLog);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(PlayedLog);
     }
 
     [Fact]
@@ -52,8 +50,7 @@ public class SnapshotTests
         g =>
         {
             g.Rig().Install();
-            g.Add("relight/relight.log", FirstLoadersLog);
-            g.Add("logs/K1DriverCompat.log", FixLog);
+            g.Played(FirstLoadersLog);
         },
         ["verify"]);
 
@@ -112,8 +109,7 @@ public class SnapshotTests
         g =>
         {
             g.Rig().Install();
-            g.Add("relight/relight.log", LoaderLogBuilder.V9().CrashGuardsNotApplied().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
-            g.Add("logs/K1DriverCompat.log", FixLog);
+            g.Played(LoaderLogBuilder.V9().CrashGuardsNotApplied().NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
         },
         ["verify"]);
 
@@ -171,8 +167,7 @@ public class SnapshotTests
     private static void WideInstalledAndPlayed(FakeGame game)
     {
         game.Rig().Install(new Relight.Core.Changes.InstallOptions(Resolution: Relight.Core.Changes.ResolutionChoice.Native));
-        game.Add("relight/relight.log", LoaderLogWide);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(LoaderLogWide);
     }
 
     [Fact]
@@ -211,6 +206,18 @@ public class SnapshotTests
         ["verify"]);
 
     [Fact]
+    public Task Doctor_with_a_record_that_cannot_be_read() => CheckAfter(
+        "doctor.record-unreadable",
+        g =>
+        {
+            // M6/TL-SCREEN: the Screen row advised 'relight install --resolution', which refuses in this state.
+            WideInstalledAndPlayed(g);
+            var journal = g.Files.Directory.EnumerateFiles(g.Files.Path.Combine(g.Environment.DataFolder, "games"), "journal.json", SearchOption.AllDirectories).Single();
+            g.Files.File.WriteAllText(journal, "{ not json");
+        },
+        ["doctor"]);
+
+    [Fact]
     public Task Doctor_after_moving_to_another_screen() => CheckAfter(
         "doctor.wide.other-screen",
         g =>
@@ -230,8 +237,7 @@ public class SnapshotTests
     private static void ScaledInstalledAndPlayed(FakeGame game)
     {
         game.Rig().InstallWithRetiredScaling();
-        game.Add("relight/relight.log", LoaderLogUi);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(LoaderLogUi);
     }
 
     [Fact]
@@ -252,8 +258,7 @@ public class SnapshotTests
     private static void HudInstalledAndPlayed(FakeGame game)
     {
         game.Rig().Install(new Relight.Core.Changes.InstallOptions(Resolution: Relight.Core.Changes.ResolutionChoice.Native));
-        game.Add("relight/relight.log", LoaderLogHud);
-        game.Add("logs/K1DriverCompat.log", FixLog);
+        game.Played(LoaderLogHud);
     }
 
     [Fact]

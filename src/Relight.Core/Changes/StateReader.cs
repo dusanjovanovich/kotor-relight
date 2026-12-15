@@ -20,7 +20,7 @@ public enum OpState
 /// Works out what state Relight is in by comparing the journal with the game folder. It only reads.
 /// Nothing is stored about progress: the truth is always what is on disk.
 /// </summary>
-public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals)
+public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals, Ports.IPayloadStore? payload = null)
 {
     /// <summary>
     /// The interface scaler's switch as this reader and the install planner see it. Always
@@ -53,8 +53,47 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         var kind = !pe.Valid || !pe.Is32Bit || !pe.IsDll ? BinkKind.Invalid
             : pe.Exports.Contains(GameFiles.MarkerExport) ? BinkKind.RelightProxy
             : pe.Forwards ? BinkKind.ForeignProxy
+            : gamesTable.Value is { } table && !table.SetEquals(pe.Exports.Zip(pe.Ordinals)) ? BinkKind.Other
             : BinkKind.Original;
         return new BinkInfo(kind, GameFiles.Fingerprint(bytes), bytes.Length, pe.Exports);
+    }
+
+    /// <summary>
+    /// The export table of the game's own video library, as the bundled loader knows it: every name it forwards, with
+    /// its number (native/loader/proxy.def repeats tests/contract/binkw32-exports.txt, and the build checks that).
+    /// Null when there is no loader to ask (a developer build, a reader made without the payload) or it cannot be
+    /// read: then a library is judged by its shape alone, as before (M5c/X3).
+    /// </summary>
+    private readonly Lazy<HashSet<(string Name, int Ordinal)>?> gamesTable = new(() =>
+    {
+        if (payload is not { Complete: true })
+        {
+            return null;
+        }
+
+        try
+        {
+            var loader = PeImage.Read(payload.Read("loader"));
+            var table = loader.Exports.Zip(loader.Ordinals).Where(e => e.First != GameFiles.MarkerExport).ToHashSet();
+            return loader.Valid && table.Count > 0 ? table : null;
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException)
+        {
+            return null; // a bundled loader that does not match its fingerprint: doctor's "this copy" says so
+        }
+    });
+
+    /// <summary>What of a library's export table is not the game's: names the loader does not forward, and how many of the game's are missing or numbered differently.</summary>
+    public (IReadOnlyList<string> Unknown, int Missing) TableDifference(BinkInfo library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        if (gamesTable.Value is not { } table)
+        {
+            return ([], 0);
+        }
+
+        var names = table.Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+        return ([.. library.Exports.Where(e => !names.Contains(e))], names.Count(n => !library.Exports.Contains(n)));
     }
 
     /// <summary>Compares one recorded change with the PC.</summary>
@@ -245,13 +284,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return new LoaderRun(false, false, false, null, false, []);
         }
 
-        var lines = ReadLines(log, asTheGuard: true);
-        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog), asTheGuard: false);
-        const string strikes = "strikes=";
+        var lines = ReadLines(log, asTheGuard: true, out var first);
+        var fix = ReadLines(InGame(gamePath, GameFiles.FixLog), asTheGuard: false, out _);
         const string wide = "wide applied ";
         var header = lines.Count > 0 ? lines[0] : string.Empty;
-        var at = header.IndexOf(strikes, StringComparison.Ordinal);
-        var count = at >= 0 && at + strikes.Length < header.Length && char.IsAsciiDigit(header[at + strikes.Length]) ? header[at + strikes.Length] - '0' : 0;
+        var (count, interfaceOff) = FirstLine(first);
         var run = new LoaderRun(
             true,
             lines.Any(l => l.StartsWith("k1dc loaded", StringComparison.Ordinal)),
@@ -262,7 +299,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             count,
             lines.FirstOrDefault(l => l.StartsWith(wide, StringComparison.Ordinal))?[wide.Length..],
             lines.Any(l => l == "gate reached"),
-            ReadInterface(header, lines))
+            ReadInterface(interfaceOff, lines))
         {
             Version = VersionOf(header),
             SaveFix = ReadSaveFix(lines),
@@ -278,7 +315,8 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     /// The loader's HUD lines (loader 8 and later): "hud pinned LAYOUT WxH to WxH: moved=N kept=M" (loader 9 adds
     /// " stretched=K"), "hud not pinned: REASON" or "hud skipped: REASON" (the crash guard switched the pinning off),
     /// the newest of them winning (the HUD is built again on area changes); "hud: no HUD layout seen" (written at
-    /// "healthy" when the pinning went in but no HUD had loaded yet); "hud off in relight.cfg" when switched off. The
+    /// "healthy" when the pinning went in but no HUD had loaded yet), or loader 10's "hud: a HUD layout was seen; the
+    /// line that says what became of it was lost" in its place; "hud off in relight.cfg" when switched off. The
     /// "hud control" and "hud stretch" lines (one per element, for a report's reader) are not read.
     /// </summary>
     private static HudRun? ReadHud(List<string> lines)
@@ -290,6 +328,12 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             if (lines[i] == "hud: no HUD layout seen")
             {
                 return new HudRun(false, null, null, null, 0, 0, HudRun.NoLayoutYet);
+            }
+
+            // Loader 10: a HUD did load, and its result line never reached the log. Not "no layout seen yet".
+            if (lines[i] == "hud: " + HudRun.ResultLost)
+            {
+                return new HudRun(false, null, null, null, 0, 0, HudRun.ResultLost);
             }
 
             if (lines[i].StartsWith(skipped, StringComparison.Ordinal) && lines[i].Length > skipped.Length)
@@ -316,10 +360,13 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return lines.Contains("hud off in relight.cfg") ? new HudRun(false, null, null, null, 0, 0, HudRun.OffInSettings) : null;
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^k1dc nul guard handed=([0-9]{1,10}) calls=([0-9]{1,10}) terminated=([0-9]{1,10}) passed=([0-9]{1,10}) nomem=([0-9]{1,10}) missing=([0-9]{1,10})$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^k1dc nul guard handed=([0-9]{1,10}) calls=([0-9]{1,10}) terminated=([0-9]{1,10}) passed=([0-9]{1,10}) nomem=([0-9]{1,10}) missing=([0-9]{1,10})(?: declined=([0-9]{1,10}))?$")]
     private static partial System.Text.RegularExpressions.Regex NulGuardCounts();
 
-    /// <summary>Loader 7's nul guard (M5g): one exact line on whether it went in, then its counts, written again whenever they grow.</summary>
+    /// <summary>
+    /// Loader 7's nul guard (M5g): one exact line on whether it went in, then its counts, written again whenever they
+    /// grow. Loader 10 adds a last count, " declined=N"; a line of loaders 7 to 9 ends at "missing=N" and reads as 0 declined.
+    /// </summary>
     private static NulGuardRun? ReadNulGuard(List<string> lines)
     {
         const string notIn = "k1dc nul guard not in: ";
@@ -331,8 +378,8 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return null;
         }
 
-        // The newest line whose six counts all fit in 32 bits (a count past 4294967295 is no count the loader wrote, and
-        // such a line is skipped whole).
+        // The newest line whose counts all fit in 32 bits (a count past 4294967295 is no count the loader wrote, and
+        // such a line is skipped whole). Six counts, and loader 10's seventh when the line has it.
         static uint[]? Counts(string line)
         {
             var match = NulGuardCounts().Match(line);
@@ -341,10 +388,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
                 return null;
             }
 
-            var values = new uint[6];
-            for (var i = 0; i < 6; i++)
+            var values = new uint[7];
+            for (var i = 0; i < values.Length; i++)
             {
-                if (!uint.TryParse(match.Groups[i + 1].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out values[i]))
+                var group = match.Groups[i + 1];
+                if (group.Success && !uint.TryParse(group.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out values[i]))
                 {
                     return null;
                 }
@@ -353,8 +401,8 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             return values;
         }
 
-        var c = lines.AsEnumerable().Reverse().Select(Counts).FirstOrDefault(v => v is not null) ?? new uint[6];
-        return new NulGuardRun(went, went ? null : problem, c[0], c[1], c[2], c[3], c[4], c[5]);
+        var c = lines.AsEnumerable().Reverse().Select(Counts).FirstOrDefault(v => v is not null) ?? new uint[7];
+        return new NulGuardRun(went, went ? null : problem, c[0], c[1], c[2], c[3], c[4], c[5], c[6]);
     }
 
     private const string LoaderName = "relight-loader ";
@@ -420,10 +468,30 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return new SaveFixRun(went?[applied.Length..], problem, Number(last, "hits"), Number(" " + last, "freed"), Number(last, "repeats"), Number(last, "changed"), Number(last, "refused"), last.Contains(" disarmed=1", StringComparison.Ordinal)) { Saves = Number(last, "saves") };
     }
 
-    private static InterfaceRun? ReadInterface(string header, List<string> lines)
+    /// <summary>
+    /// The crash guard's two counts on a log's first line, read as the guard reads them (native/loader/guard.c,
+    /// rl_guard_feed; tests/contract/guard cases 41 to 45): the first line is everything before the first line feed,
+    /// a carriage return and what follows it included; the count is the digit after the LAST "strikes=" that has one;
+    /// "ui=off" counts wherever it stands. The loader writes each once, so only a made-up log differs (M6/TL-FIRSTLINE).
+    /// </summary>
+    internal static (int Strikes, bool InterfaceOff) FirstLine(string firstLine)
+    {
+        const string word = "strikes=";
+        var strikes = 0;
+        for (var at = firstLine.IndexOf(word, StringComparison.Ordinal); at >= 0; at = firstLine.IndexOf(word, at + 1, StringComparison.Ordinal))
+        {
+            if (at + word.Length < firstLine.Length && char.IsAsciiDigit(firstLine[at + word.Length]))
+            {
+                strikes = firstLine[at + word.Length] - '0';
+            }
+        }
+
+        return (strikes, firstLine.Contains("ui=off", StringComparison.Ordinal));
+    }
+
+    private static InterfaceRun? ReadInterface(bool switchedOff, List<string> lines)
     {
         const string applied = "ui applied s=";
-        var switchedOff = header.Contains(" ui=off", StringComparison.Ordinal);
         var went = lines.FirstOrDefault(l => l.StartsWith(applied, StringComparison.Ordinal));
         var problem = lines.FirstOrDefault(l => l.StartsWith("ui not applied", StringComparison.Ordinal) || l.StartsWith("ui skipped", StringComparison.Ordinal));
         if (went is null && problem is null && !switchedOff)
@@ -448,10 +516,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
     /// <summary>
     /// The lines of a log. The loader's own log is read line by line as the loader's crash guard reads it
     /// (<paramref name="asTheGuard"/>, see <see cref="Lines"/>); the graphics fix's log is another program's, and its
-    /// lines are trimmed as before.
+    /// lines are trimmed as before. <paramref name="first"/> is the first line raw: everything before the first line feed.
     /// </summary>
-    private List<string> ReadLines(string path, bool asTheGuard)
+    private List<string> ReadLines(string path, bool asTheGuard, out string first)
     {
+        first = string.Empty;
         if (!files.File.Exists(path))
         {
             return [];
@@ -463,18 +532,23 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         try
         {
             using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            static string FirstOf(string text) => text.IndexOf('\n', StringComparison.Ordinal) is >= 0 and var end ? text[..end] : text;
             if (stream.Length <= 2 * LogPart)
             {
-                return Lines(Read(stream, (int)stream.Length), cutStart: false, cutEnd: false, asTheGuard);
+                var whole = Read(stream, (int)stream.Length);
+                first = FirstOf(whole);
+                return Lines(whole, cutStart: false, cutEnd: false, asTheGuard);
             }
 
             var head = Read(stream, LogPart);
+            first = FirstOf(head);
             stream.Seek(-LogPart, SeekOrigin.End);
             var tail = Read(stream, LogPart);
             return [.. Lines(head, cutStart: false, cutEnd: true, asTheGuard), .. Lines(tail, cutStart: true, cutEnd: false, asTheGuard)];
         }
         catch (IOException)
         {
+            first = string.Empty;
             return [];
         }
     }

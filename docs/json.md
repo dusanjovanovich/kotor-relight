@@ -98,10 +98,10 @@ New values may also be added to the string lists below; treat a value you do not
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kind` | string | `Missing`, `Original` (the game's own video library), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader) or `Invalid` (not a 32-bit DLL) |
+| `kind` | string | `Missing`, `Original` (the game's own video library: a 32-bit DLL with its own code and the export table, names and numbers, that Relight's loader forwards), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader: its exports point at another DLL), `Invalid` (not a 32-bit DLL) or `Other` (a 32-bit DLL with its own code and another export table: another mod's file, another version of the library, or some other DLL under that name; added after 1.0.0, before that such a file was `Original`) |
 | `sha256` | string or null | Fingerprint |
 | `size` | number | Bytes |
-| `exports` | array of strings | Every name the file exports, in the file's order. Before an install (or after Steam put its file back) this is the game's own video library: `install` refuses it when a name is not one the loader forwards (`tests/contract/binkw32-exports.txt`), and names each missing one. The report's `status.json` carries the same list |
+| `exports` | array of strings | Every name the file exports, in the file's order. Before an install (or after Steam put its file back) this is the game's own video library. A file whose table is not exactly the one the loader forwards (`tests/contract/binkw32-exports.txt`) has kind `Other`: `install` refuses it and names each function the loader would not pass on. The report's `status.json` carries the same list |
 
 `relight`:
 
@@ -164,6 +164,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `passed` | number | Passed on unchanged (another target or format, a negative length, no text, too long) |
 | `noMem` | number | No memory for a copy: passed on unchanged |
 | `missing` | number | No driver function to call: nothing done |
+| `declined` | number | Lookups the workaround declined to wrap (a later lookup of a name that returned another address): the graphics fix got the driver's own function there. The loader's last count, written from log version 10 on; `0` for a log of version 7 to 9, which has no such count. Added after 1.0.0 |
 
 `relight.lastRun.hud` (docs/adr/0018):
 
@@ -176,7 +177,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `moved` | number | Controls moved (`moved=` in the log's `hud pinned` line); a control that loader 9 stretched is not among them |
 | `kept` | number | Controls left where they were |
 | `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of loader 9's `hud pinned` line); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
-| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, or `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong) |
+| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong), or `a HUD layout was seen; the line that says what became of it was lost` (log version 10: a HUD did load, and the log does not say what became of it; `pinned` is `false` because it is not known, and nothing is known to be wrong. Added after 1.0.0) |
 
 `relight.lastRun.interface` (the interface scaler, retired in 1.0.0-rc.9; read from logs of loader 7 and older):
 

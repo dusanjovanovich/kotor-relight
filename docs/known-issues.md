@@ -284,8 +284,8 @@ reason as above.
 
 ## Graphics drivers
 
-What to try, in which order, on each family of cards is in the guides: [Intel](guides/intel.md#6-your-card-intel),
-[AMD](guides/amd.md#6-your-card-amd-radeon), [NVIDIA](guides/nvidia.md#6-your-card-nvidia-geforce).
+What to try, in which order, on each family of cards is in the guides: [Intel](guides/intel.md#5-your-card-intel),
+[AMD](guides/amd.md#5-your-card-amd-radeon), [NVIDIA](guides/nvidia.md#5-your-card-nvidia-geforce).
 
 ### NVIDIA: white flashes or half-drawn menus
 

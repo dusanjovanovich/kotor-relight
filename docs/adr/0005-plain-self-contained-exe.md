@@ -13,3 +13,5 @@ Publish self-contained, single-file, win-x64; not trimmed, not compressed, no se
 ## Consequences
 
 The exe is large (the .NET runtime is inside) but needs nothing installed. If real-world scans show a different publish mode is flagged less, change it with a new ADR. An ahead-of-time compiled variant can be built in CI for comparison later.
+
+Measured since (not adopted; [decided without an ADR](README.md#decided-without-an-adr), 2026-12-15): the exe is 77.6 MB untrimmed and would be 16.8 MB trimmed, with no trim warnings. The size alone does not change this decision: the trimmed Windows exe has never been run, and trimmed single-file programs are among those with documented detections.

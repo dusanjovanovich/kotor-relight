@@ -49,12 +49,7 @@ if (plus > 0)
 }
 
 // Ctrl+C asks the running command to stop at the next safe place; it never cuts a change in half.
-using var cancel = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
-{
-    e.Cancel = true;
-    cancel.Cancel();
-};
+using var cancel = Interrupt.OnCtrlC();
 
 var host = new AppHost(
     Console.Out,

@@ -13,6 +13,8 @@ if ($Floor -lt 80 -or $Floor -gt 100) {
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 Use-Only $Only
+# The floor this run holds the coverage to, in summary.json for whoever reads it to decide a merge (M5c/E7).
+Set-GateFact 'coverageFloor' $Floor
 
 Step 'snapshots not being accepted' { Assert-NoSnapshotAccepting }
 if ($Failures.Count -gt 0) { Complete 'verify' } # stop before a test could overwrite an accepted snapshot
@@ -52,6 +54,7 @@ Step "coverage floor ($Floor%)" {
     if ($valid -eq 0) { throw 'No coverage data was produced.' }
     $percent = [math]::Round(100 * $covered / $valid, 1)
     Set-Content (Join-Path $results 'summary.txt') "$percent"
+    Set-GateFact 'coveragePercent' $percent
     if ($percent -lt $Floor) { throw "Line coverage is $percent%, below the floor of $Floor%." }
 }
 Step 'end-to-end tests' { dotnet test --project tests/Relight.E2E --no-build }

@@ -285,6 +285,11 @@ public sealed class VideoLibraryCheck : IDoctorCheck
         BinkKind.Original => new CheckResult(Id, Title, CheckStatus.Pass, "binkw32.dll is the game's own."),
         BinkKind.RelightProxy => new CheckResult(Id, Title, CheckStatus.Pass, "binkw32.dll is Relight's loader."),
         BinkKind.ForeignProxy => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll has been replaced by another mod's loader.", "Remove that mod first, or use Steam's \"Verify integrity of game files\"."),
+        // Its own code, but not the game's export table (M5c/X3). With an exe that is not Steam's build the library may
+        // simply be that edition's: a warning there, as the exe's own row is.
+        BinkKind.Other => new CheckResult(Id, Title, state.Exe.Supported ? CheckStatus.Fail : CheckStatus.Warn,
+            "binkw32.dll is not the game's own video library: its export table is not the Steam game's (another mod's file, another version of the library, or some other DLL under that name)." + (state.Exe.Supported ? string.Empty : " With another edition of the game that can be normal."),
+            "If a mod put it there, remove that mod; Steam's \"Verify integrity of game files\" puts the game's own file back. 'relight status --json' lists what it exports."),
         BinkKind.Missing => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll is missing; the game will not start.", "Run 'relight uninstall' if Relight is installed; otherwise Steam's \"Verify integrity of game files\" restores it."),
         _ => new CheckResult(Id, Title, CheckStatus.Fail, "binkw32.dll is not a 32-bit Windows library.", "Steam's \"Verify integrity of game files\" restores it."),
     };
@@ -352,11 +357,22 @@ public sealed class ScreenCheck : IDoctorCheck
             return new CheckResult(Id, Title, CheckStatus.Skip, "No size is set in the game's settings yet.");
         }
 
+        // Advice names a command that works in the state found: with a record that cannot be used, install refuses,
+        // so the way out of that comes first, as the Relight row gives it (M6/TL-SCREEN).
+        var record = state.Relight.Summary;
+        string Install(string run) => record switch
+        {
+            StateReader.RecordByNewer => StateReader.RecordByNewerAdvice,
+            StateReader.RecordUnreadable => "Run 'relight uninstall --forget-record' first (install refuses while Relight's record cannot be read), then run" + run[3..],
+            _ => run,
+        };
+        var unknown = record is StateReader.RecordByNewer or StateReader.RecordUnreadable;
+
         // Advice may only name a size Relight would really set: one of its own that this screen offers.
         var settable = ScreenSize.OfferedBy(state.Display); // the size in use now comes last = first choice
         var widen = settable.Count == 0
             ? "This screen offers none of the sizes Relight sets (" + string.Join(", ", ScreenSize.Allowed) + "); pick a size it offers in the game's options."
-            : $"Run 'relight install --resolution {settable[^1]}'" + (settable.Count > 1 ? $" (this screen also offers {string.Join(", ", settable.Take(settable.Count - 1))})." : ".");
+            : Install($"Run 'relight install --resolution {settable[^1]}'" + (settable.Count > 1 ? $" (this screen also offers {string.Join(", ", settable.Take(settable.Count - 1))})." : "."));
         var wideSetUp = state.Relight.Wide == size.ToString();
         if (!state.Display.Offers(size.Width, size.Height))
         {
@@ -368,13 +384,13 @@ public sealed class ScreenCheck : IDoctorCheck
         var fourByThree = size.Width * 3 == size.Height * 4 || size is { Width: 1280, Height: 1024 };
         if (!fourByThree && !wideSetUp)
         {
-            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which it only accepts with Relight's widescreen switched on. It will fall back to a small 4:3 size.", size.IsAllowed ? $"Run 'relight install --resolution {size}' if that is the size you want." : $"{size} is not a size Relight sets. " + widen);
+            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size}, which it only accepts with Relight's widescreen switched on. " + (unknown ? "Whether it is on cannot be told without Relight's record of this install." : "It will fall back to a small 4:3 size."), size.IsAllowed ? Install($"Run 'relight install --resolution {size}' if that is the size you want.") : $"{size} is not a size Relight sets. " + widen);
         }
 
         var rates = state.Display.RatesFor(size.Width, size.Height);
         if (int.TryParse(Setting("RefreshRate"), out var rate) && !rates.Contains(rate))
         {
-            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size} at {rate} Hz; this screen offers that size at {string.Join(", ", rates)} Hz. It will fall back to a small 4:3 size.", "Run 'relight install' to set a refresh rate the screen offers.");
+            return new CheckResult(Id, Title, CheckStatus.Warn, $"The game is set to {size} at {rate} Hz; this screen offers that size at {string.Join(", ", rates)} Hz. It will fall back to a small 4:3 size.", Install("Run 'relight install' to set a refresh rate the screen offers."));
         }
 
         return state.Display.Offers(640, 480)
@@ -441,8 +457,8 @@ public sealed class GraphicsCardCheck(Ports.IRegistryStore registry) : IDoctorCh
         var run = state.Relight.LastRun;
         // Only a start that was still running after half a minute ("healthy") proves it: the game's C runtime turns a
         // crash into an orderly close, which the crash guard only calls a death in the first ten seconds. And every
-        // program must have gone over terminated (M5g review).
-        if (run.NulGuard is { In: true, Terminated: > 0, NoMem: 0, Missing: 0 } guard && run.Lines.Contains("healthy") && !run.DiedAfterApplying())
+        // program must have gone over terminated (M5g review), with no lookup declined (loader 10 counts those).
+        if (run.NulGuard is { In: true, Terminated: > 0, NoMem: 0, Missing: 0, Declined: 0 } guard && run.Lines.Contains("healthy") && !run.DiedAfterApplying())
         {
             return new CheckResult(CheckId, CheckTitle, CheckStatus.Pass, $"Intel Arc graphics ({arc.Name}) with the graphics fix on: Relight's workaround for Intel's OpenGL driver was in at the last start ({guard.Terminated} program(s) handed over terminated) and the game ran on normally.");
         }

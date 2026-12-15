@@ -25,7 +25,7 @@ public class DormantScalerPlanTests
         public ScalerRig(FakeGame game)
         {
             var journals = new JournalStore(game.Files, game.Environment, game.Profiles);
-            Reader = new StateReader(game.Files, game.Registry, journals) { InterfaceScalingRetired = false };
+            Reader = new StateReader(game.Files, game.Registry, journals, game.Payload) { InterfaceScalingRetired = false };
             Inspector = new GameInspector(game.Files, game.Registry, game.Processes, game.Profiles, new GameLocator(game.Files, game.Registry, game.Environment, game.Profiles), Reader, game.Display, game.Token);
             Planner = new InstallPlanner(game.Files, game.Registry, game.Payload, journals, Reader, game.Profiles);
             Engine = new ChangeEngine(game.Files, game.Registry, game.Payload, journals, Reader, game.Profiles, game.Clock);
@@ -195,8 +195,7 @@ public class DormantScalerPlanTests
         var game = FakeGame.Create();
         var rig = new ScalerRig(game);
         rig.Install(Scaled);
-        game.Add("relight/relight.log", "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\ndone\r\nexit\r\n");
-        game.Add("logs/K1DriverCompat.log", "hooks installed=28/28 waited=0.345\ncapability ati_fragment_shader=accepted\n");
+        game.Played("relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\ndone\r\nexit\r\n");
 
         var check = LastRun.Check(rig.Inspector.Inspect(null));
 

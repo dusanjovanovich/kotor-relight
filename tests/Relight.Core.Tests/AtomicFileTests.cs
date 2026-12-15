@@ -34,6 +34,44 @@ public class AtomicFileTests
     }
 
     [Fact]
+    public void The_new_content_is_pushed_to_the_disk_before_it_is_renamed_into_place()
+    {
+        // M5e/write-through: the staged file's content is flushed to the disk (FileStream.Flush(true), which is
+        // FlushFileBuffers on Windows and fsync elsewhere) after its last write and before the rename, so a rename that
+        // reached the disk never names a file whose content did not. The rename itself is not forced out: .NET
+        // offers no way without calling Windows directly (docs/safety.md says what follows from that).
+        var faults = new Faults();
+        var staging = Target + AtomicFile.StagingSuffix;
+
+        AtomicFile.Write(new FaultyFileSystem(disk, faults), Target, "enabled=1\r\n"u8.ToArray());
+
+        var steps = faults.Seen.Select(Kind).Where(k => k is "create" or "write" or "flush to disk" or "move").ToList();
+        Assert.Equal(["create", "write", "flush to disk", "move"], steps);
+        Assert.Contains(faults.Seen, l => Kind(l) == "flush to disk" && l.EndsWith(staging, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_flush_that_fails_leaves_the_old_content_in_place()
+    {
+        using var noPauses = AtomicFile.WithoutRetryPauses();
+        disk.AddFile(Target, new MockFileData("enabled=0\r\n"));
+        var faults = new Faults();
+        faults.Watcher = (_, line) =>
+        {
+            if (Kind(line) == "flush to disk")
+            {
+                throw new IOException("the disk did not take it");
+            }
+        };
+
+        Assert.Throws<IOException>(() => AtomicFile.Write(new FaultyFileSystem(disk, faults), Target, "enabled=1\r\n"u8.ToArray()));
+
+        Assert.Equal(3, faults.Seen.Count(l => Kind(l) == "flush to disk"));
+        Assert.DoesNotContain(faults.Seen, l => Kind(l) == "move"); // never renamed over the old file
+        Assert.Equal("enabled=0\r\n", disk.File.ReadAllText(Target));
+    }
+
+    [Fact]
     public void A_file_held_for_good_fails_after_three_attempts_and_the_old_content_stays()
     {
         using var noPauses = AtomicFile.WithoutRetryPauses();

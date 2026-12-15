@@ -74,13 +74,20 @@ public class ContractTests
         Assert.Equal(died, run.DiedAfterApplying());
         // Install resets the guard whenever this log would make the next start hold something back: a start that
         // died, or (loader 9) a game that ended within five seconds of the HUD's first change.
-        Assert.Equal(died || run.HudEndedEarly(), rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
+        var skip = expected.Split(' ').Single(w => w.StartsWith("skip=", StringComparison.Ordinal)) == "skip=1";
+        var off = expected.Split(' ').Single(w => w.StartsWith("ui_off=", StringComparison.Ordinal)) == "ui_off=1";
+        Assert.Equal(died || off || skip, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
+
+        // The whole verdict (rl_guard_decide), the first line's counts among it: the last "strikes=N" and any "ui=off"
+        // before the first line feed, wherever they stand (M6/TL-FIRSTLINE; cases 41 to 45).
+        var next = run.NextStart();
+        Assert.Equal(expected, $"died={(run.DiedAfterApplying() ? 1 : 0)} strikes={next.Strikes} ui_off={(next.InterfaceOff ? 1 : 0)} skip={(next.Skip ? 1 : 0)}");
 
         // The interface step (rl_guard_decide): a start that died after "applying hud" or "applying ui" switches that
         // step off, where the log's first line did not say so already. The tool reads the same lines the same way.
-        if (run.Lines[0].EndsWith(" ui=on", StringComparison.Ordinal))
+        if (run.Interface is not { SwitchedOff: true })
         {
-            var switchedOff = expected.Split(' ').Single(w => w.StartsWith("ui_off=", StringComparison.Ordinal)) == "ui_off=1";
+            var switchedOff = off;
             // ... and so does a start that ended within five seconds of the HUD's first change (loader 9), died or not.
             Assert.Equal(switchedOff, (run.DiedAfterApplying() && (run.AppliedHud() || run.Has("applying ui"))) || run.HudEndedEarly());
             Assert.Equal(switchedOff && run.AppliedHud(), run.HudOffByGuard(gameRunning: false));
@@ -92,7 +99,7 @@ public class ContractTests
     {
         var cases = Directory.EnumerateFiles(Path.Combine(RepoPaths.Root, "tests", "contract", "guard"), "*.log").ToList();
 
-        Assert.True(cases.Count >= 33, $"{cases.Count} cases");   // the count when the line-reading cases came (M6): none may get lost
+        Assert.True(cases.Count >= 45, $"{cases.Count} cases");   // the count when the first-line cases came (M8): none may get lost
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 

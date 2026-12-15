@@ -70,7 +70,7 @@ public sealed class WidescreenHudTests : IDisposable
         verify = await pc.Run("verify", "--json");
         Assert.Equal(0, verify.Exit);
         Assert.Equal("Pass", verify.Row("last-run").Status);
-        Assert.Contains("widescreen 2560x1440 in place; HUD pinned to 2560x1440 (67 element(s) moved)", verify.Row("last-run").Detail, StringComparison.Ordinal);
+        Assert.Contains("widescreen 2560x1440 in place; HUD pinned to 2560x1440 (67 element(s) moved, 3 stretched)", verify.Row("last-run").Detail, StringComparison.Ordinal);
     }
 
     [Fact]

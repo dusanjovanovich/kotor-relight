@@ -9,14 +9,14 @@ namespace Relight.TestKit;
 /// </summary>
 public static class FakeDll
 {
-    /// <summary>The Bink functions the stand-in video library exports.</summary>
-    public static readonly IReadOnlyList<string> BinkExports = ["_BinkClose@4", "_BinkCopyToBuffer@28", "_BinkOpen@8"];
+    /// <summary>The Bink functions the stand-in video library exports, and the stand-in loader forwards, under the same numbers.</summary>
+    public static readonly IReadOnlyList<string> BinkExports = ["_BinkClose@4", "_BinkCopyToBuffer@28", "_BinkOpen@8", "_BinkWait@4"];
 
     /// <summary>The game's own video library.</summary>
     public static byte[] Original(int seed = 1) => Build(BinkExports, null, seed);
 
     /// <summary>Relight's loader: forwards every Bink call and carries the marker export.</summary>
-    public static byte[] RelightLoader(int seed = 1) => Build([.. BinkExports, "_BinkWait@4", "RelightLoader"], "relight_bink", seed);
+    public static byte[] RelightLoader(int seed = 1) => Build([.. BinkExports, "RelightLoader"], "relight_bink", seed);
 
     /// <summary>Another mod's proxy: forwards, but has no marker.</summary>
     public static byte[] ForeignProxy() => Build(BinkExports, "binkw32Hooked", 7);

@@ -1,4 +1,5 @@
 using Relight.Core.Changes;
+using Relight.Core.Doctor;
 using Relight.Core.Games;
 using Relight.TestKit;
 
@@ -529,5 +530,65 @@ public class WaysOutTests
         Assert.Equal(Relight.Core.Doctor.CheckStatus.Warn, result.Status);
         Assert.Contains("for all users", result.Detail, StringComparison.Ordinal);
         Assert.Contains("WINXPSP3", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("extra")]      // every name of the game's library and one more
+    [InlineData("fewer")]      // one name short
+    [InlineData("ordinals")]   // the same names under other numbers
+    [InlineData("unrelated")]  // some other 32-bit library put there under the name
+    public void A_plain_library_with_another_export_table_is_called_what_it_is(string how)
+    {
+        // M5c/X3: any plain 32-bit DLL counted as the game's own binkw32.dll (only Relight's marker and forwarders
+        // were told apart), so a stub-style proxy or a stray DLL passed status and doctor. The game's library is now
+        // recognised by its export table: the names and numbers the bundled loader forwards.
+        string[] exports = how switch
+        {
+            "extra" => [.. FakeDll.BinkExports, "_BinkXtra@4"],
+            "fewer" => [.. FakeDll.BinkExports.Skip(1)],
+            "ordinals" => [.. FakeDll.BinkExports.Reverse()],
+            _ => ["DllCanUnloadNow", "DllGetClassObject"],
+        };
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(BinkKind.Original, rig.Inspector.Inspect(null).Bink.Kind);
+        Assert.Equal(CheckStatus.Pass, new VideoLibraryCheck().Run(rig.Inspector.Inspect(null)).Status);
+        var before = game.Snapshot();
+        game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), FakeDll.Build(exports, null, seed: 9));
+        var odd = game.Snapshot();
+
+        var state = rig.Inspector.Inspect(null);
+        var doctor = new VideoLibraryCheck().Run(state);
+        var plan = rig.Planner.Plan(state, new InstallOptions(), "t");
+
+        Assert.Equal(BinkKind.Other, state.Bink.Kind);
+        Assert.Equal(CheckStatus.Fail, doctor.Status);
+        Assert.StartsWith("binkw32.dll is not the game's own video library", doctor.Detail, StringComparison.Ordinal);
+        Assert.Contains("Verify integrity of game files", doctor.Advice, StringComparison.Ordinal);
+        Assert.Null(plan.Journal);
+        var refusal = Assert.Single(plan.Refusals);
+        Assert.StartsWith("binkw32.dll is not the game's own video library", refusal, StringComparison.Ordinal);
+        Assert.Equal(how is "extra", refusal.Contains("does not pass on: _BinkXtra@4", StringComparison.Ordinal));
+        Assert.Equal(odd, game.Snapshot());
+        Assert.NotEqual(before, odd);
+    }
+
+    [Fact]
+    public void Removal_treats_a_library_with_another_export_table_as_it_treated_any_plain_library()
+    {
+        // The other half of M5c/X3: uninstall's rules (7e978cc, H-C23) were written for "a library with its own code".
+        // A game update that brings a library with a new export table is still the game's own file to it: left as it is.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.Install();
+        var updated = FakeDll.Build([.. FakeDll.BinkExports, "_BinkNewIn2027@4"], null, seed: 5);
+        game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), updated);
+        Assert.Equal(BinkKind.Other, rig.Inspector.Inspect(null).Bink.Kind);
+
+        var result = Uninstall(rig);
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Contains("binkw32.dll is the game's own file in a newer version: left as it is", result.Done);
+        Assert.Equal(updated, game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
     }
 }

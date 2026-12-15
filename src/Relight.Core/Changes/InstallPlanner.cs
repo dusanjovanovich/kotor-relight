@@ -331,8 +331,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             }
 
             // A file an earlier install wrote differently is still ours: remember that fingerprint.
-            var prior = before is null ? null : before.After != after ? before.After : before.Prior;
-            ops.Add(new JournalOp(OpKind.File, target, before?.Before, after, Prior: prior));
+            ops.Add(new JournalOp(OpKind.File, target, before?.Before, after, Prior: PriorOf(before, current, after)));
             text.Add(words);
         }
 
@@ -344,7 +343,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var retired = AddSettings(state, game, existing, wide, ops, text, notes, kept);
         AddCompatibilityFlag(state, game, existing, ops, text, notes);
         var earlierProxy = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Proxy);
-        ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original, loader.Sha256, Prior: earlierProxy is null ? null : earlierProxy.After != loader.Sha256 ? earlierProxy.After : earlierProxy.Prior));
+        ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original, loader.Sha256, Prior: PriorOf(earlierProxy, state.Bink.Sha256, loader.Sha256)));
         text.Add($"Replace {GameFiles.Proxy} with Relight's loader (last, in one step)");
         if (refusals.Count > 0)
         {
@@ -387,7 +386,8 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var lines = state.Relight.LastRun.Lines;
         var clearGuard = state.Relight.LastRun.Interface is { SwitchedOff: true } || lines.Any(l => l.StartsWith("stopped:", StringComparison.Ordinal) && l.Contains("did not finish", StringComparison.Ordinal))
             || state.Relight.LastRun.DiedAfterApplying()
-            || state.Relight.LastRun.HudEndedEarly();   // loader 9's five-second HUD rule: the guard reads it from this log
+            || state.Relight.LastRun.HudEndedEarly()    // loader 9's five-second HUD rule: the guard reads it from this log
+            || state.Relight.LastRun.NextStart() is { Skip: true } or { InterfaceOff: true }; // whatever else the guard would hold back
         if (clearGuard)
         {
             steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)", false));
@@ -465,6 +465,29 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
     private bool Exists(string path) => files.File.Exists(path) || files.Directory.Exists(path);
 
+    /// <summary>
+    /// The one earlier value of Relight's a new record remembers for a file or setting (<see cref="JournalOp.Prior"/>),
+    /// so that what is on the PC stays Relight's to undo while the new value is not written yet. It is what is there
+    /// NOW, when the record before this one already calls that Relight's (its value, or the one it remembered) and it
+    /// is not the new value: the disk decides, not the record (M5c/C7: two changes in a row that each stopped before
+    /// writing left a record of the second and third value while the PC still held the first). Otherwise, as
+    /// before: the earlier record's value when it differs from the new one, else the one that record remembered.
+    /// </summary>
+    private static string? PriorOf(JournalOp? earlier, string? now, string after)
+    {
+        if (earlier is null)
+        {
+            return null;
+        }
+
+        if (now is not null && now != after && (now == earlier.After || now == earlier.Prior))
+        {
+            return now;
+        }
+
+        return earlier.After != after ? earlier.After : earlier.Prior;
+    }
+
     /// <summary>Finds the fingerprint of the game's own video library, or adds the reason it cannot be trusted.</summary>
     private string? OriginalBink(GameState state, string game, Journal? existing, List<string> refusals)
     {
@@ -478,18 +501,18 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
                     return null;
                 }
 
-                if (payload.Complete)
-                {
-                    var forwards = PeImage.Read(payload.Read("loader")).Exports;
-                    var unknown = state.Bink.Exports.Where(e => !forwards.Contains(e)).ToList();
-                    if (unknown.Count > 0)
-                    {
-                        refusals.Add($"The game's {GameFiles.Proxy} has {unknown.Count} function{(unknown.Count == 1 ? string.Empty : "s")} Relight's loader does not pass on: {string.Join(", ", unknown)}. Relight will not replace a library it does not fully cover; 'relight report' collects the library's full list for a bug report.");
-                        return null;
-                    }
-                }
-
                 return state.Bink.Sha256;
+            case BinkKind.Other:
+                // A library with its own code and another export table than the game's (M5c/X3): another mod's
+                // stub-style proxy, another version of the library, or a stray DLL. Never replaced, and never kept
+                // as "the game's own": every name the loader would not pass on is listed (the first PC test showed 3 of 28).
+                var (unknown, missing) = reader.TableDifference(state.Bink);
+                var what = unknown.Count > 0
+                    ? $"it has {unknown.Count} function{(unknown.Count == 1 ? string.Empty : "s")} Relight's loader does not pass on: {string.Join(", ", unknown)}"
+                    : missing > 0 ? $"{missing} of the functions of the Steam game's library are missing from it"
+                    : "its functions are numbered differently from the Steam game's library";
+                refusals.Add($"{GameFiles.Proxy} is not the game's own video library: {what}. Relight will not replace a library it does not fully cover. If another mod put it there, remove that mod, or use Steam's \"Verify integrity of game files\"; if it is the game's own file, 'relight report' collects its full list for a bug report.");
+                return null;
             case BinkKind.RelightProxy or BinkKind.Missing when existing is not null && kept == existing.OriginalBinkSha256:
                 return existing.OriginalBinkSha256;
             case BinkKind.RelightProxy or BinkKind.Missing when existing is not null && reader.Fingerprint(journals.BackupPath(game, GameFiles.Proxy)) == existing.OriginalBinkSha256:
@@ -706,9 +729,8 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             var earlier = earlierOps.FirstOrDefault(o => o.Key == key);
             var before = earlier is not null ? earlier.Before : ini.Get(GraphicsSection, key);
             // A value an earlier install wrote (another size, say) is still ours: remember it.
-            var prior = earlier is null ? null : earlier.After != value ? earlier.After : earlier.Prior;
-            ops.Add(new JournalOp(OpKind.IniKey, name, before, value, GraphicsSection, key, prior));
             var now = ini.Get(GraphicsSection, key);
+            ops.Add(new JournalOp(OpKind.IniKey, name, before, value, GraphicsSection, key, PriorOf(earlier, now, value)));
             text.Add(now == value ? $"Set {key}={value} in {name}" : $"Set {key}={value} in {name}  (now {now ?? "not set"})");
         }
 

@@ -1,0 +1,57 @@
+#!/usr/bin/env pwsh
+# Tests for eng/lib.ps1, the helpers of the gates (check, verify):
+#   - a step whose test runner printed "skipped: N" is still "ok", but says so on its line and in summary.json
+#     (M6/T12: four tests skip when the loader is not built, and the gate showed a plain "ok");
+#   - a step that could not run ("SKIPPED: why") is a skip, as before;
+#   - a gate's own facts (verify's coverage floor, M5c/E7) are written to summary.json.
+#   pwsh -NoProfile -File eng/lib-test.ps1
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$bad = @()
+function Expect { param([bool]$Ok, [string]$What) if (-not $Ok) { $script:bad += $What } }
+$pwsh = (Get-Process -Id $PID).Path
+$name = 'lib-test-gate-' + $PID
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-lib-test-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch | Out-Null
+$gateFolder = Join-Path (Split-Path -Parent $PSScriptRoot) "artifacts/gates/$name"
+try {
+    # A gate of three steps, as check.ps1 and verify.ps1 are written; its folder is named after the script.
+    $gate = Join-Path $scratch "$name.ps1"
+    Set-Content -LiteralPath $gate -Value @"
+. '$($PSScriptRoot -replace "'", "''")/lib.ps1'
+Set-GateFact 'coverageFloor' 85
+Step 'some tests' { Write-Output 'Test run summary: Passed!'; Write-Output '  total: 10'; Write-Output '  skipped: 3'; Write-Output 'Test run summary: Passed!'; Write-Output '  skipped: 1' }
+Step 'all tests' { Write-Output 'Test run summary: Passed!'; Write-Output '  total: 10'; Write-Output '  skipped: 0' }
+Step 'not here' { Write-Output 'SKIPPED: the tool is not installed' }
+Set-GateFact 'coveragePercent' 91.5
+Complete 'lib-test'
+"@
+    $said = & $pwsh -NoProfile -File $gate 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    Expect ($code -eq 0 -and $said -match 'lib-test: passed') "the gate did not pass: exit $code, '$said'"
+    Expect ($said -match '(?m)^  ok    some tests \(.*4 test\(s\) skipped.*\)\s*$') "a step with skipped tests does not say so on its line: '$said'"
+    Expect ($said -match '(?m)^  ok    all tests \([0-9.]+s\)\s*$') "a step without skipped tests does not read as before: '$said'"
+    Expect ($said -match '(?m)^  skip  not here: SKIPPED: the tool is not installed\s*$') "a step that could not run is not shown as a skip: '$said'"
+
+    $summaryPath = Join-Path $gateFolder 'summary.json'
+    Expect (Test-Path -LiteralPath $summaryPath) 'no summary.json was written'
+    if (Test-Path -LiteralPath $summaryPath) {
+        $summary = Get-Content -Raw -LiteralPath $summaryPath | ConvertFrom-Json
+        $steps = @{}; foreach ($s in $summary.steps) { $steps[$s.name] = $s }
+        Expect ($summary.passed -eq $true) 'summary.json does not say the gate passed'
+        Expect ($steps['some tests'].status -eq 'ok' -and $steps['some tests'].skippedTests -eq 4) "summary.json: 'some tests' should be ok with skippedTests 4: $($steps['some tests'] | ConvertTo-Json -Compress)"
+        Expect ($steps['all tests'].skippedTests -eq 0) "summary.json: 'all tests' should have skippedTests 0"
+        Expect ($steps['not here'].status -eq 'skip') "summary.json: 'not here' should be a skip"
+        Expect ($summary.PSObject.Properties.Name -contains 'facts' -and $summary.facts.coverageFloor -eq 85 -and $summary.facts.coveragePercent -eq 91.5) "summary.json does not carry the gate's facts: $($summary | ConvertTo-Json -Compress -Depth 3)"
+    }
+} finally {
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $gateFolder -Recurse -Force -ErrorAction SilentlyContinue
+}
+if ($bad.Count -gt 0) {
+    Write-Output 'lib-test: FAILED'
+    $bad | ForEach-Object { Write-Output "  $_" }
+    exit 1
+}
+Write-Output 'lib-test: all passed'
+exit 0

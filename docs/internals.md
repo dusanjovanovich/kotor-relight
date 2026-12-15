@@ -73,9 +73,14 @@ offers, from the `IDisplayModes` port), the widescreen size an install was set u
 (`RelightInfo.Wide`, read from the journal) and, for the exe, which of the start gate's four
 Windows functions it imports (`ExeInfo.StartCalls`, read from the file with `PeImage.Imports`).
 
-`PeImage.Read` tells the kinds of `binkw32.dll` apart from its export table: the game's own (its
-own code), Relight's loader (it exports `RelightLoader`), another mod's proxy (exports that only
-point at another DLL), or not a 32-bit library at all. The reader checks every offset and never
+`PeImage.Read` reads a library's export table (names, numbers, forwards), and `StateReader.Describe` tells the
+kinds of `binkw32.dll` apart from it: Relight's loader (it exports `RelightLoader`), another mod's proxy (exports
+that only point at another DLL), the game's own (its own code, and exactly the names and numbers the bundled
+loader forwards, which are those of `tests/contract/binkw32-exports.txt`), a library with its own code and another
+table (`Other`: another mod's stub-style proxy, another version, a stray DLL; `status` and `doctor` say so and
+`install` refuses it), or not a 32-bit library at all. A developer build without the loader has no table to compare
+with and judges by shape alone. Removal still judges by shape (`BinkInfo.HasOwnCode`): a library a game update
+brought is left as it is, whatever its table. The reader checks every offset and never
 throws on bad input (a test feeds it every truncation and a wrong byte at every position).
 
 ## Changing things
@@ -100,7 +105,7 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game path |
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
 | `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `hud` 0/1 (since 1.0.0-rc.9; acted on only with widescreen), a `ui` line ignored by the loader since 1.0.0-rc.9 (the interface scaler is retired) and reported as such, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
-| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7) the lines of the workaround for Intel's driver and (version 8 and 9) the `hud` lines |
+| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7 and later) the lines of the workaround for Intel's driver, with and without version 10's `declined=`, and (version 8 and later) the `hud` lines |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. Takes each old compatibility mode off the exe's per-user flags as its own `RegistryTokenRemoved` step (before the `HIGHDPIAWARE` step, which is worked out from the value without them); a record with such a step is written as format 2 (`Journal.SchemaFor`) |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
 | `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
@@ -121,7 +126,10 @@ ask for. When widescreen is switched off, the earlier install's `Width`/`Height`
 "retired": `ChangeEngine.Install` undoes them first, while the earlier journal still describes
 them, and only then writes the new journal. A step whose value an earlier install wrote
 differently carries that value as `Prior`, for files and for settings, so a crash between two
-versions leaves nothing unowned. If the loader's crash guard has a strike, the plan gains a step
+versions leaves nothing unowned. One such value is kept, and it is the one on the PC when the plan is made
+(`InstallPlanner.PriorOf`): when the record before already calls what is there Relight's, that is remembered,
+whatever that record's newest value was. So changes that stop half-way, however many in a row, leave a record
+that still owns what the PC holds. If the loader's crash guard has a strike, the plan gains a step
 and install renames the loader's log to `relight.previous.log`.
 
 **Parts.** `InstallOptions.GraphicsFix` and `CrashFixes` are `bool?`: null keeps what the
@@ -178,10 +186,10 @@ Nineteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `settings-file` | - | `swkotor.ini` does not exist yet |
 | `game-path` | - | very long path, non-ASCII path, or inside OneDrive/Documents |
 | `virtualstore` | - | Windows keeps a copy of `swkotor.ini`, `saves` or `relight` in `%LOCALAPPDATA%\VirtualStore\<game path without the drive>`, which the game reads instead (skipped where `LOCALAPPDATA` is not set: not Windows). It reads the disk through `IFileSystem`, not the snapshot |
-| `video-library` | `binkw32.dll` is missing, another mod's proxy, or not a 32-bit library | - |
+| `video-library` | `binkw32.dll` is missing, another mod's proxy, not a 32-bit library, or (with Steam's exe) a library with its own code whose export table is not the game's | the same last case with an exe that is not Steam's build (that edition's library may differ) |
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
 | `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
-| `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (they may not show, and the game can crash when one starts; the advice names the driver's GPU scaling or a custom 640x480 resolution) (skipped where the screen cannot be read) |
+| `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (they may not show, and the game can crash when one starts; the advice names the driver's GPU scaling or a custom 640x480 resolution) (skipped where the screen cannot be read). With a record that cannot be read, or a newer Relight's, the advice names the way out of that first, since `install` refuses there |
 | `graphics-card` | - | up to 1.0.0-rc.8: the graphics fix is on with Intel Arc graphics (an Intel adapter named Arc, or on the Xe2 OpenGL driver `igxe2*`), where Intel's current OpenGL driver crashed with it, until the last start's log (version 7 or later) shows the workaround for Intel's driver in, programs handed over terminated (none passed on unterminated or without a driver function), and the game still running after half a minute (`healthy`); then it passes. Since 1.0.0-rc.9 (the fix on by default on Arc, the workaround seen working on the real PC) the case before such a start is a note, not a warning. Adapters from the machine-wide display class key (`GraphicsAdapters`, read only); skipped when they cannot be read. `verify` shows the same row only when it warns |
 
 `other-mods` also fails on a second copy of the graphics fix in the game folder.
@@ -466,7 +474,8 @@ first line's `strikes=`, `exit` and the newest save-fix counts are always seen. 
 file; 5: no access), says when the panel notes stopped at the size limit, and calls the save-fix
 counts missing when the size limit was reached and the game did not exit normally. With a log of version 7
 and the fix loaded, `verify`'s last-run row says "Intel driver workaround in: N program(s) handed over
-terminated" (N from `terminated=`), or names the reason it is not in. With a log of version 8 or 9 and
+terminated" (N from `terminated=`), or names the reason it is not in; a `declined=` count that is not 0 (version 10)
+is a worry of its own, "N lookup(s) declined", and keeps doctor's graphics-card row from calling the workaround seen at work. With a log of version 8 or 9 and
 widescreen, it says "HUD pinned to WxH (N element(s) moved)" from the `hud pinned` line, or gives the reason
 from `hud not pinned:`. `status --json` and `verify --json` carry the same as `relight.lastRun.hud`, and the
 setting as `relight.hud` ([json.md](json.md)).
