@@ -53,13 +53,34 @@ limits is in [known issues](../known-issues.md#known-limits-of-100).
 
 ## For maintainers
 
-The pages are built by `eng/guides.ps1` from `src/head.html` (the style sheet), `src/<card>.html` (the
-body) and `src/tail.html` (the script). The builder sets the page title, the accent colour and the key the
-ticks are stored under. The built pages are committed, and `eng/pack.ps1` copies them into the tool zip.
+Each guide has **one source**, `src/<card>.md`. `eng/guides.ps1` builds both `<card>.md` (plain Markdown) and
+`<card>.html` from it: the page is `src/head.html` (the style sheet), the body made from the source, and
+`src/tail.html` (the script), with the page title, the accent colour and the key the ticks are stored under
+set per guide. The built files are committed, and `eng/pack.ps1` copies the pages into the tool zip. **Change
+the source, never a built file**: the check below fails on a built file that is not what its source builds.
 
 ```
-pwsh eng/guides.ps1          build the three pages
-pwsh eng/guides.ps1 -Check   exit 1 when a page is not what its sources build (part of eng/docs-check.ps1)
+pwsh eng/guides.ps1          build the six files
+pwsh eng/guides.ps1 -Check   exit 1 when a built file is stale (part of eng/check.ps1 and eng/docs-check.ps1)
+pwsh eng/guides-test.ps1     the converter's own tests (part of eng/check.ps1)
 ```
 
-The Markdown guides are kept by hand beside the bodies: change both together.
+The source is Markdown with a few conventions for what Markdown lacks:
+
+| In the source | On the page | In the Markdown |
+|---|---|---|
+| `# Title`, then a paragraph starting `{sub}` | The tagline and the line under it (the name and the card's badge come from the builder) | The title; the `{sub}` paragraph is left out |
+| A paragraph starting `{md}` | Left out | The paragraph, without the mark |
+| A paragraph starting `{foot}` | The foot line | Left out |
+| `## 3. Title {#id nav="3 Label"}` | A section with the anchor `id` and the number badge 3; `3 Label` in the navigation | `## 3. Title` |
+| A table whose first column is `#` | A step table: a tick box for each row (the step's number, like 3.1, in the first cell) | The table as it is |
+| Any other table | A reference table | The table as it is |
+| Double backticks around a command, in a table cell | A command box with a copy button | Inline code |
+| A fenced block | One command box for each line | The block as it is |
+| A quote whose first line is `> [!NOTE]`, `> [!WARN]` or `> [!STOP]` | A note, warning or stop box | A plain quote, without that line |
+| A quote without such a line | A quotation | The same |
+| A paragraph that is only an HTML comment | Kept (a placeholder to fill in later) | Kept |
+
+Inline there is `code`, `**bold**` and Markdown's links (the text in square brackets, then the address in round
+ones); a link is written as seen from `docs/guides`, where the built files are. Everything else is text, and `<`, `>` and `&` are escaped on the page. A mistake in a source
+(a section without its anchor, an unknown box, a row with a cell missing) stops the build with a sentence.
