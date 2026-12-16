@@ -33,7 +33,6 @@
     <PackageReference Include="Spectre.Console" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <EmbeddedResource Include="Terminal/emblem-forge.txt" LogicalName="emblem-forge.txt" />
-    <EmbeddedResource Include="Terminal/emblem-eclipse.txt" LogicalName="emblem-eclipse.txt" />
     <InternalsVisibleTo Include="Relight.Cli.Tests" />
   </ItemGroup>
 </Project>

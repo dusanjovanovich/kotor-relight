@@ -82,16 +82,6 @@ internal static class HomeView
     }
 }
 
-/// <summary>The emblems the start screen can show; both are made by eng/make-icon.py.</summary>
-internal enum EmblemArt
-{
-    /// <summary>The Star Forge: a white-hot core in an open cage, an inner ring and eight separate arms (emblem-forge.txt).</summary>
-    StarForge,
-
-    /// <summary>The backup: a total eclipse, a dark disc with a blazing rim, a corona and eight soft rays (emblem-eclipse.txt).</summary>
-    Eclipse,
-}
-
 /// <summary>
 /// The emblem, drawn in characters, darker ones for dim light and denser ones for bright, coloured
 /// along one blue ramp (eng/make-icon.py draws it; the icon comes from the Star Forge). Our own artwork.
@@ -101,24 +91,17 @@ internal static class Emblem
     public const string Ramp = "-=+*#%@";
     public const int Indent = 2;
 
-    /// <summary>
-    /// The one switch for the start screen's art: the Star Forge by default, the eclipse kept as a backup.
-    /// To switch, change this and run eng/screens.ps1 (and re-accept the home.colour snapshot).
-    /// </summary>
-    private const EmblemArt Shown = EmblemArt.StarForge;
+    private static readonly Lazy<string[]> Lines = new(RowsOf);
 
-    private static readonly Lazy<string[]> Lines = new(() => RowsOf(Shown));
-
-    /// <summary>The shown emblem's rows, without trailing blanks.</summary>
+    /// <summary>The emblem's rows (the Star Forge, emblem-forge.txt), without trailing blanks.</summary>
     public static IReadOnlyList<string> Rows => Lines.Value;
 
     public static int Width => Lines.Value.Max(l => l.Length);
 
-    /// <summary>The rows of one emblem as embedded, without trailing blanks or empty lines.</summary>
-    public static string[] RowsOf(EmblemArt art)
+    /// <summary>The emblem's rows as embedded, without trailing blanks or empty lines.</summary>
+    public static string[] RowsOf()
     {
-        var name = art == EmblemArt.Eclipse ? "emblem-eclipse.txt" : "emblem-forge.txt";
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("emblem-forge.txt")!;
         using var reader = new StreamReader(stream);
         return [.. reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r', ' ')).Where(l => l.Length > 0)];
     }
