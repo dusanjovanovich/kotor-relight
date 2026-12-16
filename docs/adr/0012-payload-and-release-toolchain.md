@@ -24,3 +24,6 @@ would mean the owner tests one binary and users get another.
 The loader in a release is the one that was tested. Windows machines that build releases need
 LLVM, which GitHub's Windows machines have; this has not been tried yet because the workflows are
 dormant. The MSVC build has also never run.
+(2026-12-16: both have run since. GitHub's Windows machine built the locked loader with LLVM 23.1.7 in CI and for
+the 1.0.0 release on 2026-12-15, byte for byte as `native/LOADER.lock` holds, and the MSVC build (`msvc-compiles`)
+passes.)

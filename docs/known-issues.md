@@ -100,8 +100,8 @@ further down only say more about the same points.
 - **The graphics fix is a third party's work.** It is Synchro's K1 Modern Driver Compatibility 2.0.1, shipped
   unmodified. Relight did not write or review its inside; the loader loads the file only when its SHA-256 is
   the one compiled into the loader, and reports what the fix logs.
-- **No build attestation for 1.0.0.** 1.0.0 is built while the repository is private, and GitHub's build
-  attestations come with the first release after it is public. Until then a download is checked by its SHA-256
+- **No build attestation for 1.0.0.** 1.0.0 was built while the repository was private, and GitHub's build
+  attestations come with the first release after it is public. A release without one is checked by its SHA-256
   in `SHA256SUMS.txt` ([README](../README.md#verify-a-download)).
 
 ## What the PC tests found

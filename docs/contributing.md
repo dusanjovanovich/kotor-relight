@@ -62,6 +62,8 @@ The scripts are quiet when things pass. Read the last line and the exit code.
 - No network code anywhere. No game files or real game bytes anywhere.
 - Warnings are errors. A switched-off analyzer rule needs its reason next to it in `.editorconfig`.
 - A check or refusal is never weakened to make something pass. If one is wrong, fix it with a test.
+- Comments and commit messages cite review findings by short IDs (`H-N3`, `M5e/L1`, `M6/T12`...). They point
+  into the maintainers' own review notes, which are not published; the comment next to each says what was found.
 
 ## Branches, pull requests and commits
 

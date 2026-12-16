@@ -4,8 +4,8 @@
 the Intel/AMD graphics fix, fully reversible.**
 
 [![Licence: GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE)
-<!-- Switched on with the first published release:
-[![ci](https://github.com/dusanjovanovich/kotor-relight/actions/workflows/ci.yml/badge.svg)](https://github.com/dusanjovanovich/kotor-relight/actions/workflows/ci.yml)
+<!-- Switched on when the repository is public (a private repository's badges do not show). No ci badge: CI runs on
+pull requests, not on main, so it would show an old run.
 [![Release](https://img.shields.io/github/v/release/dusanjovanovich/kotor-relight?include_prereleases)](https://github.com/dusanjovanovich/kotor-relight/releases)
 -->
 
@@ -368,8 +368,8 @@ difference):
 Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
 ```
 
-Version 1.0.0 has checksums only. It is built while the repository is private, and there are no
-build-provenance attestations while it is private; they come with the first release after it is public. From
+Version 1.0.0 has checksums only. It was built while the repository was private, and there are no
+build-provenance attestations for a private repository; they come with the first release after it is public. From
 that release on, GitHub's command-line tool can check that a zip was built by this repository's release
 workflow from a tagged commit:
 

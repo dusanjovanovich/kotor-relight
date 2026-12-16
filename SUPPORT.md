@@ -42,7 +42,7 @@ What to do: when `binkw32.dll` is removed or blocked, the game does not start. E
 
 Relight never asks you to switch protection off or to add an exclusion.
 
-What to tell us, in an issue with the label "false-positive": the product's name and version, the **exact
+What to tell us, in an issue with "false positive" in its title: the product's name and version, the **exact
 label** it gave (for example `Trojan:Win32/Wacatac.B!ml`), the file it named, and what `relight --version`
 prints. Do not attach the flagged file.
 

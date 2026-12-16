@@ -317,7 +317,7 @@ other program's runtime is used. The other side: Windows Update does not patch t
 inside it. A security fix in .NET reaches users only through a new Relight release.
 
 The release policy: the SDK is pinned (`global.json`) and Dependabot proposes .NET updates
-weekly. When a .NET security update concerns something Relight uses (reading files, JSON, text,
+monthly once the repository is public (while it is private only security updates arrive). When a .NET security update concerns something Relight uses (reading files, JSON, text,
 the console), a patch release is made with the fixed runtime, on a best-effort basis by a solo
 maintainer. Relight has no network code and runs only for the length of one command, which keeps
 most .NET advisories out of its reach. The loader inside the game is plain C and does not use
@@ -468,11 +468,13 @@ Closed in the last round before 1.0.0, in the tool:
   are held by Microsoft's signature and the exact SDK pin, not by a hash committed here. A pack step
   that compares each pack's `.nupkg.sha512` with a committed value would close it, and is the next
   step if that trust is ever in doubt.
-- **Checks on every change.** gitleaks reads the whole history for secrets; actionlint and
+- **Checks on every change.** Every pull request that is ready for review: gitleaks reads the whole history for
+  secrets (a change to docs only runs the docs and workflow checks); actionlint and
   zizmor check the workflows; a dependency audit fails on any known-vulnerable package. Once the
   repository is public: CodeQL scans the C# and the C, dependency review runs on pull requests, and
   the OpenSSF Scorecard rates the repository's habits.
-- **Dependabot** proposes updates weekly and waits seven days after an upstream release, so a
+- **Dependabot** proposes updates monthly (version updates are paused while the repository is private; security
+  updates still arrive) and waits seven days after an upstream release, so a
   hijacked release has time to be noticed and pulled.
 - **Least-privilege workflows.** No permissions at the top of any workflow, each job gets only
   what it needs; no `pull_request_target`, no `workflow_run`, no secrets; fork pull requests need
@@ -481,18 +483,21 @@ Closed in the last round before 1.0.0, in the tool:
   compiler version. `eng/pack.ps1` builds the loader afresh and packs nothing if it differs, and
   checks the exe carries it byte for byte.
 - **Releases.** Built by GitHub's machines from a tagged commit on `main`, in a job with a
-  read-only token. A second job, which runs no repository code, waits for the owner's approval,
-  checks the release files (the tool zip, the bill of materials, `SHA256SUMS.txt`) against their
+  read-only token. Once the repository is public, a second job, which runs no repository code, waits for the
+  owner's approval, checks the release files (the tool zip, the bill of materials, `SHA256SUMS.txt`) against their
   checksums, makes build-provenance attestations for every file and attests the bill of materials to
   the zip (once the repository is public), then creates a **draft**. Nothing is public
-  until the owner has reviewed the draft and pressed Publish. Version tags cannot be moved or
-  deleted, and published releases cannot be changed: a mistake is fixed by the next version.
+  until the owner has reviewed the draft and pressed Publish. Published releases cannot be changed (immutable
+  releases are on), and once the repository is public a ruleset keeps version tags from being moved or
+  deleted: a mistake is fixed by the next version. While it is private, a job without the approval step
+  makes the draft (1.0.0 was made that way).
   The steps are in [releasing.md](releasing.md).
 - **The pre-push guard.** `eng/hooks/pre-push`, turned on per clone with
-  `pwsh eng/install-hooks.ps1`, refuses a push that would send a path on the internal list, an
-  address that is not a GitHub noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N`
-  (tests: `eng/pre-push-test.ps1`, in `check`). It is local, so a contributor can skip it; GitHub's
-  rulesets remain the server-side guard for `main` and the version tags.
+  `pwsh eng/install-hooks.ps1`, refuses a push to `main` (changes go through pull requests), a tag pushed from an AI agent's session, a
+  secret gitleaks finds in what is pushed, a path on the internal list, an address that is not a GitHub
+  noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N` (tests: `eng/pre-push-test.ps1`, in `check`).
+  It is local, so a contributor can skip it. Once the repository is public, GitHub's rulesets are the
+  server-side guard for `main` and the version tags; while it is private there is none.
 - **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file
   would publish internal notes, a personal email address, the build machine's user or host name,
   or text metadata inside an image.

@@ -486,7 +486,7 @@ shows "Windows crash record" as `[FAIL]`: "Windows refused to load binkw32.dll i
 
 Relight cannot work on that PC while the rule is on, and offers no way around it. It never asks
 you to switch protection off. `.\relight uninstall` puts the game back as it was. Please report
-it (label "false-positive"), with the Windows edition. Why Relight is unsigned:
+it (an issue with "false positive" in its title), with the Windows edition. Why Relight is unsigned:
 [ADR 0015](adr/0015-signing.md).
 
 ### Saving crashed, or a save is damaged
@@ -564,7 +564,7 @@ damaged. Each of these brings the game back:
   removed, uninstall replaces it with the game's own as well.
 - Steam's "Verify integrity of game files" returns the game's own file too.
 
-Please note the product's name and the exact label, and report it (label "false-positive";
+Please note the product's name and the exact label, and report it (an issue with "false positive" in its title;
 [SUPPORT.md](../SUPPORT.md)). The project's self-test kit is not part of a release: scanners flag its stand-in
 game by heuristics. How to check the loader against its published SHA-256, and the full account:
 [security.md](security.md#what-antivirus-scanners-say-about-relight).

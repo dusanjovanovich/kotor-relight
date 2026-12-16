@@ -60,9 +60,9 @@ jobs:
       TAG: ${{ github.ref_name }}
       PRIVATE: ${{ github.event.repository.private }}
     steps:
-      # Audit mode for now: nothing has run yet, so the endpoints this build needs are not known.
-      # After the first green run, switch this build job to `egress-policy: block` with an
-      # `allowed-endpoints:` list taken from that run's Harden-Runner report (M5e audit L8).
+      # Audit mode for now: Harden-Runner is skipped while the repository is private, so no run has
+      # recorded the endpoints this build needs. After the first green run once public, switch this job to
+      # `egress-policy: block` with an `allowed-endpoints:` list taken from that run's report.
       - name: Harden the runner (audit only)
         if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -152,7 +152,10 @@ jobs:
           $sums = (Resolve-Path artifacts/publish/files/SHA256SUMS.txt).Path
           [IO.File]::AppendAllText($sums, ("{0}  {1}`n" -f $hash, $file.Name)) # Unix line ends, like the rest of the file
           Get-Content $sums
+      # The notes say "not code-signed" only when no signing command is configured (the Pack step's switch).
       - name: Release notes from CHANGELOG.md
+        env:
+          SIGN_COMMAND: ${{ vars.RELIGHT_SIGN_COMMAND }}
         run: |
           # Up to the next second-level heading of any kind ("## [x.y.z]" or "## Development history").
           $pattern = '(?ms)^## \[' + [regex]::Escape($env:VERSION) + '\][^\n]*\n(.*?)(?=^## |\z)'
@@ -167,6 +170,11 @@ jobs:
           }
           $repo = $env:GITHUB_REPOSITORY
           $unsigned = "The files are not code-signed, so Windows may show ""Windows protected your PC"" the first time. Why, what to do, and how each release is scanned before it is published: https://github.com/$repo/blob/v$env:VERSION/docs/releasing.md"
+          # Signed exactly when eng/sign.ps1 signed: it trims the command and treats a blank one as not configured.
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGN_COMMAND)) {
+            # Only relight.exe is signed: signing the loader would change the fingerprint native/LOADER.lock holds (ADR 0015).
+            $unsigned = "relight.exe is code-signed; the loader inside it (binkw32.dll) is not, because a signature would change the fingerprint every release is checked against. A new signature has no reputation yet, so Windows may still show ""Windows protected your PC"" the first time, and Smart App Control can still block the unsigned loader. Why, what to do, and how each release is scanned before it is published: https://github.com/$repo/blob/v$env:VERSION/docs/releasing.md"
+          }
           if ($env:PRIVATE -eq 'true') {
             # A private repository has no attestations to check against (docs/releasing.md).
             $check = @(

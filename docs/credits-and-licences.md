@@ -47,7 +47,7 @@ The .NET runtime and the NuGet packages inside `relight.exe` are listed in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); their licence texts ship in the release
 zip under `licenses/`.
 
-## Before publishing
+## Before going public
 
 Write to RaymanGT, Synchro and Lane Dibello (and VexFlint): what Relight is, what it reuses, how
 they are credited, and ask whether they want anything worded differently. This is courtesy, not

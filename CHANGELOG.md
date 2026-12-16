@@ -10,6 +10,18 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
+### Fixed
+
+- The three graphics-card guides showed "[!NOTE]" as text at the start of their antivirus box; it is a note box
+  again.
+
+### Corrected
+
+- The 1.0.0 notes said the Windows stand-in suite and the project's workflows had never run. Both had run before
+  the release was built: the 41 stand-in scenarios passed in CI on GitHub's Windows machine on 2026-12-15, and the
+  release itself was built by the release workflow. Published release notes cannot be changed, so the correction
+  is here.
+
 ## [1.0.0] - 2026-12-15
 
 The first release of Relight.

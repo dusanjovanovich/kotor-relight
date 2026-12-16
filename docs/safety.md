@@ -310,8 +310,8 @@ on by default there too.
 (a made-up fix image, the real slot search and write, a fake driver that ignores the length; it fails
 without the workaround); `eng/native.ps1` (nineteen imports; the test build's words are not in the
 shipped loader); the fuzz target `native/fuzz/fuzz_glwrap.c`; the self-test kit's test 5 (a developer tool,
-Windows only; it passed on the one PC tested, with 1.0.0-rc.9) and scenarios in `eng/loader-run.ps1` (never
-run).
+Windows only; it passed on the one PC tested, with 1.0.0-rc.9) and scenarios in `eng/loader-run.ps1` (passed in CI on
+GitHub's Windows machine, 2026-12-15).
 
 ### 8. Fail whole, fail loud
 
@@ -520,7 +520,7 @@ cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the shared cases i
 `ContractTests.Every_guard_case_is_read_as_the_loader_reads_it` (the tool's `LoaderRun.DiedAfterApplying`
 says what `rl_guard_died` says, the times included); the scenarios "applying is written
 before the graphics fix is loaded" and "an exit three seconds after applying is a start that died" in
-`eng/loader-run.ps1` (not yet run);
+`eng/loader-run.ps1` (passed in CI, 2026-12-15);
 `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and
@@ -631,8 +631,8 @@ read-through of KotOR Patch Manager's runtime, 2026-12-12):
 
 Unpacked, uncompressed, untrimmed single exe; version resource, icon and manifest; a loader whose fingerprint is
 locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of everything inside; a software bill of
-materials; and, from the first release after the repository is public, build provenance (1.0.0 is built while
-the repository is private and has checksums only). Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft
+materials; and, from the first release after the repository is public, build provenance (1.0.0 was built while
+the repository was private and has checksums only). Version 1 is unsigned ([ADR 0015](adr/0015-signing.md)). A Microsoft
 Defender scan and an upload to VirusTotal by the owner before publishing; what the scanners said is in
 [security.md](security.md#what-antivirus-scanners-say-about-relight). The self-test kit is not part of a
 release. See [releasing.md](releasing.md).
