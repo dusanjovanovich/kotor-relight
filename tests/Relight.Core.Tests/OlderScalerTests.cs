@@ -171,14 +171,121 @@ public class OlderScalerTests
     /// <summary>The words that put a folder right after loader 11's guard took its interface step out: never '--ui-scale' (finding 7).</summary>
     private const string ScalerRemoved = "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg, puts in this version's loader and pins the HUD again.";
 
-    [Fact]
-    public void A_session_of_loader_11_with_its_scaler_on_is_said_as_an_earlier_versions()
+    /// <summary>What verify advises after a session of loader 11 that changed the interface: install, never '--ui-scale'.</summary>
+    private const string ScaledSessionAdvice = "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg and puts in this version's loader. See relight\\relight.log and logs\\K1DriverCompat.log in the game folder.";
+
+    [Theory]
+    [InlineData("")]   // the scaler ran the whole session
+    [InlineData("ui stopped: the game is not at the configured size (panel tooltip6x4 0,0,400,300 controls=3); fonts set back: 1\r\n")]   // it stopped itself (rc.1 on the real PC)
+    public void A_session_of_loader_11_with_its_scaler_on_is_a_warning_that_install_puts_right(string stoppedLine)
     {
-        var check = Verify(Scaled11 + "\r\nexit t=95000\r\n");
+        // Review of M11: rc.1's scaler changed numbers in the game's code that it could not put back (clicks beside the
+        // buttons on the real PC), so a session it ran in is not a pass, however it ended.
+        var check = Verify(Scaled11 + stoppedLine + "\r\nexit t=95000\r\n");
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("the interface scaling of 1.1.0-rc.1 was on in that session", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("panel", check.Detail, StringComparison.Ordinal);
+        Assert.Equal(ScaledSessionAdvice, check.Advice);
+        Assert.DoesNotContain("--ui-scale", check.Detail + check.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void After_the_install_it_advises_a_session_of_loader_11_with_its_scaler_is_no_longer_held_against_the_folder()
+    {
+        // Safety review M11: a session that ended with "exit" leaves the guard alone, so install keeps that log; the
+        // advice must not send the user to an install that then has nothing to do.
+        var game = Rc1();
+        game.Played(Scaled11 + "\r\nexit t=95000\r\n");
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Install().Outcome);
+        var state = game.Rig().Inspector.Inspect(null);
+        Assert.Equal(Loader11, state.Relight.LastRun.Version);
+        Assert.True(game.Rig().Planner.Plan(state, new InstallOptions(), "t").NothingToDo);
+
+        var check = LastRun.Check(state);
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("the interface scaling of 1.1.0-rc.1 was on in that session, before this version was installed: the loader in place has none and relight\\relight.cfg no settings for it", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("relight install", check.Detail, StringComparison.Ordinal);
+
+        // Either one left behind is enough for the warning: the settings put back by hand.
+        game.Add("relight/relight.cfg", Cfg(game) + "ui=2\r\nuifonts=1\r\nuirows=1\r\n");
+        Assert.Equal(CheckStatus.Warn, LastRun.Check(game.Rig().Inspector.Inspect(null)).Status);
+    }
+
+    [Fact]
+    public void A_folder_whose_files_were_not_all_read_is_not_said_to_be_free_of_the_scaler()
+    {
+        // Safety review M11: an install over rc.1 cut off half way (the loader swap comes last) is Interrupted, and the
+        // reader stops before it looks at the loader and relight.cfg: unknown counts as still left.
+        var count = 0;
+        var probe = Rc1();
+        probe.Played(Scaled11 + "\r\nexit t=95000\r\n");
+        var probeRig = probe.Rig();
+        probeRig.Engine.Checkpoint = _ => count++;
+        Assert.Equal(ChangeOutcome.Done, probeRig.Install().Outcome);
+
+        var interrupted = 0;
+        for (var crashAt = 0; crashAt < count; crashAt++)
+        {
+            var game = Rc1();
+            game.Played(Scaled11 + "\r\nexit t=95000\r\n");
+            var rig = game.Rig();
+            var seen = 0;
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
+            Assert.Throws<SimulatedCrash>(() => rig.Install());
+
+            var state = game.Rig().Inspector.Inspect(null);
+            if (state.Relight.Status != RelightStatus.Installed)
+            {
+                interrupted++;
+                Assert.Equal(CheckStatus.Warn, LastRun.Check(state).Status);
+            }
+        }
+
+        Assert.True(interrupted > 0);
+    }
+
+    [Fact]
+    public void A_session_of_loader_11_still_running_is_advised_to_close_the_game_first()
+    {
+        var game = Rc1();
+        game.Played(Scaled11);
+        game.Processes.Running.Add("swkotor");
+
+        var check = LastRun.Check(game.Rig().Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.StartsWith("Close the game, then: interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight", check.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_stopped_line_marks_loader_11_even_when_the_first_line_cannot_be_read()
+    {
+        // Only loader 11 wrote "ui stopped:"; "ui applied s=" alone, with no version, may be a loader 7 log.
+        var check = Verify("relight-loader x strikes=0 ui=on" + Scaled11[Scaled11.IndexOf("\r\n", StringComparison.Ordinal)..] + "ui stopped: the game is not at the configured size (panel tooltip6x4 0,0,400,300 controls=3); fonts set back: 1\r\n\r\nexit t=95000\r\n");
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Equal(ScaledSessionAdvice, check.Advice);
+    }
+
+    [Fact]
+    public void A_session_of_loader_11_with_only_its_stopped_line_is_a_warning_too()
+    {
+        var check = Verify(Start11 + "hud hooks in\r\napplying ui\r\nhud applied\r\nui stopped: the game is not at the configured size (panel tooltip6x4 0,0,400,300 controls=3); fonts set back: 1\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n");
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Equal(ScaledSessionAdvice, check.Advice);
+    }
+
+    [Fact]
+    public void A_session_of_loader_11_that_only_observed_is_said_as_an_earlier_versions()
+    {
+        // Observing changed nothing in the game: a note, no warning.
+        var check = Verify(Start11 + "applying ui\r\nui observing\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n");
 
         Assert.Equal(CheckStatus.Pass, check.Status);
         Assert.Contains("the interface scaling or observing of an earlier version was on (this version of Relight has none; 'relight install' takes its settings out of relight\\relight.cfg)", check.Detail, StringComparison.Ordinal);
-        Assert.DoesNotContain("panel", check.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

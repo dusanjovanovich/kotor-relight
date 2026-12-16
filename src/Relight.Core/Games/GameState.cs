@@ -432,6 +432,14 @@ public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnly
 
     /// <summary>Things worth knowing that are not problems, such as settings changed by hand.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>
+    /// True while an earlier version's interface scaling is still in the folder: its settings (ui, uifonts, uirows) in
+    /// relight.cfg, or a loader of Relight's in place that is not this version's. Told by the files, not by the log,
+    /// whose first line may be older than the loader installed since (safety review M11). True unless both were read:
+    /// a folder the reader stops at before it looks at them (interrupted, a record it cannot read) counts as still left.
+    /// </summary>
+    public bool EarlierInterfaceLeft { get; init; } = true;
 }
 
 /// <summary>The main screen, as far as it can be read.</summary>

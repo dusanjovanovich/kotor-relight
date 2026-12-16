@@ -349,6 +349,12 @@ public static partial class LastRun
     /// </summary>
     private static string ScalerRemoved => "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg, puts in this version's loader and pins the HUD again.";
 
+    /// <summary>
+    /// After a session of loader 11 with its scaler in that the guard did not judge: what puts the folder right. Nothing
+    /// brings the scaler back, and the HUD pinning was not taken out.
+    /// </summary>
+    private static string ScaledSession => "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg and puts in this version's loader.";
+
     /// <summary>One check result for the last start of the game.</summary>
     public static CheckResult Check(GameState state)
     {
@@ -500,7 +506,29 @@ public static partial class LastRun
             }
         }
 
-        if (run.Lines.Any(l => l.StartsWith("ui applied s=", StringComparison.Ordinal)) || run.Lines.Contains("ui observing"))
+        // Loader 11's scaler changed numbers in the game's code that it could not put back while the game ran (clicks
+        // beside the buttons on the real PC, 2026-12-16): a session it was in is a worry, however it ended, while its
+        // loader or settings are still in the folder. Once install took them out, that log stays until the next start
+        // (a session that ended with "exit" leaves the guard alone): said, not held against the folder (safety review
+        // M11). Only loader 11 wrote "ui stopped:", so it marks loader 11 even when the first line cannot be read.
+        // Observing changed nothing, and the scaler of loaders 7 and older is said as before.
+        string? advice = null;
+        var scalerStopped = run.Lines.Any(l => l.StartsWith("ui stopped:", StringComparison.Ordinal));
+        if ((run.Version == 11 || (run.Version == 0 && scalerStopped)) && (scalerStopped || run.Lines.Any(l => l.StartsWith("ui applied s=", StringComparison.Ordinal))))
+        {
+            var said = "the interface scaling of 1.1.0-rc.1 was on in that session" + (scalerStopped ? ", and stopped itself" : string.Empty);
+            if (state.Relight.EarlierInterfaceLeft)
+            {
+                worries.Add(said + ": on the one real PC it was tried on, clicks then landed beside the buttons");
+                var scaled = ScaledSession + " See relight\\relight.log and logs\\K1DriverCompat.log in the game folder.";
+                advice = state.GameRunning ? "Close the game, then: " + char.ToLowerInvariant(scaled[0]) + scaled[1..] : scaled;
+            }
+            else
+            {
+                parts.Add(said + ", before this version was installed: the loader in place has none and relight\\relight.cfg no settings for it (the next start's log replaces that one)");
+            }
+        }
+        else if (run.Lines.Any(l => l.StartsWith("ui applied s=", StringComparison.Ordinal)) || run.Lines.Contains("ui observing"))
         {
             parts.Add("the interface scaling or observing of an earlier version was on (this version of Relight has none; 'relight install' takes its settings out of relight\\relight.cfg)");
         }
@@ -582,7 +610,7 @@ public static partial class LastRun
 
         return worries.Count == 0
             ? new CheckResult(id, title, CheckStatus.Pass, Sentence(parts))
-            : new CheckResult(id, title, CheckStatus.Warn, Sentence([.. parts, .. worries]), "See relight\\relight.log and logs\\K1DriverCompat.log in the game folder.");
+            : new CheckResult(id, title, CheckStatus.Warn, Sentence([.. parts, .. worries]), advice ?? "See relight\\relight.log and logs\\K1DriverCompat.log in the game folder.");
     }
 
     /// <summary>

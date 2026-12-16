@@ -230,10 +230,13 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         // by the file itself, not by the log, whose first line may be older than the loader installed since (design
         // review M11, finding 6; safety review M11). Without the payload to compare with, or with no loader of Relight's in
         // place (Steam put the game's own back), it is not said.
-        if (config is not null && LoaderConfig.LegacyKeys.Where(config.Present.Contains).ToList() is { Count: > 0 } stale)
+        var ours = payload is { Complete: true } ? payload.Items.FirstOrDefault(i => i.Id == "loader")?.Sha256 : null;
+        // Without the payload to compare with (a build without it), a loader of Relight's in place may be an earlier one.
+        var earlierLoader = bink.Kind == BinkKind.RelightProxy && (ours is null || !string.Equals(bink.Sha256, ours, StringComparison.OrdinalIgnoreCase));
+        var legacy = config is null ? [] : LoaderConfig.LegacyKeys.Where(config.Present.Contains).ToList();
+        if (legacy is { Count: > 0 } stale)
         {
             var keys = string.Join(", ", stale);
-            var ours = payload is { Complete: true } ? payload.Items.FirstOrDefault(i => i.Id == "loader")?.Sha256 : null;
             notes.Add(bink.Kind != BinkKind.RelightProxy || ours is null
                 ? $"{GameFiles.Config.Replace('/', '\\')} has interface settings of an earlier version ({keys}); 'relight install' removes them."
                 : string.Equals(bink.Sha256, ours, StringComparison.OrdinalIgnoreCase)
@@ -254,7 +257,7 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         return (problems.Count > 0 ? new RelightInfo(RelightStatus.Damaged, "Installed, but some files are not as Relight left them.", problems, run, folder, size)
             : reverted ? new RelightInfo(RelightStatus.RevertedBySteam, "Installed, but the game's own video library is back (Steam's file check does this), so Relight does not load.", [], run, folder, size)
             : new RelightInfo(RelightStatus.Installed, "Installed.", [], run, folder, size)) with
-        { Notes = notes, SaveFix = config?.SaveFix ?? 0, GraphicsFix = config?.GraphicsFix ?? false, Hud = config?.Hud ?? false };
+        { Notes = notes, SaveFix = config?.SaveFix ?? 0, GraphicsFix = config?.GraphicsFix ?? false, Hud = config?.Hud ?? false, EarlierInterfaceLeft = legacy.Count > 0 || earlierLoader };
     }
 
     /// <summary>The loader's settings file in the game folder as the loader will read it, or null if there is none.</summary>

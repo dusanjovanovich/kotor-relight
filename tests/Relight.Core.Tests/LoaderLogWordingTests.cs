@@ -36,11 +36,11 @@ public partial class LoaderLogWordingTests
     /// <summary>
     /// Words only older loaders wrote, still read from an old log and no longer in the source: the interface scaler's
     /// lines of loader 11 and of loaders 7 and older (gone with loader 12). "applying ui" is the crash guard's (guard.c
-    /// still reads it); the rest say that the scaler did not go in, or that it was on.
+    /// still reads it); the rest say that the scaler did not go in, that it was on, or that it stopped itself.
     /// </summary>
     private static readonly string[] OlderLoadersOnly =
     [
-        "ui skipped", "applying ui", "ui not applied", "ui applied s=", "ui observing",
+        "ui skipped", "applying ui", "ui not applied", "ui applied s=", "ui observing", "ui stopped:",
     ];
 
     [Fact]

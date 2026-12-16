@@ -507,9 +507,18 @@ terminated" (N from `terminated=`), or names the reason it is not in; a `decline
 is a worry of its own, "N lookup(s) declined", and keeps doctor's graphics-card row from calling the workaround seen at work. With a log of version 8 or later and
 widescreen, it says "HUD pinned to WxH (N element(s) moved)" from the `hud pinned` line, or gives the reason
 from `hud not pinned:`. `status --json` and `verify --json` carry the same as `relight.lastRun.hud`, and the
-setting as `relight.hud` ([json.md](json.md)). For a log of version 11 whose session had the old scaler or observe
-in, `verify` says so without counts ("the interface scaling or observing of an earlier version was on"), and its
-advice after that version's guard took the interface out is `relight install`, never `--ui-scale`; the words of
+setting as `relight.hud` ([json.md](json.md)). For a log of version 11 whose session had the old scaler in (a `ui applied s=` or
+`ui stopped:` line; `ui stopped:` alone also marks a log whose first line cannot be read, as only loader 11 wrote it),
+the last-run row is a warning however the session ended, because the scaler changed the game's code in ways it could
+not put back while the game ran; its advice is `relight install` (it takes the settings out and puts in this version's
+loader; "close the game, then" while it runs). That holds while the folder still has an earlier version's interface
+scaling, told by the files and not by the log (`RelightInfo.EarlierInterfaceLeft`: `ui`, `uifonts` or `uirows` in
+`relight.cfg`, or a loader of Relight's that is not this version's or cannot be compared with it; a folder whose
+files the reader did not get to, such as an interrupted install, counts as still having it). After the install has taken them out, a session
+that ended with `exit` leaves the guard alone, so its log stays until the next start: it is then said as a session
+from before this version was installed, without a warning and without advising an install that has nothing to do. A session that only observed is said without counts ("the interface scaling or
+observing of an earlier version was on"). The advice after that version's guard took the interface out is `relight
+install` too; no advice names `--ui-scale`; the words of
 loaders 1 to 7 ("ui not applied", "ui skipped") are shown only for their logs. An install of 1.0.0-rc.8 or
 1.1.0-rc.1 may have left `ui`, `uifonts` or `uirows` lines: `status` notes them, worded by the loader in the game
 folder (this version's: "the loader does not take"; an earlier one of Relight's: "may act on them; 'relight
