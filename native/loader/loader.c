@@ -322,6 +322,14 @@ static DWORD WINAPI loader_thread(void *unused)
         log_text("applying t=");
         log_number(GetTickCount() - loaded_at);
         log_text("\r\n");
+        if (log_broken()) {
+            /* A line has not reached the file since the first one was checked (a full disk, a
+             * handle gone bad): the next start's crash guard could not see this one. Asked again
+             * here, before the graphics fix is loaded or anything is patched: nothing is done,
+             * and no "healthy" follows (CR-LOW 2, M11). */
+            release_gate();
+            return 0;
+        }
         applied = 1;
         if (config.k1dc) {
             load_graphics_fix();
