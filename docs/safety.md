@@ -5,7 +5,7 @@ wrong, what the design does about it, and what enforces each rule. Every rule on
 built. One thing no rule can replace is seeing it work. As of version 1.0.0 the tool and the part
 that runs inside the game have run on one real PC (a laptop with Intel Arc graphics, Windows 11), and nowhere
 else. With 1.1.0-rc.1 (2026-12-16) the save fix ran there too (observe, then on), and the interface scaler ran
-once and failed (below, 8a). What was seen there, and what is
+once and failed; loader 12 (1.1.0) removes it (8a). Loader 12 has not yet run on a real PC. What was seen there, and what is
 still open, is in [testing.md](testing.md) and in
 [the known limits](known-issues.md#known-limits-of-100). What the design itself does not do is listed as
 [design limits](known-issues.md#design-limits).
@@ -24,7 +24,7 @@ of 1.0.0. What no test has run yet is listed under [Not yet verified](testing.md
 | The tool *is* a supply-chain risk | A dependency or bundled binary is swapped | Locked dependencies, pinned fingerprints, builds from tagged source in public |
 | Saves are lost | A crash loop after a bad patch corrupts a save | Saves are backed up before the first install; crash-loop guard |
 | Saves are damaged by a fix | The experimental save fix frees memory the game still uses, while a save is written | Off by default; observe before on; `on` refused on a first install; a fresh copy of the saves first; the warning shown in the plan (rule 8b) |
-| The interface is broken by a fix | The experimental interface scaling (1.1.0) enlarges text in a box that kept its size (blank labels), or crashes when a panel loads | Off by default; only the game's own panels from a census; an unknown panel stops it and the text goes back to its size; `on` refused on a first install and over a mod's layouts; the crash guard takes it out after a session that did not end normally (not a crash the C runtime turns into an orderly close; rule 9) |
+| The interface is broken by a fix | The HUD pinning moves a control the game does not expect to move, or crashes when the HUD loads | Only a HUD panel at the size Relight set up, checked whole first and moved whole or put back (rule 8a); `--hud original` removes it; the crash guard takes it out after a start that died with it, or that ended within five seconds of the HUD's first change (rule 9). Interface scaling, which failed on the real PC, is removed ([ADR 0020](adr/0020-interface-scaling-removed.md)) |
 | The user is left stuck | A state where every command points at another one, or the game cannot start | A way out of every state (rule 4a); `binkw32.dll` is never left missing or without its original |
 
 ## The rules
@@ -362,24 +362,20 @@ each);
 `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes`; scenarios in
 `eng/loader-run.ps1`.
 
-### 8a. Code of ours that the game calls (the HUD pinning; the interface scaler and observe, experimental)
+### 8a. Code of ours that the game calls (the HUD pinning)
 
 With widescreen and the HUD pinning on (since 1.0.0-rc.9), the game calls two functions of Relight's from
-inside its own: when a panel starts loading (its layout's name) and when a panel has finished loading. Up to
-1.0.0-rc.8 the interface scaler used the same two and a third, when a font's settings were read; it was
-retired for 1.0 ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). Loader 11 (1.1.0, not
-released) applies the scaler again (`ui=2` or `3`) and an observe mode (`ui=1`), with the same two hooks and
-the font hook for the scaler ([ADR 0019](adr/0019-interface-scaling-from-a-census.md)). Interface scaling ran
-in the real game once, with 1.1.0-rc.1 (2026-12-16), and **failed**; see the end of this section. The rules for
-these hooks, each enforced by a unit test against made-up memory:
+inside its own: when a panel starts loading (its layout's name) and when a panel has finished loading. An interface scaler used the
+same two hooks and a font hook up to 1.0.0-rc.8, was retired for 1.0
+([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)), came back as an experiment in 1.1.0-rc.1
+(loader 11, [ADR 0019](adr/0019-interface-scaling-from-a-census.md)), failed in its first run in the real game
+(2026-12-16), and is removed in loader 12 ([ADR 0020](adr/0020-interface-scaling-removed.md); the end of this
+section). The rules for these hooks, each enforced by a unit test against made-up memory:
 
 - look at everything first, change nothing unless all of it is as documented;
 - touch only what can be recognised: a HUD panel (its layout's name starts with `mipc`) at the size
-  Relight set up (for the scaler: a panel whose layout name and rectangle are the ones in the census of the
-  game's own panels, `native/loader/ui_census.h`, and a font whose name is a font's), a control whose function
-  table lies in the game and that belongs to this panel. A panel the census does not list, at another
-  rectangle, or loaded where the hooks cannot see it (another thread, or inside a hook) stops the scaler for
-  that game start, and every font goes back to its own size, so no text is larger than its box;
+  Relight set up, a control whose function table lies in the game and that belongs to this panel. Any other
+  panel is left as the game made it;
 - a panel is moved whole or not at all (from 1.1, M10; [ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md),
   amendment for 1.1): each control must still be as it was first seen (owner, function, rectangle) when its
   turn comes. When one is not, or the game's function misbehaves, or the panel can no longer be written, the
@@ -390,7 +386,7 @@ these hooks, each enforced by a unit test against made-up memory:
   for that game start, the function that misbehaved is never called again, and after a misbehaving call while
   putting back no further call is made at all. The control the function misbehaved on is as that function
   left it (1.0 the same);
-- never the same panel or font twice; never from inside another call of ours; never on a second thread;
+- never the same panel twice; never from inside another call of ours; never on a second thread;
 - no files, no memory allocation, no waiting, no floating point: notes go to a ring that the
   loader's thread writes to the log;
 - the wrapper restores every register and the flags before the game's own instructions run.
@@ -402,45 +398,32 @@ and makes the few that reach across the layout wider or taller; it changes nothi
 1.0.0-rc.9, with that version's rule): the offsets held, 67 controls were moved, and the game ran through
 combat, dialogue, saving and loading.
 
-For the scaler: the enlarged text goes in last, and only when the row heights (`uirows`) and the guard
-against the game's line-breaker looping for ever (group `uiwrap`, one site at `0x0045A5E0`) went in first, all
-or none, because enlarged text in a label or row that kept its size is what triggers that loop and the rc.8
-blank labels. If either could not go in, the enlarged text stays out
-([ADR 0016](adr/0016-fixes-from-kmrp-research.md)). An enlarged HUD that would not fit the screen stops the
-scaler, and the HUD is pinned at its own size.
+**The interface scaler, removed.** Its first run in the real game (1.1.0-rc.1, 2026-12-16, seen on the real
+PC) showed why a stop of it was not a way back to the original game. Besides the hooks, it changed numbers in
+the game's code once, at start, before the game runs (the centring of the 640x480 frame, the mouse's mapping
+into it, the row heights), and code is never written while the game's threads run
+([ADR 0013](adr/0013-start-gate.md)), so a stop could not put them back. It stopped at the first panel, every
+panel stayed at its own size, and clicks landed beside the buttons; nothing on disk and no save was harmed.
+Loader 12 has none of it: no scaler, no observe of the interface, no font, row or line-breaker group. What an
+earlier version left behind is read safely ([ADR 0020](adr/0020-interface-scaling-removed.md)): the `ui` line
+of a `relight.cfg` of 1.0.0-rc.8, and the `ui`, `uifonts` and `uirows` lines of 1.1.0-rc.1, are ignored by loader
+12, but a loader of 1.1.0-rc.1 (11), or of 1.0.0-rc.8 and older (7 and older), still in place may act on them;
+`status` words its note by the loader in place and says so then, and `relight install` takes them out and puts
+in loader 12 (they are never "unknown" and never damage);
+`--ui-scale` is an unknown option (exit 2) and changes nothing; an older loader's `applying ui` still counts for
+the crash guard (rule 9).
 
-The tool switches the scaler on only under these conditions (`InstallPlanner`, `InterfaceTests`): it is off
-by default; `--ui-scale on` is refused without widescreen, at a size with no whole-number factor (x2 at
-2560x1440 and 2560x1600, x3 at 3840x2160), without `--hud pinned`, on a first install, and while the game's
-`Override` folder holds `.gui` files or cannot be listed; the plan shows the warning that it does not work yet (seen in its first real run, 2026-12-16).
-A plain `relight install` keeps it only from a settings file Relight wrote (not from a hand edit), while the same
-factor still fits and no mod layout has appeared, and never after the crash guard took it out; `--ui-scale off` removes it. Observe (`--ui-scale observe`) enlarges
-nothing; it puts in the same two hooks, which only write down each panel, and is allowed on a first install.
-
-What the scaler cannot guarantee: that the census and the offsets are right for every panel of the game. Its
-failure is meant to look like a panel of the original size or a crash the crash guard catches, not damage to
-files, but a crash while a save is written can still harm that save. Its first real run showed a third kind,
-which the crash guard cannot see: the game runs, but clicks miss (below).
-
-**What its first run in the real game showed** (1.1.0-rc.1, 2026-12-16, seen on the real PC). The rule above
-that a stop "sets every font back, so no text is larger than its box" held, but a stop is not a way back to the
-original game. Besides the hooks, the scaler changes numbers in the game's code once, at start, before the game
-runs: the six by which the game centres a 640x480 block and maps the mouse into it (group `ui`) and 16 row
-heights and popup limits (group `uirows`). A stop does not put those back, because code is never written while
-the game's threads run ([ADR 0013](adr/0013-start-gate.md)). In that run the scaler stopped at the first panel
-(the game reported a screen of 0x0 for it), every panel stayed at its own size, and clicks landed beside the
-buttons. That the numbers left enlarged are the cause is likely, from the code, and not yet confirmed. Nothing on
-disk and no save was harmed; `--ui-scale off` put it right. Until the scaler keeps those numbers where a stop can
-set them back, `on` is not to be used. For 1.1.0 the owner decided (2026-12-16) not to refuse it in the tool but to say it:
-the plan, `--help` and `status` say that it does not work yet and that `--ui-scale off` puts it right; the fix is
-planned for a later version.
-
-*Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` and the HUD
-pinning's cases (fake HUD panels; a refused control leaves the panel untouched; a control that changes on the
-way, or a call that misbehaves, puts back what was moved; a panel that is not a HUD is left alone; two threads
-that call a hook in the same instant) in `native/tests/host_tests.c`; the fuzz target
+*Enforced by:* `test_call_sites`, `test_ring`, `test_layout_names`, `test_ui_two_threads`, `test_hud_shape`,
+`test_hud` and `test_hud_refusals` (fake HUD panels; every refusal leaves the panel untouched; a control that
+changes on the way, or a call that misbehaves, puts back what was moved; a panel that is not a HUD is left alone;
+two threads that call a hook in the same instant), `test_cfg_old_ui_keys` (old interface lines change nothing)
+and `test_fix_kinds` (the scaler's fix kind, and any kind the loader does not know, builds nothing) in `native/tests/host_tests.c`; the fuzz target
 `native/fuzz/fuzz_ui.c`; `eng/native.ps1` ("no floating-point or SSE instruction in the loader": the built DLL
-is disassembled and searched).
+is disassembled and searched). What an earlier version left behind: `OlderScalerTests` (the legacy keys with no
+effect, the note worded by the loader in place, a plain install taking the keys out, an older loader's guard and
+words still read, advice that never names `--ui-scale`), the contract cases with old interface lines in
+`tests/contract/cfg` (both readers), `BehaviourTests.Ui_scale_is_removed_and_is_an_unknown_option_now`, and
+`UpgradeTests.A_folder_left_by_rc1_with_the_scaler_on_is_in_order_and_a_plain_install_takes_the_scaler_out`.
 
 ### 8b. The save fix (experimental)
 
@@ -503,9 +486,11 @@ buffer handed out again or changed, and `on` gave 25 back over three sessions wi
 `enabled=0` in `relight\relight.cfg` turns the loader off without uninstalling; a missing or
 unreadable file means off. `k1dc=0`, `memfix=0` and `hud=0` switch off the graphics fix, the
 crash guards and the HUD pinning one by one. The file is meant to be edited: the tool reads
-it exactly as the loader does (the same 26 contract cases, and 10,000 generated files checked by one digest, are read by the tests of both), and a
+it exactly as the loader does (the same 40 contract cases, and 10,000 generated files checked by one digest, are read by the tests of both), and a
 hand edit the loader honours counts as installed, with a note. A line the loader would ignore,
-or does not know, is reported as damage, naming that line. Uninstall removes the file whatever
+or does not know, is reported as damage, naming that line. The exception is the interface lines of an earlier
+version (`ui`, `uifonts`, `uirows`; 8a): loader 12 takes nothing from them, so they are a note, not damage, and
+`relight install` takes them out. Uninstall removes the file whatever
 it holds. If the loader cannot create its log, it applies nothing on that start, so nothing is
 ever done that cannot be told afterwards.
 
@@ -533,7 +518,7 @@ so a crash in between was no strike; fixed in loader 5.) Then:
  two in a row          -> stays off until `relight install` is run (it removes the log)
 ```
 
-The HUD pinning is judged on its own, by two rules.
+The HUD pinning is judged on its own, by two rules; a third, from loader 11, is still read in its logs (below).
 
 The first (since 1.0.0-rc.9): a start that died before `healthy` with `applying hud` in its log switches only
 the HUD pinning off, at once, until `relight install`; the loader then writes `hud skipped: ...` and everything
@@ -554,14 +539,12 @@ Nothing else is switched off, and no strike is counted.
 Up to 1.0.0-rc.8 the first rule applied to the interface scaler (`applying ui`); an older log with
 `applying ui` is still read that way.
 
-The third is new in loader 11, for the scaler and observe: their code runs on every panel for the whole
-session, long after `healthy`. The loader writes `applying ui` before their hooks go in. A log with
-`applying ui` (and `applying t=`, loader 6 on) that has no `exit`: the session ended without the game closing
-normally, a crash at any time or the game ended from Task Manager. The next start leaves the interface step
-off (the scaler or observe, and with it the HUD pinning) until the user names it again
-(`relight install --ui-scale on` or `observe`); a plain `relight install` resets the guard and leaves
-the interface off. No strike is counted. A crash that the game's C runtime turns into an orderly close writes
-`exit` and is not caught by this rule.
+A third rule came with loader 11's scaler and observe, whose code ran on every panel for the whole session:
+a log with `applying ui` (and `applying t=`, loader 6 on) that has no `exit` (a crash at any time, or the game
+ended from Task Manager) keeps the interface step off. Loader 12 never writes `applying ui`, but still reads the
+rule in a log loader 11 left behind: the next start then leaves the HUD pinning off (`ui=off`, `hud skipped:
+...`), and a plain `relight install` resets the guard and puts it back. No strike is counted. A crash that the
+game's C runtime turns into an orderly close writes `exit` and is not caught by this rule.
 
 `relight status`, `doctor` and `verify` say which of these happened and what to do, at once: a
 start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds past
@@ -606,7 +589,11 @@ before the graphics fix is loaded" and "an exit three seconds after applying is 
 `A_windows_crash_record_during_the_last_start_makes_it_a_crash_though_the_log_ends_in_exit` and
 `A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was`;
 `BehaviourTests.Editing_the_settings_file_as_the_guide_says_is_not_damage_and_install_keeps_it`;
-`ContractTests` and `test_cfg_contract`.
+`ContractTests` and `test_cfg_contract`. A log loader 11 left behind:
+`OlderScalerTests.A_session_of_loader_11_with_the_scaler_that_ended_without_exit_keeps_it_off_and_verify_says_so`
+and `A_plain_install_after_loader_11s_guard_judged_the_interface_resets_the_guard_and_takes_the_keys_out`, and the
+guard cases of loader 11 logs in `tests/contract/guard`, and the scenario "a start of loader 11 that died with the
+scaler in" in `eng/loader-run.ps1` (Windows only; waits for January's CI).
 
 ### 9a. The screen is asked before the game's size is written
 
@@ -647,10 +634,9 @@ and `In_json_mode_an_error_is_an_object_too` (seen to fail with the handler remo
 ### 10. Nothing of the game in the repository
 
 No game files, no real game bytes, not even in tests. Fixtures are synthetic
-(`tests/Relight.TestKit/FakeExe.cs`; `eng/gui-census.py --self-test` builds its files in code). Names and
-numbers derived from the game's files are allowed, as facts about them: the profile's fingerprints and
-offsets, and the interface census (`native/loader/ui_census.h`: layout names, kinds, rectangles and control
-counts). The reference copy of KMRP is a local read-only copy
+(`tests/Relight.TestKit/FakeExe.cs`). Names and numbers derived from the game's files are allowed, as facts
+about them: the profile's fingerprints and offsets. (1.1.0-rc.1 also carried a census of the game's interface
+panels, names and rectangles only; it went with loader 12.) The reference copy of KMRP is a local read-only copy
 outside the repository. It is untrusted input: it is read, never built or run.
 
 ### 11. What is left behind, and what leaves the PC
