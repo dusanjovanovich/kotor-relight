@@ -303,7 +303,7 @@ The gate is built, its parts are unit-tested on the build machine, and a stand-i
 Steam's does (an entry point in `.bind`, then the "game's" first call) is built to exercise it; since
 1.0.0-rc.7 it can also keep the patched pages writable and not executable while a last pass rewrites them, as
 Steam's wrapper does. That stand-in ran on the real PC in the self-test kit (five PASS with 1.0.0-rc.9); the
-larger suite of scenarios around it, `eng/loader-run.ps1`, has not run yet (it needs Windows). In the second PC
+larger suite of scenarios around it, `eng/loader-run.ps1`, passed in CI on GitHub's Windows machine on 2026-12-15. In the second PC
 test the gate was reached on the real game in the widescreen starts, which then crashed in Intel's graphics
 driver (chapter 6); the starts without widescreen had no gate and crashed as described above. In the third
 test (1.0.0-rc.8) the gate was reached on every start, with widescreen and without, and no start crashed (seen

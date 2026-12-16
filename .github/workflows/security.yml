@@ -1,5 +1,5 @@
 # Code scanning (CodeQL), dependency review on pull requests, and the OpenSSF Scorecard.
-# This workflow has never run. It was written before the repository was on GitHub.
+# Its jobs have never run: the repository has been private since it went on GitHub (see below).
 #
 # Rules the Scorecard job must keep, or its results are refused when published
 # (https://github.com/ossf/scorecard-action#workflow-restrictions): no "env" or "defaults" at

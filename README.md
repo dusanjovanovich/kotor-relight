@@ -64,7 +64,7 @@ driver 32.0.101.8991), Windows 11, the Steam game.
 | The HUD pinned | Yes, at 1920x1080, 1920x1200 and 2560x1440 with 1.0.0-rc.9, whose rule left the combat queue's icon alone at the right edge. The three-column rule of 1.0.0 was seen at 2560x1440 and 1920x1200 (1.0.0-rc.10, 1.0.0-rc.11): the combat queue whole, in the middle, the target arrows at the screen's edges | A HUD from a mod's layout files |
 | Saving and loading, combat, dialogue | Yes, also an old save from Steam Cloud | The memory check of the test walk: no result on record |
 | The save fix | No | Never applied in the real game |
-| The self-test kit (a developer tool, not part of a release: a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9) | The larger stand-in suite of 41 scenarios has never run (it needs Windows) |
+| The self-test kit (a developer tool, not part of a release: a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9) | The larger stand-in suite of 41 scenarios passed in CI on GitHub's Windows machine on 2026-12-15; not run on a PC |
 
 Also checked without the PC, against the real game's code as that PC's crash dumps hold it: all 33 places
 Relight can patch hold exactly the bytes Relight expects, the functions of the start gate are found (the game

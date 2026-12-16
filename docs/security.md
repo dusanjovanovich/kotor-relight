@@ -439,10 +439,13 @@ Closed in the last round before 1.0.0, in the tool:
 
 ### What these reviews did not cover
 
-- Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) have never run
-  anywhere; the loader itself has run in the real game on one PC, up to version 10 ([testing](testing.md)).
-- The loader's refusal paths that play cannot trigger, some of them new in version 10: tested on the build
-  machine only ([not yet verified](testing.md#not-yet-verified)).
+- Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) ran in the stand-in
+  game in CI on GitHub's Windows machine (first on 2026-12-15, after these reviews); the loader itself has run in
+  the real game on one PC, up to version 10 ([testing](testing.md)).
+- The loader's refusal paths that play cannot trigger, some of them new in version 10: two (a log that cannot
+  be written, a missed start gate) are checked by those scenarios in the stand-in game; the rest (a previous log
+  that cannot be read, a graphics-fix file over 64 MiB, a protection that cannot be put back) on the build machine
+  only ([not yet verified](testing.md#not-yet-verified)). None in the real game.
 - Graphics drivers other than the one PC's, and the save fix in the real game.
 - The third-party graphics fix's own code: it is loaded by fingerprint, not reviewed
   ([out of scope](#out-of-scope)).
