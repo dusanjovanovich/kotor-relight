@@ -112,7 +112,7 @@ Relight does not enlarge them in 1.0.
 | 4K (3840x2160) | `3840x2160` | The sharpest picture. Menus, HUD and text are tiny. |
 | Any of the seven sizes | `native` | Takes the size the main screen runs at now. It is refused if that size is not one of the seven (2880x1800 on a laptop, for example); the refusal names the sizes your screen does offer. |
 
-The sizes 1600x900, 1680x1050 and 2560x1600 are accepted but have not been tried by the project. Change the
+All seven sizes were tried by the project on one Intel Arc PC, on a 16:10 and a 16:9 screen (2026-12-16). Change the
 size by running `install` again with another `--resolution`. While widescreen is on, do not change the size in
 the game's own options: its list does not show these sizes.
 

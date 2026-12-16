@@ -265,8 +265,9 @@ Use `relight install --resolution`.
 
 ### The interface scaling experiment (optional)
 
-New in 1.1.0 (not released), **experimental, and not yet run in the real game or on a real PC.** It is off
-unless you ask for it.
+New in 1.1.0 (not released), **experimental.** It is off unless you ask for it. **Its first run in the real game
+failed (1.1.0-rc.1, 2026-12-16): the menus kept their size and clicks landed beside the buttons. Do not use
+`on` with that candidate**; `observe` ran as described (seen on one PC, 2026-12-16). What happened: [known issues](known-issues.md#interface-scaling-is-experimental-110).
 
 | Command | What it does |
 |---|---|
@@ -319,7 +320,9 @@ The order is fixed on purpose:
 3. `.\relight verify`. The "Last game start" line says, for example, "save fix observing: 24 save
    buffer(s) looked at over 2 saves; no free was seen (none handed out again, none changed)".
    That is not proof: Windows may leave freed memory as it was and reuse it much later, so a
-   clean count is evidence for the developer to weigh, not a green light. Then
+   clean count is evidence for the developer to weigh, not a green light. (On the one PC it has
+   run on, 2026-12-16: 13 buffers over three saves, none handed out again or changed; `on` then
+   gave 25 back over three sessions with saving and loading as usual.) Then
    `.\relight report`, and send it. If verify says any were handed out again or changed, the
    game frees that memory itself: do **not** switch the fix on. If it says one save is not
    enough, or that nothing could be judged, do not switch it on either.
@@ -443,7 +446,7 @@ log's start and its `exit` (the loader writes the times since version 6), "Last 
 | `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, on every graphics card since 1.0.0-rc.9, Intel Arc included, with Relight's workaround for Intel's driver); not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
 | `--resolution`, `--hud pinned\|original`, `--save-fix` | install (`--resolution` also run) | See above |
-| `--ui-scale on\|observe\|off` | install | EXPERIMENTAL (1.1.0, not released; not yet run in the real game). See [the experiment](#the-interface-scaling-experiment-optional); not given = keep what is set up (off for a first install) |
+| `--ui-scale on\|observe\|off` | install | EXPERIMENTAL (1.1.0, not released; `on` failed in its first run in the real game; `observe` ran as described). See [the experiment](#the-interface-scaling-experiment-optional); not given = keep what is set up (off for a first install) |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
 | `--forget-record` | uninstall, restore | When Relight's record cannot be read; see troubleshooting |
 | `--no-wait` | run | Start the game and return at once |
@@ -580,12 +583,12 @@ guard saw the game end right after the HUD was first changed. `.\relight report`
 Expected: the game draws its interface at its original pixel sizes. Play at 1920x1080 instead
 (`.\relight install --resolution 1920x1080`); the screen enlarges it exactly twice. See
 [Widescreen](#widescreen-optional). From 1.1.0 there is also an experiment that enlarges it x3 at
-3840x2160, not yet run in the real game: [the interface scaling experiment](#the-interface-scaling-experiment-optional).
+3840x2160, not yet working in the real game: [the interface scaling experiment](#the-interface-scaling-experiment-optional).
 
-### A label is blank, or a menu is cut off, with interface scaling on
+### Clicks land beside the buttons, a label is blank, or a menu is cut off, with interface scaling on
 
-The experiment has not been run in the real game yet. Take a screenshot, run `.\relight report`, then
-`.\relight install --ui-scale off`. If `verify` says the crash guard switched the interface scaling and the HUD
+The experiment does not work yet in the real game (1.1.0-rc.1: clicks landed beside the buttons). Take a
+screenshot, run `.\relight report`, then `.\relight install --ui-scale off` and start the game again. If `verify` says the crash guard switched the interface scaling and the HUD
 pinning off: `.\relight report` first; `.\relight install` (or `--ui-scale off`) keeps the scaling off and
 pins the HUD again, and `.\relight install --ui-scale on` tries the scaling again.
 

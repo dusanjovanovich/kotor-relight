@@ -13,8 +13,9 @@ prevent it). With the graphics fix on, Intel's OpenGL driver crashed inside it (
 in 1.0.0-rc.7 and 1.0.0-rc.8. In the third test (version 1.0.0-rc.8, 2026-12-14) the crash guards went in on
 every start, widescreen worked at three sizes, and no start crashed (seen on the real PC, 2026-12-14;
 [known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). In the fourth test
-(version 1.0.0-rc.9) the HUD pinning's hooks went in and the HUD was pinned at three sizes. The save fix has
-**never been applied in the real game**; the line-breaker guard is dormant with the scaler. For 1.0.0 all 33
+(version 1.0.0-rc.9) the HUD pinning's hooks went in and the HUD was pinned at three sizes. The save fix was
+first applied in the real game with 1.1.0-rc.1 (2026-12-16, one PC: 25 buffers given back over three sessions);
+the line-breaker guard goes in only with the scaler. For 1.0.0 all 33
 patch sites were also compared with the real game's code as the crash dumps hold it: every one holds exactly the
 bytes Relight expects.
 
@@ -584,7 +585,7 @@ not been seen working.
 | The diagnostic build is separate and not in the shipped loader | `native/diag/README.md`; `eng/native.ps1` ("the shipped loader has no diagnostic code") | Built and inspected; never run. Not part of a release since 1.0.0 |
 | The line-breaker's endless loop, its cause and the place `0x0045A5E0` with 16 original bytes | KMRP: `tools/build_wrap_progress_fix.py`, read only, 2026-12-13; [ADR 0016](../adr/0016-fixes-from-kmrp-research.md) | Our stub bytes decoded by hand and fixed in `test_uiwrap`. The 16 original bytes: checked against the real game's code (the crash dumps) |
 | The save fix's site `0x005DDE32` (`8B 8B C0 00 00 00`), the buffer in `ESI`, `free` at `0x006FB7B2` | KPM `Patches/SaveGameMemoryLeak`; KMRP's hook table and audit | The six original bytes at the site: checked against the real game's code (the crash dumps). The rest: no - from upstream source and docs. Whether the game frees the buffer itself is open question 12 |
-| The save fix's two modes, its checks, the cdecl thunk and disarming | Our own source, `native/loader/savefix.c`, `save.c`, `patches.c`; `native/tests/host_tests.c` (`test_savefix`, `test_cdecl_thunk`) | Unit-tested against made-up memory; deliberate faults (no disarm, a wrong original byte, no stack check) seen to fail; passed in the self-test kit's stand-in game on the one PC tested; never applied in the real game |
+| The save fix's two modes, its checks, the cdecl thunk and disarming | Our own source, `native/loader/savefix.c`, `save.c`, `patches.c`; `native/tests/host_tests.c` (`test_savefix`, `test_cdecl_thunk`) | Unit-tested against made-up memory; deliberate faults (no disarm, a wrong original byte, no stack check) seen to fail; passed in the self-test kit's stand-in game on the one PC tested; observe and on in the real game on that PC with 1.1.0-rc.1 (2026-12-16) |
 | The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; in the second PC test it counted one crash and kept everything out of the next start, and missed crashes the game's runtime turned into a normal exit. The rule for a close within ten seconds past the gate (since 1.0.0-rc.7): unit-tested and shared contract cases (`tests/contract/guard`); no crash for it to count in the PC tests since |
 | `relight install` resets the guard; read-only commands do not | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
 | A page is patched only when executable; each page's own protection is put back (since 1.0.0-rc.7) | Our own source, `native/loader/apply.c` (`write_code`, `group_is_ready`), `patches.c` (`rl_code_settled`, `rl_protect_after`); `native/tests/host_tests.c` | Unit-tested (seen to fail with the old rule); built and inspected; seen on the real PC (2026-12-14, version 1.0.0-rc.8): no crash at start |

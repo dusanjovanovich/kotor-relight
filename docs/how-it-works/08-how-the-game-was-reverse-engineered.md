@@ -164,8 +164,8 @@ it expects them.
 At level 3, seen working on named hardware (one laptop with Intel Arc graphics, Intel driver 32.0.101.8991,
 2026-12-14): the widescreen site at four sizes, the HUD pinning's two hooks (version 1.0.0-rc.9), and the
 graphics fix with its lighting. The crash guards went in on every start there without harm; the crashes they
-guard against are rare, and nobody has seen one prevented. Not at level 3: the save fix's site, which has
-never been applied in the real game, and everything on any other hardware.
+guard against are rare, and nobody has seen one prevented. Not at level 3: everything on any other
+hardware. (The save fix's site reached it with 1.1.0-rc.1, 2026-12-16: observe and on, on the same PC.)
 
 The second test itself reached no level 3: every start with Relight's changes applied crashed. The crash dumps
 showed why: the crash guards were written while Steam was still unpacking the code (a timing bug in Relight's

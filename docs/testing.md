@@ -14,7 +14,7 @@
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, its three-column rule against sixteen controls of the game's own 1600x1200 layout, the scaler of loader 11 against the census list, its stops and the fonts set back, and observe) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does, and, since loader 10, the three handlers the game's thread calls: the HUD hooks over pretend memory with an unreadable window that moves, one wrapped call of the workaround for Intel's driver (the byte after the text is never read), and the save fix's handler over a pretend heap. Seven targets (`cfg`, `ini`, `imports`, `guard`, `ui`, `glwrap`, `savefix`). Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin and its version information (the number is the loader's version, 10), has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 50 scenarios. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15 and all 47 of that time on 2026-12-16, with loader 10, the stand-in game only; the three interface scenarios of loader 11 and one rewritten for it, added on 2026-12-16, have not run yet); on the development Mac it prints `skip` in the gate output | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 50 scenarios. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15; all 50, with loader 11, on 2026-12-16; the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -154,8 +154,7 @@ pinning (with a control in the middle and one that reaches across), the line-bre
 resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
 `eng/loader-run.ps1` runs on Windows only: in CI on GitHub's Windows machine (first on 2026-12-15, 41 of 41
-passing; all 47 of that time on 2026-12-16, run 49799360848), never on the development Mac. The four
-interface scenarios of loader 11 have not run yet.
+passing; all 50, with loader 11, on 2026-12-16, runs 49845606506 and 49852551613), never on the development Mac.
 
 **The self-test kit (a developer tool).** The same folder can be packed as a kit and run on a Windows PC
 without the game. It is not part of a release since 1.0.0: antivirus scanners flag its stand-in game more than
@@ -169,7 +168,7 @@ gates still build and check it on every run.
   `run-all.cmd`. Six tests, one PASS or FAIL line each: test 3, `run-selftest-hud.cmd`, is the HUD pinning
   (since 1.0.0-rc.9, in place of the interface scaler); test 5, `run-selftest-gl.cmd`, is the workaround for
   Intel's driver (new in 1.0.0-rc.8); test 6, `run-selftest-ui.cmd`, is the interface scaler at x2 at
-  2560x1440 (new for 1.1.0, writes `result-6-ui.txt`; not yet run). It touches nothing outside its own folder. An antivirus program on that
+  2560x1440 (new for 1.1.0, writes `result-6-ui.txt`; passed on the real PC, 2026-12-16). It touches nothing outside its own folder. An antivirus program on that
   PC may flag the stand-in files.
 - What it has shown: on the one real PC, last with 1.0.0-rc.9, five PASS (the kit had five tests then). The six
   tests are a small part of what the 50 scenarios cover.
@@ -249,14 +248,12 @@ library's, which has none, refused as it should be).
 | What | Why not yet | How it will be verified |
 |---|---|---|
 | The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a log that is created but cannot be written; a protection that cannot be put back; the three "not the Steam game" reasons | They need a fault that a normal game start does not have, and `eng/loader-run.ps1` has no scenario for them | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` |
-| Four stand-in scenarios for loader 11, added on 2026-12-16: the scaler at x2 at 2560x1440, observe, a start that died with the scaler in, and `ui=2` at 1920x1200 (rewritten: not that size's factor). The six other scenarios added that day ran in CI on 2026-12-16 (run 49799360848), with loader 10 | Written, not yet run: `eng/loader-run.ps1` runs on Windows only | The next CI run |
-| The self-test kit's sixth test, `run-selftest-ui.cmd` | New for 1.1.0, not yet run | The next run of the kit on a Windows PC |
-| The interface scaler and observe of loader 11 in the real game | Built and checked by unit tests on made-up memory; not yet run on a real PC | The owner's PC walk of the 1.1.0 candidate, [stage D](#stage-d-110-interface-scaling-experimental) |
-| Whether the game calls the panel-loaded function again for a panel built more than 16 panels earlier | The scaler remembers the last 16 panels it looked at; such a repeat call would be taken for a panel it never saw and would stop the scaler for the session (the safe direction: the fonts go back, the log says why). A larger list would let a new panel at a reused address through. Found by code review, 2026-12-16 | Observe on a real PC: a `ui seen ? 0x...` line whose address an earlier named panel had |
+| The interface scaler of loader 11 in the real game | Run once (1.1.0-rc.1, 2026-12-16): it stopped at the first panel, and clicks then landed beside the buttons. Not usable as built | A scaler whose stop puts every changed number back, and a new PC walk |
+| Whether the game calls the panel-loaded function again for a panel built more than 16 panels earlier | The scaler remembers the last 16 panels it looked at; such a repeat call would be taken for a panel it never saw and would stop the scaler for the session. Found by code review, 2026-12-16. Two observe sessions on the real PC (2026-12-16, about 38 panels each) had no panel without a name | Longer sessions with observe |
 | The jobs of `security.yml` (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they are skipped while the repository is private | Their first run after it is public |
 | In `first-test.ps1`: a Steam folder reached through a junction (a folder given by an 8.3 short name such as `C:\PROGRA~2` is refused since 2026-12-16, checked by unit tests) | Nobody has set a PC up for it | A Windows machine set up for it |
 | The crash-dump steps of the guides | Nobody has walked them | One try on Windows |
-| AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the sizes 1600x900, 1680x1050 and 2560x1600; a start of the game without Steam; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)) |
+| AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; a start of the game without Steam; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)) |
 | The save fix in the real game | It can damage saves if it is wrong for this game, so it is not switched on untested | It stays experimental until an observe session and a test with copies of saves ([below](#the-save-fix-observe-first)) |
 
 ## First run on a real PC
@@ -273,36 +270,39 @@ name. It is one list; do it in order. Each stage adds one layer, so the first li
 missing from a log names the layer that failed. Expect surprises, and treat every one as a
 finding.
 
-**Where the walk stands for 1.0.0.** It has been walked on one PC only: a laptop with Intel Arc graphics
-(Intel driver 32.0.101.8991), Windows 11, with a 1920x1200 panel and a 4K monitor. "Done" names the candidate a
-step was seen with. "Open" means nobody has done it, or no result is on record.
+**Where the walk stands for 1.1.0-rc.1.** It has been walked on one PC only: a laptop with Intel Arc graphics
+(Intel driver 32.0.101.8991), Windows 11, with a 1920x1200 panel, a 4K monitor and a 16:9 monitor. On 2026-12-16
+the owner walked the 1.1.0 candidate through every feature and every size and reports all of it fine, except
+`--ui-scale on` (below). "Done" names the candidate a step was seen with. "Open" means nobody has done it, or no
+result is on record.
 
 | Part of the walk | State | With |
 |---|---|---|
-| Stage 0, the self-test (steps 5 and 6; optional, for developers) | Done: five PASS | 1.0.0-rc.9 (2026-12-14) |
-| Stage 1, install and restore on a copy (steps 7 to 10) | Done: install, verify and a byte-exact restore on the copy | 1.0.0-rc.5 (2026-12-13) |
+| Stage 0, the self-test (steps 5 and 6; optional, for developers) | Done: five PASS; then all six of 1.1.0, 282 checks, none failed | 1.0.0-rc.9 (2026-12-14); 1.1.0-rc.1 (2026-12-16) |
+| Stage 1, install and restore on a copy (steps 7 to 10) | Done: install, verify and a byte-exact restore on the copy; `first-test.ps1` Prepare, Check and Finish all ok | 1.0.0-rc.5 (2026-12-13); 1.1.0-rc.1 (2026-12-16) |
 | Stage A, steps 11 to 18: install, the first start, the graphics fix, the crash guards, the workaround for Intel's driver | Done: no crash, the fix's lighting, 67 programs for each drawing context handed over terminated; `verify` and `doctor` fully green | 1.0.0-rc.8 and rc.9 (2026-12-14) |
-| Stage A, step 12a (the refusal of an elevated run), steps 20 and 21 (`enabled=0`; Steam's file check) | Open: no result on record | |
+| Stage A, step 12a (the refusal of an elevated run), steps 20 and 21 (`enabled=0`; Steam's file check) | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips | 1.1.0-rc.1 |
 | Stage B, steps 22 to 25 at 1920x1080, 1920x1200 and 3840x2160 | Done: the start gate reached, widescreen in place | 1.0.0-rc.8 |
 | Stage B at 2560x1440 | Done | 1.0.0-rc.9 |
-| Stage B at 1600x900, 1680x1050 and 2560x1600 | Open: not tried | |
+| Stage B at 1600x900, 1680x1050 and 2560x1600 (and again at the other four) | Done: all seven sizes offered and fine on the laptop's 16:10 screen and on a 16:9 monitor (the owner's report) | 1.1.0-rc.1 (2026-12-16) |
 | The saving routine, points 1 to 9 | Done: saving and loading worked, also with an old save from Steam Cloud | 1.0.0-rc.8 and rc.9 |
-| The saving routine's memory check (point 10); steps 27, 29 and 30 (Alt-Tab, two screens, movies) | Open: no result on record. High graphics settings (8x anti-aliasing among them) worked with 1.0.0-rc.8 | |
-| Steps 31 to 34, the crash guard by hand | Open in this form. In the test of 1.0.0-rc.5 the guard counted a real crash and kept everything out of the next start | |
+| The saving routine's memory check (point 10); steps 27, 29 and 30 (Alt-Tab, two screens, movies) | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips. High graphics settings (8x anti-aliasing among them) worked with 1.0.0-rc.8 | 1.1.0-rc.1 |
+| Steps 31 to 34, the crash guard by hand | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips. In the test of 1.0.0-rc.5 the guard counted a real crash and kept everything out of the next start | 1.1.0-rc.1 |
 | Step 35, a direct start of `swkotor.exe` without Steam | Open: not tried | |
-| The save fix, steps 37 to 41 (observe) | Open: the save fix has never been applied in the real game | |
+| The save fix, steps 37 to 41 (observe) | Done on one PC: observe over three saves, no buffer handed out again or changed; then on, three sessions, 25 buffers freed in all, none refused | 1.1.0-rc.1 (2026-12-16) |
 | Stage C, the HUD, steps 42 and 43 | Done with the first rule (two halves): pinned at 1920x1080, 1920x1200 and 2560x1440, combat and dialogue fine, one flaw (the combat queue's icon alone at the right edge). The three-column rule of 1.0.0: seen on the same PC at 2560x1440 and 1920x1200, the combat queue whole in the middle | 1.0.0-rc.9; 1.0.0-rc.10 |
-| Stage C, steps 44 and 45 (`--hud original`; 1920x1080 on a 4K screen) | Open: no result on record | |
-| Stage D, steps D1 to D9 (interface scaling, 1.1.0) | Open: the scaler and observe of loader 11 have not run in the real game | |
+| Stage C, steps 44 and 45 (`--hud original`; 1920x1080 on a 4K screen) | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips (the transcript shows the `--hud original` refusal with `--ui-scale on`) | 1.1.0-rc.1 |
+| Stage D, steps D1 to D9 (interface scaling, 1.1.0) | Observe done at 2560x1440 and 1920x1200 (the census held, but for `computercamera`). The scaler failed: it stopped at the first panel, and clicks then landed beside the buttons ([above](#questions-only-this-test-can-answer)) | 1.1.0-rc.1 (2026-12-16) |
 | Sending the results (steps 46 to 48) | Done: the report zips and notes of the tests are what these docs cite | 1.0.0-rc.8, rc.9 |
-| Taking it out again (steps 49 to 52) on the Steam install | Open as a whole: no result on record for steps 49, 51 and 52 (the restore of stage 1 was on a copy). `relight uninstall` ran on the Steam install with 1.0.0-rc.11 (next row) | |
+| Taking it out again (steps 49 to 52) on the Steam install | Done: `relight uninstall` on the Steam install put the game's own `binkw32.dll` back, removed every file and setting it had added and the logs the game wrote, and kept the seven saves copies. Also with 1.0.0-rc.11 (next row) | 1.1.0-rc.1 (2026-12-16) |
 | A short check of the code of 1.0.0 (loader version 10), not the whole walk: `relight uninstall` and `relight status` on the Steam install, then install and play at 2560x1440 and 1920x1200 | Done: after uninstall, `status` named the video library as the game's own (the recognition by export table, names and ordinals: the first time on a real PC); a fight with the combat queue whole in the middle and the target arrows at the screen's edges; saving and loading; `verify` and `doctor` green; `report` made | 1.0.0-rc.11 (2026-12-15) |
 
 Not walked at all: any PC with AMD or NVIDIA graphics, and Windows 10.
 
-The newest candidate on the PC is 1.0.0-rc.11 (2026-12-15), which is the code of 1.0.0 (loader version 10). Its
-check was the short one in the last row. The steps marked "Done" with an earlier candidate were not repeated
-with it.
+The newest candidate on the PC is 1.1.0-rc.1 (2026-12-16, loader version 11), walked in full by the owner; the
+report zips and the PowerShell transcript of that day are the record, and the owner's word for the steps they do
+not show. Before it, 1.0.0-rc.11 (2026-12-15), the code of 1.0.0 (loader version 10), had the short check in the
+last row.
 
 **The rule for the whole walk:** when a step does not show what the table says, stop. Run
 `.\relight report`, take a screenshot, and go to [Backing out completely](#backing-out-completely).
@@ -603,7 +603,37 @@ Answered by the PC tests (seen on the real PC, 2026-12-14):
   right edge; the three-column rule answers that (seen with 1.0.0-rc.10 at 2560x1440 and 1920x1200: the combat
   queue whole, in the middle).
 
-Still open: both save-fix questions. The save fix has never been applied in the real game.
+Answered by the walk of 1.1.0-rc.1 (seen on the same Intel Arc laptop, 2026-12-16; the report zips of that day):
+
+- **The save fix, observe:** `savefix observed saves=3 hits=13 distinct=13 repeats=0 changed=0 refused=0`. The game
+  handed none of the 13 save buffers out again and changed none, over three saves: no sign that it frees the
+  buffer itself, on this PC and this game build. Not proof (Windows may leave freed memory as it was).
+- **The save fix, on:** three sessions, each with `savefix freed=N saves=M hits=N refused=0 disarmed=0` (13 freed
+  over three saves, 8 over two, 4 over one), saving and loading as usual, every session ending with `exit`. It
+  stays experimental and off by default: one PC, one game build, a few saves.
+- **Observe of the interface:** 38 panels written down at 2560x1440 and 37 at 1920x1200, over the main menu,
+  options, load and save, a dialogue, a store, the computer, the menus in play and a fight. The census knew every
+  panel and its rectangle, with two exceptions: `computercamera`, which the game sizes to the screen when it
+  builds it (0,0,2560,1440; 0,0,1920,1200), and `fade` (1600x1200, left alone on purpose). No panel without a
+  name, so no repeat call for an old panel; no note lost. The first panel the game builds, `tooltip6x4`, comes
+  before the interface manager knows the screen: it reports `screen=0x0`; every later one reports the size.
+- **Interface scaling, on: not usable in 1.1.0-rc.1.** At 2560x1440 the scaler stopped at the first panel: "the
+  game is not at the configured size (panel tooltip6x4 ...)", the `screen=0x0` above. Stopping put the fonts back,
+  so every panel looked as without scaling, but clicks landed beside the buttons: the owner could not click
+  through the menu to load a game. `--ui-scale off` put it right. Likely cause, from the code and not yet
+  confirmed: the numbers the loader changed in the game's code at start stay changed after a stop, the six by
+  which the game centres a 640x480 block and maps the mouse into it (group `ui`) and the 16 row heights (group
+  `uirows`). So a stop of the scaler is not a way back to the original as ADR 0019 said; see
+  [known issues](known-issues.md#interface-scaling-is-experimental-110).
+- **The self-test kit, all six tests** (`run-all.cmd`), the sixth (`run-selftest-ui.cmd`) for the first time:
+  282 checks, none failed.
+- **The rest of the walk:** the first test on a copy, `doctor`, install at 2560x1440 and 1920x1200, `run`,
+  `verify`, `report`, the HUD pinned (67 elements moved, 3 stretched), the refusals of `--ui-scale on` (1920x1200,
+  1920x1080, `--hud original`), and `uninstall` (the game as it was) behaved as written. The owner also tried
+  every size on the laptop's 16:10 screen and on a 16:9 monitor: all offered, all fine.
+
+Still open: whether the save fix is safe on other PCs and game builds (the observe question there), and interface
+scaling (above).
 
 Checked without the PC, on the development machine, against the real game's code as the PC's crash dumps hold
 it (unpacked; the dumps stay outside this repository):

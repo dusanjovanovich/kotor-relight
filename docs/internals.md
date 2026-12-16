@@ -15,11 +15,12 @@ the three-column HUD rule was seen there (2026-12-15).
 With 1.0.0-rc.11, the code of 1.0.0 (log version 10), a fight, saving and loading were seen there at 2560x1440
 and 1920x1200, and `verify` and `doctor` were green (2026-12-15).
 So the Windows adapters behind
-the checks of `verify` and `doctor` have run on that one PC; nothing more is claimed for them. What has not run
-in the real game: the save fix, and the interface scaler and observe mode of loader 11. The stand-in suite
-`eng/loader-run.ps1` (46 of its 50 scenarios, with loader 10; the four interface scenarios of loader 11 have not
-run yet) and the GitHub workflows have run in CI on GitHub's machines since 2026-12-15 (the stand-in game, not the
-real one).
+the checks of `verify` and `doctor` have run on that one PC; nothing more is claimed for them. With 1.1.0-rc.1
+(log version 11) the save fix (observe, then on), observe of the interface and the self-test kit's six tests were
+seen there; the interface scaler ran and failed: it stopped at the first panel and left the mouse mapped for
+enlarged panels (2026-12-16; [testing](testing.md#questions-only-this-test-can-answer)). The stand-in suite
+`eng/loader-run.ps1` (all 50 scenarios, with loader 11, on 2026-12-16) and the GitHub workflows have run in CI on
+GitHub's machines since 2026-12-15 (the stand-in game, not the real one).
 
 ## Solution layout
 
@@ -557,10 +558,9 @@ version is not expected: such a build is reported as a developer build, and fail
 `pwsh eng/native.ps1 -UpdateLock` records it on purpose. `eng/loader-run.ps1` runs the loader in the stand-in
 game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
 opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
-`native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game (up to version 10) and
-in the self-test kit's stand-in game (up to version 8, with 1.0.0-rc.9) on one PC. In CI on GitHub's Windows machine (since 2026-12-15) the Microsoft build compiles every target and
-`eng/loader-run.ps1` runs the loader in the stand-in game (46 of its 50 scenarios have run, with loader 10; the
-three new interface scenarios of loader 11 and the rewritten one, `ui=2` at 1920x1200, have not).
+`native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game (up to version 11) and
+in the self-test kit's stand-in game (up to version 11, with 1.1.0-rc.1) on one PC. In CI on GitHub's Windows machine (since 2026-12-15) the Microsoft build compiles every target and
+`eng/loader-run.ps1` runs the loader in the stand-in game (all 50 scenarios, with loader 11, on 2026-12-16).
 
 **The interface census.** `native/loader/ui_census.h` lists the game's interface panels, one row each: the
 layout's name, its kind and its rectangle, with the control count in a comment. The interface scaler of

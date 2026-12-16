@@ -38,9 +38,10 @@ further down only say more about the same points.
   Relight's other parts do not depend on the graphics card, but nobody has seen it run there. Start with
   `.\relight doctor`, and after the first start run `.\relight verify`. If something is wrong:
   `.\relight report`, then `.\relight install --graphics-fix off` or `.\relight uninstall`.
-- **Three of the seven widescreen sizes have not been tried:** 1600x900, 1680x1050 and 2560x1600. Seen in the
-  game: 1920x1080, 1920x1200, 2560x1440 and 3840x2160. At 1600x900 the game loads its 1600x1200 HUD layout,
-  which is taller than the screen; Relight moves its lower controls up, and nobody has looked at the result.
+- **All seven widescreen sizes have been tried on one PC only:** 1920x1080, 1920x1200, 2560x1440 and 3840x2160
+  since 1.0.0-rc.8; all seven, 1600x900, 1680x1050 and 2560x1600 among them, tried by the owner on 2026-12-16 (1.1.0-rc.1), on the laptop's 16:10 screen and on a 16:9 monitor: each offered and fine (the owner's report). At
+  1600x900 the game loads its 1600x1200 HUD layout, which is taller than the screen; Relight moves its lower
+  controls up.
 - **Starting `swkotor.exe` directly, without Steam running, has not been tried.** Steam's wrapper then starts
   Steam and Steam starts the game again; Relight is built for that (the first, short process is not counted as
   a crash), but it was not seen on the PC. Start the game from Steam or with `.\relight run`.
@@ -63,8 +64,9 @@ further down only say more about the same points.
 - **Menus and text stay small at high resolutions.** The game draws its interface at its original pixel size,
   and Relight 1.0.0 does not enlarge it: interface scaling (`--ui-scale`) was retired for 1.0. On a 4K screen,
   play at 1920x1080: the screen shows it at exactly twice the size. 2560x1440 is a middle way
-  ([below](#the-interface-is-small-at-3840x2160)). 1.1.0 (not released) brings scaling back as an experiment,
-  not yet run in the real game ([below](#interface-scaling-is-experimental-110)).
+  ([below](#the-interface-is-small-at-3840x2160)). 1.1.0 (not released) brings scaling back as an experiment.
+  Its first run in the real game failed (1.1.0-rc.1, 2026-12-16): do not use `--ui-scale on` with that candidate
+  ([below](#interface-scaling-is-experimental-110)).
 - **The HUD pinning knows the game's own HUD layouts only.** It moves the controls of a layout whose name
   starts with `mipc`, by a rule made for the game's own layout files. A mod that replaces those files (`.gui`
   files in `Override`) has not been tried and may end up placed wrongly; `.\relight doctor` names such files
@@ -73,9 +75,10 @@ further down only say more about the same points.
 - **No full-size movies, no sharp or larger fonts**, and only the seven sizes. While widescreen is on, change
   the size with `.\relight install --resolution`, not in the game's own options
   ([below](#changing-the-screen-size-in-the-games-options)).
-- **The save fix is experimental and has never been applied in the real game.** `--save-fix observe` and
-  `--save-fix on` are built, and tested against made-up memory and in the self-test kit's stand-in game only.
-  `on` can damage saves if it is wrong for this game. It is off unless you ask for it ([saving](#saving)).
+- **The save fix is experimental.** It has run on one real PC only (1.1.0-rc.1, 2026-12-16): observe over three
+  saves saw no save buffer handed out again or changed; `on` then gave 25 buffers back over three sessions, with
+  saving and loading as usual. One PC and one game build are not proof for every PC. `on` can damage saves if it
+  is wrong for a game build. It is off unless you ask for it ([saving](#saving)).
 - **The crash guard sees early deaths only.** It counts a start that dies in its first half minute with
   Relight's changes in. A crash after the first half minute is not counted. Neither is a crash that the game's
   own C runtime turns into an orderly close after the first ten seconds.
@@ -94,7 +97,8 @@ further down only say more about the same points.
   game, and Relight offers no way around it ([below](#windows-may-refuse-the-unsigned-loader)).
 - **An antivirus program may flag the loader.** On VirusTotal (2026-12-15) no engine flagged the files of the last
   candidate, 1.0.0-rc.11 (the code of 1.0.0; the same loader): `relight.exe` 0 of 67, the loader 0 of 69. Three engines
-  flagged the loader of an earlier candidate, and a verdict can change. If an antivirus program removes `binkw32.dll`,
+  flagged the loader of an earlier candidate, and a verdict can change: the loader of the 1.1.0 candidate
+  (2026-12-16) was flagged by 1 of 69 (Cynet, without a family name). If an antivirus program removes `binkw32.dll`,
   the game does not start until the file is back ([below](#antivirus-programs-and-smart-app-control)).
 - **Eight limits of the design itself**, decided and left as they are for 1.0: [Design limits](#design-limits).
 - **The graphics fix is a third party's work.** It is Synchro's K1 Modern Driver Compatibility 2.0.1, shipped
@@ -217,8 +221,8 @@ can crash in the middle of writing it. A report from 2018 describes exactly that
 - **What helps without anything new:** quit and restart the game now and then in long sessions.
   Each start begins with the memory empty.
 - **What Relight offers:** the save fix (`relight install --save-fix observe`, later `on`). It is
-  experimental, has never been applied in the real game, and **can damage saves if it is wrong for this
-  game**: read
+  experimental, has run on one PC only (the 1.1.0 candidate, 2026-12-16: observe showed no buffer handed out again or changed), and **can damage saves if it
+  is wrong for a game build**: read
   [ADR 0016](adr/0016-fixes-from-kmrp-research.md) before switching it on. Observe it first; it
   changes nothing.
 - **If saving crashed:** `relight verify` says what Windows recorded about the crash. Load the
@@ -568,11 +572,19 @@ that game session and sets the text back to its own size, so text is never large
 the panel. `on` is refused on a first install, without the HUD pinned, at other sizes, and with `.gui` files in
 the game's `Override` folder.
 
-**What is not yet known.** None of it has run in the real game or on a real PC; it is built and checked by unit
-tests on made-up memory. Only the game can show whether the popups and the main menu land where the rules
-expect; whether every panel that shows text is on the list (text set while the game runs, dialogue,
-mini-games); whether clicks land on the enlarged buttons; whether lists keep their rows. 1920x1200 has no factor
-yet: the main menu enlarged x2 might be cut at the bottom.
+**The first run in the real game failed (1.1.0-rc.1, 2026-12-16; seen on the real PC).** At 2560x1440 the
+scaler stopped at the very first panel the game builds, a tooltip, because the game had not yet told its
+interface the screen size (it reports 0x0 for that one panel). Stopping set the text back, so everything looked
+as without scaling, but clicks landed beside the buttons: the owner could not click through the menu to load a
+game. Likely cause, from the code and not yet confirmed: the numbers by which the game centres its menus and maps
+the mouse into them, and the heights of list rows, are changed in the game's code at start, and a stop does not
+put them back. **Do not use `--ui-scale on` with 1.1.0-rc.1.** If you did: `.\relight install --ui-scale off`,
+then start the game again. The failure changes nothing on disk and touches no save.
+
+**What observe showed** (same PC, 2560x1440 and 1920x1200). Relight's list knew every panel the game built in a
+short session (main menu, options, load and save, dialogue, store, computer, the menus in play, a fight) and its
+place, except `computercamera`, which the game sizes to the screen when it builds it. Not yet seen: mini-games,
+long play. 1920x1200 still has no factor.
 
 **Observe first.** `.\relight install --ui-scale observe` changes nothing you can see: the loader writes down each
 panel the game builds and what the list says of it. Play a little, quit, run `.\relight report` and send it.

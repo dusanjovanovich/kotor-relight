@@ -151,7 +151,7 @@ widescreen's 1, the 10 of the HUD pinning and the dormant scaler's hooks and num
 rows, the line-breaker guard's 1, the save fix's 1); Relight's import reader finds the start gate's functions
 in the real game image and the graphics fix's `GetProcAddress` slot; and the video library's 85 exports match
 the contract file. That says the documented addresses are right for this game. It does not say what the code
-does when it runs: the save fix has still never run in the real game.
+does when it runs: the save fix ran in the real game first with 1.1.0-rc.1 (2026-12-16, one PC).
 
 ### How much weight to give upstream
 

@@ -7,8 +7,9 @@ doubled text emptied the buttons of the screens it did not enlarge (seen on the 
 **retired for 1.0** (refused from 1.0.0-rc.9 to 1.0.0; [ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md)).
 For 1.1.0 it comes back as an **experiment**, off by default, built on a census of every panel in the game's
 own interface files ([ADR 0019](../adr/0019-interface-scaling-from-a-census.md)). That scaler is built and
-checked by unit tests on made-up memory and in a stand-in game; it has not yet run in the real game or on a
-real PC. The **HUD pinning** (1.0.0-rc.9, `--hud`)
+checked by unit tests on made-up memory and in a stand-in game. Its first run in the real game (1.1.0-rc.1,
+2026-12-16) failed: it stopped at the first panel, and clicks then landed beside the buttons (the end of
+this chapter). The **HUD pinning** (1.0.0-rc.9, `--hud`)
 moves the in-game display to the screen's edges at its original size. It was seen on the real PC with
 1.0.0-rc.9 (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440, under that version's rule, which left one flaw
 (an empty circle in the combat queue). The rule 1.0.0 ships has three columns and is described below; it was
@@ -226,13 +227,23 @@ seconds of the HUD's first change. A plain `relight install` resets the guard bu
 A few more stops, each with its `ui stopped:` reason: a panel loaded on another thread or inside one of our
 calls ("a panel loaded where the scaler could not see it"), and an enlarged HUD that would not fit the screen
 (the HUD is then pinned at its own size). After a stop, the numbers the scaler changed as its group went in
-(the 640x480 frame's centring, the row and popup limits) stay enlarged for the rest of the session: panels
-loaded later are not centred the same way. That looks wrong but is not unsafe.
+stay enlarged for the rest of the session: they are written into the game's code once, before the game runs,
+and code is not written again while it runs.
 
-What only the real game can show: whether popups and the main menu are placed as the rules assume; whether every
-panel that shows text is on the list (text set at run time, dialogue, mini-games); whether clicks land on the
-enlarged controls; whether list rows follow their template. The owner's PC walk of the 1.1.0 candidate checks
-these, `observe` first ([testing](../testing.md#first-run-on-a-real-pc)).
+**What the real game showed** (1.1.0-rc.1, 2026-12-16, the owner's PC). Observe at 2560x1440 and 1920x1200 saw
+38 and 37 panels; the census knew every one but `computercamera`, which the game sizes to the screen. With `on`
+the scaler stopped at the very first panel, `tooltip6x4`: the game builds it before its interface manager knows
+the screen, and the first control reports `screen=0x0`, which the scaler read as "not at the configured size".
+The fonts went back and every panel kept its own size, but clicks landed beside the buttons. How, is not yet settled: by our reading of the code, the six numbers of `ui` (four of them map the mouse into
+a panel) and the 16 of `uirows` stayed enlarged after the stop, because a stop sets the fonts back and nothing
+else, and code is not written again while the game runs. That the panels did not look off-centre, although two
+of the six place them, is not explained yet.
+
+The stop was safe for files and saves, but it left the game unusable until `--ui-scale off`. A next scaler has to keep those numbers where a
+stop can set them back ([ADR 0019](../adr/0019-interface-scaling-from-a-census.md), "Seen on the real PC").
+
+Still only the real game can show: whether popups and the main menu are placed as the rules assume, whether
+clicks land on the enlarged controls, whether list rows follow their template, mini-games and long play.
 
 ## Pinning the HUD
 
@@ -254,7 +265,7 @@ the scaler's two hooks:
 ```
 
 From 1.1 (M10) steps 5 and 6 are meant to be all or nothing (built and checked by unit tests on made-up
-memory; not yet run on a real PC). Each control is looked at again just before it is moved, because the game's
+memory; not yet seen on a real PC). Each control is looked at again just before it is moved, because the game's
 own code ran for the controls before it. If one has changed, or the game's function does not behave as
 documented, or the panel can no longer be written, the controls already moved are put back where they were,
 and the log says why and at which control it stopped (for example `hud not pinned: a control changed while
@@ -319,7 +330,7 @@ own layouts for 1024x768, 1280x960 and 1600x1200 have them. That was checked aga
 development machine. Everything else the game draws is left as it is: the menus stay centred and at their
 original size.
 
-With the scaler of 1.1.0 on (experimental, not yet run on a real PC), the HUD is first enlarged by the factor
+With the scaler of 1.1.0 on (experimental; it did not get this far in its first real run), the HUD is first enlarged by the factor
 (an 800x600 layout becomes 1600x1200 at x2) and then pinned by this rule; the scaler needs the pinning.
 
 It is on whenever widescreen is (`hud=1` in `relight\relight.cfg`); `relight install --hud original` switches
@@ -366,7 +377,7 @@ files has not been tried.
 | The wrapper restores everything before the game's instructions run | Our unit tests check the generated bytes one by one | Yes, as bytes. Not yet as a running program |
 | The function refuses anything unexpected and never acts twice | Our unit tests, against made-up memory laid out as the notes describe | Yes, against made-up memory only |
 | With `--ui-scale auto` the text was enlarged everywhere and only the 640x480 menus with it; the 800x600 main menu and small popups (the load game's Yes/No question) lost their button labels; text that no longer fits is not drawn | The owner's report zips and notes of the third PC test (version 1.0.0-rc.8), kept outside this repository | Seen on the real PC (2026-12-14) |
-| The scaler of 1.1.0: every listed panel x factor, all or none; a panel not on the list stops it and sets the fonts back; observe changes nothing | Relight source: `native/loader/ui.c` (`scale_panel`, `stop_scaling`, `observe_panel`), `native/loader/interface.c`; host tests in `native/tests/host_tests.c`; three stand-in scenarios in `eng/loader-run.ps1` and the self-test kit's sixth test | Checked by unit tests on made-up memory. The stand-in scenarios have not run yet (Windows only). Not yet run in the real game or on a real PC |
+| The scaler of 1.1.0: every listed panel x factor, all or none; a panel not on the list stops it and sets the fonts back; observe changes nothing | Relight source: `native/loader/ui.c` (`scale_panel`, `stop_scaling`, `observe_panel`), `native/loader/interface.c`; host tests in `native/tests/host_tests.c`; three stand-in scenarios in `eng/loader-run.ps1` and the self-test kit's sixth test | Checked by unit tests on made-up memory and in the stand-in game (CI, 2026-12-16). Observe seen on the real PC (2026-12-16); the scaler failed there (below) |
 | KMRP tried the same global font doubling and abandoned it | KMRP's notes and history | No - from upstream docs |
 | The HUD layout is picked by width; any width but 1024, 1280 and 1600 gets `mipc28x6` (800x600) | KMRP's notes on `CSWGuiMainInterface` (`0x0068C100`) | Seen on the real PC (2026-12-14): the HUD in the top-left corner at 1920x1080 and 3840x2160 |
 | The first pinning rule (1.0.0-rc.9): left/top of the centre stays, right/bottom moves by the difference, sizes unchanged | reone's `PositionRelativeToCenter`; the owner's report zips and photos of the PC test of 1.0.0-rc.9, kept outside this repository | Seen on the real PC (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440: 67 controls moved; the combat queue's icon alone at the right edge |

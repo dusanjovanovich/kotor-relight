@@ -4,7 +4,8 @@ Relight changes how another program runs on someone's daily PC. This page says w
 wrong, what the design does about it, and what enforces each rule. Every rule on this page is
 built. One thing no rule can replace is seeing it work. As of version 1.0.0 the tool and the part
 that runs inside the game have run on one real PC (a laptop with Intel Arc graphics, Windows 11), and nowhere
-else; the save fix has never been applied in the real game. What was seen there, and what is
+else. With 1.1.0-rc.1 (2026-12-16) the save fix ran there too (observe, then on), and the interface scaler ran
+once and failed (below, 8a). What was seen there, and what is
 still open, is in [testing.md](testing.md) and in
 [the known limits](known-issues.md#known-limits-of-100). What the design itself does not do is listed as
 [design limits](known-issues.md#design-limits).
@@ -347,8 +348,9 @@ inside its own: when a panel starts loading (its layout's name) and when a panel
 1.0.0-rc.8 the interface scaler used the same two and a third, when a font's settings were read; it was
 retired for 1.0 ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). Loader 11 (1.1.0, not
 released) applies the scaler again (`ui=2` or `3`) and an observe mode (`ui=1`), with the same two hooks and
-the font hook for the scaler ([ADR 0019](adr/0019-interface-scaling-from-a-census.md)). Interface scaling has
-**not been run in the real game**. The rules for these hooks, each enforced by a unit test against made-up memory:
+the font hook for the scaler ([ADR 0019](adr/0019-interface-scaling-from-a-census.md)). Interface scaling ran
+in the real game once, with 1.1.0-rc.1 (2026-12-16), and **failed**; see the end of this section. The rules for
+these hooks, each enforced by a unit test against made-up memory:
 
 - look at everything first, change nothing unless all of it is as documented;
 - touch only what can be recognised: a HUD panel (its layout's name starts with `mipc`) at the size
@@ -394,9 +396,21 @@ A plain `relight install` keeps it only from a settings file Relight wrote (not 
 factor still fits and no mod layout has appeared, and never after the crash guard took it out; `--ui-scale off` removes it. Observe (`--ui-scale observe`) enlarges
 nothing; it puts in the same two hooks, which only write down each panel, and is allowed on a first install.
 
-What the scaler cannot guarantee: that the census and the offsets are right for every panel of the game. It
-has not run in the real game; its failure is meant to look like a panel of the original size or a crash the
-crash guard catches, not damage to files, but a crash while a save is written can still harm that save.
+What the scaler cannot guarantee: that the census and the offsets are right for every panel of the game. Its
+failure is meant to look like a panel of the original size or a crash the crash guard catches, not damage to
+files, but a crash while a save is written can still harm that save. Its first real run showed a third kind,
+which the crash guard cannot see: the game runs, but clicks miss (below).
+
+**What its first run in the real game showed** (1.1.0-rc.1, 2026-12-16, seen on the real PC). The rule above
+that a stop "sets every font back, so no text is larger than its box" held, but a stop is not a way back to the
+original game. Besides the hooks, the scaler changes numbers in the game's code once, at start, before the game
+runs: the six by which the game centres a 640x480 block and maps the mouse into it (group `ui`) and 16 row
+heights and popup limits (group `uirows`). A stop does not put those back, because code is never written while
+the game's threads run ([ADR 0013](adr/0013-start-gate.md)). In that run the scaler stopped at the first panel
+(the game reported a screen of 0x0 for it), every panel stayed at its own size, and clicks landed beside the
+buttons. That the numbers left enlarged are the cause is likely, from the code, and not yet confirmed. Nothing on
+disk and no save was harmed; `--ui-scale off` put it right. Until the scaler keeps those numbers where a stop can
+set them back, `on` is not to be used; nothing in the tool enforces that yet (the owner decides before 1.1.0).
 
 *Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` and the HUD
 pinning's cases (fake HUD panels; a refused control leaves the panel untouched; a control that changes on the
@@ -458,7 +472,8 @@ one wrong original byte at the site, and with the stack check dropped);
 `native/fuzz/fuzz_savefix.c`; the self-test kit's test 4 (a developer tool with a stand-in game; it passed on
 the one PC tested, with 1.0.0-rc.9) and scenarios in `eng/loader-run.ps1` (in the stand-in game on GitHub's Windows machine, passed in CI on
 2026-12-15). The save
-fix has never been applied in the real game.
+fix was first applied in the real game with 1.1.0-rc.1, on one PC (2026-12-16): observe over three saves saw no
+buffer handed out again or changed, and `on` gave 25 back over three sessions with saving and loading as usual.
 
 ### 9. Kill switch and crash guard
 

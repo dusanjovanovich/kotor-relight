@@ -113,7 +113,7 @@ In M10 the owner copied the game's interface files to the development Mac to be 
 
 ## Amendment, 2026-12-16: as built in loader 11
 
-Built and checked by host tests, fuzzing and unit tests on a simulated PC; not yet run in the real game. Where
+Built and checked by host tests, fuzzing and unit tests on a simulated PC (its first real run is the next section). Where
 the build differs from the decision above, the build is what holds:
 
 | Decision above | As built | Why |
@@ -126,8 +126,29 @@ the build differs from the decision above, the build is what holds:
 | The crash guard's one interface step: a death after `applying ui` | That, and a session with `applying ui` that ends without `exit` at any time, even after `healthy`; observe writes `applying ui` too. A plain `install` then leaves the interface off; only `--ui-scale on` or `observe` puts it back | The scaler's code runs on every panel for the whole session; most panels load long after the first half minute (safety review, 2026-12-16) |
 | A plain `install` keeps what is set up | Only the same factor at the same kind of size, with the HUD pinned, no `.gui` in Override (and Override listable), and only from the settings file as Relight wrote it (its fingerprint in the record; any hand edit takes the scaling out); anything else is taken out with a note | An experiment is never widened or carried over a mod without being named (safety review) |
 | Fonts after rows and `uiwrap` | The same, and fonts also stay out when `uirows=0`; a panel loaded where the hooks cannot see it, or an enlarged HUD larger than the screen, stops the scaler like an unlisted panel | Enlarged text in rows of their own height is the rc.8 failure (native review, 2026-12-16) |
-| (Not said: what happens to the group's numbers on a stop) | They stay: the frame's centring and the row and popup limits keep the factor for the rest of the session | They are code bytes written once at start-up; panels loaded after a stop look off-centre, which is not unsafe |
+| (Not said: what happens to the group's numbers on a stop) | They stay: the frame's centring and the row and popup limits keep the factor for the rest of the session | They are code bytes written once at start-up; panels loaded after a stop look off-centre, which is not unsafe (wrong: see "Seen on the real PC") |
 
 `observe` writes `ui seen <name> 0x<panel> <rect> controls=<n> flags=0x<hh> census=<kind>` once or twice per layout
 name, and `ui seen control 0x<control> <rect> screen=<w>x<h>` for its first control; the owner's PC walk reads
 those lines first. The loader version is 11; its lock and antivirus scan come with the 1.1.0 candidate.
+
+## Seen on the real PC, 2026-12-16 (1.1.0-rc.1)
+
+The owner's walk of the candidate on the Intel Arc laptop (report zips of that day; [testing](../testing.md#questions-only-this-test-can-answer)):
+
+| What | Seen | What it means for this decision |
+|---|---|---|
+| Observe at 2560x1440 and 1920x1200 | 38 and 37 panels; the census knew every name and rectangle except `computercamera` (0,0,2560,1440 and 0,0,1920,1200: the game sizes it to the screen) and `fade` (left alone on purpose). No panel without a name; no note lost | The census from the files holds for what a short session shows. `computercamera` needs a rule of its own (sized to the screen, so not enlarged), or the scaler stops on it |
+| The first panel, `tooltip6x4` | Built before the interface manager knows the screen: `screen=0x0`; every later panel reports the size | "Not at the configured size" must not be judged from a manager that has no size yet |
+| `--ui-scale on` at 2560x1440 | `ui applied s=2`, `uirows applied 16/16`, `uiwrap applied`, `uifonts applied`; then `ui stopped: the game is not at the configured size (panel tooltip6x4 ...); fonts set back: 1` | The scaler never enlarged a panel |
+| After that stop | Every panel at its own size, but clicks beside the buttons; the owner could not reach a saved game. `--ui-scale off` put it right | **The last row of the amendment above was wrong.** Likely, from the code and not yet confirmed: the numbers that stay after a stop are not only the frame's centring but the mouse's mapping into it (`ui`, the four sites "which control the mouse is over" and "mouse position inside a panel") and the row heights. Why the panels did not look off-centre is not explained yet. A stop has to put the game back as a whole, or there must be no stop |
+
+So `--ui-scale on` is not usable as built in loader 11. What a next attempt needs, before another PC walk:
+
+- every number the scaler changes in the game's code (the six of `ui`, the 16 of `uirows`) read from one place in
+  Relight's data that a stop sets back to the original, instead of written into the code at start: code is
+  never written while the game's threads run ([ADR 0013](0013-start-gate.md)), data can be;
+- a panel built while the manager reports no size (0x0) judged by the configured size, or not judged;
+- a rule for `computercamera`;
+- a test in the stand-in game where the scaler stops after the first panel and the mouse still lands on the
+  next panel's buttons.

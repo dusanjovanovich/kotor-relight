@@ -10,8 +10,10 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
-Work towards 1.1.0 (not released). Nothing below has run in the real game or on a real PC yet: it is built, and
-checked by unit tests on a simulated PC and on made-up memory.
+Work towards 1.1.0 (not released). Built, and checked by unit tests on a simulated PC and on made-up memory. The
+candidate 1.1.0-rc.1 ran on one real PC (Intel Arc laptop, 2026-12-16; [testing](docs/testing.md#questions-only-this-test-can-answer)):
+the save fix (observe, then on), observe of the interface, the self-test kit's six tests and the rest of the walk
+behaved as written; **interface scaling `on` failed** (below, "Known problem").
 
 ### Added
 
@@ -37,8 +39,16 @@ checked by unit tests on a simulated PC and on made-up memory.
 - **The interface census** (for developers): `eng/gui-census.py` reads the game's own interface files and
   generates the loader's list of 86 panels, `native/loader/ui_census.h`; only names and numbers are committed.
 - **Stand-in scenarios**: `eng/loader-run.ps1` has 50 (the scaler at x2, observe, a start that died with the scaler
-  in, and `ui=2` at 1920x1200 rewritten); the self-test kit has a sixth test, `run-selftest-ui.cmd`. The four
-  interface scenarios and the sixth test have not run yet.
+  in, and `ui=2` at 1920x1200 rewritten); all passed in CI on 2026-12-16. The self-test kit has a sixth test,
+  `run-selftest-ui.cmd`; all six passed on the real PC on 2026-12-16.
+
+### Known problem in 1.1.0-rc.1
+
+- **`--ui-scale on` does not work in the real game.** The scaler stopped at the first panel the game builds (a
+  tooltip, made before the game knows the screen size), and after its stop clicks landed beside the buttons (likely
+  because the numbers it changes in the game's code at start, the mouse's mapping among them, stay changed). `--ui-scale off` puts it
+  right; nothing on disk is harmed. Not to be released in this form
+  ([ADR 0019](docs/adr/0019-interface-scaling-from-a-census.md), "Seen on the real PC").
 
 ### Changed
 
