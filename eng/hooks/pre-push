@@ -122,7 +122,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
     if [ -s "$work/commits" ]; then
         if [ -z "$gitleaks" ]; then
-            refuse "$remote_ref: gitleaks is not installed, so the commits cannot be checked for secrets (brew install gitleaks, or pwsh eng/tools.ps1 -Name gitleaks)"
+            refuse "$remote_ref: gitleaks is not installed, so the commits cannot be checked for secrets (pwsh eng/tools.ps1 -Name gitleaks fetches the pinned one)"
         elif ! "$gitleaks" git "$top" --log-opts="$range" --redact --no-banner --exit-code 1 > "$work/gitleaks" 2>&1; then
             sed 's/^/  /' "$work/gitleaks" >&2
             refuse "$remote_ref: gitleaks found a secret in the commits to push (shown redacted above)"

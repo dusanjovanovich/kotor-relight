@@ -10,12 +10,26 @@ the code of 1.0.0 ([testing.md](testing.md#first-run-on-a-real-pc)).
 
 ## Setup
 
-- .NET SDK 10 (the exact version is pinned in `global.json`; SDK 11 alongside is fine).
-- PowerShell 7 (`pwsh`) for the scripts in `eng/`.
-- LLVM (clang, lld-link and the llvm tools) for the loader. On macOS: `brew install llvm lld`.
-  `RELIGHT_LLVM_BIN` points the scripts at another folder; it wins over Homebrew's. clang and
-  lld-link must be the same LLVM version: `native.ps1` prints both, and `-UpdateLock` refuses a mix.
-- Optional: `brew install vhs` for screenshots. Without it that step says "SKIPPED" and passes.
+On a Mac, this is all that is installed ([dependencies.md](dependencies.md) says why each one, and what
+else the project uses without installing it):
+
+```bash
+brew install powershell llvm lld gh          # pwsh for eng/, LLVM for the loader, gh for pull requests
+brew install --cask dotnet-sdk@10            # must be the version in global.json (rollForward is off)
+pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked, into artifacts/tools
+pwsh eng/install-hooks.ps1                   # the pre-push guard
+```
+
+- .NET SDK: the exact version pinned in `global.json`; another SDK alongside is fine.
+- LLVM (clang, lld-link and the llvm tools) for the loader and for fuzzing (Apple's clang has no libFuzzer).
+  LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts at
+  another folder; it wins over Homebrew's. clang and lld-link must be the same LLVM version: `native.ps1`
+  prints both, and `-UpdateLock` refuses a mix.
+- Python: macOS's own `python3` runs `eng/make-icon.py` and `eng/gui-census.py` (standard library only).
+- Homebrew checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`):
+  put `export HOMEBREW_VERIFY_ATTESTATIONS=1` in `~/.zprofile` after `gh auth login`.
+- Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then `brew uninstall vhs && brew autoremove`
+  (vhs brings ffmpeg and its codec libraries). Without vhs that step says "SKIPPED" and passes.
 - A Release build (`dotnet build -c Release`, as `eng/pack.ps1` publishes) stops when the loader
   is not in `artifacts/payload/`: run `pwsh eng/native.ps1` first.
 
