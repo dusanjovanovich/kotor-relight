@@ -469,7 +469,9 @@ Closed in the last round before 1.0.0, in the tool:
   `persist-credentials: false`. Every tool the gates and workflows download (LLVM, gitleaks,
   actionlint, zizmor) is a pinned version refused unless its SHA-256 matches (`eng/tools.ps1`).
   NuGet packages are pinned by lock files, the .NET SDK by `global.json`, and a new package must
-  be a few days old before it is taken (`eng/supply-chain.ps1`).
+  be a few days old before it is taken (`eng/supply-chain.ps1`). [dependencies.md](dependencies.md)
+  lists every package, tool, action and vendored file, with who publishes it and why it is here,
+  and the audit of 2026-12-16 that checked each one.
 - **Locked release restore.** `eng/pack.ps1` restores the exe's packages in locked mode, so every
   NuGet package compiled into the exe is held to its lock-file content hash; pack fails if a lock
   file would change. Not covered: the .NET runtime pack (`Microsoft.NETCore.App.Runtime.win-x64`)

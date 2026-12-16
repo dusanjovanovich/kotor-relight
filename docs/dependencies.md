@@ -1,0 +1,117 @@
+# Dependencies: everything Relight uses, and why
+
+The one list of every package, tool, action and vendored file the project uses: where each runs, why it is
+here, how it is pinned, and who publishes it. Checked from primary sources on 2026-12-16 (the audit at the
+end). A new dependency needs a reason, a row here, and for anything shipped a line in
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
+How everything is held in place:
+
+| Kind | Pinned by | Checked by |
+|---|---|---|
+| NuGet packages | central versions in `Directory.Packages.props`, a `packages.lock.json` per project, restore in locked mode, nuget.org as the only source | NuGet's audit (`NuGetAuditMode=all`, every build), `eng/supply-chain.ps1 -Check age` (no version newer than 3 days), `dependency-review-action` once public |
+| Tools the gates download | version and SHA-256 in `eng/tools.ps1`, into `artifacts/tools/`, never system-wide | the download is refused and deleted unless its SHA-256 matches |
+| GitHub Actions | the full commit SHA, the release named beside it | actionlint and zizmor (`eng/supply-chain.ps1 -Check workflows`) |
+| The loader's compiler | LLVM 23.1.7, recorded in `native/LOADER.lock` with the loader's SHA-256 | `eng/native.ps1` builds and compares; the workflows check the version |
+| Vendored files | `third_party/`, never edited; hashes in its manifests | the protect hook; `eng/pack.ps1` copies the licences |
+
+## What ships
+
+What a player runs: `relight.exe` (self-contained, one file) and the loader `binkw32.dll`.
+
+| Item | Version | Publisher | Why | Notes |
+|---|---|---|---|---|
+| .NET runtime (self-contained in `relight.exe`) | 10.0.16 (SDK 10.0.405) | Microsoft | the tool runs without an installed .NET | moves with `global.json`; a security release is taken before a release |
+| System.CommandLine | 3.0.1 | Microsoft (dotnet) | parses the commands | |
+| Spectre.Console (+ Spectre.Console.Ansi) | 0.57.2 | spectreconsole org, .NET Foundation | everything drawn in the terminal (`src/Relight.Cli/Terminal/` only) | one active human maintainer |
+| System.IO.Abstractions (+ TestableIO wrappers, Testably.Abstractions.FileSystem.Interface 11.1.0) | 23.1.1 | TestableIO org | the file-system port, so every change can be tested on a pretend PC | one active human maintainer across both orgs |
+| Microsoft.Extensions.DependencyInjection (+ Abstractions) | 10.0.16 | Microsoft | wiring in `RelightApp` (ADR 0002) | |
+| Microsoft.Extensions.Logging.Abstractions | 10.0.16 | Microsoft | `ILogger`, written by `FileLog` | |
+| System.Diagnostics.EventLog | 10.0.16 | Microsoft | reads Windows' crash records (`WindowsCrashLog`) | Windows adapter only |
+| The loader, `binkw32.dll` | loader 11 | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
+| K1 Modern Driver Compatibility (`third_party/k1dc`) | 2.0.1 | Synchro, on Codeberg (one person) | the graphics fix the loader loads | MPL-2.0; the .asi's SHA-256 and size are in `MANIFEST.json` and match the release zip |
+| KotOR Patch Manager patch bytes (`third_party/kpm-patches`) | upstream `760e9239` | LaneDibello, on GitHub (one person) | the grass and texture memory fixes in `native/loader/patches.c` | MIT; byte-identical to upstream |
+
+## Build only
+
+| Item | Version | Publisher | Why |
+|---|---|---|---|
+| .NET SDK | 10.0.405 (`global.json`, roll-forward off) | Microsoft | builds and tests |
+| MinVer | 8.0.0 | one maintainer (adamralph) | the version from the git tag; runs inside every build |
+| Microsoft.CodeAnalysis.BannedApiAnalyzers | 5.6.0 | Microsoft (roslyn) | the banned-API lists in `eng/banned/` (no network code, no console outside `Terminal/`) |
+| Microsoft.NET.ILLink.Tasks | with the SDK | Microsoft | trimming the published exe |
+| LLVM (clang, lld-link, llvm-rc, llvm-readobj, llvm-objdump, llvm-dlltool) | 23.1.7 | LLVM project | the loader's cross-build, its inspection, and libFuzzer (`eng/fuzz.ps1`) |
+| Microsoft's C compiler and CMake | on GitHub's Windows image | Microsoft, Kitware | CI's `msvc-compiles` job only: the loader must also compile there; nothing it builds ships |
+
+## Tests only
+
+| Item | Version | Publisher | Notes |
+|---|---|---|---|
+| xunit.v3 (and its 8 packages) | 4.0.4 | xunit org, .NET Foundation | brings Microsoft.Testing.Platform 2.5.3 and its Telemetry extension, which would send usage data through Microsoft.ApplicationInsights 2.23.0: every gate and CI job sets `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1` (`eng/lib.ps1`) |
+| TestableIO.System.IO.Abstractions.TestingHelpers | 23.1.1 | TestableIO | `MockFileSystem` behind the pretend PC |
+| Microsoft.Testing.Extensions.CodeCoverage | 18.12.0 | Microsoft | the coverage floor in `eng/verify.ps1`; Microsoft's own licence (not open source); brings Mono.Cecil 0.11.6 (archived by its author on 2026-12-12), DiaSymReader, DependencyModel |
+| Microsoft.Win32.Registry 5.0.0, System.Security.AccessControl 6.0.1, Microsoft.Bcl.AsyncInterfaces 6.0.0 | | Microsoft | old, brought by xunit's runner; tests only |
+
+## Tools on the developer's Mac
+
+Installed (all that is): see [contributing.md](contributing.md#setup) for the commands.
+
+| Tool | From | Why it is installed and not fetched |
+|---|---|---|
+| PowerShell 7 (`pwsh`) | Homebrew `powershell` | runs every script in `eng/` |
+| LLVM + lld 23.1.7 | Homebrew `llvm`, `lld` | LLVM publishes no macOS build, so it cannot be a pinned download; Apple's clang has no libFuzzer |
+| GitHub CLI | Homebrew `gh` | pull requests; Homebrew's bottle check uses it |
+| .NET SDK | Homebrew cask `dotnet-sdk@10` | the exact version in `global.json` |
+| git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` and `eng/gui-census.py` (standard library only) |
+| vhs | Homebrew, for a screenshot session only | `eng/screens.ps1`; brings ffmpeg and its codec libraries, so it is uninstalled after |
+
+Fetched by `eng/tools.ps1` (pinned, SHA-256 checked, into `artifacts/tools/`):
+
+| Tool | Version | Publisher | Used by | Provenance |
+|---|---|---|---|---|
+| gitleaks | 8.30.1 | gitleaks org | the secret scan, the pre-push guard, `eng/clean-history.ps1` | the pins equal the project's own checksums file |
+| actionlint | 1.7.12 | one maintainer (rhysd) | the workflows check | checksums file and SLSA provenance |
+| zizmor | 1.33.1 | zizmorcore org | the workflows check | SLSA and in-toto release attestations |
+| LLVM (Windows installer) | 23.1.7 | LLVM project | CI and the release on Windows | GitHub's digest, SLSA provenance, signatures |
+
+## GitHub Actions
+
+| Action | Release | Publisher | Used in |
+|---|---|---|---|
+| actions/checkout | v7.0.1 | GitHub | every job |
+| actions/setup-dotnet | v6.1.0 | GitHub | ci, release |
+| actions/upload-artifact, download-artifact | v7.0.2, v8.0.2 | GitHub | upload: ci, release, security; download: release |
+| actions/attest-build-provenance, attest-sbom | v4.2.2, v4.1.0 | GitHub | release (once public) |
+| actions/dependency-review-action | v5.0.1 | GitHub | security (once public) |
+| github/codeql-action (init, analyze, upload-sarif) | v4.39.7 | GitHub | security (once public) |
+| step-security/harden-runner | v2.24.0 | StepSecurity | every job once public (skipped while private), audit mode; block mode after the flip |
+| anchore/sbom-action | v0.24.4 | Anchore | release: the SPDX SBOM |
+| ossf/scorecard-action | v2.6.0 | OpenSSF | security (once public) |
+
+Runners: `ubuntu-24.04`, `windows-2025`, `macos-26` (by version label; GitHub publishes no digest for them).
+
+## The audit of 2026-12-16
+
+Asked by the owner, following the same process as the owner's other repositories: every item checked for use,
+publisher, release cadence, advisories (GitHub's advisory database and OSV), licence and weight, from the registries,
+the projects' own repositories and releases, and Homebrew's formula data; never from memory.
+
+**Nothing compromised.** No advisory against any of the 36 NuGet packages (the empty answers were checked against a
+package with known advisories). Every action's SHA is the commit its named release points to; every SHA-256 in
+`eng/tools.ps1` equals the upstream digest; the k1dc file and the KPM patch files match their upstream byte for byte.
+None of the actions or tools of the 2025 incidents (tj-actions/changed-files, reviewdog) is used.
+
+| Finding | Done |
+|---|---|
+| SDK 10.0.404 built the exe with runtime 10.0.15; 10.0.16 (SDK 10.0.405, 2026-12-08) is a security release (23 CVEs, one in NuGet's restore on the building machine) | `global.json` at 10.0.405 |
+| The test platform xunit.v3 brings sends usage data unless switched off; nothing switched it off | off in every gate and CI job |
+| github/codeql-action 4.39.6; 4.39.7 (2026-12-14) fixes GHSA-r4rr-x8p7-qv2x | pinned to 4.39.7 |
+| `Relight.Core` referenced Microsoft.Extensions.Logging.Abstractions and used none of it | reference removed |
+| The setup named `brew install gitleaks` and `vhs` as always installed | four formulae and one cask; gitleaks, actionlint and zizmor fetched; vhs per session |
+| System.IO.Abstractions, Spectre.Console, MinVer, KPM, k1dc: one active human maintainer each | kept: current, widely used, no advisories; the lock files, the 3-day age rule and the hashes are the guard |
+| Mono.Cecil archived 2026-12-12; CodeCoverage under Microsoft's own licence | kept: tests only |
+| LLVM 23.1.8 released 2026-12-15 | kept at 23.1.7: a compiler change changes the loader's bytes, so it moves only with a loader change and its lock |
+
+Numbers: packages per lock file before and after: Core 9 to 7, Infrastructure.Windows 11 to 9, E2E 31 to 29,
+TestKit 9 to 7, the rest unchanged (the tool's own set is the same). Homebrew formulae a new Mac needs for Relight:
+from `llvm lld gitleaks` plus an always-installed vhs (with ffmpeg and 11 libraries) to `powershell llvm lld gh`.

@@ -11,7 +11,7 @@ the code of 1.0.0 ([testing.md](testing.md#first-run-on-a-real-pc)).
 ## Setup
 
 On a Mac, this is all that is installed ([dependencies.md](dependencies.md) says why each one, and what
-else the project uses without installing it):
+else the project uses without installing it, and who publishes it):
 
 ```bash
 brew install powershell llvm lld gh          # pwsh for eng/, LLVM for the loader, gh for pull requests
