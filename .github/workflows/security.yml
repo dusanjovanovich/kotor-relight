@@ -6,14 +6,15 @@
 # the top of this file, no write permission at the top of this file, "id-token: write" in that job
 # only, and in that job only the actions it uses now (Harden-Runner is on the allowed list).
 #
-# Every job starts with Harden-Runner in audit mode: it records what the job reached on the network
-# and blocks nothing.
+# Every job that does work starts with Harden-Runner in audit mode: it records what the job reached
+# on the network and blocks nothing. (The "visibility" job only asks GitHub one question.)
 #
 # While the repository is private no job here runs: code scanning, dependency review and the
 # Scorecard are for public repositories on GitHub's free plan (docs/releasing.md, "While the
 # repository is private"). They start by themselves with the first push after it is public.
-# The "visibility" job decides: a scheduled run's event has no repository in it, so
-# "github.event.repository.private" is empty there and cannot tell a private repository apart.
+# The "visibility" job decides for CodeQL and dependency review: a scheduled run's event has no
+# repository in it, so "github.event.repository.private" is empty there and cannot tell a private
+# repository apart. The Scorecard runs on pushes only and reads the event.
 name: security
 
 on:
@@ -106,11 +107,12 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
 
   # Scores the repository's own habits (pinned actions, branch rules, token permissions...) and
-  # publishes the result to the Scorecard service (scorecard.dev). Only on main.
+  # publishes the result to the Scorecard service (scorecard.dev). Only on a push to main (each
+  # merge), where the event itself says whether the repository is private: this job keeps no
+  # "needs", so nothing outside the Scorecard's own steps decides whether its result is accepted.
   scorecard:
     name: scorecard
-    needs: visibility
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.visibility.outputs.public == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
