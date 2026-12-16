@@ -79,6 +79,50 @@ public sealed class FakeProcessToken : IProcessToken
     public TokenElevation Elevation { get; set; } = TokenElevation.Limited;
 }
 
+/// <summary>
+/// Which folder a path is, on the pretend PC: <see cref="Links"/> maps a folder (a junction or link) to the folder it
+/// leads to, and a path under it is followed through it. A path in <see cref="CannotTell"/> gets no answer; with
+/// <see cref="Off"/> nothing does (as on a system that cannot tell). Every other path is its own final path.
+/// </summary>
+public sealed class FakeFolderIdentity : IFolderIdentity
+{
+    public Dictionary<string, string> Links { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public HashSet<string> CannotTell { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool Off { get; set; }
+
+    /// <summary>The paths asked about, in order.</summary>
+    public List<string> Asked { get; } = [];
+
+    public string? FinalPath(string folder)
+    {
+        Asked.Add(folder);
+        if (Off || CannotTell.Contains(folder.TrimEnd('/', '\\')))
+        {
+            return null;
+        }
+
+        var path = folder.TrimEnd('/', '\\');
+        for (var hops = 0; hops < 8; hops++)
+        {
+            var link = Links.Keys
+                .Where(l => path.Equals(l, StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWith(l + "/", StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWith(l + "\\", StringComparison.OrdinalIgnoreCase))
+                .MaxBy(l => l.Length);
+            if (link is null)
+            {
+                return path;
+            }
+
+            path = Links[link] + path[link.Length..];
+        }
+
+        return null; // a loop of links: cannot tell
+    }
+}
+
 /// <summary>An environment with only the variables the test sets.</summary>
 public sealed class FakeEnvironment(string dataFolder) : IEnvironment
 {
@@ -291,9 +335,9 @@ public sealed class Rig
     public Rig(FakeGame game, IFileSystem files, IEnvironment environment, IRegistryStore registry)
     {
         Files = files;
-        Journals = new JournalStore(files, environment, game.Profiles);
+        Journals = new JournalStore(files, environment, game.Profiles, game.Folders);
         Reader = new StateReader(files, registry, Journals, game.Payload);
-        Inspector = new GameInspector(files, registry, game.Processes, game.Profiles, new GameLocator(files, registry, environment, game.Profiles), Reader, game.Display, game.Token);
+        Inspector = new GameInspector(files, registry, game.Processes, game.Profiles, new GameLocator(files, registry, environment, game.Profiles, game.Folders), Reader, game.Display, game.Token);
         Planner = new InstallPlanner(files, registry, game.Payload, Journals, Reader, game.Profiles);
         Engine = new ChangeEngine(files, registry, game.Payload, Journals, Reader, game.Profiles, game.Clock);
         Removal = new RemovalPlanner(files, Journals, Engine, game.Profiles);

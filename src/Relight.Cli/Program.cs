@@ -17,6 +17,7 @@ IDisplayModes display;
 ICrashLog crashes;
 IGameLauncher launcher;
 IProcessToken token;
+IFolderIdentity folders;
 var ownWindow = false;
 if (OperatingSystem.IsWindows())
 {
@@ -27,6 +28,7 @@ if (OperatingSystem.IsWindows())
     crashes = new WindowsCrashLog();
     launcher = new WindowsGameLauncher();
     token = new WindowsProcessToken();
+    folders = new WindowsFolderIdentity();
 }
 else
 {
@@ -36,6 +38,7 @@ else
     crashes = new SimulatedCrashLog();
     launcher = new SimulatedGameLauncher();
     token = new SimulatedProcessToken();
+    folders = new SimulatedFolderIdentity();
 }
 
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";

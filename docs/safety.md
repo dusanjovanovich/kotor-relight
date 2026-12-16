@@ -94,16 +94,29 @@ only if it still holds Relight's value. A compatibility mode Relight took off go
 the words the value holds now, but an older Windows (`WINXPSP3`) stays off when another Windows
 version was chosen for the game since: two at once contradict each other, so the later choice
 stays, and the plan and the report say so. The journal itself is not trusted blindly: one that names
-another folder, or any file that is not one of Relight's own, is rejected; so is one with an empty
+another folder (another by its final path: a junction or link to the same folder is the same folder, when Windows
+can tell; otherwise the names are compared as text), or any file that is not one of Relight's own, is rejected;
+so is one with an empty
 entry, a fingerprint that is not a SHA-256, or an ini change outside `swkotor.ini` or with a line
 break, `]` or `=` in a section or key name, a registry change for any value but the one named
-after the game's exe, or a removed compatibility mode that is not an old
+after the game's exe (named by the path of the install; reached by another name of the same folder, it is the
+same exe), or a removed compatibility mode that is not an old
 compatibility mode, was not in the value it was taken from, or is still in the value Relight left. The same check
 runs on a record before it is written: an install whose record would not be believed is refused,
 with nothing changed. A file is put back as the game's own video library only
 if it has the recorded fingerprint and is a library with its own code, never Relight's loader. The
 backup of `swkotor.ini` is put back by `restore` only if it has the fingerprint recorded with it,
 and a read-only flag the user set on the file stays set.
+
+One game folder has one record folder (`games\<id>`), named after the folder's final path, whatever name it is
+reached by (since 1.1.0; before, each name had its own). Windows is asked for the final path only of a drive-letter
+path, and only a drive-letter answer is taken: a network share or a device path is compared as text, so a path
+read from an edited record never makes Windows connect anywhere. A record folder an earlier version made under
+one name is used through that name while it holds the record; nothing else there decides (copies of saves it left
+stay where they are), so a new record always goes under the final path. Two records for one folder, one under each
+name, are refused, not one picked: the advice is `--forget-record`, which sets both aside. A record accepted through another name of its folder is used under the name it was
+read by, so every later step uses the record folder that was checked.
+*Enforced by:* `JunctionTests` (simulated PC), `RealLinkTests` (a real junction; Windows only, not yet run).
 
 **A power cut.** Every file Relight writes is staged under a temporary name, its content is pushed to the disk
 (`FileStream.Flush(true)`: `FlushFileBuffers` on Windows) and read back, and only then is it renamed into place.
@@ -155,7 +168,7 @@ backup are deleted only after that holds.
 | An emptied or cut-short `binkw32.dll` | Replaced by the game's own |
 | Relight's loader, and no copy of the game's file anywhere | Not reported as done: "incomplete", with Steam's file check named |
 | Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`: it removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder (never deleted; a second one set aside in the same second is named `journal.set-aside-<time>-2.json`, then `-3`, and none is overwritten). `restore` refuses with it: without the record the settings file cannot be restored |
-| The game in two Steam libraries and no `--game-dir` | Refused; neither copy is touched |
+| The game in two Steam libraries and no `--game-dir` | Refused; neither copy is touched. Two names of one folder (a junction left after Steam was moved) are one game, when Windows can tell (`JunctionTests`) |
 
 `install` repairs a missing `relight_bink.dll` from the backup taken at install; if that repair
 (or any update) fails while the loader has no game's file beside it, the game's own `binkw32.dll`
@@ -644,7 +657,9 @@ copy of someone's saves is not Relight's to delete unasked.
 `--forget-record` (rule 4a): the plan says it is kept and where. `--delete-saves-backup`, which
 is only accepted together with `--purge`, also deletes those copies of the saves. Both are shown
 as steps of the plan and need the same yes as every change. After both, nothing of Relight is
-left for the game, apart from a record set aside. The tool's own daily logs go last, as a step of the same plan, once no game
+left for the game, apart from a record set aside, and (a game folder reached by two names, with a record folder an
+earlier version made under the other name) that other folder may stay; a purge through that name removes it while
+that name still leads to it. The tool's own daily logs go last, as a step of the same plan, once no game
 is on record any more: only files named `relight-*.log` and `crash-*.txt` in its `logs` folder are deleted, and a
 folder is removed only if it is then empty, so anything else found there is left alone. This
 happens while the command still holds its lock; the data folder itself, which holds the lock's

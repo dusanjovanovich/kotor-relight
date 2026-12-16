@@ -80,7 +80,7 @@ public class CompatibilityModeTests
         // the plan records is then not one the store believes. Install must refuse, not write a record nothing reads.
         var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = "~ WINXPSP3" });
         var rig = game.Rig();
-        var store = new JournalStore(game.Files, game.Environment, new FakeProfiles(game.Profiles.Profile with { ExeName = "other.exe" }));
+        var store = new JournalStore(game.Files, game.Environment, new FakeProfiles(game.Profiles.Profile with { ExeName = "other.exe" }), game.Folders);
         var planner = new InstallPlanner(game.Files, game.Registry, game.Payload, store, rig.Reader, game.Profiles);
         var pristine = game.Snapshot();
 

@@ -4,7 +4,7 @@ using Relight.Core.Ports;
 namespace Relight.Core.Games;
 
 /// <summary>Finds the game folder: from --game-dir, or by reading Steam's library files.</summary>
-public sealed class GameLocator(IFileSystem files, IRegistryStore registry, IEnvironment environment, IGameProfileProvider profiles)
+public sealed class GameLocator(IFileSystem files, IRegistryStore registry, IEnvironment environment, IGameProfileProvider profiles, IFolderIdentity folders)
 {
     /// <summary>Environment variable naming a Steam folder, used where there is no registry (development).</summary>
     public const string SteamRootVariable = "RELIGHT_STEAM_ROOT";
@@ -44,7 +44,8 @@ public sealed class GameLocator(IFileSystem files, IRegistryStore registry, IEnv
         var found = roots.SelectMany(Libraries).Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(library => (Library: library, Folder: InstallFolder(library, profile)))
             .Where(f => f.Folder is not null)
-            .DistinctBy(f => f.Folder, StringComparer.OrdinalIgnoreCase)
+            // One folder under two names (a junction left after Steam was moved, a link) is one game (H-C36, junction).
+            .DistinctBy(f => folders.FinalPath(f.Folder!) ?? f.Folder, StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (found.Count > 1)
         {
@@ -64,7 +65,8 @@ public sealed class GameLocator(IFileSystem files, IRegistryStore registry, IEnv
     /// registry names (SteamPath). The default place, %ProgramFiles(x86)%\Steam, is a fallback only: it is looked at
     /// when the registry names no folder that exists. Looked at always, an old Steam folder left there after Steam
     /// was moved made the game appear in two libraries, and install refused (H-C36, Steam root). Roots are told apart
-    /// by their path text; a junction that gives one folder two names is not seen through here.
+    /// by their path text here; a junction that gives one game folder two names is seen through in <see cref="Locate"/>,
+    /// where the game folders found are compared by their final paths.
     /// </summary>
     private List<string> SteamRoots()
     {

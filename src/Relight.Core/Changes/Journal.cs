@@ -103,14 +103,60 @@ internal sealed partial class JournalJsonContext : JsonSerializerContext;
 /// Reads and writes journals and backups. They live in Relight's own data folder, one sub-folder per
 /// game folder, where Steam's "Verify integrity of game files" cannot touch them.
 /// </summary>
-public sealed class JournalStore(IFileSystem files, IEnvironment environment, IGameProfileProvider profiles)
+public sealed class JournalStore(IFileSystem files, IEnvironment environment, IGameProfileProvider profiles, IFolderIdentity folders)
 {
-    /// <summary>Relight's folder for one game folder.</summary>
-    public string FolderFor(string gamePath)
+    /// <summary>
+    /// Relight's folder for one game folder. One game folder has one, whatever name it is reached by (a junction left
+    /// after Steam was moved, a link: H-C36, junction): it is named after the folder's final path. When the final path
+    /// cannot be told, the name given decides, as before 1.1.0.
+    /// </summary>
+    public string FolderFor(string gamePath) => Choose(gamePath).Folder;
+
+    /// <summary>
+    /// The record folder for a name, and the other candidate when the name is not the folder's final path. Before 1.1.0
+    /// every name had its own folder; one an earlier Relight left under the name given is used only while it holds a
+    /// record and the final path's folder does not. Nothing else there decides (copies of saves an earlier version left
+    /// stay where they are), so a new record always goes under the final path. Both holding a record is two records for
+    /// one folder: <see cref="Read"/> refuses that, and <see cref="SetAside"/> sets both aside.
+    /// </summary>
+    private (string Folder, string? Other) Choose(string gamePath)
     {
-        var normal = files.Path.GetFullPath(gamePath).TrimEnd('/', '\\').ToUpperInvariant();
+        var full = files.Path.GetFullPath(gamePath);
+        var given = Named(full);
+        if (folders.FinalPath(full) is not { } final)
+        {
+            return (given, null);
+        }
+
+        var resolved = Named(final);
+        if (string.Equals(resolved, given, StringComparison.Ordinal))
+        {
+            return (resolved, null);
+        }
+
+        bool Record(string folder) => files.File.Exists(files.Path.Combine(folder, "journal.json"));
+        return Record(given) && !Record(resolved) ? (given, resolved) : (resolved, given);
+    }
+
+    private string Named(string folder)
+    {
+        var normal = folder.TrimEnd('/', '\\').ToUpperInvariant();
         var id = GameFiles.Fingerprint(Encoding.UTF8.GetBytes(normal))[..16];
         return files.Path.Combine(environment.DataFolder, "games", id);
+    }
+
+    /// <summary>
+    /// Whether two paths name one folder: the same text, or the same final path (H-C36, junction). Trimmed only to be
+    /// compared: the top of a drive trimmed is "E:", which names that drive's current folder, and "/" trimmed is empty.
+    /// </summary>
+    private bool SameFolder(string a, string b)
+    {
+        static string Trim(string p) => p.TrimEnd('/', '\\');
+        var fullA = files.Path.GetFullPath(a);
+        var fullB = files.Path.GetFullPath(b);
+        return string.Equals(Trim(fullA), Trim(fullB), StringComparison.OrdinalIgnoreCase)
+            || (folders.FinalPath(fullA) is { } finalA && folders.FinalPath(fullB) is { } finalB
+                && string.Equals(Trim(finalA), Trim(finalB), StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The folder that holds a game's backups: the file backups and the copies of the saves (<see cref="SavesCopies"/>).</summary>
@@ -134,10 +180,16 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
     /// <exception cref="InvalidDataException">The journal exists but cannot be read.</exception>
     public Journal? Read(string gamePath)
     {
-        var path = PathFor(gamePath);
+        var (folder, other) = Choose(gamePath);
+        var path = files.Path.Combine(folder, "journal.json");
         if (!files.File.Exists(path))
         {
             return null;
+        }
+
+        if (other is not null && files.File.Exists(files.Path.Combine(other, "journal.json")))
+        {
+            throw new InvalidDataException("Relight has two records for this game folder, one for each name it is reached by (a junction or link).");
         }
 
         Journal journal;
@@ -165,7 +217,13 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
         }
 
         Validate(journal, gamePath);
-        return journal;
+
+        // Accepted for another name of the same folder (H-C36, junction): from here on it is used under the name it was
+        // read by, so every later step (its phase, its deletion, its backups) uses the record folder just checked. The
+        // compatibility-flags steps keep the exe's path as it was written: that is the value's name.
+        return string.Equals(files.Path.GetFullPath(journal.GamePath).TrimEnd('/', '\\'), files.Path.GetFullPath(gamePath).TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase)
+            ? journal
+            : journal with { GamePath = gamePath };
     }
 
     /// <summary>
@@ -174,9 +232,6 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
     /// </summary>
     private void Validate(Journal journal, string gamePath)
     {
-        static string Trim(string p) => p.TrimEnd('/', '\\');
-        var game = Trim(files.Path.GetFullPath(gamePath));
-
         // An empty or malformed path would make GetFullPath throw ArgumentException, past every catch (H-C36).
         if (string.IsNullOrWhiteSpace(journal.GamePath) || journal.GamePath.Contains('\0', StringComparison.Ordinal) || !Enum.IsDefined(journal.Phase))
         {
@@ -184,7 +239,7 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
         }
 
         if (journal.Ops is null || journal.Preexisting is null || journal.Tool is null || journal.ExeSha256 is null || journal.OriginalBinkSha256 is null
-            || !string.Equals(Trim(files.Path.GetFullPath(journal.GamePath)), game, StringComparison.OrdinalIgnoreCase))
+            || !SameFolder(journal.GamePath, gamePath))
         {
             throw new InvalidDataException("The journal is not about this game folder.");
         }
@@ -217,7 +272,13 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             static bool Plain(string? name) => !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(['\r', '\n', ']', '=']) < 0;
             static bool OneLine(string? value) => value is null || value.IndexOfAny(['\r', '\n']) < 0;
             // A registry change names the value of the game's own exe, exactly: nothing else in the folder (M5e A3).
-            bool TheExe(string target) => target.IndexOf('\0', StringComparison.Ordinal) < 0 && string.Equals(files.Path.GetFullPath(target), exe, StringComparison.OrdinalIgnoreCase);
+            // The value is named by the path the game was reached by at install; reached now by another name of the same
+            // folder (a junction, H-C36), it is still the game's own exe: the same file name in the same folder.
+            bool TheExe(string target) => target.IndexOf('\0', StringComparison.Ordinal) < 0
+                && (string.Equals(files.Path.GetFullPath(target), exe, StringComparison.OrdinalIgnoreCase)
+                    || (string.Equals(files.Path.GetFileName(target), profiles.Profile.ExeName, StringComparison.OrdinalIgnoreCase)
+                        && files.Path.GetDirectoryName(files.Path.GetFullPath(target)) is { Length: > 0 } folder
+                        && SameFolder(folder, gamePath)));
             var ok = op.Kind switch
             {
                 OpKind.File => GameFiles.Installed.Contains(op.Target) && Fingerprint(op.After) && (op.Before is null || Fingerprint(op.Before)) && (op.Prior is null || Fingerprint(op.Prior)),
@@ -261,25 +322,37 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
 
     /// <summary>
     /// Sets an unreadable record aside (it stays in the same folder under another name) so that the
-    /// files can be removed without it. Returns the new name, or null if there was no record.
+    /// files can be removed without it. Returns the new name, or null if there was no record. Two records for one
+    /// folder (one under each of its names, H-C36) are both set aside: neither may become the live one afterwards.
     /// </summary>
     public string? SetAside(string gamePath, string stamp)
     {
-        var path = PathFor(gamePath);
-        if (!files.File.Exists(path))
+        var (folder, other) = Choose(gamePath);
+        if (!files.File.Exists(files.Path.Combine(folder, "journal.json")))
         {
             return null;
         }
 
-        // Never over an earlier record set aside (rule 4a: one is never deleted), not even one of the same second
-        // or of the hour that repeats when the clocks go back: the next free name gets -2, -3, ... (M5e audit L4).
-        var aside = files.Path.Combine(FolderFor(gamePath), $"journal.set-aside-{stamp}.json");
-        for (var n = 2; files.File.Exists(aside); n++)
+        var aside = MoveAside(folder, stamp);
+        if (other is not null && files.File.Exists(files.Path.Combine(other, "journal.json")))
         {
-            aside = files.Path.Combine(FolderFor(gamePath), string.Create(CultureInfo.InvariantCulture, $"journal.set-aside-{stamp}-{n}.json"));
+            MoveAside(other, stamp);
         }
 
-        files.File.Move(path, aside, overwrite: false);
+        return aside;
+    }
+
+    private string MoveAside(string folder, string stamp)
+    {
+        // Never over an earlier record set aside (rule 4a: one is never deleted), not even one of the same second
+        // or of the hour that repeats when the clocks go back: the next free name gets -2, -3, ... (M5e audit L4).
+        var aside = files.Path.Combine(folder, $"journal.set-aside-{stamp}.json");
+        for (var n = 2; files.File.Exists(aside); n++)
+        {
+            aside = files.Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"journal.set-aside-{stamp}-{n}.json"));
+        }
+
+        files.File.Move(files.Path.Combine(folder, "journal.json"), aside, overwrite: false);
         return aside;
     }
 

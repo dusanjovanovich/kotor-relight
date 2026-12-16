@@ -65,6 +65,13 @@ public sealed class SimulatedGameLauncher : IGameLauncher
     }
 }
 
+/// <summary>Stand-in for which folder a path is, on other systems: cannot tell, so paths are compared as given.</summary>
+public sealed class SimulatedFolderIdentity : IFolderIdentity
+{
+    /// <inheritdoc />
+    public string? FinalPath(string folder) => null;
+}
+
 /// <summary>Stand-in for Relight's own process rights on other systems: never elevated in the Windows sense.</summary>
 public sealed class SimulatedProcessToken : IProcessToken
 {
