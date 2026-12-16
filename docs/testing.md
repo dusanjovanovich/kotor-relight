@@ -25,7 +25,8 @@ with version 1.0.0-rc.9 (five PASS). The kit is a developer tool and not part of
 ([below](#the-stand-in-game)). Running it on the Mac under Wine
 was tried early on and dropped (Homebrew's Wine packages fail Apple's Gatekeeper check, and native code is
 tested on Windows only). With `RELIGHT_REQUIRE_NATIVE=1` set, as CI does on Windows, a skipped native build or
-loader run is a failure instead of a skip.
+loader run is a failure instead of a skip, and so are the four .NET tests that read the built loader or the stand-in
+video library (`tests/Relight.Core.Tests/NativeBuild.cs`).
 
 ## The fake PC
 

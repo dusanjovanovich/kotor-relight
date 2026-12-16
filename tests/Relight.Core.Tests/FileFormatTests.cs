@@ -108,8 +108,7 @@ public class FileFormatTests
     [Fact]
     public void Pe_reader_reads_the_real_loader_when_it_has_been_built()
     {
-        var path = Path.Combine(RepoPaths.Root, "artifacts", "payload", "binkw32.dll");
-        Assert.SkipUnless(File.Exists(path), "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
+        var path = NativeBuild.Require(NativeBuild.Loader, "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
 
         var pe = PeImage.Read(File.ReadAllBytes(path));
 
@@ -125,8 +124,7 @@ public class FileFormatTests
         // The first PC test (2026-12-13) found the game's binkw32.dll exporting 28 functions the
         // loader did not pass on, and install refused. tests/contract/binkw32-exports.txt is that
         // library's own export table; the loader must mirror it, ordinal for ordinal.
-        var path = Path.Combine(RepoPaths.Root, "artifacts", "payload", "binkw32.dll");
-        Assert.SkipUnless(File.Exists(path), "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
+        var path = NativeBuild.Require(NativeBuild.Loader, "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
 
         var contract = PeExportTable.GameBinkContract();
         var exports = PeExportTable.Read(File.ReadAllBytes(path));
@@ -144,8 +142,7 @@ public class FileFormatTests
     public void The_stand_in_video_library_exports_what_the_games_library_exports()
     {
         // The stand-in once exported a single name, so no run of the stand-in game could notice a missing forward.
-        var path = Path.Combine(RepoPaths.Root, "native", "build", "x86-clang", "relight_bink.dll");
-        Assert.SkipUnless(File.Exists(path), "The stand-in video library is not built (eng/native.ps1 builds it).");
+        var path = NativeBuild.Require(NativeBuild.StandInVideoLibrary, "The stand-in video library is not built (eng/native.ps1 builds it).");
 
         var exports = PeExportTable.Read(File.ReadAllBytes(path));
 
