@@ -7,6 +7,7 @@
 #   - a step marked -Tests whose output has no "total: N" (a summary in another language) fails, so skipped tests
 #     are never counted as none; colour codes in front of the summary's lines (the runner on GitHub's Windows
 #     machines writes "ESC[m  total: N") do not hide it.
+#   - a gate switches telemetry off (dotnet's, and the test platform's that xunit.v3 brings), whatever the shell set.
 #   pwsh -NoProfile -File eng/lib-test.ps1
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -60,6 +61,22 @@ Complete 'lib-test'
     $code = $LASTEXITCODE
     Expect ($code -ne 0 -and $said -match '(?m)^  FAIL  deutsche tests' -and $said -match "summary was not found") "a test step without a readable summary did not fail: exit $code, '$said'"
     Expect ($said -match '(?m)^  ok    no tests here') "a step not marked -Tests must not need a summary: '$said'"
+
+    # Telemetry off: every gate switches off the usage data dotnet and the test platform (through xunit.v3) would send,
+    # also on a machine whose shell does not (CI). The variables are cleared here so the shell's own cannot hide a gap.
+    $names = 'DOTNET_CLI_TELEMETRY_OPTOUT', 'TESTINGPLATFORM_TELEMETRY_OPTOUT', 'DOTNET_NOLOGO'
+    $saved = @{}; foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, $null) }
+    try {
+        $quiet = Join-Path $scratch "$name.ps1"
+        Set-Content -LiteralPath $quiet -Value @"
+. '$($PSScriptRoot -replace "'", "''")/lib.ps1'
+Write-Output "telemetry: `$env:DOTNET_CLI_TELEMETRY_OPTOUT `$env:TESTINGPLATFORM_TELEMETRY_OPTOUT `$env:DOTNET_NOLOGO"
+"@
+        $said = & $pwsh -NoProfile -File $quiet 2>&1 | Out-String
+        Expect ($said -match '(?m)^telemetry: 1 1 1\s*$') "a gate does not switch telemetry off (DOTNET_CLI_TELEMETRY_OPTOUT, TESTINGPLATFORM_TELEMETRY_OPTOUT, DOTNET_NOLOGO): '$said'"
+    } finally {
+        foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) }
+    }
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $gateFolder -Recurse -Force -ErrorAction SilentlyContinue

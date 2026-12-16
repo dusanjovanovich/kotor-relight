@@ -56,6 +56,13 @@ function Set-GateFact {
 # the process: a gate started from an interactive pwsh leaves that session's dotnet in English (harmless).
 $env:DOTNET_CLI_UI_LANGUAGE = 'en'
 
+# No usage data leaves a gate: dotnet's own, and the test platform's that xunit.v3 brings with it
+# (Microsoft.Testing.Extensions.Telemetry, which sends through Application Insights unless switched off).
+# Set for the process, like the language above; CI sets the same in its jobs. docs/dependencies.md.
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:TESTINGPLATFORM_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
+
 # Runs one named step. Quiet on success; on failure prints the step's output and remembers it.
 # Every step's full output goes to artifacts/gates/<gate>/<step>.log. -Tests: the step runs the test
 # runner, whose summary ("total: N") must be found, or the step fails instead of counting nothing.

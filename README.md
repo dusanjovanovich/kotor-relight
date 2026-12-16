@@ -347,7 +347,7 @@ and [docs/internals.md](docs/internals.md). Security model and threat model:
 
 ### Build from source
 
-You need the .NET SDK named in [`global.json`](global.json) (10.0.404), PowerShell 7 (`pwsh`), and
+You need the .NET SDK named in [`global.json`](global.json) (10.0.405), PowerShell 7 (`pwsh`), and
 LLVM (clang and lld) at the version recorded in [`native/LOADER.lock`](native/LOADER.lock)
 (23.1.7) for the loader. It builds on macOS and Windows:
 

@@ -7,7 +7,7 @@
 #            of the image unreadable (as the loader asks about the game's own) none of them is read;
 #            the game's headers never give a code section outside the image
 #   guard    the crash guard: the log read in pieces by the loader's own loop says what it says whole
-#   ui       the hooks on the game's thread (HUD pinning, dormant scaler, fonts, layout names) over a
+#   ui       the hooks on the game's thread (HUD pinning, the scaler and its observe mode, fonts, layout names) over a
 #            pretend memory with a moving unreadable window: no access that was not asked about, no
 #            control with a negative size, every note's name ends in a zero byte
 #   glwrap   the Intel workaround's wrappers: the text's byte at [len] is never read, the driver gets
