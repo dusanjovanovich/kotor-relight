@@ -72,12 +72,12 @@ const struct rl_group rl_wide = { "wide", wide_sites, 1 };
 
 /* The interface ("ui", "uifonts", "uirows", "uinames"). First wave; see docs/adr/0014.
  *
- * DORMANT since 1.0.0-rc.9 (docs/adr/0018): "ui", "uifonts", "uirows" and "uiwrap" are kept,
- * built and unit-tested, but the loader no longer applies them (interface.c, apply_scaler). The
- * HUD pinning uses "uinames" and its own group "hud" (the same panel-loaded call site as "ui").
+ * Dormant from 1.0.0-rc.9 to 1.0.0 (docs/adr/0018); applied again by loader 11 as an experiment
+ * (docs/adr/0019, interface.c, apply_interface). The HUD pinning alone uses "uinames" and its own
+ * group "hud" (the same panel-loaded call site as "ui").
  *
  * The game's menus are laid out for a 640x480 screen and drawn in the middle of a larger one.
- * Relight enlarges them by a whole number s (2 or 4):
+ * Relight enlarges them by a whole number s (2 or 3 since loader 11; 2 or 4 up to 1.0.0-rc.8):
  *
  *   - when a panel has finished loading (StopLoadFromLayout, 0x0040B8F0), our function gives
  *     every control of a 640x480 panel a rectangle s times larger, through the control's own
@@ -112,7 +112,7 @@ static const struct rl_site ui_sites[] = {
 const struct rl_group rl_ui = { "ui", ui_sites, 7 };
 
 /* The HUD pinning (M5h, docs/adr/0018): only the panel-loaded call site, no scaled numbers. It
- * shares the site with "ui" (the dormant scaler); the two are never applied together. */
+ * shares the site with "ui" (the scaler, which pins the HUD itself); the two are never applied together. */
 static const struct rl_site hud_sites[] = {
     { 0x0040B8F0, RL_CALL, sizeof stop_load, 0, stop_load, 0, NOFIX, RL_HANDLER_PANEL },
 };
@@ -357,9 +357,9 @@ u32 rl_build_group(const struct rl_group *group, const struct rl_values *values,
                     return RL_BUILD_FAILED;
                 }
                 if (site->fix[f].kind == RL_FIX_SCALE) {
-                    /* The number that is there, times the scale. Only 2 and 4 are ever used. */
+                    /* The number that is there, times the scale: 2 or 3 (rl_scale_for, loader 11). */
                     const u8 *was = site->repl + site->fix[f].offset;
-                    if (values->scale != 2 && values->scale != 4) {
+                    if (values->scale != 2 && values->scale != 3) {
                         return RL_BUILD_FAILED;
                     }
                     value = ((u32)was[0] | ((u32)was[1] << 8) | ((u32)was[2] << 16) | ((u32)was[3] << 24)) * values->scale;

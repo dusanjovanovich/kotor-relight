@@ -44,9 +44,9 @@ public sealed class UpgradeTests : IDisposable
         var relight = status.Result.GetProperty("relight");
         Assert.Equal("Installed", relight.GetProperty("status").GetString());
         Assert.Empty(relight.GetProperty("problems").EnumerateArray());
-        Assert.Equal(["relight\\relight.cfg still has the interface scaler's settings (ui, uifonts, uirows). Interface scaling is retired in 1.0 and the loader ignores them; 'relight install' removes them."], relight.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal(["relight\\relight.cfg has interface settings from an earlier version that the loader does not take (ui, uifonts, uirows); 'relight install' removes them."], relight.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
         Assert.Equal(size, relight.GetProperty("wide").GetString());
-        Assert.Equal(0, relight.GetProperty("interfaceScale").GetInt32()); // retired: nothing is in effect
+        Assert.Equal(0, relight.GetProperty("interfaceScale").GetInt32()); // loader 11 does not take rc.8's factors: nothing is in effect
         Assert.False(relight.GetProperty("hud").GetBoolean());             // rc.8 knew no HUD pinning
         Assert.Equal(LoaderLog.Rc8, relight.GetProperty("lastRun").GetProperty("version").GetInt32());
         Assert.Equal(scale, relight.GetProperty("lastRun").GetProperty("interface").GetProperty("scale").GetInt32());
@@ -82,7 +82,7 @@ public sealed class UpgradeTests : IDisposable
 
         var plan = await pc.Run("install", "--dry-run", "--json");
         Assert.Equal(0, plan.Exit);
-        Assert.Contains("Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels vanished): this install removes ui, uifonts, uirows from relight\\relight.cfg.", plan.Texts("notes"));
+        Assert.Contains("relight\\relight.cfg has interface settings the loader does not take (ui, uifonts, uirows): this install removes them. 'relight install --ui-scale on' (experimental) sets them anew.", plan.Texts("notes"));
         Assert.Equal(
             ["+ Add relight\\relight.cfg  (graphics fix on, crash fixes off, widescreen 1920x1080, HUD pinned to the screen edges)", "+ Replace binkw32.dll with Relight's loader (last, in one step)"],
             plan.Plan().Where(s => s.StartsWith('+')));

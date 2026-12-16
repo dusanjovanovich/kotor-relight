@@ -1,0 +1,30 @@
+INSTALL
+  Game folder   {PC}/Steam/steamapps/common/swkotor
+  Data folder   {PC}/RelightData/games/{id}
+
+PLAN
+   1 Add relight\k1-modern-driver-compatibility.asi  (K1 Modern Driver Compatibility 2.0.1,
+     unmodified)  (already so)
+   2 Add relight\relight.cfg  (graphics fix on, crash fixes on, widescreen 2560x1440, HUD pinned to
+     the screen edges, interface x2 (experimental))
+   3 Add relight\LICENSES.txt  (already so)
+   4 Keep the game's own video library as relight_bink.dll  (already so)
+   5 Set V-Sync=1 in swkotor.ini  (already so)
+   6 Set RefreshRate=60 in swkotor.ini  (already so)
+   7 Set Width=2560 in swkotor.ini  (already so)
+   8 Set Height=1440 in swkotor.ini  (already so)
+   9 Add the per-user compatibility flag HIGHDPIAWARE for swkotor.exe  (already so)
+  10 Replace binkw32.dll with Relight's loader (last, in one step)  (already so)
+
+GOOD TO KNOW
+  - INTERFACE SCALING IS EXPERIMENTAL and has not been run in the real game yet. At 2560x1440 menus,
+    popups, the main menu, the HUD and the text are enlarged x2. A panel that is not on Relight's
+    list stops the enlarging for the rest of that game session and puts the text back to its size
+    (the log says which panel). Do not change the screen size in the game's own options while it is
+    on. 'relight install --ui-scale off' switches it off.
+
+The game's exe is not touched. 'relight uninstall' undoes every step.
+
+Dry run: nothing was changed.
+
+--- exit 0

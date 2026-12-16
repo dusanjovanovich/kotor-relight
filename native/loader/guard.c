@@ -27,14 +27,16 @@
  * close after the first ten seconds or before the game's code reached the gate (verify still
  * reports such a crash from Windows' record).
  *
- * The interface step (the HUD pinning; the dormant scaler) has its own, stricter rule: see
+ * The interface step (the HUD pinning and the scaler) has its own, stricter rule: see
  * rl_guard_decide. For the HUD pinning it reaches past the first half minute, because the HUD
  * loads when a game is loaded, usually later than that: loader 9 writes "applying hud t=<ms>" the
  * moment it first changes the HUD and "hud held" five seconds later; the first without the second
  * means the game ended in those five seconds (M6). "Ended" is the process: a crash that keeps the
  * process alive for longer (an error window) is not seen by this rule, as it is not by "healthy";
  * and a game the player closes in those five seconds counts too ('relight install' resets it). Loader 8 wrote "applying hud" without a time,
- * together with its notes; that form keeps the old meaning only. */
+ * together with its notes; that form keeps the old meaning only. The scaler and observe (loader 11,
+ * "applying ui") reach the whole session: one that ended without "exit" keeps the step off. A crash
+ * that the game's C runtime turns into an orderly close writes "exit" and is not caught so. */
 #include "rl.h"
 
 /* A log can be long (the interface scaler writes a line per panel), so it is read in pieces,
@@ -58,6 +60,7 @@ void rl_guard_begin(struct rl_guard_seen *seen)
     seen->healthy = 0;
     seen->exit = 0;
     seen->applying_timed = 0;
+    seen->ui_session = 0;
     seen->exit_timed = 0;
     seen->gate_since_applying = 0;
     seen->gate_at_exit = 0;
@@ -125,8 +128,9 @@ static void line_ended(struct rl_guard_seen *seen)
     u32 at = 0;
     int applying_line = line_is(seen, "applying");
     seen->applying |= applying_line;
-    /* The interface step: the dormant scaler ("applying ui") or the HUD pinning ("applying hud", M5h). */
+    /* The interface step: the scaler ("applying ui") or the HUD pinning ("applying hud", M5h). */
     seen->applying_ui |= line_is(seen, "applying ui") || line_is(seen, "applying hud");
+    seen->ui_session |= line_is(seen, "applying ui");
     seen->healthy |= line_is(seen, "healthy");
     seen->exit |= line_is(seen, "exit");
     if (line_is(seen, "gate reached") && (seen->applying || seen->applying_timed)) {
@@ -283,7 +287,7 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
     ended = all.healthy || all.exit || all.exit_timed;
     died = died_in(&all);
 
-    /* The interface step (the dormant scaler, or since M5h the HUD pinning) is the newest and
+    /* The interface step (the scaler, or since M5h the HUD pinning) is the newest and
      * riskiest part, so it is judged on its own and more strictly: one start that dies after
      * "applying ui" or "applying hud" switches that step off, and it
      * stays off ("ui=off" on the first line carries that forward) until `relight install`
@@ -293,6 +297,14 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
         /* The game ended within five seconds of the HUD's first change (loader 9), even after
          * "healthy" or with an "exit": the HUD pinning goes off; nothing else is held against
          * the start (a death before "healthy" takes the interface branch below: the count stands). */
+        *ui_off = 1;
+    }
+    if (all.ui_session && all.applying_timed && !all.exit && !all.exit_timed) {
+        /* The scaler or observe (loader 11) is code of ours the game calls on every panel it
+         * builds, for the whole session, long after "healthy": a session with it that ended
+         * without its "exit" (a crash, or the game ended from Task Manager) keeps the interface
+         * step off, even after "healthy". Nothing else is held against the start. Only a log
+         * with "applying t=" (loader 6 on) is judged so: older loaders wrote no "exit" at all. */
         *ui_off = 1;
     }
     if (died && all.applying_ui) {

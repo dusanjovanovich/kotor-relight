@@ -108,31 +108,21 @@ public static class GameFiles
     /// <summary>SHA-256 as upper-case hex.</summary>
     public static string Fingerprint(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
-    /// <summary>
-    /// Interface scaling ('--ui-scale auto', the loader's ui, uifonts and uirows) is retired for 1.0 (since 1.0.0-rc.9,
-    /// ADR 0018): it enlarged the text but not every screen, so labels vanished. Dormant, not deleted: the loader keeps
-    /// its scaler and reads the keys, the tool keeps reading the scaler's log lines (<see cref="Games.InterfaceRun"/>).
-    /// Re-enabling it later is this switch, the loader's apply_scaler and the command line's '--ui-scale auto'.
-    /// </summary>
-    public static bool InterfaceScalingRetired => true;
-
-    /// <summary>Why '--ui-scale auto' is refused, and what to do instead (the 4K advice).</summary>
-    public const string UiScaleRetired = "--ui-scale is retired in 1.0: it enlarged the text but not every screen, so labels vanished. On a 4K screen, 1920x1080 gives the interface the size it has on a 1080p screen (the screen enlarges it 2x).";
-
     /// <summary>The loader's settings file for a choice of components and, for widescreen, a size.</summary>
     /// <param name="graphicsFix">Load the graphics fix.</param>
     /// <param name="crashFixes">Apply the crash guards.</param>
     /// <param name="wide">The widescreen size, or null.</param>
-    /// <param name="scaleInterface">Enlarge the interface for that size. Dormant: install never asks for it while
-    /// <see cref="InterfaceScalingRetired"/>.</param>
+    /// <param name="ui">The interface (ADR 0019), written only with widescreen: 1 observes (ui=1); 2 or 3 enlarges it by
+    /// that factor, text and row heights included (ui=N, uifonts=1, uirows=1; the caller passes the size's own
+    /// <see cref="ScreenSize.InterfaceScale"/> and hud true); 0 writes nothing.</param>
     /// <param name="saveFix">The save fix: 0 off, 1 on, 2 observe (docs/adr/0016).</param>
     /// <param name="hud">The game's HUD, written only with widescreen: true pins it to the screen's edges (hud=1), false keeps
     /// the game's own layout (hud=0, so a later plain install keeps that choice), null writes no line.</param>
-    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null, bool scaleInterface = false, int saveFix = 0, bool? hud = null) =>
+    public static string ConfigText(bool graphicsFix, bool crashFixes, ScreenSize? wide = null, int ui = 0, int saveFix = 0, bool? hud = null) =>
         $"enabled=1\r\nk1dc={(graphicsFix ? 1 : 0)}\r\nmemfix={(crashFixes ? 1 : 0)}\r\n"
         + (wide is null ? string.Empty : $"width={wide.Width}\r\nheight={wide.Height}\r\n")
         + (wide is null || hud is not { } pinned ? string.Empty : $"hud={(pinned ? 1 : 0)}\r\n")
-        + (wide is null || !scaleInterface || wide.InterfaceScale == 0 ? string.Empty : $"ui={wide.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n")
+        + (wide is null ? string.Empty : ui switch { 1 => "ui=1\r\n", 2 or 3 => $"ui={ui}\r\nuifonts=1\r\nuirows=1\r\n", _ => string.Empty })
         + (saveFix is 1 or 2 ? $"savefix={saveFix}\r\n" : string.Empty);
 }
 
@@ -159,11 +149,12 @@ public sealed record ScreenSize(int Width, int Height)
     public bool IsAllowed => Allowed.Contains(this);
 
     /// <summary>
-    /// The whole number the interface is enlarged by at this size: 2 for the 1920-wide sizes, 4 for
-    /// 3840x2160. The game's menus are made for 640x480, so they become 1280x960 or 2560x1920. 0 for the
-    /// other sizes: no whole number fits there, and the interface keeps its original size.
+    /// The whole number the interface is enlarged by at this size (ADR 0019): 2 at 2560x1440 and 2560x1600, 3 at
+    /// 3840x2160, so that the largest panels, the 800x600 main menu and HUD, fit enlarged. 0 for the other sizes:
+    /// 1920x1200 waits for what observe mode shows of the main menu, and the smaller sizes are too small for 2.
+    /// The loader's twin is rl_scale_for in native/loader/cfg.c.
     /// </summary>
-    public int InterfaceScale => Width switch { 3840 => 4, 1920 => 2, _ => 0 };
+    public int InterfaceScale => !IsAllowed ? 0 : Width switch { 3840 => 3, 2560 => 2, _ => 0 };
 
     /// <summary>Reads "1920x1200". Null for anything else.</summary>
     public static ScreenSize? Parse(string? text)

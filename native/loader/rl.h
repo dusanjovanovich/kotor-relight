@@ -57,14 +57,14 @@ struct rl_cfg {
     int memfix;     /* apply the four crash guards */
     u32 width;      /* widescreen: the size the game should accept; 0 = off */
     u32 height;
-    u32 ui;         /* interface scale: 2 or 4; 0 = off. Only with a size that matches it */
+    u32 ui;         /* interface: 0 off, 1 observe, 2 or 3 the factor (only the size's own, with hud) */
     int uifonts;    /* scale font measurements with the interface */
     int uirows;     /* scale the row heights kept in the game's code */
     u32 savefix;    /* the save-buffer fix: 0 = off, 1 = free the buffer, 2 = only observe */
     int hud;        /* pin the game's HUD to the screen's edges (M5h, docs/adr/0018) */
 };
 
-/* The interface scale that goes with a screen size: 2 for 1920-wide, 4 for 3840-wide. */
+/* The interface factor that goes with a screen size: 2 for 2560-wide, 3 for 3840x2160, else 0. */
 u32 rl_scale_for(u32 width, u32 height);
 void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out);
 /* The loader reads this much of relight.cfg and no more (the tool's LoaderConfig does the same). */
@@ -191,7 +191,7 @@ u32 rl_image_size(const u8 *image, u32 len);
  * with "gate reached" in between (the game's own code ran; else a Steam relaunch).
  * Returns 1 when this start should apply nothing. ui_off is set when the interface step is to
  * stay off: a start that died after "applying hud" (the HUD pinning; "applying ui" for the
- * dormant scaler) counts against that step alone, and so does a start whose log has
+ * scaler) counts against that step alone, and so does a start whose log has
  * "applying hud t=N" (loader 9) with no "hud held" after it, whatever else it says: the game
  * ended within five seconds of the HUD's first change (M6). */
 #define RL_QUICK_EXIT_MS 10000u
@@ -205,6 +205,8 @@ struct rl_guard_seen {
     int gate_since_applying;                    /* "gate reached" seen since the last "applying" line */
     int gate_at_exit;                           /* ... as it was at the last "exit t=N" line */
     int hud_watch;                              /* "applying hud t=N" seen (loader 9) and no "hud held" since */
+    int ui_session;                             /* "applying ui" seen (the scaler or observe, loader 11): the
+                                                   session is the interface's until its "exit" */
     u32 strikes;
     int ui_off;
     int first;          /* still in the first line */

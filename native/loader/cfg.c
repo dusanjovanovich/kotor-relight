@@ -57,12 +57,14 @@ u32 rl_scale_for(u32 width, u32 height)
     if (!rl_size_allowed(width, height)) {
         return 0;
     }
-    /* A whole number only where the game's 640x480 menus fit it: x2 at the 1920-wide sizes, x4 at
-     * 3840x2160. The other sizes keep the interface at its original size (M5f). */
+    /* One whole number for every panel, from the census of the game's panels (ADR 0019): the
+     * largest, the 800x600 main menu and HUD, must fit enlarged. x2 at 2560x1440 and 2560x1600, x3 at
+     * 3840x2160. 1920x1200 would fit x2 only if the game centres the main menu by its own size,
+     * which observe mode has to show first; the other sizes are too small for x2. */
     if (width == 3840) {
-        return 4;
+        return 3;
     }
-    return width == 1920 ? 2 : 0;
+    return width == 2560 ? 2 : 0;
 }
 
 int rl_size_allowed(u32 width, u32 height)
@@ -146,8 +148,13 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
         out->width = 0;
         out->height = 0;
     }
-    /* The interface scale only counts when it is the one that goes with the size. */
-    if (out->ui == 0 || out->ui != rl_scale_for(out->width, out->height)) {
+    /* The interface (ADR 0019): 1 only observes, at any widescreen size, and enlarges nothing;
+     * 2 or 3 only when it is the factor that goes with the size, and with the HUD pinned (the
+     * scaler enlarges the HUD, and pinning is what puts it on the screen's edges). */
+    if (out->ui == 1 && out->width != 0) {
+        out->uifonts = 0;
+        out->uirows = 0;
+    } else if (out->ui < 2 || out->ui != rl_scale_for(out->width, out->height) || !out->hud) {
         out->ui = 0;
         out->uifonts = 0;
         out->uirows = 0;

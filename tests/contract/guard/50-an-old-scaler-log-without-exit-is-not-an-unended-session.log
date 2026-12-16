@@ -1,0 +1,11 @@
+relight-loader 3 strikes=0 ui=on
+k1dc loaded
+gate reached
+applying
+memfix applied 4/4 waited=310 ms
+wide applied 1920x1200
+applying ui
+ui applied s=2
+done
+healthy
+panel 0x0A002000 0,0,640,480 controls=37 scaled

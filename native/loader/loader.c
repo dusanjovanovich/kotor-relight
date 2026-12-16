@@ -432,19 +432,28 @@ static DWORD WINAPI loader_thread(void *unused)
             }
         }
 
-        /* The interface scaler is dormant since 1.0.0-rc.9 (docs/adr/0018): a ui= line is only
-         * reported. The HUD pinning needs the size to be in, and only then makes sense. */
-        log_text(config.ui != 0 ? "ui retired: ignored\r\n" : "ui off\r\n");
+        /* The interface (loader 11): the scaler or observe (ui=), and the HUD pinning (hud=). They
+         * need the size to be in, and only then make sense. One start that died with the interface
+         * changed, or a session with the scaler or observe that ended without "exit", keeps all of
+         * it off (guard.c, the interface step). The lines say so without blaming one part. */
+        if (config.ui == 0) {
+            log_text("ui off\r\n");
+        } else if (guard_ui_off) {
+            log_text("ui skipped: a start or session with the interface changed did not end normally; off until 'relight install --ui-scale on' or 'observe' is run\r\n");
+        } else if (!wide_in) {
+            log_text("ui not applied: widescreen is not in\r\n");
+        }
         if (!config.hud) {
             if (wide_wanted) {
                 log_text("hud off in relight.cfg\r\n");
             }
         } else if (guard_ui_off) {
-            log_text("hud skipped: the game did not survive a start with it; off until 'relight install' is run\r\n");
+            log_text("hud skipped: a start or session with the HUD or the interface changed did not end normally; off until 'relight install' is run\r\n");
         } else if (!wide_in) {
             log_text("hud not pinned: widescreen is not in\r\n");
-        } else {
-            apply_hud();
+        }
+        if (!guard_ui_off && wide_in && (config.hud || config.ui != 0)) {
+            apply_interface();
         }
     }
 

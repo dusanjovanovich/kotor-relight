@@ -1,10 +1,12 @@
 /* The interface's functions (ui.c) and the small log ring they write to.
  *
- * Two parts share the same two hooks (a layout starts loading; a panel has loaded):
+ * Three parts share the same two hooks (a layout starts loading; a panel has loaded):
  *   - the HUD pinning (M5h, docs/adr/0018): the game's HUD layout, laid out for 800x600, is
- *     spread to the screen's edges at its original size. Active since 1.0.0-rc.9.
- *   - the interface scaler (docs/adr/0014): DORMANT since 1.0.0-rc.9. Kept, built and unit-tested
- *     for a later interface-scaling milestone, but the loader no longer switches it on.
+ *     spread to the screen's edges. Active since 1.0.0-rc.9.
+ *   - the interface scaler (docs/adr/0019, loader 11): every panel of the game's census is
+ *     enlarged by one whole number, 2 or 3, and the HUD with it before it is pinned. Experimental,
+ *     off unless relight.cfg asks for it.
+ *   - observe (loader 11): every panel is written to the log as it loads, and nothing changes.
  * See patches.c ("The interface") for what is patched. */
 #ifndef RELIGHT_UI_H
 #define RELIGHT_UI_H
@@ -12,12 +14,13 @@
 
 /* What the scaler needs to know. Filled in by the loader before any hook can run. */
 struct rl_ui_config {
-    u32 scale;                  /* the scaler: 2 or 4; 1 when only the HUD is pinned */
+    u32 scale;                  /* the scaler: 2 or 3; 1 when it is off (the HUD pinned, or observing) */
     u32 width, height;          /* the screen size the scale was chosen for */
     u32 image_start, image_end; /* the game's image in memory */
     u32 code_start, code_end;   /* its first code section */
     int fonts;                  /* scale font measurements too */
     int hud;                    /* pin the HUD to the screen's edges (scale may then be 1) */
+    int observe;                /* write every panel to the log as it loads; change nothing of it */
 };
 
 /* Called by the loader's thread. After rl_ui_start nothing in the config changes. */
@@ -43,6 +46,13 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame);
                                    among the controls it found (empty list slots left out) */
 #define RL_NOTE_HUD_STRETCH 8   /* one HUD control stretched: rect as for a move; count, kept = its new
                                    width and height */
+#define RL_NOTE_SEEN 9          /* observe: a panel loaded. rect = its rectangle, count = controls, kept =
+                                   its flags byte (+0x44), more = the census's word: 0 not listed, else
+                                   the kind (RL_UI_MENU ...), plus 16 when its rectangle is not the census's */
+#define RL_NOTE_SEEN_CONTROL 10 /* observe: the panel's first control. object = the control (0: none
+                                   readable), rect = its rectangle, count, kept = the manager's screen size */
+#define RL_NOTE_UI_STOPPED 11   /* the scaler stopped for the run; why says why, at which panel (rect,
+                                   count, name). kept = fonts set back to their own size */
 
 #define RL_WHY_NOT_640 1        /* its rectangle is not 0,0,640,480 */
 #define RL_WHY_SCREEN 2         /* the game is not running at the size the scale was chosen for */
@@ -59,8 +69,15 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame);
                                    moved so far was put back (loader 11, M10) */
 #define RL_WHY_CALL_PART 10     /* a set-rectangle call misbehaved, while moving or while putting back,
                                    and some controls stay moved; the hooks stop for this run (loader 11, M10) */
-/* The words the log has for a why code: what follows "hud not pinned: " (hud = 1) or a scaler
- * panel's "left: " (hud = 0). "?" for a code that has no words there. */
+#define RL_WHY_UNLISTED 11      /* the panel's layout is not on the census list, or its name was not seen */
+#define RL_WHY_RECT 12          /* the panel's rectangle is not the one the census has for its layout */
+#define RL_WHY_KIND 13          /* a HUD layout that the HUD pinning did not take */
+#define RL_WHY_LEAVE 14         /* the census leaves this layout alone (no font, or listed by name) */
+#define RL_WHY_HUD 15           /* the HUD could not be pinned (its own line says why) */
+#define RL_WHY_HUD_FIT 16       /* the enlarged HUD layout is larger than the screen: pinned at its own size */
+#define RL_WHY_MISSED 17        /* a panel loaded on another thread, or inside a hook, was not seen by the scaler */
+/* The words the log has for a why code: what follows "hud not pinned: " (hud = 1), or a scaler
+ * panel's "left: " and "ui stopped: " (hud = 0). "?" for a code that has no words there. */
 const char *rl_ui_why(u8 code, int hud);
 
 struct rl_note {

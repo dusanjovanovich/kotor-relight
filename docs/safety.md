@@ -23,6 +23,7 @@ of 1.0.0. What no test has run yet is listed under [Not yet verified](testing.md
 | The tool *is* a supply-chain risk | A dependency or bundled binary is swapped | Locked dependencies, pinned fingerprints, builds from tagged source in public |
 | Saves are lost | A crash loop after a bad patch corrupts a save | Saves are backed up before the first install; crash-loop guard |
 | Saves are damaged by a fix | The experimental save fix frees memory the game still uses, while a save is written | Off by default; observe before on; `on` refused on a first install; a fresh copy of the saves first; the warning shown in the plan (rule 8b) |
+| The interface is broken by a fix | The experimental interface scaling (1.1.0) enlarges text in a box that kept its size (blank labels), or crashes when a panel loads | Off by default; only the game's own panels from a census; an unknown panel stops it and the text goes back to its size; `on` refused on a first install and over a mod's layouts; the crash guard takes it out after a session that did not end normally (not a crash the C runtime turns into an orderly close; rule 9) |
 | The user is left stuck | A state where every command points at another one, or the game cannot start | A way out of every state (rule 4a); `binkw32.dll` is never left missing or without its original |
 
 ## The rules
@@ -339,18 +340,23 @@ each);
 `WidescreenTests.The_installer_and_the_loader_agree_on_the_list_of_sizes`; scenarios in
 `eng/loader-run.ps1`.
 
-### 8a. Code of ours that the game calls (the HUD pinning; the dormant interface scaler)
+### 8a. Code of ours that the game calls (the HUD pinning; the interface scaler and observe, experimental)
 
 With widescreen and the HUD pinning on (since 1.0.0-rc.9), the game calls two functions of Relight's from
 inside its own: when a panel starts loading (its layout's name) and when a panel has finished loading. Up to
-1.0.0-rc.8 the interface scaler used the same two and a third, when a font's settings were read; the scaler
-is retired for 1.0 and its hooks are no longer applied ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)).
-The rules for them, each enforced by a unit test against made-up memory:
+1.0.0-rc.8 the interface scaler used the same two and a third, when a font's settings were read; it was
+retired for 1.0 ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). Loader 11 (1.1.0, not
+released) applies the scaler again (`ui=2` or `3`) and an observe mode (`ui=1`), with the same two hooks and
+the font hook for the scaler ([ADR 0019](adr/0019-interface-scaling-from-a-census.md)). Interface scaling has
+**not been run in the real game**. The rules for these hooks, each enforced by a unit test against made-up memory:
 
 - look at everything first, change nothing unless all of it is as documented;
 - touch only what can be recognised: a HUD panel (its layout's name starts with `mipc`) at the size
-  Relight set up (for the scaler: a panel that is exactly 640x480, a font whose name is a font's), a
-  control whose function table lies in the game and that belongs to this panel;
+  Relight set up (for the scaler: a panel whose layout name and rectangle are the ones in the census of the
+  game's own panels, `native/loader/ui_census.h`, and a font whose name is a font's), a control whose function
+  table lies in the game and that belongs to this panel. A panel the census does not list, at another
+  rectangle, or loaded where the hooks cannot see it (another thread, or inside a hook) stops the scaler for
+  that game start, and every font goes back to its own size, so no text is larger than its box;
 - a panel is moved whole or not at all (from 1.1, M10; [ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md),
   amendment for 1.1): each control must still be as it was first seen (owner, function, rectangle) when its
   turn comes. When one is not, or the game's function misbehaves, or the panel can no longer be written, the
@@ -373,10 +379,24 @@ and makes the few that reach across the layout wider or taller; it changes nothi
 1.0.0-rc.9, with that version's rule): the offsets held, 67 controls were moved, and the game ran through
 combat, dialogue, saving and loading.
 
-For the dormant scaler: before the enlarged text, the guard against the game's line-breaker looping for
-ever (group `uiwrap`, one site at `0x0045A5E0`) went in, all or none, because enlarged text in a label that
-kept its size is what triggers that loop. If the guard could not go in, the enlarged text stayed out
-([ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
+For the scaler: the enlarged text goes in last, and only when the row heights (`uirows`) and the guard
+against the game's line-breaker looping for ever (group `uiwrap`, one site at `0x0045A5E0`) went in first, all
+or none, because enlarged text in a label or row that kept its size is what triggers that loop and the rc.8
+blank labels. If either could not go in, the enlarged text stays out
+([ADR 0016](adr/0016-fixes-from-kmrp-research.md)). An enlarged HUD that would not fit the screen stops the
+scaler, and the HUD is pinned at its own size.
+
+The tool switches the scaler on only under these conditions (`InstallPlanner`, `InterfaceTests`): it is off
+by default; `--ui-scale on` is refused without widescreen, at a size with no whole-number factor (x2 at
+2560x1440 and 2560x1600, x3 at 3840x2160), without `--hud pinned`, on a first install, and while the game's
+`Override` folder holds `.gui` files; the plan shows the warning that it has not been run in the real game.
+A plain `relight install` keeps it only while the same factor still fits and no mod layout has appeared, and
+never after the crash guard took it out; `--ui-scale off` removes it. Observe (`--ui-scale observe`) enlarges
+nothing; it puts in the same two hooks, which only write down each panel, and is allowed on a first install.
+
+What the scaler cannot guarantee: that the census and the offsets are right for every panel of the game. It
+has not run in the real game; its failure is meant to look like a panel of the original size or a crash the
+crash guard catches, not damage to files, but a crash while a save is written can still harm that save.
 
 *Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` and the HUD
 pinning's cases (fake HUD panels; a refused control leaves the panel untouched; a control that changes on the
@@ -493,8 +513,17 @@ That counts whatever came before it in the log, also after `healthy`.
 The next start then leaves the HUD pinning off (`ui=off`, `hud skipped: ...`) until `relight install`.
 Nothing else is switched off, and no strike is counted.
 
-Up to 1.0.0-rc.8 the first rule applied to the interface scaler (`applying ui`), which is retired since
-1.0.0-rc.9; an older log with `applying ui` is still read that way.
+Up to 1.0.0-rc.8 the first rule applied to the interface scaler (`applying ui`); an older log with
+`applying ui` is still read that way.
+
+The third is new in loader 11, for the scaler and observe: their code runs on every panel for the whole
+session, long after `healthy`. The loader writes `applying ui` before their hooks go in. A log with
+`applying ui` (and `applying t=`, loader 6 on) that has no `exit`: the session ended without the game closing
+normally, a crash at any time or the game ended from Task Manager. The next start leaves the interface step
+off (the scaler or observe, and with it the HUD pinning) until the user names it again
+(`relight install --ui-scale on` or `observe`); a plain `relight install` resets the guard and leaves
+the interface off. No strike is counted. A crash that the game's C runtime turns into an orderly close writes
+`exit` and is not caught by this rule.
 
 `relight status`, `doctor` and `verify` say which of these happened and what to do, at once: a
 start that died (`applying`, then neither `healthy` nor `exit`, or `exit` within ten seconds past

@@ -97,7 +97,7 @@ public class LoaderLogTests
 
         Assert.Equal(CheckStatus.Warn, check.Status);
         Assert.Equal("The last start did not finish after the interface scaler went in. Relight's crash guard has switched the interface scaler off; everything else stays on.", check.Detail);
-        Assert.Equal("Interface scaling is retired in 1.0: 'relight install' removes it from relight\\relight.cfg. 'relight report' collects the log.", check.Advice);
+        Assert.Equal("That scaler is from a release before 1.0: 'relight install' removes its settings from relight\\relight.cfg. 'relight report' collects the log.", check.Advice);
     }
 
     [Theory]
@@ -145,7 +145,7 @@ public class LoaderLogTests
     {
         var check = AfterScaled("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\napplying ui\r\nui applied s=2\r\nuifonts applied\r\npanel 0x1 0,0,640,480 controls=3 scaled\r\nnotes: limit reached, no more panel lines in this log\r\ndone\r\nhealthy\r\nexit\r\n");
 
-        Assert.Contains("interface x2 with text: 1 menu(s) enlarged, 0 panel(s) left at original size (the log stopped listing panels at its size limit, so there were more)", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("interface x2 with text: 1 panel(s) enlarged, 0 left at original size (the log stopped listing panels at its size limit, so there were more)", check.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -61,10 +61,10 @@ further down only say more about the same points.
   and refuses any other: the GOG and disc versions, an exe of another language or version, KOTOR II. Relight's
   own texts are in English.
 - **Menus and text stay small at high resolutions.** The game draws its interface at its original pixel size,
-  and Relight does not enlarge it: interface scaling (`--ui-scale`) is retired for 1.0, its code kept switched
-  off ([below](#interface-scaling-is-retired-for-10)). On a 4K screen, play at 1920x1080: the screen shows it at
-  exactly twice the size. 2560x1440 is a middle way
-  ([below](#the-interface-is-small-at-3840x2160)).
+  and Relight 1.0.0 does not enlarge it: interface scaling (`--ui-scale`) was retired for 1.0. On a 4K screen,
+  play at 1920x1080: the screen shows it at exactly twice the size. 2560x1440 is a middle way
+  ([below](#the-interface-is-small-at-3840x2160)). 1.1.0 (not released) brings scaling back as an experiment,
+  not yet run in the real game ([below](#interface-scaling-is-experimental-110)).
 - **The HUD pinning knows the game's own HUD layouts only.** It moves the controls of a layout whose name
   starts with `mipc`, by a rule made for the game's own layout files. A mod that replaces those files (`.gui`
   files in `Override`) has not been tried and may end up placed wrongly; `.\relight doctor` names such files
@@ -537,8 +537,8 @@ tried on a PC. Only the owner's test PCs can have such an install: no version be
 
 Seen on the real PC (2026-12-14): at 3840x2160 the menus, the HUD and the text are tiny, and at 1920x1080
 they are small. That is expected:
-the game draws its interface at its original pixel sizes, whatever the size of the screen, and Relight does
-not enlarge it in version 1 ([below](#interface-scaling-is-retired-for-10)).
+the game draws its interface at its original pixel sizes, whatever the size of the screen, and Relight 1.0.0
+does not enlarge it. 1.1.0 (not released) has an experiment that does ([below](#interface-scaling-is-experimental-110)).
 
 What helps on a 4K screen: play at 1920x1080, `.\relight install --resolution 1920x1080`. The screen shows
 1920x1080 at exactly twice the size, so the interface looks as it does on a 1080p screen. For a sharp
@@ -548,18 +548,40 @@ A middle way is 2560x1440: more detail in the scene than at 1080p, and an interf
 the size it has at 3840x2160, but a third smaller than at 1080p. 1440 does not divide 2160 evenly, so the
 screen blends neighbouring pixels and the picture is slightly soft.
 
-### Interface scaling is retired for 1.0
+### Interface scaling is experimental (1.1.0)
 
-Up to 1.0.0-rc.8, `relight install --ui-scale auto` enlarged the interface by a whole number. It doubled the
-text everywhere, but enlarged only the full-screen 640x480 menus. Seen on the real PC (2026-12-14): the
-800x600 main menu and small popups, such as the Yes/No question when loading a game, lost their button
-labels. The doubled text no longer fitted its box, and the game draws no text that does not fit.
+<a id="interface-scaling-is-retired-for-10"></a>
 
-Since 1.0.0-rc.9 `--ui-scale auto` is refused with a message, and a `ui=` line in `relight\relight.cfg` is
-ignored. In 1.0.0 the option is no longer listed in `relight install --help`. The scaler's code stays in
-Relight, switched off, for a later version that lays out each screen properly
-([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). On a 4K screen, use 1920x1080
-([above](#the-interface-is-small-at-3840x2160)).
+**History.** Up to 1.0.0-rc.8, `relight install --ui-scale auto` enlarged the interface by a whole number. It
+doubled the text everywhere, but enlarged only the full-screen 640x480 menus. Seen on the real PC (2026-12-14):
+the 800x600 main menu and small popups, such as the Yes/No question when loading a game, lost their button
+labels. The doubled text no longer fitted its box, and the game draws no text that does not fit. From
+1.0.0-rc.9 to 1.0.0 the option was refused and a `ui=` line ignored
+([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)).
+
+**What 1.1.0 does** (not released; experimental, off unless asked for;
+[ADR 0019](adr/0019-interface-scaling-from-a-census.md)). Relight carries a list of every panel in the game's own
+interface files (86). With `--ui-scale on`, every panel on that list is enlarged by one whole number with its
+controls and its text: x2 at 2560x1440 and 2560x1600, x3 at 3840x2160. The HUD is enlarged and then pinned to the
+screen's edges. A panel that is not on the list, or not where the list says, stops the enlarging for the rest of
+that game session and sets the text back to its own size, so text is never larger than its box; `verify` names
+the panel. `on` is refused on a first install, without the HUD pinned, at other sizes, and with `.gui` files in
+the game's `Override` folder.
+
+**What is not yet known.** None of it has run in the real game or on a real PC; it is built and checked by unit
+tests on made-up memory. Only the game can show whether the popups and the main menu land where the rules
+expect; whether every panel that shows text is on the list (text set while the game runs, dialogue,
+mini-games); whether clicks land on the enlarged buttons; whether lists keep their rows. 1920x1200 has no factor
+yet: the main menu enlarged x2 might be cut at the bottom.
+
+**Observe first.** `.\relight install --ui-scale observe` changes nothing you can see: the loader writes down each
+panel the game builds and what the list says of it. Play a little, quit, run `.\relight report` and send it.
+
+**Switching it off.** `.\relight install --ui-scale off`. If a session with the scaling (or observing) in
+crashes at any moment, or is ended from Task Manager, the crash guard switches the interface and the HUD pinning
+off by itself; a plain `relight install` resets the guard and leaves the interface off, and
+`relight install --ui-scale on` tries it again. On a 4K
+screen without the experiment, 1920x1080 stays the advice ([above](#the-interface-is-small-at-3840x2160)).
 
 ### Two monitors and black screens
 

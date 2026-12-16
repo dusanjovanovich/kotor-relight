@@ -70,7 +70,7 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
     for (i = 0; i < len; i++) {
         if (i == 0 || text[i - 1] == '\n') {
             applying |= word_at(text, len, i, "applying");
-            /* the interface step: the dormant scaler, or the HUD pinning (M5h) */
+            /* the interface step: the scaler, or the HUD pinning (M5h) */
             applying_ui |= word_at(text, len, i, "applying ui") || word_at(text, len, i, "applying hud");
             healthy |= word_at(text, len, i, "healthy");
             exited |= word_at(text, len, i, "exit");

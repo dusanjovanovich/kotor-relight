@@ -1,6 +1,6 @@
 /* libFuzzer target: the interface hooks (native/loader/ui.c), which run on the game's own thread
- * in the middle of the game's functions: rl_ui_layout_started, rl_ui_panel_loaded (the HUD pinning
- * and the dormant scaler) and rl_ui_font_loaded. They work over a pretend game memory of 16 KB:
+ * in the middle of the game's functions: rl_ui_layout_started, rl_ui_panel_loaded (the HUD pinning,
+ * the scaler and observe, in any mix) and rl_ui_font_loaded. They work over a pretend game memory of 16 KB:
  *   - an address outside it that is used at all stops the run (rl_ui_at);
  *   - part of it is "unreadable": the hooks are told so when they ask (rl_ui_readable) and the
  *     address checker is told too, so a read or write that was not asked about first stops the run;
@@ -11,7 +11,8 @@
  *   - a control is never given a negative width or height, nor a number out of all proportion;
  *   - every note has a kind and a reason the log has words for, and a name that ends in a zero
  *     byte within its seventeen characters and is printable;
- *   - a HUD the loader has a result note for is never reported as "no HUD layout seen".
+ *   - a HUD the loader has a result note for is never reported as "no HUD layout seen";
+ *   - each part speaks only when it is on, and once the scaler has stopped nothing more is scaled.
  * The input: 12 bytes that set the world up (which screen, which layout, how many controls, what
  * is damaged), then a stream the events and the game's function draw from. Built by eng/fuzz.ps1; its own stand-ins, nothing shared with the unit tests. */
 #include <stddef.h>
@@ -129,8 +130,8 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
         abort();        /* the hook called the game for a control it had not looked at */
     }
     for (i = 0; i < 4; i++) {
-        if (rect[i] < -16384 || rect[i] > 16384) {
-            __builtin_trap();   /* out of all proportion: something overflowed or was not checked */
+        if (rect[i] < -32768 || rect[i] > 32768) {
+            __builtin_trap();   /* out of all proportion: something overflowed or was not checked (8192 x 3, and a screen) */
         }
     }
     if (rect[2] < 0 || rect[3] < 0) {
@@ -172,6 +173,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     static const u32 sizes[7][2] = { { 1600, 900 }, { 1680, 1050 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 }, { 2560, 1600 }, { 3840, 2160 } };
     /* The HUD's layout: the game's four, and two larger than any screen (dx or dy below zero). */
     static const u32 layouts[6][2] = { { 800, 600 }, { 1024, 768 }, { 1280, 960 }, { 1600, 1200 }, { 4096, 4096 }, { 2000, 3000 } };
+    /* Panels for the scaler and observe: four of the census at its rectangle, and one it does not have. */
+    static const struct { const char *name; u32 rect[4]; } panels[5] = { { "inventory", { 0, 0, 640, 480 } }, { "confirm", { 174, 210, 290, 87 } },
+        { "mainmenu8x6", { 0, 0, 800, 600 } }, { "fade", { 0, 0, 1600, 1200 } }, { "nosuchpanel", { 0, 0, 640, 480 } } };
+    u32 which, stopped = 0;
     static struct rl_note notes[64];
     struct rl_ui_config c;
     struct { struct rl_frame f; u32 stack[2]; } e;
@@ -193,8 +198,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     sz = data[1] % 7;
     memset(&c, 0, sizeof c);
     c.hud = (data[0] & 1) != 0;
-    c.scale = c.hud ? 1 : ((data[0] & 2) ? 2 : 4);
-    c.fonts = !c.hud && (data[0] & 4) != 0;    /* as the loader sets it: no font scaling with the HUD pinning */
+    c.scale = (data[0] & 2) ? ((data[0] & 4) ? 3 : 2) : 1;
+    c.observe = (data[0] & 8) != 0;
+    c.fonts = c.scale > 1 && (data[0] & 16) != 0;  /* as the loader sets it: fonts only with the scaler */
+    which = (u32)(data[0] >> 5) % 5;
     c.width = sizes[sz][0];
     c.height = sizes[sz][1];
     c.image_start = BASE;
@@ -206,9 +213,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     has_misbehaved = 0;
     misbehaved_function = 0;
 
-    /* A HUD (or a 640x480 panel) as the notes describe it ... */
-    lw = c.hud ? layouts[(data[4] >> 5) % 6][0] : 640;
-    lh = c.hud ? layouts[(data[4] >> 5) % 6][1] : 480;
+    /* A HUD (or a panel of the census) as the notes describe it ... */
+    lw = c.hud ? layouts[(data[4] >> 5) % 6][0] : panels[which].rect[2];
+    lh = c.hud ? layouts[(data[4] >> 5) % 6][1] : panels[which].rect[3];
+    w32(PANEL + 0x04, c.hud ? 0 : panels[which].rect[0]);
+    w32(PANEL + 0x08, c.hud ? 0 : panels[which].rect[1]);
     w32(PANEL + 0x0C, lw);
     w32(PANEL + 0x10, lh);
     w32(PANEL + 0x18, MANAGER);
@@ -235,7 +244,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
         w32(CONTROL(i) + 0x34, PANEL);
     }
-    strcpy((char *)mem + 0x1800, c.hud ? "mipc28x6" : "inventory");
+    strcpy((char *)mem + 0x1800, c.hud ? "mipc28x6" : panels[which].name);
     strcpy((char *)mem + 0x1840, c.hud ? "mipcabcdefghijklmnopqrstuvwxyz0123456789" : "abcdefghijklmnopqrstuvwxyz0123456789");
     w32(TEXTURE + 0x38, FONT);
     memcpy(mem + 0x1900 + 0x98, "fnt_d16x16b", 12);
@@ -298,7 +307,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 if (j == 17) {
                     __builtin_trap();       /* a name without its zero byte */
                 }
-                if (note->kind == 0 || note->kind > RL_NOTE_HUD_STRETCH || note->why > RL_WHY_CALL_PART) {
+                if (note->kind == 0 || note->kind > RL_NOTE_UI_STOPPED || note->why > RL_WHY_HUD) {
                     __builtin_trap();
                 }
                 if (rl_ui_why(note->why, note->kind == RL_NOTE_HUD_LEFT)[0] == '?') {
@@ -307,8 +316,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 if ((note->kind == RL_NOTE_HUD || note->kind == RL_NOTE_HUD_LEFT || note->kind == RL_NOTE_HUD_CONTROL || note->kind == RL_NOTE_HUD_STRETCH) && !c.hud) {
                     __builtin_trap();       /* a HUD note with the HUD pinning off */
                 }
-                if ((note->kind == RL_NOTE_SCALED || note->kind == RL_NOTE_FONT) && c.hud) {
-                    __builtin_trap();       /* the dormant scaler did something */
+                if ((note->kind == RL_NOTE_SCALED || note->kind == RL_NOTE_FONT || note->kind == RL_NOTE_UI_STOPPED || note->kind == RL_NOTE_LEFT) && c.scale == 1) {
+                    __builtin_trap();       /* the scaler spoke while it is off */
+                }
+                if ((note->kind == RL_NOTE_SCALED || note->kind == RL_NOTE_FONT) && stopped) {
+                    __builtin_trap();       /* something was scaled after the scaler stopped */
+                }
+                if (note->kind == RL_NOTE_UI_STOPPED && stopped++ != 0) {
+                    __builtin_trap();       /* it stops once a run */
+                }
+                if ((note->kind == RL_NOTE_SEEN || note->kind == RL_NOTE_SEEN_CONTROL) && !c.observe) {
+                    __builtin_trap();       /* observe spoke while it is off */
                 }
                 if (note->kind == RL_NOTE_HUD) {
                     if (note->rect[0] <= 0 || note->rect[1] <= 0 || (u32)note->rect[2] != c.width || (u32)note->rect[3] != c.height

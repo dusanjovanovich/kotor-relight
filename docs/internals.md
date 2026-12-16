@@ -3,7 +3,8 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State: version 1.0.0. The .NET side is checked by unit tests on a simulated PC; the native side is built,
+State: version 1.0.0, and the change for 1.1.0 (not released; loader version 11, with interface scaling back as
+an experiment, [ADR 0019](adr/0019-interface-scaling-from-a-census.md)). The .NET side is checked by unit tests on a simulated PC; the native side is built,
 inspected and unit-tested in its portable parts. Relight has run on one real PC (an Intel Arc laptop, Windows 11).
 Version 1.0.0-rc.5 (2026-12-13) crashed there on every start with its changes applied; the crash dumps showed
 two causes (the crash guards written while Steam was still unpacking the code; Intel's OpenGL driver crashing
@@ -15,9 +16,10 @@ With 1.0.0-rc.11, the code of 1.0.0 (log version 10), a fight, saving and loadin
 and 1920x1200, and `verify` and `doctor` were green (2026-12-15).
 So the Windows adapters behind
 the checks of `verify` and `doctor` have run on that one PC; nothing more is claimed for them. What has not run
-in the real game: the save fix. The stand-in suite `eng/loader-run.ps1` (all 47 scenarios, the last six first on 2026-12-16)
-and the GitHub workflows have run in CI on GitHub's machines since 2026-12-15
-(the stand-in game, not the real one).
+in the real game: the save fix, and the interface scaler and observe mode of loader 11. The stand-in suite
+`eng/loader-run.ps1` (46 of its 50 scenarios, with loader 10; the four interface scenarios of loader 11 have not
+run yet) and the GitHub workflows have run in CI on GitHub's machines since 2026-12-15 (the stand-in game, not the
+real one).
 
 ## Solution layout
 
@@ -110,7 +112,7 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `GameFiles` | The names of everything Relight puts in the game folder, in one place |
 | `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game path |
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
-| `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `hud` 0/1 (since 1.0.0-rc.9; acted on only with widescreen), a `ui` line ignored by the loader since 1.0.0-rc.9 (the interface scaler is retired) and reported as such, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
+| `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `hud` 0/1 (since 1.0.0-rc.9; acted on only with widescreen), `ui` as the loader of version 11 takes it (`1` observe at any widescreen size; `2` or `3` only as the size's own factor and with `hud=1`; anything else is held against the file), `uifonts`/`uirows` only with a factor, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
 | `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7 and later) the lines of the workaround for Intel's driver, with and without version 10's `declined=`, and (version 8 and later) the `hud` lines |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. Takes each old compatibility mode off the exe's per-user flags as its own `RegistryTokenRemoved` step (before the `HIGHDPIAWARE` step, which is worked out from the value without them); a record with such a step is written as format 2 (`Journal.SchemaFor`) |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
@@ -241,7 +243,7 @@ version and whether stdout is a terminal. `Program.cs` builds the real one; test
 |---|---|
 | `relight` | none: the start screen. Started by a double-click (its own console window), it adds how to open a terminal and waits for Enter |
 | `status`, `doctor`, `verify` | `--json` |
-| `install` | `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` (`--without-graphics-fix`, `--without-crash-fixes` as aliases), `--resolution native\|WxH\|off`, `--hud pinned\|original` (since 1.0.0-rc.9; with widescreen), `--save-fix observe\|on\|off` (experimental), and the options of a changing command. `--ui-scale` is retired since 1.0.0-rc.9: `auto` is refused with a message, `off` takes an older install's `ui` lines out; since 1.0.0 the option is hidden from `--help` |
+| `install` | `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` (`--without-graphics-fix`, `--without-crash-fixes` as aliases), `--resolution native\|WxH\|off`, `--hud pinned\|original` (since 1.0.0-rc.9; with widescreen), `--ui-scale on\|observe\|off` (experimental, listed in `--help` again from 1.1.0; `InstallPlanner.Interface`), `--save-fix observe\|on\|off` (experimental), and the options of a changing command |
 | `uninstall`, `restore` | `--purge`, `--delete-saves-backup` (only with `--purge`), `--forget-record`, and the options of a changing command |
 | `run` | `--no-wait`, `--resolution` (install's option and parser, `ReadResolution`), `--json`, `--yes`, `--no-input`. With `--resolution` it plans the size alone and a plan with no options; the same journal signature means the size is set up already (one line). Otherwise the size change goes through `ChangeFlow` and `ChangeEngine.Install` as install's does (`InstallProposal` is shared), and only a `done` starts the game. The exe must be Steam's own build at the first look and again right before the start (`GameInspector.ReadExe`, exit 3 otherwise). Through `AppHost.Launcher` (`IGameLauncher`) and `AppHost.Delay`; waits up to 180 s for the game's exe path to appear, then until it has been gone for ten polls in a row; Ctrl+C (`AppHost.Cancel`) stops the waiting only. With `--json`, people's lines go to stderr and one `RunReport` to stdout |
 | `report` | `--output <file>`, `-o` |
@@ -333,13 +335,13 @@ each bundled file with its SHA-256, so a user can compare the loader with `nativ
 | `log.c` | The log file and the paths |
 | `gate.c` | The start gate: the borrowed import slots and their wrappers |
 | `apply.c` | Checking a group's original bytes and writing it, all or none |
-| `interface.c` | Switching the HUD pinning (group `hud`) on, and writing the notes from the ring to the log. The interface scaler's switching (the line-breaker guard `uiwrap` before the enlarged text) is dormant since 1.0.0-rc.9: kept, not applied ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)) |
+| `interface.c` | Switching the interface on (loader 11): the HUD pinning (group `hud`), observe (`ui=1`, the same two hooks) or the scaler (`ui=2` or `3`: group `ui`, then `uirows`, the line-breaker guard `uiwrap` and, last, `uifonts`, each all or none; [ADR 0019](adr/0019-interface-scaling-from-a-census.md)); writing the notes from the ring to the log |
 | `save.c` | The save fix's Windows side: the cdecl thunk to the game's `free`, readable memory, the evidence logged once, switching the group on, flushing the counts (every few seconds and at exit) |
 | `diag.c` | The extra step of the diagnostic build; not in the shipped loader. The diagnostic build is not part of a release since 1.0.0; it is still compiled by the gates |
-| `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `ui`, `uifonts`, `uirows`, `uinames` (the interface; dormant since 1.0.0-rc.9 except the two hooks the group `hud` reuses), `hud` (the layout-start and panel-loaded call sites, for the HUD), `uiwrap` (one stub site, dormant), `savefix` (one call site), and the builder that turns a group into bytes, including the call-site wrapper and the cdecl thunk |
+| `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `ui`, `uifonts`, `uirows`, `uinames` (the interface scaler of loader 11; `uinames` is the layout-start hook every interface mode uses), `hud` (the layout-start and panel-loaded call sites, for the HUD pinning and observe), `uiwrap` (one stub site, with the scaler's fonts only), `savefix` (one call site), and the builder that turns a group into bytes, including the call-site wrapper and the cdecl thunk |
 | `savefix.c`, `savefix.h` | The save fix's handler: observe (a ring of 64 pointers with their first bytes; counts of saves, hits, distinct, repeats, changed) and on (the checks, the free, disarming) |
-| `ui.c`, `ui.h` | What the game calls: the panel, font and layout-name functions, the HUD pinning rule beside the dormant scaler, and the ring their notes go to |
-| `ui_census.h` | The game's interface panels as a list (name, kind, rectangle), generated by `eng/gui-census.py` ([ADR 0019](adr/0019-interface-scaling-from-a-census.md)). Not included by any loader file yet (2026-12-16) |
+| `ui.c`, `ui.h` | What the game calls: the panel, font and layout-name functions; the HUD pinning rule; the scaler (`scale_panel`: a panel on the census list x factor with its controls, all or none; anything else stops it for the session and sets the fonts back, `stop_scaling`); observe (`observe_panel`, reads only); the ring their notes go to |
+| `ui_census.h` | The game's interface panels as a list (name, kind, rectangle), generated by `eng/gui-census.py` ([ADR 0019](adr/0019-interface-scaling-from-a-census.md)); included by `ui.c` |
 | `cfg.c` | `relight.cfg`: switches and numbers, read as `LoaderConfig` reads them (contract files); the list of sizes the loader accepts; `rl_ini_size` for `swkotor.ini` |
 | `imports.c` | Finds an import slot by name in a program mapped in memory; `rl_image_size` reads a mapped program's size from its headers, bounds-checked |
 | `glwrap.c`, `glwrap.h` | The workaround for Intel's OpenGL driver: installing Relight's `GetProcAddress` in the graphics fix's import slot, and the wrappers for `wglGetProcAddress` and `glProgramStringARB` that hand each fragment program over as a copy with a zero byte added (same length). Portable: the slot, memory and Windows' last error come in through small functions the caller supplies |
@@ -357,12 +359,13 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 55 KB and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log` (version 10 now; version 9 in 1.0.0-rc.10, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
+The log, `relight\relight.log` (version 11 in 1.1.0, not released; version 10 in 1.0.0; version 9 in 1.0.0-rc.10, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
 `Payload.LoaderFormat` gives the same number as the loader's version in `relight about`), is what `StateReader`
 parses. If it cannot be created, the loader releases the gate and applies nothing. In order:
 
 ```
-relight-loader 10 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; the word is the scaler's)
+relight-loader 11 strikes=N ui=on|off   (ui=off: the crash guard keeps the interface off: the scaler, observe and
+                                         the HUD pinning; up to version 10 the HUD pinning)
 stopped: <why>                          (then nothing else but "done"; among the reasons:
                                          "this is not the Steam game Relight knows (<what>)", where version 10
                                          adds three <what>: "headers not readable", "odd optional header size",
@@ -397,18 +400,28 @@ savefix off | savefix not applied: ... | then, once:
   savefix other function 0x006FA390: <32 bytes> savefix other function 0x006FA390 callers=N
   savefix applied mode=observe|on
 wide applied WxH | wide not applied: ... | wide off
-ui off | ui retired: ignored            (since version 8 the scaler is dormant: "ui off" on a start without a ui= line
-                                         in relight.cfg, "ui retired: ignored" with one. The scaler's own lines are
-                                         no longer written; the tool still reads them from a log of version 7 or older:
-  ui skipped: ... | ui not applied: ... | applying ui, then ui applied s=2|4,
-  uiwrap applied, uifonts applied | uifonts off | uifonts not applied: ..., uirows ..., uinames applied)
+ui off                                  (no ui= in effect: none in relight.cfg, or one the size does not take)
+ui skipped: a start or session with the interface changed did not end normally; off until 'relight install --ui-scale on' or 'observe' is run
+ui not applied: <reason>                (at start: "widescreen is not in", "swkotor.ini does not ask for WxH",
+                                         "no memory", "the layout-name call did not go in", "the panel-loaded
+                                         call did not go in")
+                                        (Versions 8 to 10 wrote "ui retired: ignored" for a ui= line and never
+                                         scaled; version 7 and older wrote "ui applied s=2|4" and "uinames
+                                         applied". The tool still reads those logs)
 hud off in relight.cfg                  (since version 8, with widescreen asked for and hud=0)
 hud skipped: ...                        (the crash guard keeps the HUD pinning off until `relight install`)
 hud not pinned: <reason>                (at start: "widescreen is not in", "swkotor.ini does not ask for WxH",
                                          "no memory", "the layout-name call did not go in",
                                          "the panel-loaded call did not go in" (new in version 9))
 hud hooks in                            (the HUD pinning's two call sites are about to be written)
+applying ui                             (version 11, ui=1, 2 or 3: observe's hooks or the scaler's group are about to
+                                         go in; from here on a death, or a session without "exit", is the interface's)
 hud applied                             (both are in; nothing of the HUD is changed yet)
+ui observing                            (version 11, ui=1: observe is in; it changes nothing)
+ui applied s=2|3                        (version 11: the scaler is in; then, each all or none:)
+  uirows off | uirows context 0x...: <12 bytes> (one per site), uirows applied 16/16
+  uifonts off | uifonts not applied: uirows is off | uifonts not applied: the row heights did not go in
+            | uifonts not applied: the line-breaker fix did not go in | uiwrap applied, then uifonts applied
 gate released held=N ms                 (only after "gate reached")
 done
 
@@ -437,8 +450,24 @@ hud not pinned: <reason>                (when a HUD loads: "the game is not at t
                                          Version 10 wrote "stopped after some controls were
                                          moved: the panel can no longer be written" for a HUD left half pinned;
                                          up to version 9 that case read "memory not readable or writable")
-panel 0xPANEL l,t,w,h controls=N scaled | left: <why>   (scaler, up to version 7)
-font <name> scaled                                      (scaler, up to version 7)
+panel 0xPANEL <name> l,t,w,h controls=N scaled | left: <why>
+                                        (the scaler, version 11, one per panel; "left: the census leaves it
+                                         alone". Up to version 7 without the name)
+font <name> scaled                      (the scaler: a font enlarged when the game read it)
+ui stopped: <why> (panel <name> l,t,w,h controls=N); fonts set back: K
+                                        (version 11, at most once a session: the scaler stopped and set K fonts
+                                         back. <why>: "its layout is not on the census list", "its rectangle is
+                                         not the census's", "a HUD layout the HUD pinning did not take", "the
+                                         HUD could not be pinned", "the game is not at the configured size", "a
+                                         control is not as documented", "implausible number of controls",
+                                         "memory not readable or writable", or a set-rectangle reason as for
+                                         the HUD with "scaler stopped")
+ui seen <name> 0xPANEL l,t,w,h controls=N flags=0xHH census=<kind>
+                                        (version 11, observe: each layout at most twice a session. <kind>: not
+                                         listed, menu, popup, main menu, hud, tooltip or left alone, with
+                                         " (rectangle differs)" when it is not the census's rectangle)
+  ui seen control 0xCONTROL l,t,w,h screen=WxH   (the panel's first control, and the screen size the game's
+                                         interface is laid out for)
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)
 savefix freed= saves= hits= refused= disarmed=0|1                    (on, when it changed)
 k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N declined=N
@@ -465,8 +494,8 @@ exit t=N                                (when the game closes, normally or ended
 
 The HUD lines in the order a start writes them: `hud hooks in` and `hud applied` before `done`; then, when the
 game first loads a HUD (in a game, after the main menu), `applying hud`, the `layout` line of that HUD, its
-`hud control` and `hud stretch` lines, and `hud pinned`. `uinames applied` is not among them: only the dormant
-scaler writes it, although the HUD pinning uses the same call site (group `uinames`).
+`hud control` and `hud stretch` lines, and `hud pinned`. Version 11 writes no `uinames applied` (version 7 and
+older did), although every interface mode uses that call site (group `uinames`).
 
 The crash guard reads the HUD lines in two ways (`guard.c`; [safety.md](safety.md#9-kill-switch-and-crash-guard)).
 The older rule: a start that died before `healthy` with `applying hud` in its log counts against the HUD pinning
@@ -474,7 +503,11 @@ alone.
 The rule new in version 9: `applying hud t=` with no `hud held` after it means the game ended within five seconds of the HUD's first change.
 That holds whatever came before, also after `healthy`.
 The next start then writes `ui=off` in its first line and `hud skipped: ...`, until `relight install` is run.
-Nothing else is switched off and no strike is counted.
+Nothing else is switched off and no strike is counted. In version 11 the same step covers the scaler and observe:
+a start that died after `applying ui`, or a session with `applying ui` (and `applying t=`) that has no `exit`,
+however long after `healthy`, keeps the interface and the HUD pinning off (`ui skipped: ...` and
+`hud skipped: ...`), and `verify` says so in those words. A plain `relight install` resets the guard and leaves
+the interface off (a note in the plan); `--ui-scale on` or `observe` puts it back (`InstallPlanner.Interface`).
 
 `StateReader` reads a log of up to 2 MB whole; a longer one (an older loader, or something else
 at that path) as its first and last megabyte, leaving out the line cut at each seam, so the
@@ -487,11 +520,22 @@ terminated" (N from `terminated=`), or names the reason it is not in; a `decline
 is a worry of its own, "N lookup(s) declined", and keeps doctor's graphics-card row from calling the workaround seen at work. With a log of version 8 or later and
 widescreen, it says "HUD pinned to WxH (N element(s) moved)" from the `hud pinned` line, or gives the reason
 from `hud not pinned:`. `status --json` and `verify --json` carry the same as `relight.lastRun.hud`, and the
-setting as `relight.hud` ([json.md](json.md)).
+setting as `relight.hud` ([json.md](json.md)). With the interface (version 11): "interface xN with text: P
+panel(s) enlarged, L left at original size", or a warning that names the panel the scaler stopped at; observing:
+"interface observed: N panel(s) written down ('relight report' collects them)"; a scaler or observe set up in
+`relight.cfg` that a log of version 11 does not report is a warning. `status` shows an "Interface" row when the
+interface is enlarged or observed, and the HUD row then says "enlarged xN with the interface, and pinned to the
+screen edges". An install of 1.0.0-rc.8 left `ui` lines the loader does not take: `status` notes that
+`relight.cfg` "has interface settings from an earlier version that the loader does not take", and a plain
+`install` removes them with a note.
 
-`relight.cfg` keys acted on, as of version 10: `enabled`, `k1dc`, `memfix`, `width`, `height`, `hud`, `savefix`.
-`ui`, `uifonts` and `uirows` are parsed as before (the contract cases are unchanged) and not acted on: the
-scaler is retired ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)).
+`relight.cfg` keys acted on, as of version 11: `enabled`, `k1dc`, `memfix`, `width`, `height`, `hud`, `savefix`,
+`ui`, `uifonts`, `uirows`. `ui=0` is off; `ui=1` observes (any widescreen size; no HUD needed); `ui=2` or `3` is the
+factor, taken only when it is the size's own (2 at 2560x1440 and 2560x1600, 3 at 3840x2160, none at other sizes)
+and with `hud=1`; anything else is off. `uifonts` and `uirows` count only with a factor. Version 10 acted on the
+first seven only ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)); the contract cases in
+`tests/contract/cfg` hold both readers to the rules of version 11
+([ADR 0019](adr/0019-interface-scaling-from-a-census.md)).
 
 **Call sites.** A site of kind `RL_CALL` is replaced by a jump to a wrapper built at run time:
 `pushfd, pushad, cld, push esp, mov eax,<our function>, call eax, add esp,4, popad, popfd`,
@@ -515,11 +559,12 @@ game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build t
 opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
 `native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game (up to version 10) and
 in the self-test kit's stand-in game (up to version 8, with 1.0.0-rc.9) on one PC. In CI on GitHub's Windows machine (since 2026-12-15) the Microsoft build compiles every target and
-`eng/loader-run.ps1` runs the loader in the stand-in game (all 47 scenarios, passing on 2026-12-16).
+`eng/loader-run.ps1` runs the loader in the stand-in game (46 of its 50 scenarios have run, with loader 10; the
+three new interface scenarios of loader 11 and the rewritten one, `ui=2` at 1920x1200, have not).
 
 **The interface census.** `native/loader/ui_census.h` lists the game's interface panels, one row each: the
 layout's name, its kind and its rectangle, with the control count in a comment. The interface scaler of
-[ADR 0019](adr/0019-interface-scaling-from-a-census.md) will touch a panel only when its name and rectangle
+[ADR 0019](adr/0019-interface-scaling-from-a-census.md) touches a panel only when its name and rectangle
 match a row. `eng/gui-census.py` (Python 3, standard library only) writes the file from the game's own files:
 
 | Read | For |

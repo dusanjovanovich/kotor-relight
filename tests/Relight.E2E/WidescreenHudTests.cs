@@ -6,7 +6,7 @@ namespace Relight.E2E;
 /// <summary>
 /// Widescreen with the HUD (1.0.0-rc.9), as processes on a PC with a 2560x1440 screen: the size and hud=1 in
 /// relight\relight.cfg, '--hud original' kept by a plain install, '--resolution off' taking all of it out again, and
-/// the two requests that are turned away: pinning without widescreen (exit 3) and the retired '--ui-scale auto' (exit 2).
+/// pinning without widescreen turned away (exit 3), and '--ui-scale on' (experimental, ADR 0019) going in and out.
 /// </summary>
 public sealed class WidescreenHudTests : IDisposable
 {
@@ -15,7 +15,6 @@ public sealed class WidescreenHudTests : IDisposable
     private const string Original = "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=0\r\n";
     private const string PinnedNote = "The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the game's own layout (top-left corner).";
     private const string OriginalNote = "The game's HUD keeps its own layout: at 2560x1440 it sits in the top-left corner. '--hud pinned' pins it to the screen's edges.";
-    private const string Retired = "--ui-scale is retired in 1.0: it enlarged the text but not every screen, so labels vanished. On a 4K screen, 1920x1080 gives the interface the size it has on a 1080p screen (the screen enlarges it 2x).";
 
     private readonly SimulatedPc pc = new("relight-wide");
 
@@ -183,59 +182,47 @@ public sealed class WidescreenHudTests : IDisposable
     }
 
     [Fact]
-    public async Task Ui_scale_auto_is_refused_with_exit_2_and_changes_nothing()
+    public async Task Ui_scale_on_goes_in_after_a_first_install_and_off_takes_it_out_again()
     {
+        // Interface scaling, experimental (ADR 0019): the feature's one test as processes.
         Arrange();
         var before = pc.Tree();
-        string[][] asked =
-        [
-            ["install", "--ui-scale", "auto", "--yes"],
-            ["install", "--ui-scale", "AUTO", "--yes", "--resolution", "3840x2160"],
-            ["install", "--ui-scale", "auto", "--yes", "--json"],
-            ["install", "--ui-scale", "auto", "--dry-run"],
-        ];
 
-        // On a first install, then over an install with widescreen.
-        foreach (var installed in new[] { false, true })
-        {
-            if (installed)
-            {
-                Assert.Equal(0, (await pc.Run("install", "--yes", "--resolution", "2560x1440")).Exit);
-                before = pc.Tree();
-            }
+        // Refused on a first install (exit 3), and 1.0.0-rc.8's word is not understood (exit 2): nothing changes.
+        var first = await pc.Run("install", "--yes", "--resolution", "2560x1440", "--ui-scale", "on");
+        Assert.Equal(3, first.Exit);
+        Assert.Contains("Interface scaling cannot be switched on with a first install.", first.Out, StringComparison.Ordinal);
+        var auto = await pc.Run("install", "--ui-scale", "auto", "--yes");
+        Assert.Equal(2, auto.Exit);
+        Assert.Empty(auto.Out);
+        Assert.Contains("--ui-scale: 'auto' is not 'on' or 'observe' or 'off'.", auto.Error, StringComparison.Ordinal);
+        Assert.Equal(before, pc.Tree());
 
-            var data = pc.HomeFiles();
-            foreach (var args in asked)
-            {
-                var refused = await pc.Run(args);
-                Assert.True(refused.Exit == 2, $"relight {string.Join(' ', args)}: exit {refused.Exit}");
-                Assert.Empty(refused.Out); // a command line that is not understood prints nothing on stdout, not even JSON
-                Assert.Equal(Retired, refused.Error.Trim());
-            }
+        Assert.Equal(0, (await pc.Run("install", "--yes", "--resolution", "2560x1440")).Exit);
+        Assert.Equal(Pinned, pc.Cfg());
+        var on = await pc.Run("install", "--ui-scale", "on", "--yes", "--json");
+        Assert.Equal(0, on.Exit);
+        Assert.Contains(on.Texts("notes"), n => n.StartsWith("INTERFACE SCALING IS EXPERIMENTAL", StringComparison.Ordinal));
+        Assert.Equal(Pinned + "ui=2\r\nuifonts=1\r\nuirows=1\r\n", pc.Cfg());
 
-            Assert.Equal(before, pc.Tree());
-            Assert.Equal(data, pc.HomeFiles());
-        }
+        // A start of loader 11 with the interface enlarged: verify reads it.
+        pc.Played(LoaderLog.Start(LoaderLog.Current, new(2560, 1440)).Text().Replace("ui off\r\n", string.Empty, StringComparison.Ordinal)
+            + "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\nuirows applied 16/16\r\nuiwrap applied\r\nuifonts applied\r\ndone\r\nhealthy\r\n"
+            + "layout 0x0A002000 inventory\r\npanel 0x0A002000 inventory 0,0,640,480 controls=37 scaled\r\n\r\nexit t=95000\r\n");
+        var status = await pc.Run("status", "--json");
+        Assert.Equal(2, status.Result.GetProperty("relight").GetProperty("interfaceScale").GetInt32());
+        Assert.Equal(2, status.Result.GetProperty("relight").GetProperty("lastRun").GetProperty("interface").GetProperty("scale").GetInt32());
+        var verify = await pc.Run("verify", "--json");
+        Assert.Equal(0, verify.Exit);
+        Assert.Contains("interface x2 with text: 1 panel(s) enlarged, 0 left at original size", verify.Row("last-run").Detail, StringComparison.Ordinal);
 
+        Assert.Equal(0, (await pc.Run("install", "--ui-scale", "off", "--yes")).Exit);
         Assert.Equal(Pinned, pc.Cfg());
 
-        // The word is checked like every other option's: anything but auto or off is not understood at all.
-        var unknown = await pc.Run("install", "--ui-scale", "2", "--yes");
-        Assert.Equal(2, unknown.Exit);
-        Assert.Contains("--ui-scale: '2' is not 'auto' or 'off'.", unknown.Error, StringComparison.Ordinal);
-
-        // 'off' is still accepted, and has nothing to do: the scaler's settings are never written any more.
-        var off = await pc.Run("install", "--ui-scale", "off", "--yes", "--json");
-        Assert.Equal(0, off.Exit);
-        Assert.Equal("nothing-to-do", off.Result.GetProperty("outcome").GetString());
-        Assert.Equal(before, pc.Tree());
-
-        // The real program reads the option the same way: exit 2 before it even looks at the game (which it would refuse with 3).
+        // The real program reads the option the same way: exit 2 before it even looks at the game.
         var real = await pc.Relight("install", "--ui-scale", "auto", "--yes");
         Assert.Equal(2, real.Exit);
-        Assert.Equal(Retired, real.Error.Trim());
         Assert.Empty(real.Out);
-        Assert.Equal(before, pc.Tree());
     }
 
     [Fact]

@@ -110,3 +110,24 @@ In M10 the owner copied the game's interface files to the development Mac to be 
   of the 1.1.0 candidate checks these, and `observe` is its first step.
 - A new loader version (log 11), a new `native/LOADER.lock` and a new antivirus scan.
 - 0018's three-column HUD pinning stays the default with widescreen; the scaler builds on it.
+
+## Amendment, 2026-12-16: as built in loader 11
+
+Built and checked by host tests, fuzzing and unit tests on a simulated PC; not yet run in the real game. Where
+the build differs from the decision above, the build is what holds:
+
+| Decision above | As built | Why |
+|---|---|---|
+| A new key `uiscale=` | The existing `ui=` (with `uifonts=`, `uirows=`): `0` off, `1` observe, `2` or `3` the factor | The contract, both readers and the guard already knew it. An rc.8 file cannot switch the new scaler on: its values (2 at 1920-wide sizes, 4 at 3840x2160) are not factors of the new table, and it never wrote `hud=1`, which a factor now needs (contract cases 27 and 33 to 39) |
+| Factor 2 at 1920x1200 | No factor at 1920x1200 yet; observe only | The owner saw the 800x600 main menu centred, or nearly, at wide sizes with 1.0. If the game places it at an offset instead of centring it, x2 at 1200 rows would cut its bottom. `observe` on a PC settles which, and 1920x1200 is added then |
+| A rule per kind | Every listed panel and its controls are multiplied by the factor from the frame's origin; the HUD is enlarged, then pinned | This gives the same result whether a control's rectangle is relative to its panel or absolute, which the files alone could not settle |
+| A panel refused after the fonts went in stays, labels possibly blank; nothing put back | The scaler stops for the rest of that game start: the panel stays as the game made it, the fonts the loader enlarged get their original sizes back, and no later panel is enlarged. The log says `ui stopped: <why> (panel <name> <rect> controls=<n>); fonts set back: <k>` | Blank labels for a whole session were the rc.8 failure. Setting a font back writes the value the loader itself replaced, in the same field. Whether the game keeps copies of a size elsewhere is not known: the PC walk looks for it |
+| `.gui`, `.tpc` or `.txi` in Override refuse `on` | Only `.gui` files | A `.gui` replaces a panel the census describes. A font's texture or metrics in Override change nothing the scaler relies on (box and font are multiplied alike), and texture packs there are common |
+| The crash guard's one interface step: a death after `applying ui` | That, and a session with `applying ui` that ends without `exit` at any time, even after `healthy`; observe writes `applying ui` too. A plain `install` then leaves the interface off; only `--ui-scale on` or `observe` puts it back | The scaler's code runs on every panel for the whole session; most panels load long after the first half minute (safety review, 2026-12-16) |
+| A plain `install` keeps what is set up | Only the same factor at the same kind of size, with the HUD pinned and no `.gui` in Override; anything else is taken out with a note | An experiment is never widened or carried over a mod without being named (safety review) |
+| Fonts after rows and `uiwrap` | The same, and fonts also stay out when `uirows=0`; a panel loaded where the hooks cannot see it, or an enlarged HUD larger than the screen, stops the scaler like an unlisted panel | Enlarged text in rows of their own height is the rc.8 failure (native review, 2026-12-16) |
+| (Not said: what happens to the group's numbers on a stop) | They stay: the frame's centring and the row and popup limits keep the factor for the rest of the session | They are code bytes written once at start-up; panels loaded after a stop look off-centre, which is not unsafe |
+
+`observe` writes `ui seen <name> 0x<panel> <rect> controls=<n> flags=0x<hh> census=<kind>` once or twice per layout
+name, and `ui seen control 0x<control> <rect> screen=<w>x<h>` for its first control; the owner's PC walk reads
+those lines first. The loader version is 11; its lock and antivirus scan come with the 1.1.0 candidate.

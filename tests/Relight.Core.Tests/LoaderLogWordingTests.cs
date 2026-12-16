@@ -102,8 +102,10 @@ public partial class LoaderLogWordingTests
         Assert.Equal(CheckStatus.Warn, hud.Status);
         Assert.Contains("HUD not pinned: the panel-loaded call did not go in", hud.Detail, StringComparison.Ordinal);
         var interfaceC = Source("native", "loader", "interface.c");
-        Assert.Matches(@"if \(!apply_group\(&rl_uinames, &values\)\) \{\s+rl_ui_stop\(\);\s+log_text\(""hud not pinned: the layout-name call did not go in\\r\\n""\);", interfaceC);
-        Assert.Matches(@"if \(!apply_group\(&rl_hud, &values\)\) \{[^}]*log_text\(""hud not pinned: the panel-loaded call did not go in\\r\\n""\);", interfaceC);
+        // Loader 11 says it for the HUD and the scaler alike (say_not: "hud not pinned: " and "ui not applied: ").
+        Assert.Matches(@"static void say_not\(int hud, int ui, const char \*why\)\s*\{\s*if \(hud\) \{\s*log_text\(""hud not pinned: ""\);\s*log_text\(why\);\s*\}\s*if \(ui\) \{\s*log_text\(""ui not applied: ""\);\s*log_text\(why\);", interfaceC);
+        Assert.Matches(@"if \(!apply_group\(&rl_uinames, &values\)\) \{\s+rl_ui_stop\(\);\s+say_not\(config\.hud, config\.ui != 0, ""the layout-name call did not go in\\r\\n""\);", interfaceC);
+        Assert.Matches(@"if \(!apply_group\(scaler \? &rl_ui : &rl_hud, &values\)\) \{[^}]*say_not\(config\.hud, config\.ui != 0, ""the panel-loaded call did not go in\\r\\n""\);", interfaceC);
     }
 
     private static CheckResult Check(string log, Func<string, string> change)
@@ -133,12 +135,14 @@ public partial class LoaderLogWordingTests
             "relight-loader 9 strikes=0 ui=off\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate missed\r\nmemfix off in relight.cfg\r\nsavefix off\r\nwide not applied: too late, the game had already started (1920x1080)\r\nui retired: ignored\r\n"
             + "hud skipped: the game did not survive a start with it; off until 'relight install' is run\r\ndone\r\n",
             LoaderLogBuilder.V9().GuardKeepsHudOff().GraphicsFixOff().CrashGuardsOff().WideTooLate("1920x1080").UiRetired().ToString());
+        // Loader 11 does not blame the HUD alone: the flag covers the whole interface step (native review M10).
+        Assert.Contains(LoaderLogBuilder.HudSkipped11 + "\r\n", LoaderLogBuilder.For(11).Wide("1920x1200").GuardKeepsHudOff().ToString(), StringComparison.Ordinal);
 
         // In order in the source too: each of these lines is logged after the one before it in loader_thread.
         var loader = Source("native", "loader", "loader.c");
         var thread = loader[loader.IndexOf("log_text(\"relight-loader \"", StringComparison.Ordinal)..];
         var at = 0;
-        foreach (var text in new[] { "\"stopped: ", "\"applying t=\"", "load_graphics_fix();", "\"gate reached\\r\\n\"", "\"memfix applied \"", "apply_savefix();", "\"wide applied \"", "\"ui off\\r\\n\"", "apply_hud();", "\"gate released held=\"", "\"done\\r\\n\"", "\"healthy\\r\\n\"", "report_hud_unseen();", "\"exit t=\"" })
+        foreach (var text in new[] { "\"stopped: ", "\"applying t=\"", "load_graphics_fix();", "\"gate reached\\r\\n\"", "\"memfix applied \"", "apply_savefix();", "\"wide applied \"", "\"ui off\\r\\n\"", "apply_interface();", "\"gate released held=\"", "\"done\\r\\n\"", "\"healthy\\r\\n\"", "report_hud_unseen();", "\"exit t=\"" })
         {
             var next = thread.IndexOf(text, at, StringComparison.Ordinal);
             Assert.True(next >= 0, $"{text} does not come after the line before it in loader.c");
