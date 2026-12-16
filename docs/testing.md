@@ -14,13 +14,13 @@
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, its three-column rule against sixteen controls of the game's own 1600x1200 layout, and the dormant scaler) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does, and, since loader 10, the three handlers the game's thread calls: the HUD hooks over pretend memory with an unreadable window that moves, one wrapped call of the workaround for Intel's driver (the byte after the text is never read), and the save fix's handler over a pretend heap. Seven targets (`cfg`, `ini`, `imports`, `guard`, `ui`, `glwrap`, `savefix`). Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin and its version information (the number is the loader's version, 10), has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 41 scenarios. It runs only on Windows; on the development Mac it prints `skip` in the gate output. It has not run anywhere yet | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 41 scenarios. It runs only on Windows: in CI on GitHub's Windows machine (passed on 2026-12-15, the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
 
-The last row runs only on Windows: in CI from its first run, and by hand on a Windows machine. It
-has never run. The self-test kit runs the same stand-in programs in five tests; it passed on the real PC, last
+The last row runs only on Windows: in CI on every ready pull request that changes code, and by hand on a
+Windows machine. It first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 passing, in the stand-in game (not the real game). The self-test kit runs the same stand-in programs in five tests; it passed on the real PC, last
 with version 1.0.0-rc.9 (five PASS). The kit is a developer tool and not part of a release
 ([below](#the-stand-in-game)). Running it on the Mac under Wine
 was tried early on and dropped (Homebrew's Wine packages fail Apple's Gatekeeper check, and native code is
@@ -147,7 +147,8 @@ panel and fonts for the interface scaler (dormant since 1.0.0-rc.9), a pretend H
 pinning (with a control in the middle and one that reaches across), the line-breaker's bytes, a pretend "write one
 resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
-`eng/loader-run.ps1` has **never been run**, on any machine.
+`eng/loader-run.ps1` runs on Windows only: in CI on GitHub's Windows machine (first on 2026-12-15, 41 of 41
+passing), never on the development Mac.
 
 **The self-test kit (a developer tool).** The same folder can be packed as a kit and run on a Windows PC
 without the game. It is not part of a release since 1.0.0: antivirus scanners flag its stand-in game more than
@@ -221,11 +222,18 @@ Verified so far, on the build machine, by the gates: the unit tests, 119 end-to-
 the contract cases. Verified in the real game, on one PC (a laptop with Intel Arc graphics, Windows 11, the Steam
 game): what [the walk below](#first-run-on-a-real-pc) marks "Done".
 
+Moved off this list on 2026-12-15: the 41 stand-in scenarios of `eng/loader-run.ps1` ran on GitHub's Windows
+machine in CI (runs 49560710607 and 49611853690), all 41 passing. Among them are two of the loader's refusal paths
+that play cannot trigger: a log that cannot be created (a read-only log file), and a missed start gate with
+widescreen on. The CI and release workflows ran,
+and Microsoft's compiler built the loader (`msvc-compiles`). All of that was the stand-in game on GitHub's
+machine, not the real game.
+
 | What | Why not yet | How it will be verified |
 |---|---|---|
-| The 41 stand-in scenarios of `eng/loader-run.ps1`, which run the loader inside a stand-in game | They run on Windows only, and the build machine is a Mac. They have never been executed on any machine | The first run of the project's CI, or a run on a Windows virtual machine |
-| The loader's refusal paths that play cannot trigger: a log that cannot be written; a previous log that cannot be read; a graphics-fix file over 64 MiB; a protection that cannot be put back; a missed start gate | They need a fault that a normal game start does not have | The same 41 scenarios |
-| The workflows themselves (CI, release, security), and Microsoft's compiler building the loader with its version resource | The repository is not on GitHub yet, so no workflow has run | Their first run after publishing |
+| The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a previous log that cannot be read; a log that is created but cannot be written; a graphics-fix file over 64 MiB; a protection that cannot be put back; a missed start gate without widescreen | They need a fault that a normal game start does not have, and `eng/loader-run.ps1` has no scenario for them | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` |
+| The loader's version resource as Microsoft's compiler builds it | `msvc-compiles` passed in CI, but nobody looked at the resource it built | A look at that job's output |
+| The jobs of `security.yml` (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they are skipped while the repository is private | Their first run after it is public |
 | In `first-test.ps1`: a Steam folder reached through a junction, and 8.3 short names | Nobody has set a PC up for it | A Windows machine set up for it |
 | The crash-dump steps of the guides | Nobody has walked them | One try on Windows |
 | AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the sizes 1600x900, 1680x1050 and 2560x1600; a start of the game without Steam; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)) |

@@ -1,6 +1,6 @@
 # Monthly update proposals (the owner's choice, 2026-12-15: CI minutes are shared by every private
 # repository). Minor and patch updates of one kind arrive as one pull request; a major update arrives
-# on its own. Each proposal runs CI like any other pull request: about 30 minutes of the monthly
+# on its own. Each proposal runs CI like any other pull request: about 30 to 40 minutes of the monthly
 # allowance (docs/releasing.md, "CI minutes").
 #
 # While the repository is private, version updates are paused ("open-pull-requests-limit: 0" on

@@ -45,8 +45,8 @@ further down only say more about the same points.
   Steam and Steam starts the game again; Relight is built for that (the first, short process is not counted as
   a crash), but it was not seen on the PC. Start the game from Steam or with `.\relight run`.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
-- **The Windows stand-in suite has never run.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
-  in 41 scenarios, on Windows only. The self-test kit, which uses the same stand-in programs in five tests,
+- **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
+  in 41 scenarios, on Windows only; they first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 passing. That is a stand-in game, not the real one. The self-test kit, which uses the same stand-in programs in five tests,
   passed on the PC with 1.0.0-rc.9. The kit is a developer tool and not part of a release
   ([testing.md](testing.md#the-stand-in-game)).
 - **The code of 1.0.0 ran on that PC in one short check.** It is the candidate 1.0.0-rc.11 (loader version 10,

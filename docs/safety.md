@@ -425,7 +425,8 @@ in `native/tests/host_tests.c` (each seen to fail with the fix never switching i
 one wrong original byte at the site, and with the stack check dropped);
 `BehaviourTests.A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice`; the fuzz target
 `native/fuzz/fuzz_savefix.c`; the self-test kit's test 4 (a developer tool with a stand-in game; it passed on
-the one PC tested, with 1.0.0-rc.9) and scenarios in `eng/loader-run.ps1` (never run). The save
+the one PC tested, with 1.0.0-rc.9) and scenarios in `eng/loader-run.ps1` (in the stand-in game on GitHub's Windows machine, passed in CI on
+2026-12-15). The save
 fix has never been applied in the real game.
 
 ### 9. Kill switch and crash guard

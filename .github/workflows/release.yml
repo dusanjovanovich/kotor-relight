@@ -18,7 +18,7 @@
 # tag; no publish job runs, nothing is attested and no release is made. The zips are kept for
 # seven days as a workflow artifact.
 #
-# This workflow has never run. In a public repository every job starts with Harden-Runner in
+# First run: the v1.0.0 release, 2026-12-15 (private: publish-private). In a public repository every job starts with Harden-Runner in
 # audit mode (its free tier is for public repositories).
 name: release
 

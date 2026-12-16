@@ -182,7 +182,8 @@ plan lacks some of what the rest of this page relies on. What changes, and only 
 | Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrive | Monthly |
 
 The workflows decide this from `github.event.repository.private`, so nothing has to be edited in
-them when the repository becomes public. While it is private, gitleaks (in the Windows gate) and the
+them when the repository becomes public. A scheduled run's event has no repository in it, so
+`security.yml` asks GitHub instead, in its first job (`visibility`). While it is private, gitleaks (in the Windows gate) and the
 pre-push guard are what keep secrets out, and only people the owner trusts are collaborators: a
 collaborator of a personal repository can push.
 
@@ -196,7 +197,7 @@ runs once per change, sized to it:
 | Run | When | Minutes (measured 2026-12-15) |
 |---|---|---|
 | A draft pull request | Never: every job is skipped | 0 |
-| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | About 30 (Windows verify 12 x 2, MSVC 1 x 2, four Linux jobs 1 each) |
+| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | About 30 to 40 (Windows verify 12 to 17 x 2, MSVC 1 x 2, four Linux jobs 1 each; the Windows job took 11.5 to 17 minutes in the first runs) |
 | A ready pull request that changes only docs | The same | About 4 (the four Linux jobs) |
 | A squash merge into `main` | Never: the pull request's run checked that code | 0 |
 | A release (a pushed tag) | When the owner tags | About 29 (build 14 x 2, publish 1) |
