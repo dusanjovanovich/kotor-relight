@@ -198,7 +198,7 @@ runs once per change, sized to it:
 | Run | When | Minutes (measured 2026-12-15) |
 |---|---|---|
 | A draft pull request | Never: every job is skipped | 0 |
-| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | About 30 to 40 (Windows verify 12 to 17 x 2, MSVC 1 x 2, four Linux jobs 1 each; the Windows job took 11.5 to 17 minutes in the first runs) |
+| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | About 30 to 45 (Windows verify 12 to 18 x 2, MSVC 1 to 2 x 2, four Linux jobs 1 each; the Windows job took 11.5 to 17 minutes in the first runs and 18 with the 50 stand-in scenarios, 2026-12-16) |
 | A ready pull request that changes only docs | The same | About 4 (the four Linux jobs) |
 | A squash merge into `main` | Never: the pull request's run checked that code | 0 |
 | A release (a pushed tag) | When the owner tags | About 29 (build 14 x 2, publish 1) |
