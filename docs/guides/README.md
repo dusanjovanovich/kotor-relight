@@ -43,9 +43,9 @@ other one.
 | AMD Radeon | Not yet |
 | NVIDIA GeForce | Not yet |
 | Windows 10 | Not yet |
-| The sizes 1600x900, 1680x1050 and 2560x1600 | Not yet |
-| The experimental save fix in the real game | Not yet |
-| Starting `swkotor.exe` without Steam | Not yet |
+| The sizes 1600x900, 1680x1050 and 2560x1600 | Yes, on the Intel Arc PC (1.1.0-rc.1, 2026-12-16) |
+| The experimental save fix in the real game | Yes, on the Intel Arc PC (1.1.0-rc.1, 2026-12-16) |
+| Starting `swkotor.exe` without Steam | Yes, on the Intel Arc PC (1.1.0-rc.1, 2026-12-16) |
 | Other mods next to Relight | Not yet |
 
 So the AMD and NVIDIA guides say plainly that they are untested by the project. Your report is how they get tested, also

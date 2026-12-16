@@ -42,7 +42,7 @@ rights and no internet, and one command puts everything back.
 | The game accepts only a few old screen sizes, none of them wide | Widescreen at 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
 | At widescreen the game puts its whole HUD in the top-left corner | The HUD pinned to the screen's edges, at its original size: the minimap top-left, the menu buttons top-right, the portraits bottom-left, the action bar bottom-right, the combat queue in the middle of the bottom row | With widescreen, unless `--hud original` |
 | Menus and text are tiny at large sizes | Nothing in 1.0: interface scaling is retired, as its larger text emptied buttons. On a 4K screen, play at 1920x1080 or 2560x1440 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)) | Not in 1.0 |
-| The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental, and never applied in the real game: if it is wrong for this game it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
+| The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental, seen on one PC only: if it is wrong for a game build it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
 
 It also checks the PC before it touches anything (`relight doctor`: nineteen checks, from the
 game's exe to Windows' compatibility modes, VirtualStore and other mods), takes old compatibility
@@ -58,13 +58,13 @@ driver 32.0.101.8991), Windows 11, the Steam game.
 | Part | Seen on that PC | Not tried |
 |---|---|---|
 | Install, verify, doctor, report, restore | Yes. A byte-exact restore on a copy of the game (1.0.0-rc.5); `verify` and `doctor` fully green (1.0.0-rc.9, 1.0.0-rc.11); `uninstall`, then `status` naming the video library as the game's own, and `report` (1.0.0-rc.11) | Windows 10; other mods next to Relight |
-| The crash guards and the start gate | Yes: in on every start, no crash (1.0.0-rc.8) | Starting `swkotor.exe` directly, without Steam |
+| The crash guards and the start gate | Yes: in on every start, no crash (1.0.0-rc.8); also when `swkotor.exe` is started directly, without Steam (1.1.0-rc.1, 2026-12-16, the owner's report) | Other PCs |
 | The graphics fix with the workaround for Intel's driver | Yes: its lighting back; 67 programs for each drawing context handed over with a zero byte at the end, none without (1.0.0-rc.8) | AMD and NVIDIA graphics; other Intel chips and drivers |
-| Widescreen | Yes, at 1920x1080, 1920x1200, 3840x2160 (1.0.0-rc.8) and 2560x1440 (1.0.0-rc.9) | 1600x900, 1680x1050, 2560x1600 |
+| Widescreen | Yes, at 1920x1080, 1920x1200, 3840x2160 (1.0.0-rc.8) and 2560x1440 (1.0.0-rc.9); all seven sizes on a 16:10 and a 16:9 screen (1.1.0-rc.1, 2026-12-16, the owner's report) | Other screens |
 | The HUD pinned | Yes, at 1920x1080, 1920x1200 and 2560x1440 with 1.0.0-rc.9, whose rule left the combat queue's icon alone at the right edge. The three-column rule of 1.0.0 was seen at 2560x1440 and 1920x1200 (1.0.0-rc.10, 1.0.0-rc.11): the combat queue whole, in the middle, the target arrows at the screen's edges | A HUD from a mod's layout files |
 | Saving and loading, combat, dialogue | Yes, also an old save from Steam Cloud | The memory check of the test walk: no result on record |
-| The save fix | No | Never applied in the real game |
-| The self-test kit (a developer tool, not part of a release: a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9) | The larger stand-in suite of 41 scenarios passed in CI on GitHub's Windows machine on 2026-12-15; not run on a PC |
+| The save fix | Yes, on one PC with the 1.1.0 candidate (2026-12-16): observe over three saves clean, then `on` for three sessions, saving and loading as usual | Any other PC or game build |
+| The self-test kit (a developer tool, not part of a release: a stand-in game, six tests since 1.1.0) | Yes: five PASS (1.0.0-rc.9); all six of the 1.1.0 candidate PASS (2026-12-16) | The larger stand-in suite (50 scenarios) passed in CI on GitHub's Windows machine on 2026-12-16; not run on a PC |
 
 Also checked without the PC, against the real game's code as that PC's crash dumps hold it: all 33 places
 Relight can patch hold exactly the bytes Relight expects, the functions of the start gate are found (the game
@@ -225,14 +225,18 @@ The complete list for 1.0.0, with what to do about each:
 
 - Tried on one PC only (Intel Arc graphics, Windows 11). Not yet tried on AMD or NVIDIA graphics.
 - Seven widescreen sizes only (1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600,
-  3840x2160), and only if your screen offers them. 1600x900, 1680x1050 and 2560x1600 have not been tried.
+  3840x2160), and only if your screen offers them. All seven were tried by the owner on 2026-12-16 (1.1.0-rc.1), on the laptop's 16:10 screen and on a 16:9 monitor: all seven offered and fine.
 - Menus, the HUD and text keep their original size: small, and tiny at 3840x2160. The menus are
   centred; the HUD is pinned to the screen's edges. Interface scaling is retired for 1.0.
+- **Interface scaling is a work in progress.** 1.1.0 (not released) brings it back as an experiment, but
+  `--ui-scale on` does not work yet: in its first run in the real game (2026-12-16) clicks missed the buttons.
+  Only `--ui-scale observe` is useful in 1.1.0: it changes nothing you see and its report helps the fix, planned
+  for a later version ([known issues](docs/known-issues.md#interface-scaling-is-experimental-110)).
 - No full-size movies: the game still switches the screen to 640x480 for each movie. No sharp or
   larger fonts.
 - While widescreen is on, change the size with `relight install --resolution`, not in the game's
   own options.
-- The save fix is experimental and has never been applied in the real game.
+- The save fix is experimental and has run on one PC only (the 1.1.0 candidate, 2026-12-16).
 - The crash guard counts only a start that dies in its first half minute.
 - Not code-signed: SmartScreen asks on the first run, and Smart App Control may block it.
 - The Steam version only, with its English 1.03 executable. Relight's own texts are in English.

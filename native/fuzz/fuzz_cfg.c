@@ -15,11 +15,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (!(c.width == 0 && c.height == 0) && !rl_size_allowed(c.width, c.height)) {
         __builtin_trap();   /* a size off the list */
     }
-    if (c.ui != 0 && c.ui != rl_scale_for(c.width, c.height)) {
+    if (c.ui != 0 && !(c.ui == 1 && c.width != 0) && (c.ui != rl_scale_for(c.width, c.height) || !c.hud)) {
         __builtin_trap();   /* a scale that does not go with the size */
     }
-    if (c.ui == 0 && (c.uifonts || c.uirows)) {
-        __builtin_trap();   /* parts of the scaler without the scaler */
+    if (c.ui < 2 && (c.uifonts || c.uirows)) {
+        __builtin_trap();   /* parts of the scaler without the scaler (observe enlarges nothing) */
     }
     if (c.savefix > 2) {
         __builtin_trap();   /* a save-fix mode that does not exist */

@@ -125,10 +125,10 @@ public enum RelightStatus
 /// <param name="Strikes">How many starts in a row began applying and did not report a good end (the crash guard's count).</param>
 /// <param name="Wide">The size the loader made the game accept, as "1920x1200"; null if it did not.</param>
 /// <param name="GateReached">True when the loader got in before the game's own code ran.</param>
-/// <param name="Interface">What the loader said about the interface scaler; null when the log has nothing on it. Dormant since
-/// interface scaling was retired (ADR 0018): only a log of loader 7 or older has the scaler's lines. From loader 8 on
-/// it is not null only when the first line says "ui=off" (<see cref="InterfaceRun.SwitchedOff"/>), the crash guard's
-/// mark, which there means the HUD pinning is off. Kept for a later scaling milestone.</param>
+/// <param name="Interface">What the loader said about the interface; null when the log has nothing on it. Loaders 8 to 10 never
+/// scaled it (ADR 0018); loader 11 scales or observes it (ADR 0019), as loader 7 and older scaled it. With loaders 8
+/// to 10 it is not null only when the first line says "ui=off" (<see cref="InterfaceRun.SwitchedOff"/>), the crash guard's
+/// mark, which there means the HUD pinning is off.</param>
 public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, string? FixHooks, bool FixAccepted, IReadOnlyList<string> Lines, int Strikes = 0, string? Wide = null, bool GateReached = false, InterfaceRun? Interface = null)
 {
     /// <summary>The loader's own format number from the first line of its log ("relight-loader 4"); 0 if unknown.</summary>
@@ -196,14 +196,23 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// <summary>
     /// True when the crash guard keeps the HUD pinning off although relight.cfg asks for it: this start skipped it
     /// ("ui=off" on the log's first line, or a "hud skipped:" line), or this start died after the HUD was changed, or
-    /// ended within five seconds of its first change (<see cref="HudEndedEarly"/>), so the next one will skip it
+    /// ended within five seconds of its first change (<see cref="HudEndedEarly"/>), or (loader 11, one flag for the
+    /// whole interface step) died with the scaler or observe in, or ended such a session without "exit", so the next one will skip it
     /// (guard.c, rl_guard_decide). It stays off until 'relight install' removes the log.
     /// A game still running is not judged dead. A method, so it is not part of status --json.
     /// </summary>
     public bool HudOffByGuard(bool gameRunning) =>
         Interface is { SwitchedOff: true }
         || Lines.Any(l => l.StartsWith("hud skipped:", StringComparison.Ordinal))
-        || (!gameRunning && ((AppliedHud() && DiedAfterApplying()) || HudEndedEarly()));
+        || (!gameRunning && (((AppliedHud() || Lines.Contains("applying ui")) && DiedAfterApplying()) || HudEndedEarly() || InterfaceSessionUnended()));
+
+    /// <summary>
+    /// True when the scaler or observe was in ("applying ui", loader 11) and the session has no "exit": the game crashed
+    /// or was ended from outside at any time, "healthy" or not. The crash guard then keeps the interface step off at the
+    /// next start (guard.c, rl_guard_decide: ui_session; tests/contract/guard 46 to 50). Only a log with
+    /// "applying t=" (loader 6 on) is judged so: older loaders wrote no "exit". A method, so it is not part of status --json.
+    /// </summary>
+    public bool InterfaceSessionUnended() => Lines.Contains("applying ui") && Lines.Any(l => TimeOf(l, "applying") is not null) && !Has("exit");
 
     /// <summary>
     /// What the loader's crash guard will make of this log at the next start: the twin of rl_guard_decide
@@ -213,7 +222,7 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
     /// </summary>
     public GuardVerdict NextStart()
     {
-        var off = Interface is { SwitchedOff: true } || HudEndedEarly();
+        var off = Interface is { SwitchedOff: true } || HudEndedEarly() || InterfaceSessionUnended();
         var died = DiedAfterApplying();
         if (died && (AppliedHud() || Lines.Contains("applying ui")))
         {
@@ -393,17 +402,27 @@ public sealed record HudRun(bool Pinned, string? Layout, string? Base, string? S
 }
 
 /// <summary>
-/// The interface scaler at the last start of the game. Dormant since 1.0.0-rc.9 (interface scaling retired, ADR 0018):
-/// the loader no longer applies it, so only an older loader's log fills this; kept for a later scaling milestone.
+/// The interface at the last start of the game: the scaler of loader 11 (experimental, ADR 0019) or of loader 7 and
+/// older, or loader 11 observing the panels. Loaders 8 to 10 never scaled it.
 /// </summary>
-/// <param name="Scale">The scale that went in (2 or 4), or 0 if it did not.</param>
+/// <param name="Scale">The scale that went in (2 or 3; 2 or 4 for loader 7 and older), or 0 if it did not.</param>
 /// <param name="Fonts">Text was scaled too.</param>
 /// <param name="Rows">Row heights were scaled too.</param>
 /// <param name="SwitchedOff">The crash guard has switched the scaler off.</param>
 /// <param name="PanelsScaled">Menus enlarged so far in that run.</param>
 /// <param name="PanelsLeft">Panels left at their original size, with the reason and how often.</param>
 /// <param name="Problem">The loader's own words when the scaler did not go in.</param>
-public sealed record InterfaceRun(int Scale, bool Fonts, bool Rows, bool SwitchedOff, int PanelsScaled, IReadOnlyDictionary<string, int> PanelsLeft, string? Problem);
+public sealed record InterfaceRun(int Scale, bool Fonts, bool Rows, bool SwitchedOff, int PanelsScaled, IReadOnlyDictionary<string, int> PanelsLeft, string? Problem)
+{
+    /// <summary>The loader observed the panels (ui=1, "ui observing"): nothing was enlarged.</summary>
+    public bool Observing { get; init; }
+
+    /// <summary>Panels the loader wrote down while observing ("ui seen NAME ..." lines; the control lines not counted).</summary>
+    public int PanelsSeen { get; init; }
+
+    /// <summary>Why the scaler stopped in that session, with the panel: the loader's words after "ui stopped: "; null if it did not.</summary>
+    public string? Stopped { get; init; }
+}
 
 /// <summary>Relight's own state in this game folder.</summary>
 /// <param name="Status">The state.</param>
@@ -412,8 +431,7 @@ public sealed record InterfaceRun(int Scale, bool Fonts, bool Rows, bool Switche
 /// <param name="LastRun">What happened the last time the game started.</param>
 /// <param name="DataFolder">Where the journal and backups for this game are.</param>
 /// <param name="Wide">The widescreen size this install was set up for, as "1920x1200"; null when widescreen is off.</param>
-/// <param name="InterfaceScale">The interface scale in effect (2 or 4); 0 when the scaler is off, which it always is since 1.0.0-rc.9
-/// (interface scaling retired, ADR 0018; dormant).</param>
+/// <param name="InterfaceScale">The interface as relight.cfg sets it for the loader (ADR 0019): 2 or 3 enlarged, 1 observed, 0 original size.</param>
 public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnlyList<string> Problems, LoaderRun LastRun, string? DataFolder, string? Wide = null, int InterfaceScale = 0)
 {
     /// <summary>The save fix as set up: 0 off, 1 on, 2 observing.</summary>

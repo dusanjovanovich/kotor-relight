@@ -43,9 +43,9 @@ These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the 
 10). It was checked on that PC on 2026-12-15, at 2560x1440 and 1920x1200: a fight, saving and loading, with
 `verify` and `doctor` green.
 
-> **Not yet tried by the project:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the
-> sizes 1600x900, 1680x1050 and 2560x1600; the experimental save fix in the real game; starting `swkotor.exe`
-> without Steam; other mods next to Relight. If your Intel graphics are not Arc, this guide still applies, but
+> **Not yet tried by the project:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other
+> mods next to Relight. (Tried on the Intel Arc PC, 2026-12-16: all seven sizes, the experimental save fix in the
+> real game, and starting `swkotor.exe` without Steam.) If your Intel graphics are not Arc, this guide still applies, but
 > your PC is the first of its kind: section 5 says what to watch, and a report from you is how it gets tested.
 
 **You need:** Windows 10 or 11 (64-bit); the game installed from Steam, started once and then closed; a normal
@@ -105,7 +105,7 @@ Relight does not enlarge them in 1.0.
 | 4K (3840x2160) | `3840x2160` | The sharpest picture. Menus, HUD and text are tiny. |
 | Any of the seven sizes | `native` | Takes the size the main screen runs at now. It is refused if that size is not one of the seven (2880x1800 on a laptop, for example); the refusal names the sizes your screen does offer. |
 
-The sizes 1600x900, 1680x1050 and 2560x1600 are accepted but have not been tried by the project. Change the
+All seven sizes were tried by the project on one Intel Arc PC, on a 16:10 and a 16:9 screen (2026-12-16). Change the
 size by running `install` again with another `--resolution`. While widescreen is on, do not change the size in
 the game's own options: its list does not show these sizes.
 

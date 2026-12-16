@@ -37,10 +37,8 @@ public static partial class RelightApp
         CommandKit.OneOf(crashFixes, "on", "off");
         var withoutGraphics = new Option<bool>("--without-graphics-fix") { Description = "The same as --graphics-fix off." };
         var withoutCrashFixes = new Option<bool>("--without-crash-fixes") { Description = "The same as --crash-fixes off." };
-        // Interface scaling is retired for 1.0 (ADR 0018): the option stays (dormant) but is not offered in --help;
-        // 'auto' is refused with the advice below, 'off' is accepted and does what every install now does.
-        var uiScale = new Option<string?>("--ui-scale") { Hidden = true, Description = "RETIRED in 1.0: 'auto' is refused (it enlarged the text but not every screen, so labels vanished); 'off' removes the settings an earlier version wrote, as every install now does. On a 4K screen, --resolution 1920x1080 gives the interface the size it has on a 1080p screen.", HelpName = "auto|off" };
-        CommandKit.OneOf(uiScale, "auto", "off");
+        var uiScale = new Option<string?>("--ui-scale") { Description = "EXPERIMENTAL, A WORK IN PROGRESS: 'on' does not work yet (in its first real run clicks then missed the buttons; 'off' put it right). 'on' would enlarge menus, the HUD and text x2 at 2560x1440 or 2560x1600 and x3 at 3840x2160 (needs '--hud pinned'; refused on a first install); 'observe' keeps the size and logs each panel the game builds, for the next version; 'off'. Not given: keep what is set up (off for a first install).", HelpName = "on|observe|off" };
+        CommandKit.OneOf(uiScale, "on", "observe", "off");
         var hud = new Option<string?>("--hud") { Description = "The game's HUD at widescreen: 'pinned' to the screen's edges at its original size, or 'original' (the game's own layout, in the top-left corner). Not given: keep what is set up ('pinned' with widescreen for a first install).", HelpName = "pinned|original" };
         CommandKit.OneOf(hud, "pinned", "original");
         var saveFix = new Option<string?>("--save-fix") { Description = "EXPERIMENTAL. The game forgets a buffer every time it saves, until memory runs out. 'observe' only watches what the game does there; 'on' frees the buffer, which can DAMAGE SAVES if it is wrong for this game ('on' is refused on a first install; a copy of your saves is made first); 'off'. Not given: keep what is set up.", HelpName = "observe|on|off" };
@@ -54,12 +52,7 @@ public static partial class RelightApp
             }
 
             // The words were checked by the parser (CommandKit.OneOf), in any case.
-            var interfaceChoice = CommandKit.Choice(parsed, uiScale) switch { "auto" => InterfaceChoice.Auto, "off" => InterfaceChoice.Off, _ => InterfaceChoice.Keep };
-            if (interfaceChoice == InterfaceChoice.Auto && GameFiles.InterfaceScalingRetired)
-            {
-                host.Error.WriteLine(GameFiles.UiScaleRetired);
-                return (int)ExitCode.Usage;
-            }
+            var interfaceChoice = CommandKit.Choice(parsed, uiScale) switch { "on" => InterfaceChoice.On, "observe" => InterfaceChoice.Observe, "off" => InterfaceChoice.Off, _ => InterfaceChoice.Keep };
 
             var hudChoice = CommandKit.Choice(parsed, hud) switch { "pinned" => HudChoice.Pinned, "original" => HudChoice.Original, _ => HudChoice.Keep };
             var graphicsWanted = CommandKit.Choice(parsed, graphicsFix);

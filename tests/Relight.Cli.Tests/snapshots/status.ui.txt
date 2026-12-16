@@ -9,26 +9,25 @@ GAME
 
 RELIGHT
   State                [ok] Installed.
-  Widescreen           1920x1200
+  Widescreen           2560x1440
   Save fix             off
-  HUD                  the game's own layout (top-left at widescreen)
-
-  Notes                relight\relight.cfg still has the interface scaler's settings (ui, uifonts,
-                       uirows). Interface scaling is retired in 1.0 and the loader ignores them;
-                       'relight install' removes them.
-
-  Last game start      [ok] Graphics fix loaded; crash guards applied; widescreen 1920x1200 in
-                       place; interface x2 with text: 2 menu(s) enlarged, 1 panel(s) left at
-                       original size; the fix reports: hooks installed=28/28 waited=0.345, accepted
-                       by the game.
+  HUD                  enlarged x2 with the interface, and pinned to the screen edges
+  Interface            [warn] enlarged x2 (experimental; does not work yet: clicks missed the
+                       buttons in its first real run; 'relight install --ui-scale off' puts it
+                       right)
+  Last game start      [ok] Graphics fix loaded; Intel driver workaround in: 67 program(s) handed
+                       over terminated; crash guards applied; widescreen 2560x1440 in place; HUD
+                       pinned to 2560x1440 (75 element(s) moved, 3 stretched); interface x2 with
+                       text: 2 panel(s) enlarged, 1 left at original size; the fix reports: hooks
+                       installed=28/28 waited=0.345, accepted by the game.
   Record and backups   {PC}/RelightData/games/{id}
 
 OTHER MODS
   none found
 
 SETTINGS
-  Width                 1920
-  Height                1200
+  Width                 2560
+  Height                1440
   RefreshRate           60
   FullScreen            1
   V-Sync                1
@@ -36,6 +35,6 @@ SETTINGS
   Soft Shadows          0
   Frame Buffer          0
   Compatibility flags   ~ HIGHDPIAWARE
-  Screen now            1920x1200 at 60 Hz
+  Screen now            2560x1440 at 60 Hz
 
 --- exit 0

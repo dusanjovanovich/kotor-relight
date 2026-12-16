@@ -2,7 +2,8 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-Status: this guide describes version 1.0.0. Relight has been tried on one real PC (a laptop with Intel Arc
+Status: this guide describes version 1.0.0, and the interface scaling experiment of 1.1.0 (not released;
+[below](#the-interface-scaling-experiment-optional)). Relight has been tried on one real PC (a laptop with Intel Arc
 graphics, Windows 11; candidates rc.8 to rc.11, December 2026). The last candidate, rc.11, is the code of 1.0.0.
 It has not been tried on AMD or NVIDIA graphics yet. On that PC no start crashed, the graphics fix ran with its
 lighting, widescreen worked at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD was pinned to the
@@ -259,13 +260,46 @@ the crash guard switches only the pinning off until the next `relight install`. 
 icon at the right edge, which the rule of 1.0.0 answers
 ([known issues](known-issues.md#the-hud-sits-in-the-top-left-corner-at-widescreen)).
 
-`--ui-scale`, which enlarged the menus and text up to 1.0.0-rc.8, is retired: `--ui-scale auto` is refused
-with a message, and since 1.0.0 the option is no longer listed in `relight install --help`
-([known issues](known-issues.md#interface-scaling-is-retired-for-10)). A plain install over an
-older install takes its `ui` lines out of `relight.cfg`, with a note.
-
 While widescreen is on, do not change the screen size in the game's own options.
 Use `relight install --resolution`.
+
+### The interface scaling experiment (optional)
+
+New in 1.1.0 (not released), **experimental.** It is off unless you ask for it. **Its first run in the real game
+failed (1.1.0-rc.1, 2026-12-16): the menus kept their size and clicks landed beside the buttons. It is a work in
+progress: do not use `on` with 1.1.0** (the tool still takes it, and says so in its plan); a fix is planned for a
+later version; `observe` ran as described (seen on one PC, 2026-12-16). What happened: [known issues](known-issues.md#interface-scaling-is-experimental-110).
+
+| Command | What it does |
+|---|---|
+| `.\relight install --ui-scale observe` | Changes nothing you can see. The loader writes one line to its log for each panel (menu, popup, HUD) the game builds, to check Relight's list of the game's panels. Needs widescreen; allowed on a first install |
+| `.\relight install --ui-scale on` | Enlarges menus, popups, the main menu, the HUD and the text: x2 at 2560x1440 and 2560x1600, x3 at 3840x2160. The HUD is then pinned to the screen's edges at its enlarged size |
+| `.\relight install --ui-scale off` | Original size (the default) |
+
+`on` is refused, with the reason, when any of these is missing:
+
+- widescreen at a size with a factor: 2560x1440, 2560x1600 or 3840x2160 (1920x1200 has none yet: the
+  main menu enlarged x2 might be cut at the bottom, and `observe` on a real PC is to show it);
+- the HUD pinned (`--hud pinned`, the default with widescreen);
+- an earlier install: `on` is refused on a first install, so that the game has started once without it;
+- no `.gui` files in the game's `Override` folder: such files are a mod's panels, which are not on Relight's list. A folder
+  Relight cannot list counts as one that has them.
+
+The order, as with the save fix: install, `--ui-scale observe`, play a little (the main menu, the inventory, a
+dialogue, a fight), quit, `.\relight report`; then `--ui-scale on`. `.\relight verify` says "interface observed: N
+panel(s) written down" or "interface x2 with text: P panel(s) enlarged, L left at original size". If a panel is
+not on Relight's list, the enlarging stops for the rest of that game session and the text goes back to its own
+size; `verify` then warns and names the panel. `relight status` shows an "Interface" row.
+
+Not named in a later `install`, the choice is kept while the same factor still fits the size, the HUD stays
+pinned and no mod has put interface layouts (`.gui` files) in `Override`; otherwise it is taken out, with a
+note. If a session with the interface changed crashes at any moment, or is ended from Task Manager, the crash
+guard switches the interface and the HUD pinning off; a plain `relight install` then leaves the interface off,
+and `--ui-scale on` (or `observe`) tries it again. More in
+[known issues](known-issues.md#interface-scaling-is-experimental-110).
+
+An install of 1.0.0-rc.8 left interface lines in `relight.cfg` that the loader does not take: `status` notes
+them, and a plain `install` removes them, with a note.
 
 ### The save fix (optional, experimental: it can damage saves)
 
@@ -287,7 +321,9 @@ The order is fixed on purpose:
 3. `.\relight verify`. The "Last game start" line says, for example, "save fix observing: 24 save
    buffer(s) looked at over 2 saves; no free was seen (none handed out again, none changed)".
    That is not proof: Windows may leave freed memory as it was and reuse it much later, so a
-   clean count is evidence for the developer to weigh, not a green light. Then
+   clean count is evidence for the developer to weigh, not a green light. (On the one PC it has
+   run on, 2026-12-16: 13 buffers over three saves, none handed out again or changed; `on` then
+   gave 25 back over three sessions with saving and loading as usual.) Then
    `.\relight report`, and send it. If verify says any were handed out again or changed, the
    game frees that memory itself: do **not** switch the fix on. If it says one save is not
    enough, or that nothing could be judged, do not switch it on either.
@@ -411,7 +447,7 @@ log's start and its `exit` (the loader writes the times since version 6), "Last 
 | `--graphics-fix auto\|on\|off`, `--crash-fixes on\|off` | install | Switch a part on or off (`auto`: the graphics fix on, on every graphics card since 1.0.0-rc.9, Intel Arc included, with Relight's workaround for Intel's driver); not given = keep what is set up |
 | `--without-graphics-fix`, `--without-crash-fixes` | install | The same as `off` |
 | `--resolution`, `--hud pinned\|original`, `--save-fix` | install (`--resolution` also run) | See above |
-| `--ui-scale` | install | Retired, and not listed in `--help` since 1.0.0. `auto` is refused with a message; `off` takes the lines an older version wrote out of `relight.cfg`, as every install does |
+| `--ui-scale on\|observe\|off` | install | EXPERIMENTAL (1.1.0, not released; `on` failed in its first run in the real game; `observe` ran as described). See [the experiment](#the-interface-scaling-experiment-optional); not given = keep what is set up (off for a first install) |
 | `--purge`, `--delete-saves-backup` | uninstall, restore | See "Remove everything" |
 | `--forget-record` | uninstall, restore | When Relight's record cannot be read; see troubleshooting |
 | `--no-wait` | run | Start the game and return at once |
@@ -444,16 +480,21 @@ edit it with Notepad. Relight judges the file by what the loader will make of it
 | `k1dc=1` | the graphics fix |
 | `memfix=1` | the crash guards |
 | `hud=1` | the HUD pinning (the HUD as the game lays it out) |
+| `ui=1` (observe), `ui=2` or `3` (enlarged; with `uifonts=1` and `uirows=1`) | the interface experiment (1.1.0) |
 | `savefix=2` (observe) or `1` (on) | the save fix |
 
 - A change the loader honours is fine: `status` and `verify` show the install as installed, with
   a note "edited by hand" and what is in effect.
 - A line the loader would ignore, or does not know, makes the install "damaged", and `verify`
   names that line. `relight install` writes a clean file.
-- A plain `relight install` keeps what you set by hand for `k1dc`, `memfix`, `hud` and
-  `savefix`. Name the part to change it (`--graphics-fix on`, for example). It switches
-  `enabled` back on, and takes out the retired `ui`, `uifonts` and `uirows` lines.
-- A `ui=` line is ignored by the loader since 1.0.0-rc.9 (its log says `ui retired: ignored`).
+- A plain `relight install` keeps what you set by hand for `k1dc`, `memfix`, `hud`, `savefix` and
+  `ui=1`. Name the part to change it (`--graphics-fix on`, for example). It switches
+  `enabled` back on, takes out `ui`, `uifonts` and `uirows` lines the loader does not take, and takes out
+  `ui=2` or `3` once the file was edited by hand (any line): the scaling experiment goes in only with
+  `--ui-scale on`.
+- The loader takes `ui=2` or `3` only as the size's own factor (2 at 2560x1440 and 2560x1600, 3 at
+  3840x2160) and with `hud=1`, and `ui=1` at any widescreen size; another `ui=` value makes the install
+  "damaged". Use `--ui-scale` rather than editing these lines.
 - `relight uninstall` removes the file whatever it holds.
 
 Do not edit `width=` and `height=` by hand; use `--resolution`, which also sets the game's own
@@ -542,7 +583,15 @@ guard saw the game end right after the HUD was first changed. `.\relight report`
 
 Expected: the game draws its interface at its original pixel sizes. Play at 1920x1080 instead
 (`.\relight install --resolution 1920x1080`); the screen enlarges it exactly twice. See
-[Widescreen](#widescreen-optional).
+[Widescreen](#widescreen-optional). From 1.1.0 there is also an experiment that enlarges it x3 at
+3840x2160, not yet working in the real game: [the interface scaling experiment](#the-interface-scaling-experiment-optional).
+
+### Clicks land beside the buttons, a label is blank, or a menu is cut off, with interface scaling on
+
+The experiment does not work yet in the real game (1.1.0-rc.1: clicks landed beside the buttons). Take a
+screenshot, run `.\relight report`, then `.\relight install --ui-scale off` and start the game again. If `verify` says the crash guard switched the interface scaling and the HUD
+pinning off: `.\relight report` first; `.\relight install` (or `--ui-scale off`) keeps the scaling off and
+pins the HUD again, and `.\relight install --ui-scale on` tries the scaling again.
 
 ### An antivirus program removed `binkw32.dll` (or another file)
 

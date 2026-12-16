@@ -3,7 +3,9 @@
 Status: accepted (2026-12-14). Amends 0014. New in 1.0.0-rc.9; designed and tested on the development Mac,
 then seen on the real PC (2026-12-14, version 1.0.0-rc.9: the HUD pinned at 1920x1080, 1920x1200 and
 2560x1440). Amended for 1.0.0: the rule has three columns and stretches what reaches across
-([below](#amendment-100-three-columns-and-stretching)).
+([below](#amendment-100-three-columns-and-stretching)). Amended by [0019](0019-interface-scaling-from-a-census.md)
+(proposed 2026-12-16): interface scaling comes back as an experiment. Amended for 1.1
+([below](#amendment-11-the-hud-is-moved-whole-or-put-back)): the HUD is moved whole or put back.
 
 ## Context
 
@@ -127,3 +129,26 @@ sat together in the middle with its icon in its circle. 1.0.0 keeps that rule un
 10, which adds hardening and two clearer log lines for the HUD.
 Loader version 10 ran in the real game with 1.0.0-rc.11 (2026-12-15, at 2560x1440 and 1920x1200): in a fight the
 combat queue was whole in the middle, and the target arrows were at the screen's edges.
+
+## Amendment (1.1): the HUD is moved whole or put back
+
+Decided in the M10 plan the owner approved on 2026-12-16 (track B4, "the HUD pinning's skip and
+widen-anyway become all-or-nothing"); built and checked by unit tests on made-up memory, not yet run on a real
+PC.
+
+**Before.** The second pass skipped a control that had changed since the first look and moved the rest; when
+the game's function misbehaved, the controls moved so far stayed moved and the panel got the screen's size.
+A HUD could be left half pinned, and the log said only that the pinning stopped.
+
+**Now.** Every target is worked out in the first pass. Each control must still be exactly as the first pass
+found it (owner, function, rectangle) when its turn comes. When one is not, when a call misbehaves, or when the
+panel can no longer be written at the end, the controls already moved are put back through their own
+functions. This is a change of policy: 1.0 made no call into the game after a misbehaving one. 1.1 still calls
+functions that behaved earlier in the same panel to put controls back. It never calls the one that misbehaved
+again, and it makes no call at all after a put-back call misbehaves. The hooks stop for that game start either
+way. The log names the reason and the control it stopped at (`hud not pinned: ... (at control N of M)`).
+
+**Risk, from the native review.** 1.0 moved a control from wherever it stood in the second pass. If one of
+the game's set-rectangle functions moves another control, 1.0 still pinned the HUD; 1.1 puts it back and says
+so. Nothing seen on the PC points to that (the HUD was whole at three sizes in rc.9 to rc.11), but no log of
+those starts was kept to prove it. The owner's 1.1.0 PC walk reads the `hud pinned` line.

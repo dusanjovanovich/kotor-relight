@@ -101,6 +101,11 @@ pointer seen again, any snapshot that changed, or any use of ESI in the 160 byte
 site means the fix frees something still in use, and it is taken out. Until that log has been
 read, nothing in the documentation presents **on** as safe.
 
+Read on 2026-12-16 (1.1.0-rc.1, the owner's Intel Arc laptop): `saves=3 hits=13 distinct=13 repeats=0
+changed=0 refused=0`, then three sessions with **on** (`freed=13`, `8`, `4`; `refused=0 disarmed=0`), saving and
+loading as usual. That is one PC and one game build; **on** stays off by default and experimental, behind its
+order (observe first) and its warning.
+
 A crash while saving happens long after the loader's crash guard has stopped watching (it
 watches the first half minute). So the tool looks for it afterwards: a log with the save fix on
 and no `exit` line, and a Windows crash record with code `c0000374` (heap corruption).

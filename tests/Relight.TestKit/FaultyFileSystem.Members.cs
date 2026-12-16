@@ -536,9 +536,11 @@ internal sealed partial class FaultyDirectory
 
     public IEnumerable<string> EnumerateDirectories(string path, string searchPattern, EnumerationOptions enumerationOptions) => inner.EnumerateDirectories(path, searchPattern, enumerationOptions);
 
-    public IEnumerable<string> EnumerateFiles(string path) => inner.EnumerateFiles(path);
+    public IEnumerable<string> EnumerateFiles(string path) =>
+        owner.Faults.Unreadable.Contains(path) ? throw new UnauthorizedAccessException($"Simulated: access to the path '{path}' is denied.") : inner.EnumerateFiles(path);
 
-    public IEnumerable<string> EnumerateFiles(string path, string searchPattern) => inner.EnumerateFiles(path, searchPattern);
+    public IEnumerable<string> EnumerateFiles(string path, string searchPattern) =>
+        owner.Faults.Unreadable.Contains(path) ? throw new UnauthorizedAccessException($"Simulated: access to the path '{path}' is denied.") : inner.EnumerateFiles(path, searchPattern);
 
     public IEnumerable<string> EnumerateFiles(string path, string searchPattern, SearchOption searchOption) => inner.EnumerateFiles(path, searchPattern, searchOption);
 

@@ -65,9 +65,9 @@ public static partial class LoaderLog
         {
             log = hud ? log.HudPinned(Moved, Kept) : log.HudOff();
         }
-        else if (scaler && wide is { InterfaceScale: > 0 })
+        else if (scaler && wide?.Width is 1920 or 3840)
         {
-            log = log.Scaler(wide.InterfaceScale).ScalerPanels();
+            log = log.Scaler(wide.Width == 3840 ? 4 : 2).ScalerPanels();   // the factors of loader 7 and older
         }
 
         log = log.Healthy();

@@ -634,39 +634,47 @@ public class BehaviourTests
     }
 
     [Fact]
-    public async Task Ui_scale_auto_is_refused_as_retired_and_off_is_accepted()
+    public async Task Ui_scale_is_offered_as_experimental_and_takes_on_observe_and_off()
     {
-        // M5h: interface scaling is retired for 1.0. The option stays: 'auto' is a usage error with the 4K advice.
+        // ADR 0019: '--ui-scale on|observe|off', any case; anything else is a usage error.
         var game = FakeGame.Create();
+        game.Display.Connect(new Relight.Core.Ports.DisplayMode(2560, 1440, 32, 60));
         var before = game.Snapshot();
+        var cfg = () => game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken);
 
-        // Retired options are not offered: --help does not list it. It is still read, and still refused as below.
-        Assert.DoesNotContain("--ui-scale", (await CliRunner.Run(game, ["install", "--help"])).Out, StringComparison.Ordinal);
+        Assert.Contains("--ui-scale <on|observe|off>", (await CliRunner.Run(game, ["install", "--help"])).Out, StringComparison.Ordinal);
+        Assert.Equal(2, (await CliRunner.Run(game, ["install", "--ui-scale", "auto", "--yes"])).ExitCode);   // 1.0.0-rc.8's word
         Assert.Equal(2, (await CliRunner.Run(game, ["install", "--ui-scale", "3", "--yes"])).ExitCode);
-        foreach (var args in new[] { new[] { "install", "--ui-scale", "auto", "--yes" }, ["install", "--resolution", "native", "--ui-scale", "AUTO", "--yes"] })
-        {
-            var refused = await CliRunner.Run(game, args);
-            Assert.Equal(2, refused.ExitCode);
-            Assert.Equal("--ui-scale is retired in 1.0: it enlarged the text but not every screen, so labels vanished. On a 4K screen, 1920x1080 gives the interface the size it has on a 1080p screen (the screen enlarges it 2x).", refused.Error.Trim());
-        }
-
+        var first = await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "on", "--yes"]);
+        Assert.Equal(3, first.ExitCode);
+        Assert.Contains("Interface scaling cannot be switched on with a first install.", first.Out, StringComparison.Ordinal);
         Assert.Equal(before, game.Snapshot());
 
-        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "off", "--yes"])).ExitCode);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "OBSERVE", "--yes"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\nui=1\r\n", await cfg());
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--ui-scale", "on", "--yes"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", await cfg());
         using (var json = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
         {
             var relight = json.RootElement.GetProperty("result").GetProperty("relight");
-            Assert.Equal(0, relight.GetProperty("interfaceScale").GetInt32());
+            Assert.Equal(2, relight.GetProperty("interfaceScale").GetInt32());
             Assert.True(relight.GetProperty("hud").GetBoolean());
         }
 
+        // A session with the scaler that ended without its "exit": the guard takes it out, and status says so (safety review M10).
+        game.Add("relight/relight.log", "relight-loader 11 strikes=0 ui=on\r\napplying t=31\r\nhud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ndone\r\nhealthy\r\n");
+        var status = System.Text.RegularExpressions.Regex.Replace((await CliRunner.Run(game, ["status"])).Out, @"\s+", " ");   // the table wraps
+        Assert.Contains("enlarged x2 in relight.cfg, but switched off by the crash guard until 'relight install --ui-scale on' is run", status, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not work yet", status, StringComparison.Ordinal);
+
+        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--ui-scale", "off", "--yes"])).ExitCode);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n", await cfg());
         Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
         Assert.Equal(before, game.Snapshot());
     }
 
     [Fact]
-    public async Task A_plain_install_over_an_install_with_the_scaler_removes_its_settings_with_a_note()
+    public async Task A_plain_install_over_an_rc8_install_with_the_scaler_removes_its_settings_with_a_note()
     {
         var game = FakeGame.Create();
         Assert.Equal(Relight.Core.Changes.ChangeOutcome.Done, game.Rig().InstallWithRetiredScaling().Outcome);
@@ -676,7 +684,7 @@ public class BehaviourTests
         Assert.Equal(0, install.ExitCode);
         using (var json = JsonDocument.Parse(install.Out))
         {
-            Assert.Contains(json.RootElement.GetProperty("result").GetProperty("notes").EnumerateArray().Select(n => n.GetString()), n => n == "Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels vanished): this install removes ui, uifonts, uirows from relight\\relight.cfg.");
+            Assert.Contains(json.RootElement.GetProperty("result").GetProperty("notes").EnumerateArray().Select(n => n.GetString()), n => n == "relight\\relight.cfg has interface settings the loader does not take (ui, uifonts, uirows): this install removes them. 'relight install --ui-scale on' (experimental) sets them anew.");
         }
 
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
@@ -1211,7 +1219,7 @@ public class BehaviourTests
 
         Assert.Equal(1, verify.ExitCode);
         Assert.Contains("width=2560 and height=1080 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
-        Assert.DoesNotContain("ui=4", verify.Out, StringComparison.Ordinal);    // retired: read, not held against the file
+        Assert.Contains("ui=4 needs a widescreen size", verify.Out, StringComparison.Ordinal);    // the size is refused, so the factor is too
         Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
         using (var json = JsonDocument.Parse(verify.Out))
         {
@@ -2335,12 +2343,10 @@ public class BehaviourTests
         Assert.Contains("GET STARTED", plain.Out, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("StarForge")]
-    [InlineData("Eclipse")]
-    public void Each_emblem_is_44_to_48_columns_by_20_to_22_rows_drawn_only_from_the_ramp_and_mirror_symmetric(string art)
+    [Fact]
+    public void The_emblem_is_44_to_48_columns_by_20_to_22_rows_drawn_only_from_the_ramp_and_mirror_symmetric()
     {
-        var rows = Terminal.Emblem.RowsOf(Enum.Parse<Terminal.EmblemArt>(art));
+        var rows = Terminal.Emblem.RowsOf();
         Assert.InRange(rows.Length, 20, 22);
         var width = rows.Max(r => r.Length);
         Assert.InRange(width, 44, 48);
@@ -2353,19 +2359,8 @@ public class BehaviourTests
 
         Assert.Equal(rows, rows.AsEnumerable().Reverse()); // top matches bottom
         var middle = rows[rows.Length / 2].PadRight(width);
-        if (art == "StarForge")
-        {
-            Assert.InRange(rows.Sum(r => r.Count(c => c == '@')), 1, 12); // a hot core, only a few cells of it
-            Assert.Equal('@', middle[width / 2]);
-        }
-        else
-        {
-            // The eclipse (M5e B): a dark disc in the middle, its rim blazing to the brightest character, a corona round it.
-            Assert.Equal(' ', middle[width / 2]);
-            Assert.True(middle[(width / 2 - 4)..(width / 2 + 4)].All(c => c == ' '), "the disc is dark: " + middle);
-            Assert.InRange(rows.Sum(r => r.Count(c => c == '@')), 8, 80);
-            Assert.Contains('@', middle);
-        }
+        Assert.InRange(rows.Sum(r => r.Count(c => c == '@')), 1, 12); // a hot core, only a few cells of it
+        Assert.Equal('@', middle[width / 2]);
     }
 
     [Fact]

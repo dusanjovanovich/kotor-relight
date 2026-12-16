@@ -54,6 +54,18 @@ public sealed class LoaderLogBuilder
     /// <summary>The line an older loader (up to 7) wrote when its crash guard kept the interface scaler off; no longer in the loader's source.</summary>
     private const string ScalerSkipped = "ui skipped: the game did not survive a start with it; off until 'relight install' is run";
 
+    /// <summary>The line loaders 8 to 10 wrote for a ui= line in relight.cfg; loader 11 reads ui= again (ADR 0019).</summary>
+    private const string UiRetiredLine = "ui retired: ignored";
+
+    /// <summary>Lines older loaders wrote that are no longer in the loader's source ("uinames applied": loader 7 and older).</summary>
+    private static readonly string[] OlderLines = [ScalerSkipped, UiRetiredLine, "uinames applied", HudSkippedBefore11];
+
+    /// <summary>The line loaders 8 to 10 wrote when the crash guard kept the HUD pinning off; loader 11 does not blame the HUD alone.</summary>
+    private const string HudSkippedBefore11 = "hud skipped: the game did not survive a start with it; off until 'relight install' is run";
+
+    /// <summary>Loader 11's line for the same (one flag for the whole interface step).</summary>
+    public const string HudSkipped11 = "hud skipped: a start or session with the HUD or the interface changed did not end normally; off until 'relight install' is run";
+
     /// <summary>
     /// A start of the loader with this log format. 8 and later as <see cref="V8"/>, <see cref="V9"/> and <see cref="V10"/>.
     /// Older ones, as far as the tool still reads them: 7 (1.0.0-rc.8: the Intel workaround, no HUD lines, the
@@ -248,6 +260,11 @@ public sealed class LoaderLogBuilder
     /// <summary>relight.cfg still has a ui= line (an install of 1.0.0-rc.8): "ui retired: ignored".</summary>
     public LoaderLogBuilder UiRetired()
     {
+        if (version is < 8 or > 10)
+        {
+            throw new InvalidOperationException("Only loaders 8 to 10 wrote \"ui retired: ignored\".");
+        }
+
         uiRetired = true;
         return this;
     }
@@ -430,7 +447,7 @@ public sealed class LoaderLogBuilder
         foreach (var line in lines)
         {
             // Held against the loader's source: a line in words the loader does not have is a mistake in the test.
-            if (line != ScalerSkipped && LoaderWords.Unknown(line) is { } unknown)
+            if (!OlderLines.Contains(line) && LoaderWords.Unknown(line) is { } unknown)
             {
                 throw new InvalidOperationException($"The loader has no text \"{unknown}\" (in the line \"{line}\"): see the log_text calls in native/loader.");
             }
@@ -519,7 +536,7 @@ public sealed class LoaderLogBuilder
         }
         else
         {
-            lines.Add(uiRetired ? "ui retired: ignored" : "ui off");
+            lines.Add(uiRetired ? UiRetiredLine : "ui off");
         }
 
         if (version < 8)
@@ -538,7 +555,7 @@ public sealed class LoaderLogBuilder
         }
         else if (uiOff)
         {
-            lines.Add("hud skipped: the game did not survive a start with it; off until 'relight install' is run");
+            lines.Add(version >= 11 ? HudSkipped11 : HudSkippedBefore11);
         }
         else if (!wideIn)
         {

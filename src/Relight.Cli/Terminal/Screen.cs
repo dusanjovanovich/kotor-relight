@@ -61,16 +61,4 @@ internal sealed class Screen
     public string Muted(string text) => Rich ? Theme.Paint(Theme.Muted, text) : Markup.Escape(text);
 
     public string Strong(string text) => Rich ? Theme.Bold(Theme.Primary, text) : Markup.Escape(text);
-
-    public Table Table()
-    {
-        var table = new Table().HideHeaders();
-        table.Border = Rich ? TableBorder.Rounded : TableBorder.None;
-        if (Rich)
-        {
-            table.BorderColor(Theme.Muted);
-        }
-
-        return table;
-    }
 }

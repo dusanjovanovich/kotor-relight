@@ -80,6 +80,9 @@ public sealed class Faults
     /// </summary>
     public LinkSet Links { get; } = new();
 
+    /// <summary>Folders whose list of files cannot be read (no permission, as Windows says for a folder it may not open).</summary>
+    public HashSet<string> Unreadable { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Bytes read through streams opened for reading only (a report must not read a huge log whole).</summary>
     public long BytesRead { get; internal set; }
 

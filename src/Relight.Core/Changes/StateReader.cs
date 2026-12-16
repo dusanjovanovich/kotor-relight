@@ -22,14 +22,6 @@ public enum OpState
 /// </summary>
 public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore registry, JournalStore journals, Ports.IPayloadStore? payload = null)
 {
-    /// <summary>
-    /// The interface scaler's switch as this reader and the install planner see it. Always
-    /// <see cref="GameFiles.InterfaceScalingRetired"/> (true) in the shipped tool. The one seam through which the
-    /// tests of the dormant scaler code switch it back on (tests/Relight.Core.Tests/DormantScalerPlanTests.cs), as a
-    /// later interface-scaling milestone would.
-    /// </summary>
-    internal bool InterfaceScalingRetired { get; init; } = GameFiles.InterfaceScalingRetired;
-
     /// <summary>The path of a file in the game folder, given with forward slashes.</summary>
     public string InGame(string gamePath, string relative) =>
         files.Path.Combine(gamePath, relative.Replace('/', files.Path.DirectorySeparatorChar));
@@ -203,8 +195,11 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
                 {
                     // "Keeps that" only where install keeps it: a switch set by hand, yes; enabled=0 and another size,
                     // no (install writes enabled=1 and the recorded size back; the notes below say so). IMP-03.
-                    var kept = config.Enabled && config.Wide == WideOf(journal);
-                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}.{(kept ? " 'relight install' keeps that." : string.Empty)}");
+                    // Interface scaling set by hand is the one choice a plain install does not keep (InstallPlanner.Interface).
+                    var scaling = config.InterfaceScale >= 2;
+                    var kept = config.Enabled && config.Wide == WideOf(journal) && !scaling;
+                    var dropped = scaling ? " A plain 'relight install' takes the interface scaling out (an experiment, set only by Relight); 'relight install --ui-scale on' sets it." : string.Empty;
+                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}.{(kept ? " 'relight install' keeps that." : string.Empty)}{dropped}");
                 }
                 else
                 {
@@ -226,12 +221,14 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
 
         // What is in effect is what the settings file says; the record only says what install wrote.
         var size = (config is null ? WideOf(journal) : config.Wide)?.ToString();
-        // The interface scaler is dormant (ADR 0018): retired, its scale is never in effect and its settings are only
-        // pointed out; the other branch is what a later scaling milestone switches back on (InterfaceScalingRetired).
-        var scale = InterfaceScalingRetired ? 0 : config?.InterfaceScale ?? 0;
-        if (config is not null && InterfaceScalingRetired && RetiredKeys.Any(config.Present.Contains))
+        // The interface as the loader will run it (ADR 0019): 0 original size, 1 observed, 2 or 3 enlarged. A file as an
+        // install of 1.0.0-rc.8 left it has ui=2 at 1920-wide sizes (or ui=4 at 3840x2160), which loader 11 does not take.
+        var scale = config?.InterfaceScale ?? 0;
+        var configOp = journal.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Config);
+        if (config is not null && scale == 0 && configOp is not null && StateOf(journal, configOp) == OpState.After
+            && InterfaceKeys.Where(config.Present.Contains).ToList() is { Count: > 0 } stale)
         {
-            notes.Add($"{GameFiles.Config.Replace('/', '\\')} still has the interface scaler's settings ({string.Join(", ", RetiredKeys.Where(config.Present.Contains))}). Interface scaling is retired in 1.0 and the loader ignores them; 'relight install' removes them.");
+            notes.Add($"{GameFiles.Config.Replace('/', '\\')} has interface settings from an earlier version that the loader does not take ({string.Join(", ", stale)}); 'relight install' removes them.");
         }
 
         if (config is { Enabled: false })
@@ -250,14 +247,14 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         { Notes = notes, SaveFix = config?.SaveFix ?? 0, GraphicsFix = config?.GraphicsFix ?? false, Hud = config?.Hud ?? false };
     }
 
-    /// <summary>The settings of the retired interface scaler (ADR 0018): install removes them.</summary>
-    public static readonly IReadOnlyList<string> RetiredKeys = ["ui", "uifonts", "uirows"];
+    /// <summary>The loader's interface keys in relight.cfg (ADR 0019).</summary>
+    internal static readonly string[] InterfaceKeys = ["ui", "uifonts", "uirows"];
 
     /// <summary>The loader's settings file in the game folder as the loader will read it, or null if there is none.</summary>
     public LoaderConfig? ReadConfig(string gamePath)
     {
         var path = InGame(gamePath, GameFiles.Config);
-        return files.File.Exists(path) ? LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(files.File.ReadAllBytes(path)), InterfaceScalingRetired) : null;
+        return files.File.Exists(path) ? LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(files.File.ReadAllBytes(path))) : null;
     }
 
     /// <summary>The widescreen size a journal was set up for: it records Width and Height only then.</summary>
@@ -494,7 +491,10 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         const string applied = "ui applied s=";
         var went = lines.FirstOrDefault(l => l.StartsWith(applied, StringComparison.Ordinal));
         var problem = lines.FirstOrDefault(l => l.StartsWith("ui not applied", StringComparison.Ordinal) || l.StartsWith("ui skipped", StringComparison.Ordinal));
-        if (went is null && problem is null && !switchedOff)
+        var observing = lines.Contains("ui observing");
+        const string stoppedWord = "ui stopped: ";
+        var stopped = lines.FirstOrDefault(l => l.StartsWith(stoppedWord, StringComparison.Ordinal))?[stoppedWord.Length..];
+        if (went is null && problem is null && !switchedOff && !observing)
         {
             return null;
         }
@@ -504,13 +504,18 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
             .GroupBy(l => l[(l.IndexOf(left, StringComparison.Ordinal) + left.Length)..])
             .ToDictionary(g => g.Key, g => g.Count());
         return new InterfaceRun(
-            went is "ui applied s=2" ? 2 : went is "ui applied s=4" ? 4 : 0,
+            went is not null && int.TryParse(went.AsSpan(applied.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var s) && s is 2 or 3 or 4 ? s : 0,
             lines.Contains("uifonts applied"),
             lines.Any(l => l.StartsWith("uirows applied", StringComparison.Ordinal)),
             switchedOff,
             lines.Count(l => l.StartsWith("panel ", StringComparison.Ordinal) && l.EndsWith(" scaled", StringComparison.Ordinal)),
             reasons,
-            problem);
+            problem)
+        {
+            Observing = observing,
+            PanelsSeen = lines.Count(l => l.StartsWith("ui seen ", StringComparison.Ordinal) && !l.StartsWith("ui seen control ", StringComparison.Ordinal)),
+            Stopped = stopped,
+        };
     }
 
     /// <summary>

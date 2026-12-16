@@ -5,7 +5,7 @@ by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and 
 [run](#run)). `report` has no `--json`: it writes a zip that contains the JSON of `status`,
 `doctor` and `verify`.
 
-Status: version 1.0.0. This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
+Status: version 1.0.0, and the additions for 1.1.0 (not released), marked "added in 1.1.0". This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
 and the types it serialises). The output is checked by tests on a simulated PC. On the one real PC
 tested it was produced inside the report zips (`status.json`, `doctor.json`, `verify.json`); the other
 commands' `--json` output has not been looked at on Windows.
@@ -113,7 +113,7 @@ New values may also be added to the string lists below; treat a value you do not
 | `lastRun` | object | What the loader reported the last time the game started, below |
 | `dataFolder` | string or null | Where the record and backups for this game are |
 | `wide` | string or null | The widescreen size this install was set up for, as `"1920x1200"`; `null` when off |
-| `interfaceScale` | number | The interface scale this install was set up for: 2 or 4; 0 when the scaler is off. Since 1.0.0-rc.9 the scaler is retired and this is 0 |
+| `interfaceScale` | number | The interface as `relight.cfg` sets it for the loader: 0 original size, 1 observed (nothing enlarged; the loader writes down each panel), 2 or 3 the factor (experimental). From 1.0.0-rc.9 to 1.0.0 the scaler was retired and this was always 0; 1 and 3 are new in 1.1.0 |
 | `hud` | boolean | The HUD pinning as set up in `relight.cfg` (`hud=1`); `false` when it is off or the file cannot be read. Install writes `hud=1` only with widescreen (the loader pins only then). Added in 1.0.0-rc.9 |
 | `saveFix` | number | The save fix as set up in `relight.cfg`: 0 off, 1 on, 2 observing |
 | `graphicsFix` | boolean | The graphics fix as set up in `relight.cfg` (`k1dc=1`); `false` when it is off or the file cannot be read. Added in M5f |
@@ -132,8 +132,8 @@ New values may also be added to the string lists below; treat a value you do not
 | `strikes` | number | Starts in a row that began applying and did not report a good end (the crash guard's count) |
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
-| `interface` | object or null | The interface scaler at that start; `null` when the log says nothing about it. From loader 8 on the scaler is retired, and only `switchedOff` can still be `true` (the log's first line says `ui=off` after a start that died with the HUD pinning in: the crash guard's interface step) |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0); 0 when unknown |
+| `interface` | object or null | The interface at that start (the scaler or observe); `null` when the log says nothing about the interface. Loaders 8 to 10 never scaled it: for their logs only `switchedOff` can be `true` (the log's first line says `ui=off` after a start that died with the HUD pinning in: the crash guard's interface step) |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 11` in 1.1.0); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
 | `hud` | object or null | The HUD pinning at that start (loader 8 and later); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
@@ -179,17 +179,23 @@ New values may also be added to the string lists below; treat a value you do not
 | `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of the `hud pinned` line, loader 9 and later); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
 | `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong), or `a HUD layout was seen; the line that says what became of it was lost` (log version 10: a HUD did load, and the log does not say what became of it; `pinned` is `false` because it is not known, and nothing is known to be wrong. Added in 1.0.0) |
 
-`relight.lastRun.interface` (the interface scaler, retired in 1.0.0-rc.9; read from logs of loader 7 and older):
+`relight.lastRun.interface` (the interface scaler and observe of loader 11, experimental; the scaler of loader 7
+and older; loaders 8 to 10 never scaled):
 
 | Field | Type | Meaning |
 |---|---|---|
-| `scale` | number | The scale that went in (2 or 4), or 0 if it did not |
-| `fonts` | boolean | Text was scaled too |
-| `rows` | boolean | Row heights were scaled too |
-| `switchedOff` | boolean | The crash guard has switched the scaler off |
-| `panelsScaled` | number | Menus enlarged in that run |
+| `scale` | number | The factor that went in (`ui applied s=`): 2 or 3 (2 or 4 for loader 7 and older), or 0 if none did |
+| `fonts` | boolean | Text was scaled too (`uifonts applied`) |
+| `rows` | boolean | Row heights were scaled too (`uirows applied`) |
+| `switchedOff` | boolean | The crash guard has switched the interface off (`ui=off` in the log's first line) |
+| `panelsScaled` | number | Panels enlarged in that run (`panel ... scaled` lines) |
 | `panelsLeft` | object | Panels left at their original size: the reason as the name, how often as the value |
-| `problem` | string or null | The loader's own words when the scaler did not go in |
+| `problem` | string or null | The loader's own words when the interface did not go in (`ui not applied: ...` or `ui skipped: ...`) |
+| `observing` | boolean | The loader observed the panels (`ui observing`): nothing was enlarged. Added in 1.1.0 |
+| `panelsSeen` | number | Panels written down while observing (`ui seen <name>` lines; the `ui seen control` lines are not counted). Added in 1.1.0 |
+| `stopped` | string or null | Why the scaler stopped in that session, with the panel: the loader's words after `ui stopped: `; `null` if it did not. Added in 1.1.0 |
+
+In the JSON `observing`, `panelsSeen` and `stopped` come after `problem`.
 
 `display`:
 

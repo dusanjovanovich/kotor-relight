@@ -236,6 +236,18 @@ check the file yourself, and what to do.
 | `relight.exe`, the tool | 0 of 67 | None |
 | `binkw32.dll`, the loader (version 10, SHA-256 `ad365f6a…`, the value in `native/LOADER.lock`) | 0 of 69 | None |
 
+**The candidate of 1.1.0** (not released). On 2026-12-16 the owner uploaded the files of 1.1.0-rc.1:
+
+| File | Engines that flagged it | Labels |
+|---|---|---|
+| The tool zip `relight-1.1.0-rc.1-win-x64.zip` (SHA-256 `f99edb28…`) | 0 of 64 | None |
+| `relight.exe`, the tool (SHA-256 `3c1545fd…`) | 0 of 65 | None |
+| `binkw32.dll`, the loader (version 11, SHA-256 `754eb467…`, the value in `native/LOADER.lock`) | 1 of 69 | Cynet, without a family name |
+| The self-test kit's zip (a developer tool, not in the release) | 7 of 50 | Stand-ins that imitate the Steam game's layout, as above |
+
+The one label on loader 11 is again a model's score, like those on version 9; what moved it is not known. The
+installed loader ran through the whole walk on the tested PC.
+
 **The history.** Files of earlier candidates, scanned on the same day:
 
 | File | Engines that flagged it | Labels |

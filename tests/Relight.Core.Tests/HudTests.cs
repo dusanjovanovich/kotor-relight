@@ -131,21 +131,6 @@ public class HudTests
         Assert.EndsWith(hud ? ", HUD pinned to the screen edges" : ", HUD original layout", read.Describe(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_retired_ui_key_is_read_but_not_held_against_the_file()
-    {
-        // An rc.8 install wrote ui/uifonts/uirows itself: a file that still has them is in order (the loader logs
-        // "ui retired: ignored"; status notes that 'relight install' removes them). M5h review.
-        var read = LoaderConfig.Parse("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1080\r\nui=2\r\nuifonts=1\r\n");
-
-        Assert.Empty(read.Ignored);
-        Assert.True(read.Sound);
-        Assert.Equal(2, read.InterfaceScale);     // as the contract reads it (dormant)
-        Assert.Equal("graphics fix on, crash fixes on, widescreen 1920x1080, HUD original layout", read.Describe());
-        Assert.Empty(LoaderConfig.Parse("ui=4\r\n").Ignored);
-        Assert.Empty(LoaderConfig.Parse("ui=0\r\n").Ignored);
-    }
-
     private static GameState After(string log, InstallOptions? options = null, string? cfg = null)
     {
         var game = FakeGame.Create();

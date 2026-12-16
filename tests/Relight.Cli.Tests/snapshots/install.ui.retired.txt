@@ -1,4 +1,0 @@
-
---- exit 2
---- stderr
---ui-scale is retired in 1.0: it enlarged the text but not every screen, so labels vanished. On a 4K screen, 1920x1080 gives the interface the size it has on a 1080p screen (the screen enlarges it 2x).

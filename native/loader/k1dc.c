@@ -92,6 +92,8 @@ void wrap_graphics_fix(HANDLE module)
         log_text("k1dc nul guard not in: its GetProcAddress slot is empty\r\n");
     } else if (result == RL_GLWRAP_NOT_WRITTEN) {
         log_text("k1dc nul guard not in: its GetProcAddress slot could not be written\r\n");
+    } else if (result == RL_GLWRAP_UNALIGNED) {
+        log_text("k1dc nul guard not in: its GetProcAddress slot is not aligned\r\n");
     } else {
         log_text("k1dc nul guard not in: the fix's image cannot be read\r\n");
     }

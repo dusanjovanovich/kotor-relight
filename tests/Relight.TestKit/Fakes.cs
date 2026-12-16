@@ -330,7 +330,8 @@ public sealed class Rig
         var size = LoaderConfig.Parse(text).Wide ?? throw new InvalidOperationException("Interface scaling needs widescreen.");
         var at = text.IndexOf("height=", StringComparison.Ordinal);
         at = text.IndexOf('\n', at) + 1;
-        var bytes = System.Text.Encoding.ASCII.GetBytes(text[..at] + $"ui={size.InterfaceScale}\r\nuifonts=1\r\nuirows=1\r\n" + text[at..]);
+        var scale = size.Width switch { 1920 => 2, 3840 => 4, _ => throw new InvalidOperationException("1.0.0-rc.8 scaled at 1920-wide sizes and 3840x2160 only.") };
+        var bytes = System.Text.Encoding.ASCII.GetBytes(text[..at] + $"ui={scale}\r\nuifonts=1\r\nuirows=1\r\n" + text[at..]);
         var journal = plan.Journal! with { Ops = [.. plan.Journal!.Ops.Select(o => o.Kind == OpKind.File && o.Target == GameFiles.Config ? o with { After = GameFiles.Fingerprint(bytes) } : o)] };
         return Engine.Install(plan with { Journal = journal, Content = new Dictionary<string, byte[]>(plan.Content) { [GameFiles.Config] = bytes } });
     }

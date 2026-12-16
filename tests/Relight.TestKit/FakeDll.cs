@@ -21,12 +21,17 @@ public static class FakeDll
     /// <summary>Another mod's proxy: forwards, but has no marker.</summary>
     public static byte[] ForeignProxy() => Build(BinkExports, "binkw32Hooked", 7);
 
-    /// <summary>Builds a DLL. With forwardTo, every export starting with "_Bink" points at that other DLL.</summary>
-    public static byte[] Build(IReadOnlyList<string> exports, string? forwardTo, int seed = 1, bool machine64 = false)
+    /// <summary>
+    /// Builds a DLL. With forwardTo, every export starting with "_Bink" points at that other DLL. With nameless, one
+    /// more export, under the next number and without a name, forwards to that text ("other.Function"); with
+    /// namelessAddress instead, that export holds this address (code, or 0 for a gap in the numbers).
+    /// </summary>
+    public static byte[] Build(IReadOnlyList<string> exports, string? forwardTo, int seed = 1, bool machine64 = false, string? nameless = null, int? namelessAddress = null)
     {
         const int rva = 0x1000;
         const int raw = 0x200;
-        var blob = new List<byte>(new byte[40 + (exports.Count * 10)]);
+        var slots = exports.Count + (nameless is null && namelessAddress is null ? 0 : 1);
+        var blob = new List<byte>(new byte[40 + (slots * 4) + (exports.Count * 6)]);
         int Append(string text)
         {
             var at = blob.Count;
@@ -38,21 +43,34 @@ public static class FakeDll
         var dllName = Append("fake.dll");
         var names = exports.Select(Append).ToList();
         var targets = exports.Select((e, i) => forwardTo is not null && e.StartsWith("_Bink", StringComparison.Ordinal) ? Append($"{forwardTo}.{e}") : 0x2000 + (i * 16)).ToList();
+        if (nameless is not null)
+        {
+            targets.Add(Append(nameless));
+        }
+        else if (namelessAddress is { } address)
+        {
+            targets.Add(address);
+        }
+
         var data = blob.ToArray();
         var span = data.AsSpan();
         var functions = 40;
-        var namePointers = functions + (exports.Count * 4);
+        var namePointers = functions + (slots * 4);
         var ordinals = namePointers + (exports.Count * 4);
         BinaryPrimitives.WriteInt32LittleEndian(span[12..], dllName);
         BinaryPrimitives.WriteInt32LittleEndian(span[16..], 1);
-        BinaryPrimitives.WriteInt32LittleEndian(span[20..], exports.Count);
+        BinaryPrimitives.WriteInt32LittleEndian(span[20..], slots);
         BinaryPrimitives.WriteInt32LittleEndian(span[24..], exports.Count);
         BinaryPrimitives.WriteInt32LittleEndian(span[28..], rva + functions);
         BinaryPrimitives.WriteInt32LittleEndian(span[32..], rva + namePointers);
         BinaryPrimitives.WriteInt32LittleEndian(span[36..], rva + ordinals);
-        for (var i = 0; i < exports.Count; i++)
+        for (var i = 0; i < slots; i++)
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[(functions + (i * 4))..], targets[i]);
+        }
+
+        for (var i = 0; i < exports.Count; i++)
+        {
             BinaryPrimitives.WriteInt32LittleEndian(span[(namePointers + (i * 4))..], names[i]);
             BinaryPrimitives.WriteUInt16LittleEndian(span[(ordinals + (i * 2))..], (ushort)i);
         }

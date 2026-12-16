@@ -17,10 +17,10 @@ PLAN
   10 Replace binkw32.dll with Relight's loader (last, in one step)  (already so)
 
 GOOD TO KNOW
-  - Interface scaling is retired in 1.0 (it enlarged the text but not every screen, so labels
-    vanished): this install removes ui, uifonts, uirows from relight\relight.cfg.
   - The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the
     game's own layout (top-left corner).
+  - relight\relight.cfg has interface settings the loader does not take (ui, uifonts, uirows): this
+    install removes them. 'relight install --ui-scale on' (experimental) sets them anew.
 
 The game's exe is not touched. 'relight uninstall' undoes every step.
 

@@ -23,7 +23,8 @@ commit that makes them. Template: [template.md](template.md).
 | [0015](0015-signing.md) | Version 1 is unsigned; integrity comes from checksums, provenance and immutable releases; signing is one switch |
 | [0016](0016-fixes-from-kmrp-research.md) | Which of KMRP's small fixes are recreated; the save fix is off by default and observes before it frees |
 | [0017](0017-wrapping-one-call-of-the-graphics-fix.md) | The loader wraps one call of the unmodified graphics fix, so Intel's OpenGL driver gets its programs with a zero byte at the end |
-| [0018](0018-pin-the-hud-retire-interface-scaling.md) | The HUD is pinned to the screen's edges at its original size; interface scaling is retired for 1.0 and its code kept dormant (amends 0014; amended for 1.0.0: three columns, and what reaches across is stretched) |
+| [0018](0018-pin-the-hud-retire-interface-scaling.md) | The HUD is pinned to the screen's edges at its original size; interface scaling is retired for 1.0 and its code kept dormant (amends 0014; amended for 1.0.0: three columns, and what reaches across is stretched; amended by 0019) |
+| [0019](0019-interface-scaling-from-a-census.md) | Interface scaling comes back as an experiment: every panel with text at one scale, chosen from a census of the game's interface files (proposed, M10) |
 
 ## Decided without an ADR
 

@@ -14,7 +14,8 @@ the graphics fix is on by default on Intel Arc too, the HUD is pinned with wides
 scaler (`--ui-scale`) is retired. In the fourth test (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at
 three sizes and `verify` and `doctor` were fully green. In the fifth (version 1.0.0-rc.10, 2026-12-15) the
 three-column HUD rule was seen. In the sixth (version 1.0.0-rc.11, the code of 1.0.0, 2026-12-15) loader version
-10 ran: a fight, saving and loading. The save fix has **never been applied in the real game**.
+10 ran: a fight, saving and loading. In the seventh (version 1.1.0-rc.1, 2026-12-16) the save fix ran there
+for the first time, observe and then on, with saving and loading as usual; interface scaling failed.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
 chapter is that list.
@@ -423,7 +424,7 @@ in its first half minute counts as a strike (the next start runs without Relight
 | A size the screen cannot show is refused | `install --resolution` checks the screen's modes and writes a refresh rate it offers | Since 0.2.0, tested on a fake game |
 | Kill switch | `enabled=0` in `relight\relight.cfg` turns everything off without uninstalling; `k1dc=0`, `memfix=0`, `hud=0` and `savefix=0` switch one part off. The tool reads the file exactly as the loader does (shared contract cases), so such an edit is not "damage". (Do not edit `width=` / `height=` by hand: use `--resolution`, which also sets the game's own settings) | Since 0.1.0, built; no result of `enabled=0` in the real game is on record. Reading it the same way: since 1.0.0-rc.2, unit-tested on both sides |
 | A way out of every state | From every state at least one of install, uninstall and restore makes progress; `binkw32.dll` is never left missing or without its original | Since 1.0.0-rc.2, tested on a fake game |
-| The save fix only when asked | Off by default; observe before on; `on` refused on a first install and until a clean observe run over two saves (no Fault Tolerant Heap); a fresh saves copy every time it is switched on ([ADR 0016](../adr/0016-fixes-from-kmrp-research.md)) | Since 1.0.0-rc.2, built; the observe rule since 1.0.0-rc.3; never applied in the real game |
+| The save fix only when asked | Off by default; observe before on; `on` refused on a first install and until a clean observe run over two saves (no Fault Tolerant Heap); a fresh saves copy every time it is switched on ([ADR 0016](../adr/0016-fixes-from-kmrp-research.md)) | Since 1.0.0-rc.2, built; the observe rule since 1.0.0-rc.3; first applied in the real game with 1.1.0-rc.1 (2026-12-16, one PC) |
 | One Relight at a time | A lock file in the data folder | Since 0.1.0 |
 | Crash guard | A start that died early with Relight's changes in makes the next start run without them; twice in a row switches them off until `relight install` (above) | Since 0.2.0, unit-tested; in the second PC test it counted one crash and kept everything out of the next start. Its later rules (the ten seconds, the HUD) have had no crash to act on in the game |
 

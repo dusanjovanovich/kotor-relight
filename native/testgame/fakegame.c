@@ -18,7 +18,8 @@
  *         patched   expects all four crash guards in place
  *         vanilla   expects none (loader off, file missing, wrong fingerprint...)
  *         corrupt   one site is one byte off: expects none, after the full wait
- *         wide      expects the size check to accept 1920x1200 and no longer 800x600
+ *         wide      expects the size check to accept 1920x1200 (2560x1440 with qhd) and no longer 800x600
+ *         qhd       the screen is 2560x1440: the size the interface scaler takes x2 at (loader 11)
  *         late      the game's first call comes long after unwrapping: the gate is missed
  *                   when widescreen is on (it gives up early); without it the guards still wait
  *         verylate  the first call comes 12 s after unwrapping, past the loader's wait limit (10 s): missed
@@ -28,11 +29,11 @@
  *         savefix   expects the save fix to free each buffer once through the pretend free()
  *         hud       expects the HUD pinned to the screen's edges (M5h): a pretend 800x600 HUD
  *                   layout named mipc28x6 is spread to 1920x1200
- *         ui        (dormant since 1.0.0-rc.9: the scaler is never applied; kept for the record)
- *                   expected the interface scaler: a pretend 640x480 panel with three controls is
- *                   scaled by two exactly once, a pretend font is doubled, the credits font is not,
- *                   and the line-breaker guard runs: a line that progressed goes on, one that did
- *                   not is taken whole, EAX as the game's own first instruction leaves it
+ *         ui        expects the interface scaler at x2 (loader 11; with qhd and hud): a pretend
+ *                   640x480 panel named inventory, with three controls, is scaled by two exactly
+ *                   once, a pretend font is doubled, the credits font is not, the line-breaker guard
+ *                   runs (a line that progressed goes on, one that did not is taken whole, EAX as
+ *                   the game's own first instruction leaves it), and the HUD is enlarged, then pinned
  *         badwrap   the line-breaker's place is one byte off: no guard, so no enlarged text
  *         badsave   the save fix's place is one byte off: the save fix stays out
  *         fewcallers  the pretend free() has only 49 callers: the save fix refuses to go in
@@ -393,6 +394,7 @@ static void unwrap(const char *line)
 static u8 panel[0x60], manager[0x80], control[3][0x40], texture[2][0xB0];
 static u32 list[3], font[2][12];
 static u32 set_calls;
+static u32 screen_w = 1920, screen_h = 1200;    /* 2560x1440 with the word qhd */
 
 static void __fastcall fake_set_extent(void *self, void *unused, const int *rect)
 {
@@ -421,8 +423,8 @@ static void make_panel(void)
     word(panel + 0x0C, 640); word(panel + 0x10, 480);
     word(panel + 0x18, (u32)manager); word(panel + 0x20, (u32)list); word(panel + 0x24, 3);
     panel[0x44] = 2;
-    manager[0x6C] = 0x80; manager[0x6D] = 0x07;     /* 1920 */
-    manager[0x6E] = 0xB0; manager[0x6F] = 0x04;     /* 1200 */
+    manager[0x6C] = (u8)screen_w; manager[0x6D] = (u8)(screen_w >> 8);
+    manager[0x6E] = (u8)screen_h; manager[0x6F] = (u8)(screen_h >> 8);
     for (i = 0; i < 3; i++) {
         list[i] = (u32)control[i];
         word(control[i], (u32)table);
@@ -496,23 +498,40 @@ static void check_interface(int ui, int fonts)
 /* The HUD pinning (M5h): a pretend HUD laid out for 800x600, named as the game's is, with a
  * control top left, one top right, one bottom right, one from the middle of the bottom row and
  * one that reaches across. Pinned at 1920x1200, the right ones move right by 1120, the middle one
- * by 560, the lower ones down by 600, and the last is stretched; the panel then covers the screen. */
+ * by 560, the lower ones down by 600, and the last is stretched; the panel then covers the screen.
+ * Enlarged x2 first (the scaler, at 2560x1440): every number doubles, the 1600x1200 layout is then
+ * pinned with 960 to spare across and 240 down (hud_place in native/loader/ui.c). */
 static u8 hud_panel[0x60], hud_manager[0x80], hud_control[5][0x40];
 static u32 hud_list[5];
 
-static void check_hud(int pinned)
+static void check_hud(int pinned, int scaled)
 {
     static const char name[16] = "mipc28x6";
     /* A corner control, two that go to other corners, one from the middle of the bottom row (the
      * real HUD's combat queue icon) and one that reaches across the layout (its target-arrow box). */
     static const int at[5][4] = { { 10, 10, 50, 40 }, { 700, 10, 50, 40 }, { 700, 500, 50, 40 }, { 418, 521, 32, 32 }, { 3, 129, 794, 333 } };
+    /* What is read afterwards (control 5 = the panel): as laid out, pinned at 1920x1200, and enlarged
+     * x2, then pinned at 2560x1440 (one table, so that the stand-in's code stays below 0x40A000). */
+    static const struct { u8 control, offset; u16 laid, pinned, scaled; const char *what; } rows[] = {
+        { 0, 0x04, 10, 10, 20, "HUD: the top-left control's left (it stays; x2: doubled in place)" },
+        { 0, 0x0C, 50, 50, 100, "HUD: the top-left control's width (x2: doubled)" },
+        { 1, 0x04, 700, 1820, 2360, "HUD: the top-right control's left (moved right; x2: 1400 + 960)" },
+        { 2, 0x08, 500, 1100, 1240, "HUD: the bottom-right control's top (moved down; x2: 1000 + 240)" },
+        { 2, 0x0C, 50, 50, 100, "HUD: the bottom-right control's width" },
+        { 3, 0x04, 418, 978, 1316, "HUD: the middle of the bottom row, left (moved right by half; x2: 836 + 480)" },
+        { 3, 0x08, 521, 1121, 1282, "HUD: ... and its top (x2: 1042 + 240)" },
+        { 4, 0x04, 3, 3, 6, "HUD: the control that reaches across, left (stays)" },
+        { 4, 0x0C, 794, 1914, 2548, "HUD: ... its width (stretched; x2: 1588 + 960)" },
+        { 4, 0x10, 333, 933, 906, "HUD: ... its height (stretched; x2: 666 + 240)" },
+        { 5, 0x0C, 800, 1920, 2560, "HUD: the panel's width (pinned: the screen's)" },
+    };
     u32 i;
     table[1] = (u32)fake_set_extent;
     word(hud_panel + 0x0C, 800); word(hud_panel + 0x10, 600);
     word(hud_panel + 0x18, (u32)hud_manager); word(hud_panel + 0x20, (u32)hud_list); word(hud_panel + 0x24, 5);
     hud_panel[0x44] = 2;
-    hud_manager[0x6C] = 0x80; hud_manager[0x6D] = 0x07;     /* 1920 */
-    hud_manager[0x6E] = 0xB0; hud_manager[0x6F] = 0x04;     /* 1200 */
+    hud_manager[0x6C] = (u8)screen_w; hud_manager[0x6D] = (u8)(screen_w >> 8);
+    hud_manager[0x6E] = (u8)screen_h; hud_manager[0x6F] = (u8)(screen_h >> 8);
     for (i = 0; i < 5; i++) {
         hud_list[i] = (u32)hud_control[i];
         word(hud_control[i], (u32)table);
@@ -520,19 +539,14 @@ static void check_hud(int pinned)
         word(hud_control[i] + 0x0C, (u32)at[i][2]); word(hud_control[i] + 0x10, (u32)at[i][3]);
         word(hud_control[i] + 0x34, (u32)hud_panel);
     }
-    say(pinned ? "fakegame: expecting the HUD pinned to the screen's edges\r\n" : "fakegame: expecting the HUD as laid out\r\n");
+    say(scaled ? "fakegame: expecting the HUD enlarged x2, then pinned to the screen's edges\r\n"
+        : pinned ? "fakegame: expecting the HUD pinned to the screen's edges\r\n" : "fakegame: expecting the HUD as laid out\r\n");
     ((void (__fastcall *)(void *, void *, const char *))0x0040A680)(hud_panel, 0, name);
     ((void (__fastcall *)(void *))0x0040B8F0)(hud_panel);
-    expect("HUD: the top-left control stays", read(hud_control[0] + 0x04), 10);
-    expect(pinned ? "HUD: the top-right control moved right to 1820" : "HUD: the top-right control stays at 700", read(hud_control[1] + 0x04), pinned ? 1820u : 700u);
-    expect(pinned ? "HUD: the bottom-right control moved down to 1100" : "HUD: the bottom-right control stays at 500", read(hud_control[2] + 0x08), pinned ? 1100u : 500u);
-    expect("HUD: sizes unchanged", read(hud_control[2] + 0x0C), 50);
-    expect(pinned ? "HUD: the control from the middle of the bottom row moved right by half, to 978" : "HUD: the middle control stays at 418", read(hud_control[3] + 0x04), pinned ? 978u : 418u);
-    expect(pinned ? "HUD: ... and down to 1121" : "HUD: ... and at 521", read(hud_control[3] + 0x08), pinned ? 1121u : 521u);
-    expect("HUD: the control that reaches across stays at 3", read(hud_control[4] + 0x04), 3);
-    expect(pinned ? "HUD: ... and is stretched to 1914 wide" : "HUD: ... and stays 794 wide", read(hud_control[4] + 0x0C), pinned ? 1914u : 794u);
-    expect(pinned ? "HUD: ... and 933 high" : "HUD: ... and 333 high", read(hud_control[4] + 0x10), pinned ? 933u : 333u);
-    expect(pinned ? "HUD: the panel covers the screen" : "HUD: the panel keeps its size", read(hud_panel + 0x0C), pinned ? 1920u : 800u);
+    for (i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        const u8 *base = rows[i].control == 5 ? hud_panel : hud_control[rows[i].control];
+        expect(rows[i].what, read(base + rows[i].offset), scaled ? rows[i].scaled : pinned ? rows[i].pinned : rows[i].laid);
+    }
     if (pinned) {
         Sleep(6600);    /* long enough for the loader's thread to write the HUD's notes and "hud held" to the log */
     }
@@ -626,6 +640,7 @@ __declspec(noinline) static void game_main(void)
     int corrupt = has(line, "corrupt");
     int patched = has(line, "patched");
     int wide = has(line, "wide");
+    int ui = has(line, "ui");
     u32 same[16], different[16];
     u32 i;
 
@@ -643,9 +658,13 @@ __declspec(noinline) static void game_main(void)
     if (arena[0] != 0 || bind_marker[0] != 'n') {
         failures++;
     }
+    if (has(line, "qhd")) {
+        screen_w = 2560;
+        screen_h = 1440;
+    }
     Sleep(corrupt ? 11500 : 1500);
-    say(wide ? "fakegame: expecting 1920x1200 to be accepted\r\n" : "fakegame: expecting the size check untouched\r\n");
-    expect(wide ? "the size check accepts 1920x1200" : "the size check rejects 1920x1200", ((fn2)0x005F0C60)(1920, 1200), wide ? 1u : 0u);
+    say(wide ? "fakegame: expecting the configured size to be accepted\r\n" : "fakegame: expecting the size check untouched\r\n");
+    expect(wide ? "the size check accepts the configured size" : "the size check rejects a wide size", ((fn2)0x005F0C60)(screen_w, screen_h), wide ? 1u : 0u);
     expect(wide ? "the size check no longer accepts 800x600" : "the size check accepts 800x600", ((fn2)0x005F0C60)(800, 600), wide ? 0u : 1u);
     expect("the size check rejects a size nobody asked for", ((fn2)0x005F0C60)(1366, 768), 0);
     say(patched ? "fakegame: expecting the crash guards\r\n" : "fakegame: expecting the game untouched\r\n");
@@ -674,14 +693,16 @@ __declspec(noinline) static void game_main(void)
         expect("free was called four times", free_count, 4);
     }
     {
-        /* The interface scaler is dormant since 1.0.0-rc.9 (docs/adr/0018): whatever relight.cfg
-         * says, menus, fonts, rows and the line-breaker stay as the game has them. */
-        check_interface(0, 0);
-        expect("the line-breaker is untouched", (u32)*(const u8 *)0x0045A5E0, 0x8Bu);
-        if (!has(line, "badwrap")) {
-            check_wrap(0);
+        /* The interface scaler (loader 11) only with the word ui: otherwise menus, fonts, rows and
+         * the line-breaker stay as the game has them, whatever else is on. */
+        check_interface(ui, ui);
+        if (!ui) {
+            expect("the line-breaker is untouched", (u32)*(const u8 *)0x0045A5E0, 0x8Bu);
         }
-        check_hud(has(line, "hud"));
+        if (!has(line, "badwrap")) {
+            check_wrap(ui);
+        }
+        check_hud(has(line, "hud"), ui);
     }
     check_savefix(line);
     if (has(line, "gl") || has(line, "glbug") || has(line, "glfallback")) {

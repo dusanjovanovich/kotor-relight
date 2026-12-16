@@ -10,10 +10,63 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
+Work towards 1.1.0 (not released). Built, and checked by unit tests on a simulated PC and on made-up memory. The
+candidate 1.1.0-rc.1 ran on one real PC (Intel Arc laptop, 2026-12-16; [testing](docs/testing.md#questions-only-this-test-can-answer)):
+the save fix (observe, then on), observe of the interface, the self-test kit's six tests and the rest of the walk
+behaved as written; **interface scaling `on` failed** (below, "Known problem").
+
+### Added
+
+- **Interface scaling returns as an experiment** (`relight install --ui-scale on|observe|off`, listed in `--help`
+  as EXPERIMENTAL; off by default; [ADR 0019](docs/adr/0019-interface-scaling-from-a-census.md)). With `on`, every
+  panel on a list of the game's own panels is enlarged by one whole number with its controls and its text: x2 at
+  2560x1440 and 2560x1600, x3 at 3840x2160. The HUD is enlarged and then pinned to the screen's edges. A panel
+  that is not on the list stops the enlarging for the rest of that session and sets the text back to its own
+  size, so no label goes blank as in the 1.0.0-rc.8 test; `verify` names the panel. `on` needs widescreen at one of
+  those sizes, the HUD pinned, an earlier install, and no `.gui` files in the game's `Override` folder.
+  1920x1200 has no factor yet.
+- **Observe mode** (`--ui-scale observe`): changes nothing; the loader writes down each panel the game builds and
+  what the list says of it, for `relight report`. Allowed at any widescreen size, also on a first install.
+- `status` has an "Interface" row; `verify` reports the panels enlarged, left or observed, and a stop. The JSON
+  gains `relight.lastRun.interface.observing`, `panelsSeen` and `stopped`, and `relight.interfaceScale` can be 1
+  or 3 ([json.md](docs/json.md)).
+- **Loader version 11.** The crash guard's interface step covers the scaler and observe: a start that dies after
+  `applying ui`, or a session with it that ends without the game closing normally (at any time), keeps the
+  interface and the HUD pinning off. A plain `relight install` then leaves the interface off; `--ui-scale on` or
+  `observe` tries it again. A plain install keeps scaling only at the same factor and with no mod layouts. New log lines: `applying ui`, `ui applied s=N`,
+  `ui observing`, `ui seen ...`, `ui stopped: ...` ([internals](docs/internals.md)). No longer written:
+  `ui retired: ignored`.
+- **The interface census** (for developers): `eng/gui-census.py` reads the game's own interface files and
+  generates the loader's list of 86 panels, `native/loader/ui_census.h`; only names and numbers are committed.
+- **Stand-in scenarios**: `eng/loader-run.ps1` has 50 (the scaler at x2, observe, a start that died with the scaler
+  in, and `ui=2` at 1920x1200 rewritten); all passed in CI on 2026-12-16. The self-test kit has a sixth test,
+  `run-selftest-ui.cmd`; all six passed on the real PC on 2026-12-16.
+
+### Known problem: interface scaling is a work in progress
+
+- **`--ui-scale on` does not work in the real game.** The scaler stopped at the first panel the game builds (a
+  tooltip, made before the game knows the screen size), and after its stop clicks landed beside the buttons (likely
+  because the numbers it changes in the game's code at start, the mouse's mapping among them, stay changed). `--ui-scale off` puts it
+  right; nothing on disk is harmed. 1.1.0 keeps this code: the install plan, `--help` and `status` say that `on`
+  does not work yet, and `observe` is the useful part. The fix is planned for a later version
+  ([ADR 0019](docs/adr/0019-interface-scaling-from-a-census.md), "Seen on the real PC").
+
+### Changed
+
+- An install of 1.0.0-rc.8 left interface lines in `relight.cfg` that the loader does not take: `status` notes them,
+  and a plain `install` removes them with a note (as before).
+- The HUD pinning moves a HUD whole or puts it back: when a control changes while the HUD is being moved, or the
+  game's function misbehaves, the controls already moved are put back, and the log says why and at which control
+  it stopped.
+- The workaround for Intel's driver refuses a graphics-fix import slot that is not at a multiple of four.
+
 ### Fixed
 
 - The three graphics-card guides showed "[!NOTE]" as text at the start of their antivirus box; it is a note box
   again.
+- A `binkw32.dll` that forwards only an export without a name is now taken for another mod's loader, not for the
+  game's own library; one whose export table claims more functions than the file holds is not read.
+- `first-test.ps1` refuses a folder given by an 8.3 short name (`C:\PROGRA~2`), which it cannot compare as text.
 
 ### Corrected
 

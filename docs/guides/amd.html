@@ -85,7 +85,7 @@
 <div class="warn"><b>Untested by the project on AMD graphics.</b> Nobody in the project has seen Relight run with an AMD Radeon card. Nothing is known against it, and every step can be undone, but your report is how it gets tested (section 8), also when everything works.</div>
 <div class="note"><b>Tested by the project on one real PC:</b> a laptop with Intel Arc graphics (Intel driver 32.0.101.8991), Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. Seen there: no crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned by its rule with three columns (the combat queue stays at the bottom centre, target arrows reach the screen's edges); saving and loading, also an old Steam Cloud save; combat; dialogue. <code>verify</code> and <code>doctor</code> were green, and the project's own five self-tests (a developer tool, not part of a release) passed on that PC.</div>
 <p>These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the code of 1.0.0 (loader version 10). It was checked on that PC on 2026-12-15, at 2560x1440 and 1920x1200: a fight, saving and loading, with <code>verify</code> and <code>doctor</code> green.</p>
-<div class="note"><b>Not yet tried by the project:</b> AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the sizes 1600x900, 1680x1050 and 2560x1600; the experimental save fix in the real game; starting <code>swkotor.exe</code> without Steam; other mods next to Relight.</div>
+<div class="note"><b>Not yet tried by the project:</b> AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight. (Tried on the Intel Arc PC, 2026-12-16: all seven sizes, the experimental save fix in the real game, and starting <code>swkotor.exe</code> without Steam.)</div>
 <p><b>You need:</b> Windows 10 or 11 (64-bit); the game installed from Steam, started once and then closed; a normal terminal, not one opened as administrator. Relight supports the Steam version only.</p>
 
 <h2 id="files"><span class="num">1</span>Get the files and check them</h2>
@@ -115,7 +115,7 @@
 <tr><td>4K (3840x2160)</td><td><code>3840x2160</code></td><td>The sharpest picture. Menus, HUD and text are tiny.</td></tr>
 <tr><td>Any of the seven sizes</td><td><code>native</code></td><td>Takes the size the main screen runs at now. It is refused if that size is not one of the seven (2880x1800 on a laptop, for example); the refusal names the sizes your screen does offer.</td></tr>
 </tbody></table>
-<p>The sizes 1600x900, 1680x1050 and 2560x1600 are accepted but have not been tried by the project. Change the size by running <code>install</code> again with another <code>--resolution</code>. While widescreen is on, do not change the size in the game's own options: its list does not show these sizes.</p>
+<p>All seven sizes were tried by the project on one Intel Arc PC, on a 16:10 and a 16:9 screen (2026-12-16). Change the size by running <code>install</code> again with another <code>--resolution</code>. While widescreen is on, do not change the size in the game's own options: its list does not show these sizes.</p>
 
 <h2 id="play"><span class="num">3</span>Play and verify</h2>
 <table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What you should see</th></tr></thead><tbody>

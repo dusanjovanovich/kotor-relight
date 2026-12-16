@@ -97,7 +97,7 @@ public class LoaderLogTests
 
         Assert.Equal(CheckStatus.Warn, check.Status);
         Assert.Equal("The last start did not finish after the interface scaler went in. Relight's crash guard has switched the interface scaler off; everything else stays on.", check.Detail);
-        Assert.Equal("Interface scaling is retired in 1.0: 'relight install' removes it from relight\\relight.cfg. 'relight report' collects the log.", check.Advice);
+        Assert.Equal("That scaler is from a release before 1.0: 'relight install' removes its settings from relight\\relight.cfg. 'relight report' collects the log.", check.Advice);
     }
 
     [Theory]
@@ -145,7 +145,7 @@ public class LoaderLogTests
     {
         var check = AfterScaled("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\napplying ui\r\nui applied s=2\r\nuifonts applied\r\npanel 0x1 0,0,640,480 controls=3 scaled\r\nnotes: limit reached, no more panel lines in this log\r\ndone\r\nhealthy\r\nexit\r\n");
 
-        Assert.Contains("interface x2 with text: 1 menu(s) enlarged, 0 panel(s) left at original size (the log stopped listing panels at its size limit, so there were more)", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("interface x2 with text: 1 panel(s) enlarged, 0 left at original size (the log stopped listing panels at its size limit, so there were more)", check.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -245,6 +245,7 @@ public class LoaderLogTests
     [InlineData("k1dc nul guard not in: the fix does not import GetProcAddress by name", "the fix does not import GetProcAddress by name")]
     [InlineData("k1dc nul guard not in: its GetProcAddress slot is empty", "its GetProcAddress slot is empty")]
     [InlineData("k1dc nul guard not in: its GetProcAddress slot could not be written", "its GetProcAddress slot could not be written")]
+    [InlineData("k1dc nul guard not in: its GetProcAddress slot is not aligned", "its GetProcAddress slot is not aligned")]
     [InlineData("k1dc nul guard off (test build)", "test build")]
     public void A_nul_guard_that_did_not_go_in_is_a_worry_with_its_reason(string line, string reason)
     {
@@ -394,16 +395,25 @@ public class LoaderLogTests
         Assert.Equal($"The loader stopped: this is not the Steam game Relight knows ({reason})", check.Detail);
     }
 
-    [Fact]
-    public void Loader_10s_reason_for_a_hud_left_half_way_is_shown_as_it_is()
-    {
-        const string Reason = "stopped after some controls were moved: the panel can no longer be written";
-        string log = LoaderLogBuilder.V10().Wide("1920x1200").HudLeft(Reason).Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
+    private const string Loader10Reason = "stopped after some controls were moved: the panel can no longer be written";
 
-        Assert.Equal(new HudRun(false, null, null, null, 0, 0, Reason), Read(log).Hud);
+    [Theory]
+    [InlineData("stopped part-way: some controls could not be put back and stay moved")]
+    [InlineData("a control changed while the panel was being moved; every control was put back (at control 4 of 108)")]
+    [InlineData("the set-rectangle function is not as documented; HUD pinning stopped, some controls stay moved")]
+    [InlineData(Loader10Reason)]
+    public void A_reason_for_a_hud_put_back_or_left_part_way_is_shown_as_it_was_written(string reason)
+    {
+        // Loader 10 wrote its own words for a HUD left half pinned; a 1.1 tool still reads its log (verify before the
+        // first start with the new loader). The builder holds lines to today's words, so that one is swapped in.
+        const string Stand = "stopped part-way: some controls could not be put back and stay moved";
+        string log = LoaderLogBuilder.V10().Wide("1920x1200").HudLeft(reason == Loader10Reason ? Stand : reason).Healthy().NulGuardCounts(1, 67, 67).Exit(95000);
+        log = log.Replace("hud not pinned: " + Stand, "hud not pinned: " + reason, StringComparison.Ordinal);
+
+        Assert.Equal(new HudRun(false, null, null, null, 0, 0, reason), Read(log).Hud);
         var check = After(log, new InstallOptions(Resolution: ResolutionChoice.Native));
         Assert.Equal(CheckStatus.Warn, check.Status);
-        Assert.Contains("HUD not pinned: " + Reason, check.Detail, StringComparison.Ordinal);
+        Assert.Contains("HUD not pinned: " + reason, check.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -17,10 +17,13 @@ Two things that ship together:
 1. **`relight`**, a portable console tool (C#, .NET 10) that inspects the game install and
    installs, verifies and removes the mod.
 2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
-   small loader, `native/loader`, built as `binkw32.dll` (about 55 KB). It forwards the game's
+   small loader, `native/loader`, built as `binkw32.dll` (about 65 KB). It forwards the game's
    video calls, loads the pinned graphics fix (with a workaround for Intel's OpenGL driver), and applies the crash guards, widescreen, the
    HUD pinning and the experimental save fix. The interface scaler (with its
-   line-breaker guard) is retired for 1.0 and kept dormant ([ADR 0018](docs/adr/0018-pin-the-hud-retire-interface-scaling.md)).
+   line-breaker guard) was retired for 1.0 ([ADR 0018](docs/adr/0018-pin-the-hud-retire-interface-scaling.md)) and
+   is back in loader 11 as an opt-in experiment built from a census of the game's panels, with an observe mode
+   ([ADR 0019](docs/adr/0019-interface-scaling-from-a-census.md)); its first real run failed, so it is a work
+   in progress.
 
 The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
 
@@ -128,8 +131,8 @@ then, each time the game starts:
                            (or, when the gate is missed, until Steam has unwrapped the code)
                        ──► patch groups, each all or none: crash guards, widescreen,
                            with widescreen the HUD pinning, whose two hooks the game
-                           then calls itself when it loads a panel (the interface scaler's
-                           hooks, dormant since 1.0.0-rc.9); and (opt-in) the save fix, whose handler
+                           then calls itself when it loads a panel (the same hooks serve
+                           the interface scaler and its observe mode, opt-in); and (opt-in) the save fix, whose handler
                            the game calls each time it writes part of a save
                        ──► release the gate ──► relight\relight.log
                            (read back by status, doctor, verify)
@@ -143,7 +146,7 @@ then, each time the game starts:
 | `log.c` | `relight\relight.log` |
 | `gate.c` | The start gate |
 | `apply.c` | Checking and writing a patch group, all or none |
-| `interface.c` | Switching the HUD pinning on; writing the notes to the log. The interface scaler's switching (the line-breaker guard first, then the enlarged text) is kept, dormant since 1.0.0-rc.9 |
+| `interface.c` | Switching the HUD pinning on, or the interface scaler or its observe mode (opt-in, ADR 0019: the row heights and the line-breaker guard first, then the enlarged text); writing the notes to the log |
 | `save.c` | Switching the save fix on; the evidence it logs once; the call into the game's `free`; flushing its counts |
 | `k1dc.c` | The workaround for Intel's OpenGL driver, Windows side: writing the graphics fix's `GetProcAddress` slot after loading it; flushing the counts |
 | `diag.c` | Only in the separate diagnostic build (compiled by the gates; not part of a release since 1.0.0) |
@@ -182,7 +185,7 @@ test of install-then-restore over 300 random PCs. The tool and the loader read t
 files for `relight.cfg`. The loader's logic is
 unit-tested on the build machine and the built DLL is inspected; running it needs Windows. It has
 run in the real game and in the self-test kit's stand-in game on one PC (the kit is a developer tool, not part
-of a release); the larger stand-in suite (`eng/loader-run.ps1`, 41 scenarios) passed in CI on GitHub's Windows machine on 2026-12-15 (the stand-in game only). Seven fuzz
+of a release); the larger stand-in suite (`eng/loader-run.ps1`, 50 scenarios) passes in CI on GitHub's Windows machine (first on 2026-12-15; all 50 with loader 11 on 2026-12-16; the stand-in game only). Seven fuzz
 targets run in the full gate. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true

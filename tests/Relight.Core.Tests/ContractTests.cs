@@ -37,7 +37,7 @@ public class ContractTests
         var folder = Path.Combine(RepoPaths.Root, "tests", "contract", "cfg");
         var cases = Directory.EnumerateFiles(folder, "*.cfg").ToList();
 
-        Assert.True(cases.Count >= 32, $"{cases.Count} cases");   // the count when the NUL and lone-CR cases came (M6): none may get lost
+        Assert.True(cases.Count >= 40, $"{cases.Count} cases");   // the count when the interface cases came (loader 11, M10): none may get lost
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 
@@ -89,8 +89,10 @@ public class ContractTests
         {
             var switchedOff = off;
             // ... and so does a start that ended within five seconds of the HUD's first change (loader 9), died or not.
-            Assert.Equal(switchedOff, (run.DiedAfterApplying() && (run.AppliedHud() || run.Has("applying ui"))) || run.HudEndedEarly());
-            Assert.Equal(switchedOff && run.AppliedHud(), run.HudOffByGuard(gameRunning: false));
+            // ... and (loader 11) a session with the scaler or observe in that ended without its "exit", "healthy" or not.
+            Assert.Equal(switchedOff, (run.DiedAfterApplying() && (run.AppliedHud() || run.Lines.Contains("applying ui"))) || run.HudEndedEarly() || run.InterfaceSessionUnended());
+            // The flag is shared: the HUD pinning goes off with the interface.
+            Assert.Equal(switchedOff && (run.AppliedHud() || run.Lines.Contains("applying ui")), run.HudOffByGuard(gameRunning: false));
         }
     }
 
@@ -99,7 +101,7 @@ public class ContractTests
     {
         var cases = Directory.EnumerateFiles(Path.Combine(RepoPaths.Root, "tests", "contract", "guard"), "*.log").ToList();
 
-        Assert.True(cases.Count >= 45, $"{cases.Count} cases");   // the count when the first-line cases came (M8): none may get lost
+        Assert.True(cases.Count >= 52, $"{cases.Count} cases");   // the count when the interface-session cases came (loader 11, M10): none may get lost
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 
@@ -158,10 +160,10 @@ public class ContractTests
     {
         private static readonly string[] Keys = ["enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix", "hud"];
         private static readonly string[] Near = ["Enabled", "enabledx", "xenabled", " enabled", "k1dc ", "ui2", "widt", "heightt", "savefix\t", "uiFonts", "MEMFIX", ""];
-        private static readonly string[] Values = ["0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", ""];
+        private static readonly string[] Values = ["0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", "", "3", "2560", "1440", "1600"];
         private static readonly string[] BeforeEquals = [" ", "\t"];
         private static readonly string[] Trailing = [" ", "\t", "\r"];
-        private static readonly string[][] Good = [["1", "1", "1"], ["1", "1", "1"], ["1", "1", "1"], ["1920", "1920", "3840"], ["1080", "1200", "2160"], ["2", "2", "4"], ["1", "1", "1"], ["1", "1", "1"], ["1", "2", "2"], ["1", "1", "0"]];
+        private static readonly string[][] Good = [["1", "1", "1"], ["1", "1", "1"], ["1", "1", "1"], ["2560", "2560", "3840"], ["1440", "1440", "2160"], ["1", "2", "3"], ["1", "1", "1"], ["1", "1", "1"], ["1", "2", "2"], ["1", "1", "0"]];
         private static readonly string[] Junk = ["=", "#", ";", "x", "1", "", "", "\u00EF\u00BB\u00BF", " ", "\t", "\r", "enabled"];
         private ulong state = seed;
         private readonly List<byte> output = [];
@@ -225,7 +227,7 @@ public class ContractTests
                     }
                     else if (how == 1 || key == 10)
                     {
-                        Emit(Values[Pick(16)]);
+                        Emit(Values[Pick(20)]);
                     }
                     else
                     {
@@ -262,6 +264,11 @@ public class ContractTests
                     Emit("; ");
                     Emit(new string('x', Pick(300)));
                 }
+                else if (Pick(3) == 0)
+                {
+                    // A whole interface block as install writes it (loader 11): a factor needs its size and hud=1.
+                    Emit(Pick(2) == 0 ? "width=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1" : "width=3840\r\nheight=2160\r\nhud=1\r\nui=3\r\nuifonts=1\r\nuirows=1");
+                }
 
                 var end = Pick(8);
                 Emit(end < 4 ? "\r\n" : end < 6 ? "\n" : end == 6 ? "\r\r\n" : string.Empty);
@@ -289,12 +296,18 @@ public class ContractTests
                     Assert.Equal(0, read.InterfaceScale);
                 }
 
-                // The scaler's settings (dormant: install no longer writes them) are read as the contract says, and
-                // not held against the file: the loader ignores them since 1.0.0-rc.9 (M5h review).
-                var scaled = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, scaleInterface: true));
+                // The scaler's settings are read as the contract says: the size's own factor, with the HUD pinned
+                // (loader 11, ADR 0019).
+                var scaled = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, ui: size?.InterfaceScale ?? 0, hud: true));
                 Assert.Equal(size?.InterfaceScale ?? 0, scaled.InterfaceScale);
+                Assert.Equal(size?.InterfaceScale > 0, scaled.Fonts && scaled.Rows);
                 Assert.True(scaled.Sound);
                 Assert.Empty(scaled.Ignored);
+
+                // Observing goes with every widescreen size, and is written only with one.
+                var observed = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, ui: 1, hud: true));
+                Assert.Equal(size is null ? 0 : 1, observed.InterfaceScale);
+                Assert.True(observed.Sound);
             }
         }
     }
