@@ -3,7 +3,8 @@
 Status: written 2026-12-12, brought up to date for version 1.0.0. Most byte values and addresses are upstream's,
 quoted to teach the method. Relight's own patches exist in its loader (`native/loader/patches.c`): four crash
 guards (since 0.1.0), the widescreen change (since 0.2.0), the interface scaler's hooks (since 0.3.0; dormant
-since 1.0.0-rc.9, when the HUD pinning began to use two of them), and the save fix and the line-breaker guard
+from 1.0.0-rc.9, when the HUD pinning began to use two of them, to loader 11, where they came back as an
+experiment), and the save fix and the line-breaker guard
 (since 1.0.0-rc.2). They are built, inspected and unit-tested. In the second test on a real Windows PC (version
 1.0.0-rc.5, 2026-12-13) the four crash guards found their expected original bytes in the real game and went in
 (`memfix applied 4/4`), but every start with Relight's changes applied crashed, with widescreen and without. The

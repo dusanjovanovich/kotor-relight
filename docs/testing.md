@@ -170,7 +170,8 @@ gates still build and check it on every run.
   Intel's driver (new in 1.0.0-rc.8); test 6, `run-selftest-ui.cmd`, is the interface scaler at x2 at
   2560x1440 (new for 1.1.0, writes `result-6-ui.txt`; passed on the real PC, 2026-12-16). It touches nothing outside its own folder. An antivirus program on that
   PC may flag the stand-in files.
-- What it has shown: on the one real PC, last with 1.0.0-rc.9, five PASS (the kit had five tests then). The six
+- What it has shown: on the one real PC, five PASS with 1.0.0-rc.9 (the kit had five tests then) and all six with
+  1.1.0-rc.1 (2026-12-16, 282 checks). The six
   tests are a small part of what the 50 scenarios cover.
 
 ## Snapshots

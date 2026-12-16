@@ -47,7 +47,7 @@ Read the chapters in order the first time. Each one builds on the terms of the o
 | 7 | [Widescreen](07-widescreen.md) | What the engine assumes about screen size, the one change Relight makes, how the game picks its HUD and how Relight pins it, and what a full-size interface would need | engine half full; the interface half is upstream's account, see chapter 10 for what Relight built |
 | 8 | [How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md) | Method, tools, what is proven and what is only inferred | full |
 | 9 | [What Relight changes on your PC](09-what-relight-changes-on-your-pc.md) | The exact inventory, the commands and their options, the journal, how undo decides, `--purge`, the report, the crash guard | full |
-| 10 | [How the game draws its interface](10-how-the-interface-is-drawn.md) | Menus as small drawings centred on a big screen, how the game ends up calling Relight, why the interface scaler is retired, how the HUD is pinned | full for what is built: the scaler dormant, the HUD pinning with its rule of 1.0.0 |
+| 10 | [How the game draws its interface](10-how-the-interface-is-drawn.md) | Menus as small drawings centred on a big screen, how the game ends up calling Relight, why the interface scaler was retired and how it came back (and failed its first real run), how the HUD is pinned | full for what is built: the scaler of 1.1.0 (experimental, a work in progress), the HUD pinning with its rule of 1.0.0 |
 
 If you only want to know whether the tool is safe to run, read chapter 9 first and come back.
 

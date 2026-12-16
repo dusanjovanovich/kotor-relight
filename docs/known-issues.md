@@ -48,8 +48,8 @@ further down only say more about the same points.
   `.\relight run` stays the advice.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
 - **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
-  in 41 scenarios, on Windows only; they first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 passing. That is a stand-in game, not the real one. The self-test kit, which uses the same stand-in programs in five tests,
-  passed on the PC with 1.0.0-rc.9. The kit is a developer tool and not part of a release
+  in 50 scenarios, on Windows only; they first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 of that time passing, and all 50 with loader 11 on 2026-12-16. That is a stand-in game, not the real one. The self-test kit, which uses the same stand-in programs in six tests,
+  passed on the PC with 1.0.0-rc.9 (five tests then) and with 1.1.0-rc.1 (all six, 2026-12-16). The kit is a developer tool and not part of a release
   ([testing.md](testing.md#the-stand-in-game)).
 - **The code of 1.0.0 ran on that PC in one short check.** It is the candidate 1.0.0-rc.11 (loader version 10,
   2026-12-15): uninstall, install, a fight, saving and loading at 2560x1440 and 1920x1200, with `verify` and
