@@ -1,5 +1,5 @@
 # Code scanning (CodeQL), dependency review on pull requests, and the OpenSSF Scorecard.
-# Its jobs have never run: the repository has been private since it went on GitHub (see below).
+# Its jobs have not run yet: the repository has been private since it went on GitHub (see below).
 #
 # Rules the Scorecard job must keep, or its results are refused when published
 # (https://github.com/ossf/scorecard-action#workflow-restrictions): no "env" or "defaults" at
@@ -12,6 +12,8 @@
 # While the repository is private no job here runs: code scanning, dependency review and the
 # Scorecard are for public repositories on GitHub's free plan (docs/releasing.md, "While the
 # repository is private"). They start by themselves with the first push after it is public.
+# The "visibility" job decides: a scheduled run's event has no repository in it, so
+# "github.event.repository.private" is empty there and cannot tell a private repository apart.
 name: security
 
 on:
@@ -28,11 +30,38 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Asks GitHub whether the repository is public. On a push or a pull request the event says so
+  # already, and while private this job is skipped (no minutes); on a schedule it asks.
+  visibility:
+    name: visibility
+    if: github.event_name == 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      public: ${{ steps.ask.outputs.public }}
+    steps:
+      - name: Is the repository public?
+        id: ask
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          private="$(gh api "repos/$GH_REPO" --jq .private)"
+          case "$private" in
+            false) echo 'public=true' >> "$GITHUB_OUTPUT"; echo 'Public: the jobs run.' ;;
+            true) echo 'public=false' >> "$GITHUB_OUTPUT"; echo 'Private: the jobs are skipped.' ;;
+            *) echo "::error::GitHub did not say whether the repository is private (got '$private')."; exit 1 ;;
+          esac
+
   # Both languages are read without building ("build-mode: none"), so no compiler or SDK is
   # installed here. Use this workflow, not GitHub's "default setup": the two cannot both be on.
   codeql:
     name: codeql (${{ matrix.language }})
-    if: ${{ !github.event.repository.private }}
+    needs: visibility
+    if: needs.visibility.outputs.public == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -60,7 +89,8 @@ jobs:
 
   dependency-review:
     name: dependency-review
-    if: github.event_name == 'pull_request' && !github.event.repository.private
+    needs: visibility
+    if: github.event_name == 'pull_request' && needs.visibility.outputs.public == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -76,10 +106,11 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
 
   # Scores the repository's own habits (pinned actions, branch rules, token permissions...) and
-  # publishes the result, which is what the badge in the README reads. Only on main.
+  # publishes the result to the Scorecard service (scorecard.dev). Only on main.
   scorecard:
     name: scorecard
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.private
+    needs: visibility
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.visibility.outputs.public == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -182,7 +182,8 @@ plan lacks some of what the rest of this page relies on. What changes, and only 
 | Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrive | Monthly |
 
 The workflows decide this from `github.event.repository.private`, so nothing has to be edited in
-them when the repository becomes public. While it is private, gitleaks (in the Windows gate) and the
+them when the repository becomes public. A scheduled run's event has no repository in it, so
+`security.yml` asks GitHub instead, in its first job (`visibility`). While it is private, gitleaks (in the Windows gate) and the
 pre-push guard are what keep secrets out, and only people the owner trusts are collaborators: a
 collaborator of a personal repository can push.
 

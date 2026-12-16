@@ -147,7 +147,8 @@ panel and fonts for the interface scaler (dormant since 1.0.0-rc.9), a pretend H
 pinning (with a control in the middle and one that reaches across), the line-breaker's bytes, a pretend "write one
 resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
-`eng/loader-run.ps1` has **never been run**, on any machine.
+`eng/loader-run.ps1` runs on Windows only: in CI on GitHub's Windows machine (first on 2026-12-15, 41 of 41
+passing), never on the development Mac.
 
 **The self-test kit (a developer tool).** The same folder can be packed as a kit and run on a Windows PC
 without the game. It is not part of a release since 1.0.0: antivirus scanners flag its stand-in game more than
@@ -223,13 +224,14 @@ game): what [the walk below](#first-run-on-a-real-pc) marks "Done".
 
 Moved off this list on 2026-12-15: the 41 stand-in scenarios of `eng/loader-run.ps1` ran on GitHub's Windows
 machine in CI (runs 49560710607 and 49611853690), all 41 passing. Among them are two of the loader's refusal paths
-that play cannot trigger: a log that cannot be written, and a missed start gate. The CI and release workflows ran,
+that play cannot trigger: a log that cannot be created (a read-only log file), and a missed start gate with
+widescreen on. The CI and release workflows ran,
 and Microsoft's compiler built the loader (`msvc-compiles`). All of that was the stand-in game on GitHub's
 machine, not the real game.
 
 | What | Why not yet | How it will be verified |
 |---|---|---|
-| The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a previous log that cannot be read; a graphics-fix file over 64 MiB; a protection that cannot be put back | They need a fault that a normal game start does not have, and `eng/loader-run.ps1` has no scenario for them | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` |
+| The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a previous log that cannot be read; a log that is created but cannot be written; a graphics-fix file over 64 MiB; a protection that cannot be put back; a missed start gate without widescreen | They need a fault that a normal game start does not have, and `eng/loader-run.ps1` has no scenario for them | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` |
 | The loader's version resource as Microsoft's compiler builds it | `msvc-compiles` passed in CI, but nobody looked at the resource it built | A look at that job's output |
 | The jobs of `security.yml` (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they are skipped while the repository is private | Their first run after it is public |
 | In `first-test.ps1`: a Steam folder reached through a junction, and 8.3 short names | Nobody has set a PC up for it | A Windows machine set up for it |
