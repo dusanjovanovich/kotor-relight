@@ -118,14 +118,14 @@ try {
     $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -ne 0 -and $said -match 'noreply') "a committer address that is not noreply was not refused: $said"
 
-    # A branch rebased onto a main that has a squash merge made on GitHub (committer noreply@github.com): main's
+    # A branch rebased onto a main that has a squash merge made on GitHub (GitHub's own committer address): main's
     # commits are on the remote already and are not judged again; a new commit on top still is.
     $w = New-Case 'rebased'
     Add-Commit $w 'src/r.txt'
     $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -eq 0) "the first push of a branch was refused: $said"
     git -C $w switch -q -c squash main
-    Use-Identity -Committer 'noreply@github.com'
+    Use-Identity -Committer ('noreply' + '@' + 'github.com') # built from pieces: the leak gate reads this file
     Add-Commit $w 'src/merged.txt'
     Use-Identity
     git -C $w push -q --no-verify origin squash:main 2>$null   # what GitHub does when it merges

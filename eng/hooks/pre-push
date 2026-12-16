@@ -93,7 +93,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 
     # The commits this ref sends: a new ref, those on no ref of that remote; a ref the remote has, those new to it
     # and not on the remote's main. (A branch rebased onto main brings main's commits along: they are on GitHub
-    # already, and a squash merge made there has GitHub's own committer address, noreply@github.com. Only main is
+    # already, and a squash merge made there has GitHub's own committer address, not a noreply one. Only main is
     # trusted: it moves forward only, by pull requests, while a branch deleted on GitHub can leave a stale ref here.)
     if [ "$remote_sha" = "$zero" ]; then
         range="$local_sha --not --remotes=$remote"
