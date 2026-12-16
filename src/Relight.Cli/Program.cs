@@ -78,6 +78,7 @@ var host = new AppHost(
     Crashes: crashes,
     Launcher: launcher,
     Token: token,
+    Folders: folders,
     Escapes: escapes,
     Commit: commit.Length > 12 ? commit[..12] : commit);
 
