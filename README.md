@@ -58,7 +58,7 @@ driver 32.0.101.8991), Windows 11, the Steam game.
 | Part | Seen on that PC | Not tried |
 |---|---|---|
 | Install, verify, doctor, report, restore | Yes. A byte-exact restore on a copy of the game (1.0.0-rc.5); `verify` and `doctor` fully green (1.0.0-rc.9, 1.0.0-rc.11); `uninstall`, then `status` naming the video library as the game's own, and `report` (1.0.0-rc.11) | Windows 10; other mods next to Relight |
-| The crash guards and the start gate | Yes: in on every start, no crash (1.0.0-rc.8) | Starting `swkotor.exe` directly, without Steam |
+| The crash guards and the start gate | Yes: in on every start, no crash (1.0.0-rc.8); also when `swkotor.exe` is started directly, without Steam (1.1.0-rc.1, 2026-12-16, the owner's report) | Other PCs |
 | The graphics fix with the workaround for Intel's driver | Yes: its lighting back; 67 programs for each drawing context handed over with a zero byte at the end, none without (1.0.0-rc.8) | AMD and NVIDIA graphics; other Intel chips and drivers |
 | Widescreen | Yes, at 1920x1080, 1920x1200, 3840x2160 (1.0.0-rc.8) and 2560x1440 (1.0.0-rc.9); all seven sizes on a 16:10 and a 16:9 screen (1.1.0-rc.1, 2026-12-16, the owner's report) | Other screens |
 | The HUD pinned | Yes, at 1920x1080, 1920x1200 and 2560x1440 with 1.0.0-rc.9, whose rule left the combat queue's icon alone at the right edge. The three-column rule of 1.0.0 was seen at 2560x1440 and 1920x1200 (1.0.0-rc.10, 1.0.0-rc.11): the combat queue whole, in the middle, the target arrows at the screen's edges | A HUD from a mod's layout files |

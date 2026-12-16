@@ -43,9 +43,9 @@ These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the 
 10). It was checked on that PC on 2026-12-15, at 2560x1440 and 1920x1200: a fight, saving and loading, with
 `verify` and `doctor` green.
 
-> **Not yet tried by the project:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the
-> sizes 1600x900, 1680x1050 and 2560x1600; the experimental save fix in the real game; starting `swkotor.exe`
-> without Steam; other mods next to Relight. If your Intel graphics are not Arc, this guide still applies, but
+> **Not yet tried by the project:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other
+> mods next to Relight. (Tried on the Intel Arc PC, 2026-12-16: all seven sizes, the experimental save fix in the
+> real game, and starting `swkotor.exe` without Steam.) If your Intel graphics are not Arc, this guide still applies, but
 > your PC is the first of its kind: section 5 says what to watch, and a report from you is how it gets tested.
 
 **You need:** Windows 10 or 11 (64-bit); the game installed from Steam, started once and then closed; a normal

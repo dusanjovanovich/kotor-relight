@@ -307,7 +307,7 @@ larger suite of scenarios around it, `eng/loader-run.ps1`, passed in CI on GitHu
 test the gate was reached on the real game in the widescreen starts, which then crashed in Intel's graphics
 driver (chapter 6); the starts without widescreen had no gate and crashed as described above. In the third
 test (1.0.0-rc.8) the gate was reached on every start, with widescreen and without, and no start crashed (seen
-on the real PC, 2026-12-14). A direct start of `swkotor.exe` without Steam running has not been tried.
+on the real PC, 2026-12-14). A direct start of `swkotor.exe` without Steam running was tried on the same PC with 1.1.0-rc.1 (2026-12-16, the owner's report: it works).
 
 ## How we know
 

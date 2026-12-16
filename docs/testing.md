@@ -253,7 +253,7 @@ library's, which has none, refused as it should be).
 | The jobs of `security.yml` (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they are skipped while the repository is private | Their first run after it is public |
 | In `first-test.ps1`: a Steam folder reached through a junction (a folder given by an 8.3 short name such as `C:\PROGRA~2` is refused since 2026-12-16, checked by unit tests) | Nobody has set a PC up for it | A Windows machine set up for it |
 | The crash-dump steps of the guides | Nobody has walked them | One try on Windows |
-| AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; a start of the game without Steam; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)) |
+| AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)) |
 | The save fix in the real game | It can damage saves if it is wrong for this game, so it is not switched on untested | It stays experimental until an observe session and a test with copies of saves ([below](#the-save-fix-observe-first)) |
 
 ## First run on a real PC
@@ -288,7 +288,7 @@ result is on record.
 | The saving routine, points 1 to 9 | Done: saving and loading worked, also with an old save from Steam Cloud | 1.0.0-rc.8 and rc.9 |
 | The saving routine's memory check (point 10); steps 27, 29 and 30 (Alt-Tab, two screens, movies) | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips. High graphics settings (8x anti-aliasing among them) worked with 1.0.0-rc.8 | 1.1.0-rc.1 |
 | Steps 31 to 34, the crash guard by hand | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips. In the test of 1.0.0-rc.5 the guard counted a real crash and kept everything out of the next start | 1.1.0-rc.1 |
-| Step 35, a direct start of `swkotor.exe` without Steam | Open: not tried | |
+| Step 35, a direct start of `swkotor.exe` without Steam | Done: it works (the owner's report) | 1.1.0-rc.1 (2026-12-16) |
 | The save fix, steps 37 to 41 (observe) | Done on one PC: observe over three saves, no buffer handed out again or changed; then on, three sessions, 25 buffers freed in all, none refused | 1.1.0-rc.1 (2026-12-16) |
 | Stage C, the HUD, steps 42 and 43 | Done with the first rule (two halves): pinned at 1920x1080, 1920x1200 and 2560x1440, combat and dialogue fine, one flaw (the combat queue's icon alone at the right edge). The three-column rule of 1.0.0: seen on the same PC at 2560x1440 and 1920x1200, the combat queue whole in the middle | 1.0.0-rc.9; 1.0.0-rc.10 |
 | Stage C, steps 44 and 45 (`--hud original`; 1920x1080 on a 4K screen) | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips (the transcript shows the `--hud original` refusal with `--ui-scale on`) | 1.1.0-rc.1 |

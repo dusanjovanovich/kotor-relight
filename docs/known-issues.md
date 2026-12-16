@@ -42,9 +42,10 @@ further down only say more about the same points.
   since 1.0.0-rc.8; all seven, 1600x900, 1680x1050 and 2560x1600 among them, tried by the owner on 2026-12-16 (1.1.0-rc.1), on the laptop's 16:10 screen and on a 16:9 monitor: each offered and fine (the owner's report). At
   1600x900 the game loads its 1600x1200 HUD layout, which is taller than the screen; Relight moves its lower
   controls up.
-- **Starting `swkotor.exe` directly, without Steam running, has not been tried.** Steam's wrapper then starts
-  Steam and Steam starts the game again; Relight is built for that (the first, short process is not counted as
-  a crash), but it was not seen on the PC. Start the game from Steam or with `.\relight run`.
+- **Starting `swkotor.exe` directly, without Steam running, was tried on one PC only** (1.1.0-rc.1, 2026-12-16,
+  the owner's report: it works). Steam's wrapper then starts Steam and Steam starts the game again; Relight is
+  built for that (the first, short process is not counted as a crash). Starting the game from Steam or with
+  `.\relight run` stays the advice.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
 - **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
   in 41 scenarios, on Windows only; they first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 passing. That is a stand-in game, not the real one. The self-test kit, which uses the same stand-in programs in five tests,
