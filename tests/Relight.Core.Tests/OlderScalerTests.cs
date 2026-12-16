@@ -25,10 +25,14 @@ public class OlderScalerTests
     /// A PC whose screen runs at 2560x1440, with Relight installed there as 1.1.0-rc.1 left it ('--ui-scale on'), its own
     /// loader in the game folder; this Relight then carries its usual loader.
     /// </summary>
-    private static FakeGame Rc1()
+    private static FakeGame Rc1() => Rc1(out _);
+
+    /// <summary>As <see cref="Rc1()"/>, with the PC as it was before rc.1 was installed.</summary>
+    private static FakeGame Rc1(out Dictionary<string, string> before)
     {
         var game = FakeGame.Create();
         game.Display.Connect(new DisplayMode(2560, 1440, 32, 60));
+        before = game.Snapshot();
         game.Payload.Replace("loader", FakeDll.RelightLoader(Loader11));
         Assert.Equal(ChangeOutcome.Done, game.Rig().InstallAsRc1().Outcome);
         game.Payload.Replace("loader", FakeDll.RelightLoader());
@@ -228,6 +232,67 @@ public class OlderScalerTests
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
         Assert.Equal(Qhd, Cfg(game));
         Assert.Equal(!judged, game.Files.File.Exists(game.InGame("relight/relight.log")));
+    }
+
+    /// <summary>A plain uninstall, planned as the command plans it, from a fresh run of the tool.</summary>
+    private static ChangeResult Uninstall(FakeGame game)
+    {
+        var rig = game.Rig();
+        var plan = rig.Removal.Plan(rig.Inspector.Inspect(null), new RemovalOptions(false), "t");
+        Assert.Empty(plan.Refusals);
+        return rig.Engine.Remove(plan.Journal!, false);
+    }
+
+    [Theory]
+    [InlineData("")]                        // never started
+    [InlineData(Scaled11 + "\r\nexit t=95000\r\n")]   // a session with the scaler that ended well
+    [InlineData(Scaled11)]                  // a session with the scaler that the guard holds against the next start
+    public void An_rc1_install_with_its_scaler_settings_is_uninstalled_exactly(string log)
+    {
+        // Review of M11: rc.1's relight.cfg (ui, uifonts, uirows) and its loader 11 go, whatever this version thinks of them.
+        var game = Rc1(out var before);
+        if (log.Length > 0)
+        {
+            game.Played(log);
+        }
+
+        var result = Uninstall(game);
+
+        Assert.True(result.Outcome == ChangeOutcome.Done, string.Join("; ", result.Problems));
+        Assert.Equal(before, game.Snapshot());
+        Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+    }
+
+    [Fact]
+    public void A_crash_at_any_moment_of_a_plain_install_over_rc1_can_still_be_uninstalled_exactly()
+    {
+        // The plain install that takes rc.1's settings out, resets the guard and swaps loader 11 for this version's,
+        // cut off at each of its checkpoints; a new run of the tool then uninstalls.
+        var count = 0;
+        var probe = Rc1();
+        probe.Played(Scaled11);
+        var probeRig = probe.Rig();
+        var plan = probeRig.Planner.Plan(probeRig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.True(plan.ClearGuard);
+        probeRig.Engine.Checkpoint = _ => count++;
+        Assert.Equal(ChangeOutcome.Done, probeRig.Engine.Install(plan).Outcome);
+        Assert.True(count >= 5, $"expected at least 5 checkpoints, saw {count}");
+
+        for (var crashAt = 0; crashAt < count; crashAt++)
+        {
+            var game = Rc1(out var before);
+            game.Played(Scaled11);
+            var rig = game.Rig();
+            var seen = 0;
+            rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
+            var crash = Assert.Throws<SimulatedCrash>(() => rig.Engine.Install(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t")));
+
+            var result = Uninstall(game);
+
+            Assert.True(result.Outcome == ChangeOutcome.Done, $"crash at '{crash.Message}': {string.Join("; ", result.Problems)}");
+            Assert.Equal(before, game.Snapshot());
+            Assert.Equal(FakeDll.Original(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
+        }
     }
 
     /// <summary>Loader 11's line when its crash guard kept the interface step off (657a593^:native/loader/loader.c:442).</summary>
