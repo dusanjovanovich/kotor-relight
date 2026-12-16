@@ -19,12 +19,13 @@ commit that makes them. Template: [template.md](template.md).
 | [0011](0011-bundled-binary.md) | The one third-party binary is committed, pinned and embedded |
 | [0012](0012-payload-and-release-toolchain.md) | The loader is built with clang everywhere and embedded in the tool |
 | [0013](0013-start-gate.md) | A start gate instead of pausing threads; widescreen is one small patch |
-| [0014](0014-interface-first-wave.md) | The interface is enlarged per control, by a whole number, in a first wave built unseen (amended by 0018: retired for 1.0) |
+| [0014](0014-interface-first-wave.md) | The interface is enlarged per control, by a whole number, in a first wave built unseen (amended by 0018: retired for 1.0; superseded by 0020) |
 | [0015](0015-signing.md) | Version 1 is unsigned; integrity comes from checksums, provenance and immutable releases; signing is one switch |
 | [0016](0016-fixes-from-kmrp-research.md) | Which of KMRP's small fixes are recreated; the save fix is off by default and observes before it frees |
 | [0017](0017-wrapping-one-call-of-the-graphics-fix.md) | The loader wraps one call of the unmodified graphics fix, so Intel's OpenGL driver gets its programs with a zero byte at the end |
-| [0018](0018-pin-the-hud-retire-interface-scaling.md) | The HUD is pinned to the screen's edges at its original size; interface scaling is retired for 1.0 and its code kept dormant (amends 0014; amended for 1.0.0: three columns, and what reaches across is stretched; amended by 0019) |
-| [0019](0019-interface-scaling-from-a-census.md) | Interface scaling comes back as an experiment: every panel with text at one scale, chosen from a census of the game's interface files (proposed, M10) |
+| [0018](0018-pin-the-hud-retire-interface-scaling.md) | The HUD is pinned to the screen's edges at its original size; interface scaling is retired for 1.0 and its code kept dormant (amends 0014; amended for 1.0.0: three columns, and what reaches across is stretched; amended by 0019 and 0020) |
+| [0019](0019-interface-scaling-from-a-census.md) | Interface scaling comes back as an experiment: every panel with text at one scale, chosen from a census of the game's interface files (M10; superseded by 0020) |
+| [0020](0020-interface-scaling-removed.md) | Interface scaling is removed (loader 12): the HUD pinning stays; old `relight.cfg` keys and old logs are still read; `--json` schema 2 |
 
 ## Decided without an ADR
 

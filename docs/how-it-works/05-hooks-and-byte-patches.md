@@ -1,11 +1,11 @@
 # 5. Hooks and byte patches
 
-Status: written 2026-12-12, brought up to date for version 1.0.0. Most byte values and addresses are upstream's,
-quoted to teach the method. Relight's own patches exist in its loader (`native/loader/patches.c`): four crash
-guards (since 0.1.0), the widescreen change (since 0.2.0), the interface scaler's hooks (since 0.3.0; dormant
-from 1.0.0-rc.9, when the HUD pinning began to use two of them, to loader 11, where they came back as an
-experiment), and the save fix and the line-breaker guard
-(since 1.0.0-rc.2). They are built, inspected and unit-tested. In the second test on a real Windows PC (version
+Status: written 2026-12-12, brought up to date for version 1.1.0 (not released; loader 12). Most byte values and
+addresses are upstream's, quoted to teach the method. Relight's own patches exist in its loader
+(`native/loader/patches.c`): four crash guards (since 0.1.0), the widescreen change (since 0.2.0), two hooks for
+the HUD pinning (since 1.0.0-rc.9; the interface scaler of 0.3.0 used them first) and the save fix (since
+1.0.0-rc.2). The interface scaler's other sites and the line-breaker guard are removed in loader 12
+([ADR 0020](../adr/0020-interface-scaling-removed.md)). They are built, inspected and unit-tested. In the second test on a real Windows PC (version
 1.0.0-rc.5, 2026-12-13) the four crash guards found their expected original bytes in the real game and went in
 (`memfix applied 4/4`), but every start with Relight's changes applied crashed, with widescreen and without. The
 crash dumps showed two causes. Without widescreen, the crash guards went in while Steam was still unpacking the
@@ -15,10 +15,10 @@ in 1.0.0-rc.7 and 1.0.0-rc.8. In the third test (version 1.0.0-rc.8, 2026-12-14)
 every start, widescreen worked at three sizes, and no start crashed (seen on the real PC, 2026-12-14;
 [known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). In the fourth test
 (version 1.0.0-rc.9) the HUD pinning's hooks went in and the HUD was pinned at three sizes. The save fix was
-first applied in the real game with 1.1.0-rc.1 (2026-12-16, one PC: 25 buffers given back over three sessions);
-the line-breaker guard goes in only with the scaler. For 1.0.0 all 33
+first applied in the real game with 1.1.0-rc.1 (2026-12-16, one PC: 25 buffers given back over three sessions).
+Loader 12 has not run on a real PC yet. For 1.0.0 all 33
 patch sites were also compared with the real game's code as the crash dumps hold it: every one holds exactly the
-bytes Relight expects.
+bytes Relight expects; loader 12 patches 8 of them.
 
 Chapter 4 got our code into the game's process. This chapter explains what that code then does to the
 game's code, and the rules that keep it from breaking the game.
@@ -184,8 +184,9 @@ routine that applies any table (`rl_build_group` in `native/loader/patches.c`, `
    ├─ stub site  004A847C                        fixup: height at byte 11
    └─ stub site  004A8380
 
-   group "uiwrap"  (line-breaker guard)    group "savefix"  (save fix, opt-in)
-   └─ stub site  0045A5E0                   └─ call site  005DDE32  (our function is called)
+   groups "uinames", "hud"  (HUD pinning)  group "savefix"  (save fix, opt-in)
+   ├─ call site  0040A680                   └─ call site  005DDE32  (our function is called)
+   └─ call site  0040B8F0
 
    for each group:   every site holds its original bytes?
                         │ yes                      │ no
@@ -195,8 +196,8 @@ routine that applies any table (`rl_build_group` in `native/loader/patches.c`, `
 ```
 
 Groups are independent: if widescreen cannot go in, the crash guards still do, and the log says both.
-The interface scaler's groups (`ui`, `uifonts`, `uirows`, `uinames`; dormant since 1.0.0-rc.9) and the HUD
-pinning (group `hud`, since 1.0.0-rc.9) are described in chapter 10.
+The HUD pinning's two call sites (groups `uinames` and `hud`, since 1.0.0-rc.9) are described in chapter 10, with
+the interface scaler that loader 12 removed.
 
 ## Relight's first patches: the four crash guards
 
@@ -331,16 +332,18 @@ Steam's wrapper was still writing those pages (chapter 3). Since 1.0.0-rc.7 the 
 that changes anything, so the crash guards normally go in at the gate too, and without it only on pages Steam
 has finished with. Seen on the real PC (2026-12-14, version 1.0.0-rc.8): at the gate on every start.
 
-## The line-breaker guard
+## The line-breaker guard (up to loader 11; removed)
+
+Loader 12 has no line-breaker guard: it went in only with the interface scaler's enlarged text, and went with
+it ([ADR 0020](../adr/0020-interface-scaling-removed.md)). It stays here as a worked example of a stub.
 
 The game breaks text into lines in a function at `0x0045A2F0`. When a line has no space to break at, it
 steps back one character and tries again, and it only gives up when it is back at the start of the whole
 string. If it lands on the start of the current **line** instead, the line restarts where it began and the
 loop never ends: every turn adds a line-break entry until memory runs out. It needs a label narrower than
 its text with no space in it, which the original fonts avoid by a pixel and enlarged fonts do not. So the
-guard (group `uiwrap`) goes in just before the interface scaler's enlarged text, and only then; if the guard
-cannot go in, the enlarged text stays out (`uifonts not applied: the line-breaker fix did not go in`). With the
-scaler retired for 1.0 (chapter 10), the guard is dormant with it.
+guard (group `uiwrap`) went in just before the interface scaler's enlarged text, and only then; if the guard
+could not go in, the enlarged text stayed out.
 
 It is one stub site at `0x0045A5E0`. The 16 original bytes are checked as always; the new code compares
 with the start of the line, and when there was no progress takes the rest of the text as one line and
@@ -367,8 +370,8 @@ jumps to the game's own "append this line and go on" at `0x0045A785`, by absolut
           C3                ret
 ```
 
-The cause and the cure are documented by KMRP (`tools/build_wrap_progress_fix.py`); the bytes are ours,
-decoded by hand and fixed in a unit test. The stub starts with the original's own `mov eax,[esi+14]`, so EAX
+The cause and the cure are documented by KMRP (`tools/build_wrap_progress_fix.py`); the bytes were ours,
+decoded by hand and fixed in a unit test up to loader 11. The stub started with the original's own `mov eax,[esi+14]`, so EAX
 holds what the game's code expects on both ways out; KMRP's stub, and Relight's own before 1.0.0-rc.3,
 left it out, and with it EAX held whatever it held before the site. KMRP also removes two earlier checks so that very short texts
 still show in a too-narrow label; that is about looks, not the crash, and is not taken.
@@ -483,8 +486,7 @@ Limits, stated plainly: a crash after the first half minute is not caught, excep
 in its first half minute looks like a crash (one start then runs without Relight; harmless). A power cut
 does too.
 
-Our sites (the four guards, the size check, the interface's sites, the line-breaker guard and the save fix's
-call site) share no byte and no 4 KB page of memory with the 28 sites
+Our sites (the four guards, the size check, the HUD pinning's two call sites and the save fix's call site) share no byte and no 4 KB page of memory with the 28 sites
 of the graphics fix (chapter 6), so the two can change page protection at the same moment without
 disturbing each other. A unit test holds both lists and checks this.
 
@@ -540,7 +542,7 @@ code we would keep. The real problems were all about what happens when something
 | The engine is patched for a high resolution before the menu files for it are known to be ready; later failures are swallowed (A1) | 640x480 menus on a 4K picture for the whole session, one log line | Order the steps so nothing is switched until everything it depends on is ready. |
 | Start-up steps assume they run before the game reads its settings; on Steam they may not (A5) | Widescreen size rejected; graphics fix misses renderer set-up | Built since 0.2.0, and seen on the real PC (2026-12-14): the start gate holds the game's first call until the patches are in; if it is missed, widescreen is reported as too late and not applied (chapter 3). |
 | A helper routine calls `exit(1)` on an error (A3) | The whole game closes silently | No code path in our DLL may end the process. |
-| KMRP's applier pauses at most 256 threads; some small writes are made without pausing | Rare timing faults | Relight does not pause at all (see "Why Relight does not pause threads"). Its start-up patches go in at the gate, while the game's only thread is held. The interface scaler's patches touch code that runs every frame; they must also go in at the gate. |
+| KMRP's applier pauses at most 256 threads; some small writes are made without pausing | Rare timing faults | Relight does not pause at all (see "Why Relight does not pause threads"). Its start-up patches go in at the gate, while the game's only thread is held. The HUD pinning's hooks touch code that runs every frame; they also go in at the gate. |
 | Some features rely on several hooks all being present | Wrong behaviour if one is missing | Group hooks that depend on each other; a group applies together or not at all. |
 
 Two further guards sit on top:
@@ -584,7 +586,7 @@ not been seen working.
 | KMRP's applier pauses threads and never recorded a thread found inside a site | KMRP: `src/controller-native/K1KpmApplier.cpp` and its audits, read only | No - code reading only |
 | The save-leak fix: frees a copy of a register through the game's `free`, clears nothing; no published ownership analysis | KPM `Patches/SaveGameMemoryLeak` (manifest, hooks, `main.cpp`) and its merge request, read 2026-12-12; KMRP: `docs/audit-2026-12-findings.md` | No - code reading only |
 | The diagnostic build is separate and not in the shipped loader | `native/diag/README.md`; `eng/native.ps1` ("the shipped loader has no diagnostic code") | Built and inspected; never run. Not part of a release since 1.0.0 |
-| The line-breaker's endless loop, its cause and the place `0x0045A5E0` with 16 original bytes | KMRP: `tools/build_wrap_progress_fix.py`, read only, 2026-12-13; [ADR 0016](../adr/0016-fixes-from-kmrp-research.md) | Our stub bytes decoded by hand and fixed in `test_uiwrap`. The 16 original bytes: checked against the real game's code (the crash dumps) |
+| The line-breaker's endless loop, its cause and the place `0x0045A5E0` with 16 original bytes | KMRP: `tools/build_wrap_progress_fix.py`, read only, 2026-12-13; [ADR 0016](../adr/0016-fixes-from-kmrp-research.md) | Up to loader 11, our stub bytes were decoded by hand and fixed in a host test. The 16 original bytes: checked against the real game's code (the crash dumps). Removed in loader 12 |
 | The save fix's site `0x005DDE32` (`8B 8B C0 00 00 00`), the buffer in `ESI`, `free` at `0x006FB7B2` | KPM `Patches/SaveGameMemoryLeak`; KMRP's hook table and audit | The six original bytes at the site: checked against the real game's code (the crash dumps). The rest: no - from upstream source and docs. Whether the game frees the buffer itself is open question 12 |
 | The save fix's two modes, its checks, the cdecl thunk and disarming | Our own source, `native/loader/savefix.c`, `save.c`, `patches.c`; `native/tests/host_tests.c` (`test_savefix`, `test_cdecl_thunk`) | Unit-tested against made-up memory; deliberate faults (no disarm, a wrong original byte, no stack check) seen to fail; passed in the self-test kit's stand-in game on the one PC tested; observe and on in the real game on that PC with 1.1.0-rc.1 (2026-12-16) |
 | The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; in the second PC test it counted one crash and kept everything out of the next start, and missed crashes the game's runtime turned into a normal exit. The rule for a close within ten seconds past the gate (since 1.0.0-rc.7): unit-tested and shared contract cases (`tests/contract/guard`); no crash for it to count in the PC tests since |

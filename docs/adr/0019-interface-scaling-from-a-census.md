@@ -1,7 +1,8 @@
 # 0019: Interface scaling comes back as an experiment: every panel with text at one scale, chosen from a census
 
-Status: proposed (2026-12-16, M10). Amends 0018 (interface scaling retired for 1.0) and 0014. Designed on the
-development Mac from the game's own interface files; nothing of it has run in the real game yet.
+Status: superseded by [ADR 0020](0020-interface-scaling-removed.md) (2026-12-16, M11: interface scaling removed).
+Kept as history. It was proposed on 2026-12-16 (M10), amending 0018 and 0014, built in loader 11 (1.1.0-rc.1), and
+failed in its first run in the real game (the last section).
 
 ## Context
 

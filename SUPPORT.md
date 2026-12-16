@@ -81,7 +81,7 @@ It has not been tried on AMD or NVIDIA graphics yet. A report from another PC is
 works: say so in Discussions, with your graphics chip and driver version. What 1.0.0 does not do is listed in
 [the known limits](docs/known-issues.md#known-limits-of-100).
 
-## The HUD at widescreen, and the retired interface scaler
+## The HUD at widescreen, and interface scaling
 
 Relight pins the in-game HUD to the screen's edges at widescreen, at its original size
 (`relight install --hud original` leaves it as the game lays it out, in the top-left corner). Issues about
@@ -89,9 +89,8 @@ it carry the label `hud`. Known limits, not faults to report:
 
 - Menus, the HUD and text keep their original pixel size: small, and tiny at 3840x2160. On a 4K screen,
   play at 1920x1080 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)).
-- Interface scaling (`--ui-scale`) was retired for 1.0: its larger text emptied the buttons of screens it
-  did not enlarge. 1.1.0 (not released) brings it back as an experiment, off by default; its first run in
-  the real game failed (clicks beside the buttons) ([known issues](docs/known-issues.md#interface-scaling-is-experimental-110)).
+- Relight has no interface scaling. It was tried, failed in the real game, and is removed in 1.1.0
+  ([known issues](docs/known-issues.md#interface-scaling-is-removed-110)).
 - Change the screen size with `relight install --resolution`, not in the game's own options.
 - A HUD that a mod's own layout files replace has not been tried.
 

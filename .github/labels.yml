@@ -16,7 +16,7 @@
   description: Depends on a graphics chip, driver or screen
 - name: hud
   color: c5def5
-  description: The HUD pinning (--hud); the retired interface scaler
+  description: The HUD pinning (--hud)
 - name: false-positive
   color: e99695
   description: An antivirus program or SmartScreen objects to a release file

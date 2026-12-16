@@ -143,9 +143,10 @@ each group only if every byte it replaces is the one expected:
 - with widescreen and the HUD pinning on (since 1.0.0-rc.9): hooks in two of the game's functions,
   through which the HUD's controls are moved to the screen's edges, and the few that reach across the
   layout are stretched
-  ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). The interface scaler of
-  [ADR 0014](adr/0014-interface-first-wave.md) (hooks, layout numbers, a line-breaker guard) is retired
-  and no longer applied;
+  ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). Relight has no interface scaler: the
+  one of [ADR 0014](adr/0014-interface-first-wave.md) and [ADR 0019](adr/0019-interface-scaling-from-a-census.md)
+  (hooks, layout numbers, row heights, fonts, a line-breaker guard) is removed in loader 12
+  ([ADR 0020](adr/0020-interface-scaling-removed.md));
 - with the graphics fix on: one import slot of the fix itself (Windows' `GetProcAddress`) points at
   Relight's code, so that the fix's fragment programs reach the graphics driver with a zero byte at
   the end; the fix's file is not changed (the workaround for Intel's driver, new in 1.0.0-rc.8, seen
@@ -242,11 +243,13 @@ check the file yourself, and what to do.
 |---|---|---|
 | The tool zip `relight-1.1.0-rc.1-win-x64.zip` (SHA-256 `f99edb28…`) | 0 of 64 | None |
 | `relight.exe`, the tool (SHA-256 `3c1545fd…`) | 0 of 65 | None |
-| `binkw32.dll`, the loader (version 11, SHA-256 `754eb467…`, the value in `native/LOADER.lock`) | 1 of 69 | Cynet, without a family name |
+| `binkw32.dll`, the loader (version 11, SHA-256 `754eb467…`, the value `native/LOADER.lock` held for that candidate) | 1 of 69 | Cynet, without a family name |
 | The self-test kit's zip (a developer tool, not in the release) | 7 of 50 | Stand-ins that imitate the Steam game's layout, as above |
 
 The one label on loader 11 is again a model's score, like those on version 9; what moved it is not known. The
-installed loader ran through the whole walk on the tested PC.
+installed loader ran through the whole walk on the tested PC. The loader of 1.1.0 is version 12 (SHA-256
+`03140dfa…`, the value in `native/LOADER.lock`; 50,176 bytes, without the interface scaler): it has not been
+scanned yet. Its result, and that of the files GitHub builds for the release, go here before 1.1.0 is published.
 
 **The history.** Files of earlier candidates, scanned on the same day:
 
@@ -403,7 +406,8 @@ those eight points are the [design limits](known-issues.md#design-limits) in the
 | The save fix's scan for callers read the game's code without asking whether it can be read | Low | Fixed in loader 10: checked first |
 | The fingerprint check pins the graphics fix's file, but Windows loads it by path, so the folder could be swapped in between | Info | A [design limit](known-issues.md#design-limits) (6): it needs write access to the game folder, which already allows replacing the loader itself |
 | The log is created through a name that follows links; the proxy forwards the video library's functions by module name | Info | The same design limit (6), with the same precondition |
-| Code is patched in place, which is only safe while the game is held at the start gate; when the gate is missed the crash guards (and the save fix) still go in | Low | A design limit (1): widescreen is refused on a missed gate; the crash guards and the save fix check the code first |
+| The crash guard reads the last start's whole log, so a log made huge slows that start (review of loader 11, 2026-12-16) | Info | The same design limit (6): capping the read would hide lines the guard needs |
+| Code is patched in place, which is only safe while the game is held at the start gate; when the gate is missed the crash guards (and the save fix) still go in. No order of writing a jump's bytes is safe against a thread running that instruction (review of loader 11, 2026-12-16) | Low | A design limit (1): widescreen is refused on a missed gate; the crash guards and the save fix check the code first |
 | The graphics fix is fingerprinted and loaded before the start gate is answered | Low | A design limit (2) |
 | The experimental save fix frees a buffer on the strength of address checks and third-party notes; observe mode cannot prove that a buffer is still in use | Low (it is opt-in and marked experimental) | A design limit (3): the reason it is experimental and off by default |
 | A crash that the game's C runtime turns into an orderly exit more than ten seconds after the start is read as a clean close | Low | A design limit (4): `verify` reads Windows' crash record for that case |

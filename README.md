@@ -41,7 +41,7 @@ rights and no internet, and one command puts everything back.
 | Known crashes in the game's memory handling (texture buckets, grass buffers) | Four crash guards by VexFlint, applied in memory, byte for byte | On, unless `--crash-fixes off` |
 | The game accepts only a few old screen sizes, none of them wide | Widescreen at 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
 | At widescreen the game puts its whole HUD in the top-left corner | The HUD pinned to the screen's edges, at its original size: the minimap top-left, the menu buttons top-right, the portraits bottom-left, the action bar bottom-right, the combat queue in the middle of the bottom row | With widescreen, unless `--hud original` |
-| Menus and text are tiny at large sizes | Nothing in 1.0: interface scaling is retired, as its larger text emptied buttons. On a 4K screen, play at 1920x1080 or 2560x1440 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)) | Not in 1.0 |
+| Menus and text are tiny at large sizes | Nothing: interface scaling was tried and removed, as it could not enlarge panels and text consistently ([ADR 0020](docs/adr/0020-interface-scaling-removed.md)). On a 4K screen, play at 1920x1080 or 2560x1440 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)) | Not in 1.0 |
 | The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental, seen on one PC only: if it is wrong for a game build it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
 
 It also checks the PC before it touches anything (`relight doctor`: nineteen checks, from the
@@ -64,7 +64,7 @@ driver 32.0.101.8991), Windows 11, the Steam game.
 | The HUD pinned | Yes, at 1920x1080, 1920x1200 and 2560x1440 with 1.0.0-rc.9, whose rule left the combat queue's icon alone at the right edge. The three-column rule of 1.0.0 was seen at 2560x1440 and 1920x1200 (1.0.0-rc.10, 1.0.0-rc.11): the combat queue whole, in the middle, the target arrows at the screen's edges | A HUD from a mod's layout files |
 | Saving and loading, combat, dialogue | Yes, also an old save from Steam Cloud | The memory check of the test walk: no result on record |
 | The save fix | Yes, on one PC with the 1.1.0 candidate (2026-12-16): observe over three saves clean, then `on` for three sessions, saving and loading as usual | Any other PC or game build |
-| The self-test kit (a developer tool, not part of a release: a stand-in game, six tests since 1.1.0) | Yes: five PASS (1.0.0-rc.9); all six of the 1.1.0 candidate PASS (2026-12-16) | The larger stand-in suite (50 scenarios) passed in CI on GitHub's Windows machine on 2026-12-16; not run on a PC |
+| The self-test kit (a developer tool, not part of a release: a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9); all six of the 1.1.0-rc.1 candidate PASS (2026-12-16) | Loader 12's kit; the larger stand-in suite (50 scenarios of loader 11) passed in CI on GitHub's Windows machine on 2026-12-16, loader 12's 48 wait for January; not run on a PC |
 
 Also checked without the PC, against the real game's code as that PC's crash dumps hold it: all 33 places
 Relight can patch hold exactly the bytes Relight expects, the functions of the start gate are found (the game
@@ -227,11 +227,9 @@ The complete list for 1.0.0, with what to do about each:
 - Seven widescreen sizes only (1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600,
   3840x2160), and only if your screen offers them. All seven were tried by the owner on 2026-12-16 (1.1.0-rc.1), on the laptop's 16:10 screen and on a 16:9 monitor: all seven offered and fine.
 - Menus, the HUD and text keep their original size: small, and tiny at 3840x2160. The menus are
-  centred; the HUD is pinned to the screen's edges. Interface scaling is retired for 1.0.
-- **Interface scaling is a work in progress.** 1.1.0 (not released) brings it back as an experiment, but
-  `--ui-scale on` does not work yet: in its first run in the real game (2026-12-16) clicks missed the buttons.
-  Only `--ui-scale observe` is useful in 1.1.0: it changes nothing you see and its report helps the fix, planned
-  for a later version ([known issues](docs/known-issues.md#interface-scaling-is-experimental-110)).
+  centred; the HUD is pinned to the screen's edges. Relight has no interface scaling: an experiment in the
+  candidate 1.1.0-rc.1 failed in the real game, and 1.1.0 removes it
+  ([known issues](docs/known-issues.md#interface-scaling-is-removed-110)).
 - No full-size movies: the game still switches the screen to 640x480 for each movie. No sharp or
   larger fonts.
 - While widescreen is on, change the size with `relight install --resolution`, not in the game's

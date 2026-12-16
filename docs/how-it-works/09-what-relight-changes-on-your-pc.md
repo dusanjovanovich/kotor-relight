@@ -11,11 +11,13 @@ Steam was still unpacking the code (chapter 3), and Intel's OpenGL driver crashi
 the third test (version 1.0.0-rc.8, 2026-12-14) no start crashed (seen on the real PC, 2026-12-14;
 [known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). Since 1.0.0-rc.9
 the graphics fix is on by default on Intel Arc too, the HUD is pinned with widescreen (`--hud`), and the interface
-scaler (`--ui-scale`) is retired. In the fourth test (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at
+scaler (`--ui-scale`) is retired (and removed in 1.1.0). In the fourth test (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at
 three sizes and `verify` and `doctor` were fully green. In the fifth (version 1.0.0-rc.10, 2026-12-15) the
 three-column HUD rule was seen. In the sixth (version 1.0.0-rc.11, the code of 1.0.0, 2026-12-15) loader version
 10 ran: a fight, saving and loading. In the seventh (version 1.1.0-rc.1, 2026-12-16) the save fix ran there
-for the first time, observe and then on, with saving and loading as usual; interface scaling failed.
+for the first time, observe and then on, with saving and loading as usual; interface scaling failed, and
+1.1.0 removes it ([ADR 0020](../adr/0020-interface-scaling-removed.md)). Loader 12 of 1.1.0 has not run on a PC
+yet.
 
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
 chapter is that list.
@@ -31,7 +33,7 @@ chapter is that list.
 | `relight run` | no (starts the game) | starts the game (through Steam for Steam's own install, directly for a `--game-dir` copy), waits until it is closed, then shows what `verify` shows. While it waits it keeps a read-only handle to the game's process, to see when it ends and with which exit code; it reads nothing else from the process and never writes to it. With `--resolution` and another size it first changes the size, as install does |
 | `relight install` | **yes** | installs; run again it repairs (after a Steam file check, an interrupted run, antivirus removing the loader), updates, and resets the crash guard |
 | `relight install --resolution <native\|WxH\|off>` | **yes** | the same, and switches widescreen on (at the screen's own size, or a given one) or off |
-| `relight install --hud <pinned\|original>` | **yes** | the same, and pins the HUD to the screen's edges or leaves it as the game lays it out (with widescreen). `--ui-scale` is retired since 1.0.0-rc.9: `auto` is refused, and the option is hidden from help since 1.0.0 |
+| `relight install --hud <pinned\|original>` | **yes** | the same, and pins the HUD to the screen's edges or leaves it as the game lays it out (with widescreen). `--ui-scale` was retired in 1.0.0-rc.9 and is removed in 1.1.0: an unknown option (exit code 2) |
 | `relight install --save-fix <observe\|on\|off>` | **yes** | the same, and sets the experimental save fix (`on` is refused on a first install and until an observe run over two saves saw nothing wrong without Windows' Fault Tolerant Heap, and takes a fresh copy of the saves first) |
 | `relight install --graphics-fix <auto\|on\|off>`, `--crash-fixes <on\|off>` | **yes** | the same, with that part switched on or off; `auto` (what a first install does) is on on every graphics card since 1.0.0-rc.9, Intel Arc included, with Relight's workaround for Intel's driver (seen working on the real PC, 2026-12-14) |
 | `relight uninstall` | **yes** | removes Relight and puts back what it changed |
@@ -431,7 +433,7 @@ in its first half minute counts as a strike (the next start runs without Relight
 Known limit: if `relight_bink.dll` is deleted while the loader is in place, Windows refuses to start the
 game (chapter 4). `relight doctor` says so; `relight install`, `relight uninstall` or Steam's verify fixes it.
 
-## The HUD pinning, and the retired interface scaler
+## The HUD pinning, and the removed interface scaler
 
 Since 1.0.0-rc.9, an install with widescreen adds one line to `relight\relight.cfg`, `hud=1`, and nothing
 else on disk. The HUD is moved to the screen's edges in memory each time the game starts
@@ -439,10 +441,9 @@ else on disk. The HUD is moved to the screen's edges in memory each time the gam
 `hud=0` by hand has the same effect for the next start. Seen on the real PC (2026-12-14, version 1.0.0-rc.9) at
 1920x1080, 1920x1200 and 2560x1440; the rule of 1.0.0, with three columns, is in chapter 10.
 
-The interface scaler (`--ui-scale`, up to 1.0.0-rc.8) wrote `ui=2` or `ui=4`, `uifonts=1` and `uirows=1`. It
-is retired for 1.0 ([ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md)): `--ui-scale auto` is
-refused, install takes those lines out of an older install with a note, and the loader ignores a `ui=` line
-written by hand.
+The interface scaler wrote `ui=` lines (1.0.0-rc.8: `ui=2` or `ui=4`; 1.1.0-rc.1: `ui=1` to `3`, with
+`uifonts=1` and `uirows=1`). It is removed ([ADR 0020](../adr/0020-interface-scaling-removed.md)): the loader
+ignores those lines, `relight status` notes them, and `relight install` takes them out with a note.
 
 ## How we know
 
@@ -469,7 +470,7 @@ written by hand.
 | A failed update leaves the earlier install in place; a journal is only believed for this folder and Relight's own files | `ChangeTests.A_failed_update_leaves_the_working_install_in_place`, `A_journal_that_names_anything_but_relights_own_files_is_not_believed` | Tested on a fake game |
 | Install then restore returns the exact starting PC, also when the install is cut off at a random step | `UndoPropertyTests` (300 seeded cases); it found that `restore` could never finish when the game had no `swkotor.ini` at install (fixed) | Tested on a fake game; in the second PC test install then restore left a copy of the Steam game byte for byte as it started |
 | A way out of every state; what happens to each kind of `binkw32.dll` at uninstall; `--forget-record` | `WaysOutTests`; `LifecycleTests` (real processes on a real disk) | Tested on a fake game; not on Windows |
-| `relight.cfg` judged by meaning; the tool and the loader read it alike | `LoaderConfig.cs`, `native/loader/cfg.c`; `ContractTests` and `test_cfg_contract` over `tests/contract/cfg` (26 cases and a digest of 10,000 generated files) | Unit-tested on both sides; the loader ran in the real game in the second PC test |
+| `relight.cfg` judged by meaning; the tool and the loader read it alike | `LoaderConfig.cs`, `native/loader/cfg.c`; `ContractTests` and `test_cfg_contract` over `tests/contract/cfg` (40 cases and a digest of 10,000 generated files) | Unit-tested on both sides; the loader ran in the real game in the second PC test |
 | The previous log kept on a guard reset; a died start reported at once | `ChangeEngine.Install`, `LastRun.Check`; `WidescreenTests.A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` | Tested on a fake game |
 | What Windows recorded; `relight run` | `WindowsCrashLog.cs`, `WindowsAdapters.cs`; `BehaviourTests` against a stand-in record and launcher | The event-log queries are written from documentation. `verify` ran them on the one PC tested; `relight run` starting the game there: no result on record |
 

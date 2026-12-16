@@ -4,7 +4,8 @@ Status: written 2026-12-12, the engine half expanded the same day (version 0.2.0
 version 1.0.0 with the PC tests of 1.0.0-rc.8 and 1.0.0-rc.9 (2026-12-14). The interface half (menus, HUD,
 fonts) describes what upstream worked out. What Relight itself does for the interface is small: since 1.0.0-rc.9
 it pins the HUD to the screen's edges at its original size ([below](#the-hud-picked-by-width-pinned-by-relight),
-and [chapter 10](10-how-the-interface-is-drawn.md)); the interface scaler of 0.3.0 is retired for 1.0. Sharp
+and [chapter 10](10-how-the-interface-is-drawn.md)); its interface scaler was tried and is removed in 1.1.0
+([ADR 0020](../adr/0020-interface-scaling-removed.md)). Sharp
 fonts, enlarged menus and full-size movies are **not in version 1**, and where this chapter talks of later
 interface work, read "not built". The engine facts are upstream's. Relight's own widescreen change is built,
 inspected and unit-tested. In the second test on a real Windows PC (version 1.0.0-rc.5, 2026-12-13) every start
@@ -134,7 +135,7 @@ leaves the size alone.
 | Rule | Why |
 |------|-----|
 | Only 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 are accepted | The common 16:9 and 16:10 sizes. 1920x1080, 1920x1200 and 3840x2160 were the first targets; the other four were added in 1.0.0-rc.7 for a test PC with a 2560x1440 screen (the owner's decision). Other sizes are refused with the reason. 1920x1080, 1920x1200, 2560x1440 and 3840x2160 have run in the game (seen on the real PC, 2026-12-14); 1600x900, 1680x1050 and 2560x1600 not yet |
-| With widescreen, the HUD is pinned to the screen's edges (`hud=1`), at every size | Since 1.0.0-rc.9 ([below](#the-hud-picked-by-width-pinned-by-relight)); `--hud original` leaves it as the game lays it out. The interface scaler (by a whole number) is retired for 1.0 |
+| With widescreen, the HUD is pinned to the screen's edges (`hud=1`), at every size | Since 1.0.0-rc.9 ([below](#the-hud-picked-by-width-pinned-by-relight)); `--hud original` leaves it as the game lays it out. The interface scaler (by a whole number) is removed (1.1.0) |
 | The screen must offer the size at 32-bit colour | Otherwise the game would fall back near 800x600 |
 | The refresh rate written is one the screen offers at that size: 60 if offered, else the nearest | The same fallback. This also corrected version 0.1.0, which always wrote 60 |
 | `swkotor.ini` must exist and be writable | The size lives there. Refused, not skipped |
@@ -184,7 +185,7 @@ for it (not in version 1; chapter 10 covers what Relight built).
 This is the complete list, as upstream worked it out. Row 1 is Relight's engine change (since 0.2.0). Row
 10 was done in 0.1.0. Row 2 Relight answers at install time instead (it checks the screen's modes, so the
 fallback is not reached). Row 4 Relight answers by moving the chosen layout's controls. The rest is not in
-version 1 (the scaler that covered part of rows 3, 7 and 8 is retired; chapter 10).
+version 1 (the scaler that covered part of rows 3, 7 and 8 is removed; chapter 10).
 
 | # | Area | What the unmodified game does | What has to happen | Known sites (addresses) |
 |---|------|-------------------------------|--------------------|-------------------------|
@@ -249,7 +250,7 @@ new art. The cost: the same small image is stretched. At `s = 3` (2160 lines) it
 4K needs larger font images. KMRP's own "HD Original" font set, which is under an open font licence, was
 considered for that. It is not in version 1, and neither is larger text: Relight's scaler doubled the font
 numbers for every screen, which emptied the buttons of screens that kept their size (chapter 10), and is
-retired for 1.0.
+removed.
 
 In the Steam game the fonts are TPC textures (the game's own texture format) inside
 `TexturePacks/swpc_tex_gui.erf`, each with its TXI measurements: 18 fonts, one of them a double-size
@@ -405,7 +406,8 @@ first use in upstream's cache building, which the new design must avoid.
 
 Two things, in [chapter 10](10-how-the-interface-is-drawn.md). The interface scaler (0.3.0, `--ui-scale`)
 enlarged the full-screen menus and doubled all text; on the real PC it emptied the buttons of the screens it
-did not enlarge, and it is retired for 1.0, its code kept switched off. The HUD pinning (1.0.0-rc.9,
+did not enlarge, and it was retired for 1.0. Its second attempt (1.1.0-rc.1) failed too, and loader 12 removes
+it. The HUD pinning (1.0.0-rc.9,
 `--hud`, above) moves the HUD's controls to the screen's edges; seen on the real PC (2026-12-14) under its
 first rule, and given a three-column rule in 1.0.0.
 
@@ -447,7 +449,7 @@ first rule, and given a three-column rule in 1.0.0.
 | The "Screen" check in `relight doctor` | Relight source: `ScreenCheck`; `WidescreenTests.Doctor_warns_when_the_screen_cannot_show_what_the_game_is_set_to` | Tested on a fake game |
 | Reading the screen's modes on Windows (`EnumDisplaySettings`) | Relight source: `WindowsDisplayModes` | Our own code. It ran on the one PC tested (install read the screen's modes there for each size); not checked beyond that |
 | Three of KMRP's interface groups derive from an unlicensed project | Our reading of KMRP's notes on the dialogue bars, list rows and minimap | No - from upstream docs |
-| Full-size movies, enlarged menus and HD fonts are not in version 1; the interface scaler is retired for 1.0 and the HUD pinned instead | Relight's plan for version 1; [ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md) | Decided (2026-12-14) |
+| Full-size movies, enlarged menus and HD fonts are not in version 1; the interface scaler is removed and the HUD pinned instead | Relight's plan for version 1; [ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md), [ADR 0020](../adr/0020-interface-scaling-removed.md) | Decided (2026-12-14; removed 2026-12-16) |
 
 Previous: [6. Why it looks wrong on Intel](06-why-it-looks-wrong-on-intel.md) |
 Next: [8. How the game was reverse engineered](08-how-the-game-was-reverse-engineered.md)

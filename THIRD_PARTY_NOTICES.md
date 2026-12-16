@@ -25,7 +25,6 @@ Microsoft.CodeAnalysis.BannedApiAnalyzers (MIT), Microsoft.Testing.Extensions.Co
 | Texture Bucket Memory Safety 1.0.0 and Grass Buffer Double Free 1.0.0 (VexFlint), from KotOR Patch Manager | MIT, Copyright (c) 2025 Lane Dibello and KotOR Patch Manager contributors | The patch bytes are copied into Relight's loader (`native/loader/patches.c`). The unchanged definitions and the licence are in `third_party/kpm-patches/`. |
 | The list of Bink function names (KotOR Patch Manager's proxy) | MIT, as above | Used in `native/loader/proxy.def`. |
 | The save-buffer leak fix's place and bytes (KotOR Patch Manager's SaveGameMemoryLeak patch) | MIT, as above | Only the address `0x005DDE32`, its six original bytes and the game's `free` at `0x006FB7B2` are taken; the handler, its observe mode and its checks are Relight's own code (`native/loader/savefix.c`, `save.c`), GPL-3.0-only. |
-| The line-breaker fix's place and original bytes (KMRP, `tools/build_wrap_progress_fix.py`) | GPL-3.0, like Relight | Only the analysis and the documented address and original bytes; the new code is Relight's own (`native/loader/patches.c`, group `uiwrap`). |
 
 Relight's own loader (`binkw32.dll`) is GPL-3.0-only, like the rest of Relight.
 
