@@ -530,12 +530,15 @@ match a row. `eng/gui-census.py` (Python 3, standard library only) writes the fi
 | `dialog.tlk` | which controls show text: a string reference with text, or text of their own |
 | `Override` | listed only: a `.gui` there is a mod's; it is named on stderr and not used |
 
-Kinds: a panel with no text in its files, `fade` and `ntscpat` are left alone; then by name, `mainmenu*`
-(800x600), the HUD layouts (`mipc*`, `mi8x6`, `maininterface`) and `tooltip*` (one label); then by rectangle,
-full-screen 640x480 menus and popups inside the 640x480 frame; anything else is left alone. Seven text-less
-panels name a font (`dialog`, `barkbubble`, `top` and four more): their text may come at run time, and
-`observe` is what will show it. Only names and numbers derived from the files are committed, never a byte of
-them; the tool reads the game folder and writes only the header (and a report, if asked).
+Kinds: `fade`, `ntscpat` and a panel none of whose controls names a font are left alone; then by name,
+`mainmenu*` (800x600), the HUD layouts (`mipc*`, `mi8x6`, `maininterface`) and `tooltip*` (one label); then by
+rectangle, full-screen 640x480 menus and popups inside the 640x480 frame; anything else is left alone. Six
+panels have no text in the files but name a font (`dialog`, `barkbubble`, `areatransition`, `top`, `credits`,
+`splashscreen`): their text is probably set at run time (inferred, not read from the game's code), so they get
+their kind like the rest (enlarged fonts in a box of the original size are the rc.8 blank labels); `observe` is
+what will show where the game puts them. Only names and numbers derived from the files are committed, never a
+byte of them; the tool reads the game folder, refuses an output path inside it, and writes only the header
+(and a report, if asked).
 
 ```
 python3 -I eng/gui-census.py <game folder> --header native/loader/ui_census.h [--report <path.md>]

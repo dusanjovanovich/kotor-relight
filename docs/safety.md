@@ -580,7 +580,10 @@ and `In_json_mode_an_error_is_an_object_too` (seen to fail with the handler remo
 ### 10. Nothing of the game in the repository
 
 No game files, no real game bytes, not even in tests. Fixtures are synthetic
-(`tests/Relight.TestKit/FakeExe.cs`). The reference copy of KMRP is a local read-only copy
+(`tests/Relight.TestKit/FakeExe.cs`; `eng/gui-census.py --self-test` builds its files in code). Names and
+numbers derived from the game's files are allowed, as facts about them: the profile's fingerprints and
+offsets, and the interface census (`native/loader/ui_census.h`: layout names, kinds, rectangles and control
+counts). The reference copy of KMRP is a local read-only copy
 outside the repository. It is untrusted input: it is read, never built or run.
 
 ### 11. What is left behind, and what leaves the PC

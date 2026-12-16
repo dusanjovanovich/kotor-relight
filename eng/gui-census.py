@@ -32,7 +32,7 @@ KINDS = (
     ("RL_UI_MAINMENU", 3, "800x600"),
     ("RL_UI_HUD", 4, "a HUD layout (mipc*, mi8x6, maininterface)"),
     ("RL_UI_TOOLTIP", 5, "a full-size panel holding one label"),
-    ("RL_UI_LEAVE", 6, "no text (or not a panel the scaler should touch): left alone"),
+    ("RL_UI_LEAVE", 6, "no font (or not a panel the scaler should touch): left alone"),
 )
 MENU, POPUP, MAINMENU, HUD, TOOLTIP, LEAVE = (k[0] for k in KINDS)
 
@@ -253,15 +253,27 @@ def gui_panel(name, source, data, has_text):
 
 
 def classify(p):
-    """The panel's kind and why. Text-less panels are left alone first; then the families by name,
-    each at the size its kind says; then by rectangle."""
+    """The panel's kind and why. A panel no control of which names a font is left alone first; then
+    the families by name, each at the size its kind says; then by rectangle. A panel that names a
+    font but has no text in the file gets its kind all the same: its text is probably set at run time
+    (the conversation box, bark bubbles, the credits; inferred, not read from the game's code), and
+    enlarged fonts in a box of the original size are exactly the blank labels of the rc.8 test
+    (ADR 0019)."""
     name, (left, top, width, height) = p["name"], p["rect"]
     if name in LEFT_ALONE_BY_NAME:
         return LEAVE, "listed by name: left alone"
-    if p["texts"] == 0:
-        return LEAVE, "no text in the file" + ("; names a font" if p["fonts"] else "")
+    if not p["fonts"]:
+        return LEAVE, "no control names a font"
     if width <= 0 or height <= 0:
         return LEAVE, "a rectangle without area"
+    kind, why = classify_named(p, name, left, top, width, height)
+    if p["texts"] == 0 and kind != LEAVE:
+        why = "no text in the file: its text is probably set at run time"
+    return kind, why
+
+
+def classify_named(p, name, left, top, width, height):
+    """The families by name, each at the size its kind says; then by rectangle."""
     at_origin = (left, top) == (0, 0)
     if name.startswith("mainmenu"):
         return (MAINMENU, "") if at_origin and (width, height) == (800, 600) else (LEAVE, "a main menu, not 800x600")
@@ -378,10 +390,14 @@ def report(result, date):
            "## BIF copies patch.erf replaces (not used by the game)", "",
            table(["panel", "rectangle", "controls", "text"],
                  [[p["name"], rect(p["rect"]), p["controls"], p["texts"]] for p in result["replaced"]]), "",
+           "## Text only at run time", "",
+           "No text in the file, but a font: enlarged like the rest of their kind. Check these with `observe`.", "",
+           table(["panel", "kind", "rectangle", "controls", "fonts"],
+                 [[p["name"], p["kind"], rect(p["rect"]), p["controls"], " ".join(p["fonts"])]
+                  for p in panels if p["kind"] != LEAVE and p["texts"] == 0]), "",
            "## Left alone although a control names a font", "",
-           "No text in the file, but a font: text may be set at run time. Check these with `observe`.", "",
-           table(["panel", "rectangle", "controls", "fonts"],
-                 [[p["name"], rect(p["rect"]), p["controls"], " ".join(p["fonts"])]
+           table(["panel", "rectangle", "controls", "fonts", "why"],
+                 [[p["name"], rect(p["rect"]), p["controls"], " ".join(p["fonts"]), p["why"]]
                   for p in panels if p["kind"] == LEAVE and p["fonts"]]), ""]
     return "\n".join(out)
 
@@ -403,6 +419,10 @@ def main(argv):
         return self_test()
     if not args.game or not args.header:
         parser.error("give the game folder and --header (or --self-test)")
+    game = os.path.realpath(args.game)
+    for out in (args.header, args.report):
+        if out and os.path.commonpath([game, os.path.realpath(out)]) == game:
+            parser.error("%s is inside the game folder: the tool never writes there" % out)
     try:
         result = census(args.game)
         h = header(result, args.date)
@@ -566,6 +586,8 @@ def self_test():
         "ntscpat": gui((0, 0, 640, 480)),
         "dialog": gui((48, 378, 544, 100), control(0, 0, 544, 100, strref=1, font="fnt_d16x16")),
         "offframe": gui((-20, -10, 300, 200), label(0, 0, 100, 20)),
+        "nofont": gui((100, 100, 200, 100), control(0, 0, 50, 20, strref=0)),
+        "noarea": gui((10, 10, 0, 50), label(0, 0, 10, 10)),
     }
     patch_guis = {
         "abmenu": gui((0, 0, 640, 480), label(10, 10, 100, 20), label(10, 40, 100, 20), control(0, 0, 5, 5)),
@@ -595,7 +617,7 @@ def self_test():
             expected = {
                 "abmenu": (MENU, (0, 0, 640, 480), 3, "patch.erf"),
                 "confirm": (POPUP, (174, 210, 290, 87), 1, "gui.bif"),
-                "dialog": (LEAVE, (48, 378, 544, 100), 1, "gui.bif"),
+                "dialog": (POPUP, (48, 378, 544, 100), 1, "gui.bif"),
                 "fade": (LEAVE, (0, 0, 1600, 1200), 1, "gui.bif"),
                 "mainmenu": (MAINMENU, (0, 0, 800, 600), 1, "patch.erf"),
                 "maininterface": (HUD, (0, 0, 640, 480), 1, "gui.bif"),
@@ -603,6 +625,8 @@ def self_test():
                 "mipc28x6": (HUD, (0, 0, 800, 600), 3, "gui.bif"),
                 "ntscpat": (LEAVE, (0, 0, 640, 480), 0, "gui.bif"),
                 "offframe": (LEAVE, (-20, -10, 300, 200), 1, "gui.bif"),
+                "nofont": (LEAVE, (100, 100, 200, 100), 1, "gui.bif"),
+                "noarea": (LEAVE, (10, 10, 0, 50), 1, "gui.bif"),
                 "sixteencharsname": (POPUP, (100, 100, 200, 100), 1, "patch.erf"),
                 "tooltip6x4": (TOOLTIP, (0, 0, 640, 480), 1, "gui.bif"),
             }
@@ -617,17 +641,21 @@ def self_test():
             check(got.get("dialog", {}).get("fonts") == ["fnt_d16x16"], "dialog: its font is named")
             check([p["name"] for p in result["replaced"]] == ["abmenu", "mainmenu"], "replaced BIF copies")
             check(result["override"] == ["mod.gui"], "Override's .gui is named")
-            check((result["bif_count"], result["patch_count"]) == (11, 3), "counts per source")
+            check((result["bif_count"], result["patch_count"]) == (13, 3), "counts per source")
+            check(got.get("nofont", {}).get("why") == "no control names a font", "nofont: left alone for its missing font")
+            check(got.get("noarea", {}).get("why") == "a rectangle without area", "noarea: left alone for its size")
             h = header(result, "2000-01-02")
             check(" * winning) on 2000-01-02: names and rectangles only. Do not edit: run the tool again. */" in h,
                   "header: the date line")
             check("(gui.bif, with patch.erf" in h, "header: the BIF's name")
-            check("#define RL_UI_LEAVE 6       /* no text" in h, "header: the kind numbers")
+            check("#define RL_UI_LEAVE 6       /* no font" in h, "header: the kind numbers")
             for row in ('    { "abmenu", RL_UI_MENU, 0, 0, 640, 480 },',
                         '    { "offframe", RL_UI_LEAVE, -20, -10, 300, 200 },',
                         '    { "sixteencharsname", RL_UI_POPUP, 100, 100, 200, 100 },'):
                 check(row in h, "header: row %s" % row.strip())
-            check("/* 1 control; no text in the file; names a font */" in h, "header: a text-less row with a font")
+            check('    { "dialog", RL_UI_POPUP, 48, 378, 544, 100 },' in h
+                  and "/* 1 control; no text in the file: its text is probably set at run time */" in h,
+                  "header: a text-less panel that names a font gets its kind")
             check("/* 3 controls */" in h and "/* 0 controls; listed by name: left alone */" in h,
                   "header: control counts in the comments")
             rows = [line.split('"')[1] for line in h.splitlines() if line.startswith('    { "')]
@@ -661,7 +689,7 @@ def self_test():
 
         # The command itself: a broken file gives a message and exit code 2.
         write_bytes(os.path.join(folder, "chitin.key"), files["chitin.key"][:100])
-        out = os.path.join(folder, "out.h")
+        out = folder + "-out.h"     # next to the game folder: never inside it
         saved, sys.stderr = sys.stderr, Capture()
         try:
             code = main([folder, "--header", out])
@@ -672,6 +700,19 @@ def self_test():
             sys.stderr = saved
         check(code == 2 and "chitin.key: cut short" in message and not os.path.exists(out),
               "a cut chitin.key: exit %r, %r" % (code, message.strip()))
+
+        # An output inside the game folder is refused before anything is read or written.
+        inside = os.path.join(folder, "data", "out.h")
+        saved, sys.stderr = sys.stderr, Capture()
+        try:
+            main([folder, "--header", inside])
+            code = 0
+        except SystemExit as e:
+            code = e.code
+        finally:
+            message, sys.stderr = sys.stderr.text, saved
+        check(code == 2 and "inside the game folder" in message and not os.path.exists(inside),
+              "an output inside the game folder: exit %r, %r" % (code, message.strip()))
 
     for f in failures:
         print("FAIL " + f, file=sys.stderr)

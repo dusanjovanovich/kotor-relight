@@ -8,23 +8,23 @@
 #define RL_UI_MAINMENU 3    /* 800x600 */
 #define RL_UI_HUD 4         /* a HUD layout (mipc*, mi8x6, maininterface) */
 #define RL_UI_TOOLTIP 5     /* a full-size panel holding one label */
-#define RL_UI_LEAVE 6       /* no text (or not a panel the scaler should touch): left alone */
+#define RL_UI_LEAVE 6       /* no font (or not a panel the scaler should touch): left alone */
 struct rl_ui_rule { const char *name; unsigned char kind; short left, top, width, height; };
 static const struct rl_ui_rule rl_ui_census[] = {
     { "abchrgen", RL_UI_MENU, 0, 0, 640, 480 },           /* 39 controls */
     { "abilities", RL_UI_MENU, 0, 0, 640, 480 },          /* 23 controls */
-    { "areatransition", RL_UI_LEAVE, 120, 80, 400, 82 },  /* 3 controls; no text in the file; names a font */
-    { "barkbubble", RL_UI_LEAVE, 48, 140, 462, 118 },     /* 1 control; no text in the file; names a font */
+    { "areatransition", RL_UI_POPUP, 120, 80, 400, 82 },  /* 3 controls; no text in the file: its text is probably set at run time */
+    { "barkbubble", RL_UI_POPUP, 48, 140, 462, 118 },     /* 1 control; no text in the file: its text is probably set at run time */
     { "character", RL_UI_MENU, 0, 0, 640, 480 },          /* 68 controls */
     { "classsel", RL_UI_MENU, 0, 0, 640, 480 },           /* 17 controls */
     { "computer", RL_UI_MENU, 0, 0, 640, 480 },           /* 23 controls */
     { "computercamera", RL_UI_MENU, 0, 0, 640, 480 },     /* 1 control */
     { "confirm", RL_UI_POPUP, 174, 210, 290, 87 },        /* 5 controls */
     { "container", RL_UI_POPUP, 164, 68, 305, 327 },      /* 7 controls */
-    { "credits", RL_UI_LEAVE, 0, 0, 640, 480 },           /* 3 controls; no text in the file; names a font */
+    { "credits", RL_UI_MENU, 0, 0, 640, 480 },            /* 3 controls; no text in the file: its text is probably set at run time */
     { "custpnl", RL_UI_POPUP, 322, 87, 267, 275 },        /* 21 controls */
     { "debug", RL_UI_POPUP, 101, 100, 440, 280 },         /* 4 controls */
-    { "dialog", RL_UI_LEAVE, 48, 378, 544, 100 },         /* 4 controls; no text in the file; names a font */
+    { "dialog", RL_UI_POPUP, 48, 378, 544, 100 },         /* 4 controls; no text in the file: its text is probably set at run time */
     { "equip", RL_UI_MENU, 0, 0, 640, 480 },              /* 47 controls */
     { "fade", RL_UI_LEAVE, 0, 0, 1600, 1200 },            /* 1 control; listed by name: left alone */
     { "ftchrgen", RL_UI_MENU, 0, 0, 640, 480 },           /* 16 controls */
@@ -82,7 +82,7 @@ static const struct rl_ui_rule rl_ui_census[] = {
     { "scriptselect", RL_UI_MENU, 0, 0, 640, 480 },       /* 9 controls */
     { "skchrgen", RL_UI_MENU, 0, 0, 640, 480 },           /* 46 controls */
     { "skillinfo", RL_UI_POPUP, 154, 118, 333, 231 },     /* 5 controls */
-    { "splashscreen", RL_UI_LEAVE, 0, 0, 640, 480 },      /* 1 control; no text in the file; names a font */
+    { "splashscreen", RL_UI_MENU, 0, 0, 640, 480 },       /* 1 control; no text in the file: its text is probably set at run time */
     { "startscreen", RL_UI_MENU, 0, 0, 640, 480 },        /* 1 control */
     { "statussummary", RL_UI_POPUP, 159, 74, 322, 332 },  /* 17 controls */
     { "store", RL_UI_MENU, 0, 0, 640, 480 },              /* 19 controls */
@@ -93,7 +93,7 @@ static const struct rl_ui_rule rl_ui_census[] = {
     { "tooltip16x12", RL_UI_TOOLTIP, 0, 0, 1600, 1200 },  /* 1 control */
     { "tooltip6x4", RL_UI_TOOLTIP, 0, 0, 640, 480 },      /* 1 control */
     { "tooltip8x6", RL_UI_TOOLTIP, 0, 0, 800, 600 },      /* 1 control */
-    { "top", RL_UI_LEAVE, 0, 0, 640, 86 },                /* 16 controls; no text in the file; names a font */
+    { "top", RL_UI_POPUP, 0, 0, 640, 86 },                /* 16 controls; no text in the file: its text is probably set at run time */
     { "upgrade", RL_UI_MENU, 0, 0, 640, 480 },            /* 34 controls */
     { "upgradeitems", RL_UI_MENU, 0, 0, 640, 480 },       /* 9 controls */
     { "upgradesel", RL_UI_MENU, 0, 0, 640, 480 },         /* 11 controls */
