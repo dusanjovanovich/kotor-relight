@@ -364,6 +364,83 @@ public class InterfaceTests
         Assert.EndsWith("ui=2\r\nuifonts=1\r\nuirows=1\r\n", Cfg(game), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false, "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n")]   // guard case 46: no exit
+    [InlineData(false, "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ndone\r\n")]                                     // guard case 49: died
+    [InlineData(true, "applying ui\r\nui observing\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n")]                                  // guard case 48: observing, no exit
+    public void A_plain_install_after_the_guard_judged_the_interface_leaves_it_off(bool observe, string rest)
+    {
+        // The log's first line still says ui=on: only the guard's verdict on this log (NextStart) says off (test review M10).
+        var game = Installed();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(observe ? new InstallOptions(Interface: InterfaceChoice.Observe) : On).Outcome);
+        game.Played(Start11 + rest);
+
+        var plan = Plan(game, new InstallOptions());
+
+        Assert.True(plan.ClearGuard);
+        Assert.Contains(observe
+            ? "The crash guard switched the interface observing off after a start that did not end well: this install leaves it off. '--ui-scale observe' tries it again."
+            : "The crash guard switched the interface scaling off after a start that did not end well: this install leaves it off. '--ui-scale on' tries it again.", plan.Notes);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal(Qhd, Cfg(game));
+    }
+
+    [Fact]
+    public void A_plain_install_does_not_switch_on_a_scaler_added_to_the_settings_file_by_hand()
+    {
+        // A 1.0 user adds ui=2 by hand (loader 10 ignored it); a plain install of 1.1 must not turn the experiment on
+        // because the file says so (differential review M10). Relight keeps only what it wrote itself.
+        var game = Installed();
+        game.Add("relight/relight.cfg", Qhd + "ui=2\r\nuifonts=1\r\nuirows=1\r\n");
+        Assert.Contains("relight\\relight.cfg was edited by hand. In effect: graphics fix on, crash fixes on, widescreen 2560x1440, HUD pinned to the screen edges, interface x2 (experimental). 'relight install' keeps that. Interface scaling is experimental: a plain 'relight install' takes it out; 'relight install --ui-scale on' sets it.",
+            game.Rig().Inspector.Inspect(null).Relight.Notes);
+
+        var plan = Plan(game, new InstallOptions());
+
+        Assert.Empty(plan.Refusals);
+        Assert.Contains("relight\\relight.cfg asks for the interface enlarged x2, but Relight did not write it so: this install leaves the interface as the game draws it. '--ui-scale on' sets it.", plan.Notes);
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Engine.Install(plan).Outcome);
+        Assert.Equal(Qhd, Cfg(game));
+
+        // Written by Relight, the same file is kept as it is.
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Install(On).Outcome);
+        Assert.True(Plan(game, new InstallOptions()).NothingToDo);
+    }
+
+    [Fact]
+    public void Mod_layout_names_are_shown_in_printable_ascii_and_at_most_three()
+    {
+        var game = Installed();
+        game.Add("Override/a\u001b[31m.gui", "a mod's layout");
+        game.Add("Override/t\tab.gui", "a mod's layout");
+        game.Add("Override/x~.gui", "a mod's layout");
+        game.Add("Override/z.gui", "a mod's layout");
+
+        Assert.Equal(["The game's Override folder has interface layouts from a mod (a?[31m.gui, t?ab.gui, x~.gui, ...). Relight's list of panels is the game's own, so it does not enlarge them. '--ui-scale observe' still works."], Plan(game, On).Refusals);
+    }
+
+    [Fact]
+    public void A_session_still_running_is_not_judged_and_observe_not_reported_is_a_worry()
+    {
+        var game = Installed();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install(On).Outcome);
+        game.Played(Start11 + "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n");
+        game.Processes.Running.Add("swkotor");
+        var running = LastRun.Check(rig.Inspector.Inspect(null));
+        Assert.DoesNotContain("did not close normally", running.Detail, StringComparison.Ordinal);
+
+        var observed = Verify(Start11 + "hud hooks in\r\nhud applied\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n", new InstallOptions(Interface: InterfaceChoice.Observe));
+        Assert.Equal(CheckStatus.Warn, observed.Status);
+        Assert.Contains("observing the interface was set up but the loader did not report it", observed.Detail, StringComparison.Ordinal);
+
+        // Widescreen did not go in: the interface could not have been, and that is not said twice.
+        var narrow = Verify(Start11.Replace("wide applied 2560x1440\r\n", string.Empty, StringComparison.Ordinal) + "gate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n");
+        Assert.Contains("widescreen 2560x1440 was set up but the loader did not report it", narrow.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("interface x2 was set up", narrow.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_session_with_the_scaler_that_ended_without_exit_keeps_it_off_and_verify_says_so()
     {

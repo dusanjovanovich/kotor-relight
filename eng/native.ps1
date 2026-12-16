@@ -177,6 +177,8 @@ $fpFound = @($disassembly -cmatch $fpPattern)
 
 $checks = [ordered]@{
     'loader is a 32-bit x86 DLL'                         = $headers -match 'IMAGE_FILE_MACHINE_I386' -and $headers -match 'IMAGE_FILE_DLL'
+    # A 32-bit module without SafeSEH must say NO_SEH, or its code can serve as an exception handler (C review, M10).
+    'loader asks for ASLR and DEP and has no SEH handlers' = $headers -match 'IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE' -and $headers -match 'IMAGE_DLL_CHARACTERISTICS_NX_COMPAT' -and $headers -match 'IMAGE_DLL_CHARACTERISTICS_NO_SEH'
     'loader links the same twice (reproducible)'         = $first -eq (Sha "$out/again/binkw32.dll")
     'loader imports kernel32.dll and nothing else'       = $importedDlls.Count -eq 1 -and $importedDlls[0] -eq 'kernel32.dll'
     'loader imports only the listed functions'           = $importedSymbols.Count -gt 0 -and -not ($importedSymbols | Where-Object { $_ -notin $allowed })

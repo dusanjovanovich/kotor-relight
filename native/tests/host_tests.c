@@ -2091,7 +2091,7 @@ static void test_cfg_contract(const char *folder)
     }
     closedir(dir);
     qsort(names, count, sizeof names[0], by_name);
-    CHECK("the contract folder holds at least its 39 cases", count >= 39);   /* as ContractTests.cs: none may get lost */
+    CHECK("the contract folder holds at least its 40 cases", count >= 40);   /* as ContractTests.cs: none may get lost */
     for (i = 0; i < count; i++) {
         char path[1024], text[8192], expect[256], got[256];
         struct rl_cfg c;
@@ -2161,7 +2161,7 @@ static void test_guard_contract(const char *cfg_folder)
     }
     closedir(dir);
     qsort(names, count, sizeof names[0], by_name);
-    CHECK("the guard contract folder holds at least its 50 cases", count >= 50);   /* as ContractTests.cs */
+    CHECK("the guard contract folder holds at least its 52 cases", count >= 52);   /* as ContractTests.cs */
     for (i = 0; i < count; i++) {
         char path[1200], text[4096], expect[256], got[256];
         struct rl_guard_seen seen;

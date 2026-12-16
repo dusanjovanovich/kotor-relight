@@ -482,9 +482,10 @@ edit it with Notepad. Relight judges the file by what the loader will make of it
   a note "edited by hand" and what is in effect.
 - A line the loader would ignore, or does not know, makes the install "damaged", and `verify`
   names that line. `relight install` writes a clean file.
-- A plain `relight install` keeps what you set by hand for `k1dc`, `memfix`, `hud` and
-  `savefix`. Name the part to change it (`--graphics-fix on`, for example). It switches
-  `enabled` back on, and takes out `ui`, `uifonts` and `uirows` lines the loader does not take.
+- A plain `relight install` keeps what you set by hand for `k1dc`, `memfix`, `hud`, `savefix` and
+  `ui=1`. Name the part to change it (`--graphics-fix on`, for example). It switches
+  `enabled` back on, takes out `ui`, `uifonts` and `uirows` lines the loader does not take, and takes out
+  `ui=2` or `3` set by hand: the scaling experiment goes in only with `--ui-scale on`.
 - The loader takes `ui=2` or `3` only as the size's own factor (2 at 2560x1440 and 2560x1600, 3 at
   3840x2160) and with `hud=1`, and `ui=1` at any widescreen size; another `ui=` value makes the install
   "damaged". Use `--ui-scale` rather than editing these lines.

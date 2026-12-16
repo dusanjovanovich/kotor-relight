@@ -37,7 +37,7 @@ public class ContractTests
         var folder = Path.Combine(RepoPaths.Root, "tests", "contract", "cfg");
         var cases = Directory.EnumerateFiles(folder, "*.cfg").ToList();
 
-        Assert.True(cases.Count >= 39, $"{cases.Count} cases");   // the count when the interface cases came (loader 11, M10): none may get lost
+        Assert.True(cases.Count >= 40, $"{cases.Count} cases");   // the count when the interface cases came (loader 11, M10): none may get lost
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 
@@ -90,9 +90,9 @@ public class ContractTests
             var switchedOff = off;
             // ... and so does a start that ended within five seconds of the HUD's first change (loader 9), died or not.
             // ... and (loader 11) a session with the scaler or observe in that ended without its "exit", "healthy" or not.
-            Assert.Equal(switchedOff, (run.DiedAfterApplying() && (run.AppliedHud() || run.Has("applying ui"))) || run.HudEndedEarly() || run.InterfaceSessionUnended());
+            Assert.Equal(switchedOff, (run.DiedAfterApplying() && (run.AppliedHud() || run.Lines.Contains("applying ui"))) || run.HudEndedEarly() || run.InterfaceSessionUnended());
             // The flag is shared: the HUD pinning goes off with the interface.
-            Assert.Equal(switchedOff && (run.AppliedHud() || run.Has("applying ui")), run.HudOffByGuard(gameRunning: false));
+            Assert.Equal(switchedOff && (run.AppliedHud() || run.Lines.Contains("applying ui")), run.HudOffByGuard(gameRunning: false));
         }
     }
 
@@ -101,7 +101,7 @@ public class ContractTests
     {
         var cases = Directory.EnumerateFiles(Path.Combine(RepoPaths.Root, "tests", "contract", "guard"), "*.log").ToList();
 
-        Assert.True(cases.Count >= 50, $"{cases.Count} cases");   // the count when the interface-session cases came (loader 11, M10): none may get lost
+        Assert.True(cases.Count >= 52, $"{cases.Count} cases");   // the count when the interface-session cases came (loader 11, M10): none may get lost
         Assert.All(cases, c => Assert.True(File.Exists(Path.ChangeExtension(c, ".expect")), c));
     }
 

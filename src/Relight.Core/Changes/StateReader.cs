@@ -195,8 +195,10 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
                 {
                     // "Keeps that" only where install keeps it: a switch set by hand, yes; enabled=0 and another size,
                     // no (install writes enabled=1 and the recorded size back; the notes below say so). IMP-03.
+                    // Interface scaling set by hand is the one choice a plain install does not keep (InstallPlanner.Interface).
                     var kept = config.Enabled && config.Wide == WideOf(journal);
-                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}.{(kept ? " 'relight install' keeps that." : string.Empty)}");
+                    var scaling = config.InterfaceScale >= 2 ? " Interface scaling is experimental: a plain 'relight install' takes it out; 'relight install --ui-scale on' sets it." : string.Empty;
+                    notes.Add($"{GameFiles.Config.Replace('/', '\\')} was edited by hand. In effect: {config.Describe()}.{(kept ? " 'relight install' keeps that." : string.Empty)}{scaling}");
                 }
                 else
                 {

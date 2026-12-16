@@ -654,6 +654,16 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
 
         var asked = options.Interface switch { InterfaceChoice.Observe => 1, InterfaceChoice.On => 2, _ => kept };
         var named = options.Interface != InterfaceChoice.Keep;
+        var written = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Config)?.After;
+        if (!named && kept >= 2 && (written is null || written != reader.Fingerprint(reader.InGame(game, GameFiles.Config))))
+        {
+            // The file is not the one Relight wrote (a hand edit, or one from before this record): other hand-set choices
+            // are kept, but a plain install never switches the scaling experiment on by itself (differential review M10).
+            // Observe set by hand is kept: it enlarges nothing.
+            notes.Add($"{GameFiles.Config.Replace('/', '\\')} asks for the interface enlarged x{kept}, but Relight did not write it so: this install leaves the interface as the game draws it. '--ui-scale on' sets it.");
+            return 0;
+        }
+
         var run = state.Relight.LastRun;
         if (!named && (run.Interface is { SwitchedOff: true } || run.NextStart().InterfaceOff))
         {
