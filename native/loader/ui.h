@@ -38,7 +38,9 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame);
 #define RL_NOTE_HUD 5           /* the HUD was pinned: rect = layout w, h, screen W, H; count = moved,
                                    kept = left where they were, more = stretched */
 #define RL_NOTE_HUD_CONTROL 6   /* one HUD control moved: rect = old left, top, new left, top */
-#define RL_NOTE_HUD_LEFT 7      /* the HUD was not pinned; why says why */
+#define RL_NOTE_HUD_LEFT 7      /* the HUD was not pinned; why says why. When it stopped at a control
+                                   while moving them: kept = which one (1-based), count = of how many, both
+                                   among the controls it found (empty list slots left out) */
 #define RL_NOTE_HUD_STRETCH 8   /* one HUD control stretched: rect as for a move; count, kept = its new
                                    width and height */
 
@@ -48,10 +50,15 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame);
 #define RL_WHY_CONTROL 4        /* a control did not look as documented */
 #define RL_WHY_MEMORY 5         /* something that should be readable (or writable) was not */
 #define RL_WHY_CALL 6           /* the game's set-rectangle function did not behave as documented:
-                                   the scaler has switched itself off for this run */
+                                   the hooks stop for this run. The controls moved before it were put
+                                   back; the one it misbehaved on is as that function left it */
 #define RL_WHY_HUD_RECT 7       /* the HUD panel is not at 0,0 or has an implausible size */
-#define RL_WHY_HUD_PART 8       /* the HUD: stopped after controls were already moved, because the panel
-                                   could no longer be written (loader 10, M6/RV-WORD) */
+#define RL_WHY_PART 8           /* stopped part-way, and some moved controls could not be put back
+                                   (loader 10 said this of the HUD only; loader 11 of any panel) */
+#define RL_WHY_CHANGED 9        /* a control changed while the panel was being moved; every control
+                                   moved so far was put back (loader 11, M10) */
+#define RL_WHY_CALL_PART 10     /* a set-rectangle call misbehaved, while moving or while putting back,
+                                   and some controls stay moved; the hooks stop for this run (loader 11, M10) */
 /* The words the log has for a why code: what follows "hud not pinned: " (hud = 1) or a scaler
  * panel's "left: " (hud = 0). "?" for a code that has no words there. */
 const char *rl_ui_why(u8 code, int hud);

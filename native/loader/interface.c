@@ -194,6 +194,14 @@ void flush_notes(void)
             } else if (note->kind == RL_NOTE_HUD_LEFT) {
                 log_text("hud not pinned: ");      /* the tool reads this start of the line */
                 log_text(rl_ui_why(note->why, 1));
+                if (note->kept != 0) {
+                    /* Where a HUD that was being moved stopped (loader 11, M10): a PC log names it. */
+                    log_text(" (at control ");
+                    log_number(note->kept);
+                    log_text(" of ");
+                    log_number(note->count);
+                    log_text(")");
+                }
                 log_text("\r\n");
             } else if (note->kind == RL_NOTE_LAYOUT) {
                 log_text("layout 0x");

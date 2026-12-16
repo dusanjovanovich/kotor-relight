@@ -61,6 +61,12 @@ In M10 the owner copied the game's interface files to the development Mac to be 
   Every control is checked before any is moved (owner, function table, set-rectangle function in the game's
   code, the result inside a bound), and moved only through its own set-rectangle function; a panel either moves
   whole or not at all (0018's rule, which the HUD pinning now also keeps: track B4 of M10).
+- **Putting back is a change of policy, and a bounded one** (taken for the HUD in 0018's amendment for 1.1). Up to 1.0 a misbehaving set-rectangle call ended
+  all calls into the game at once ("better small menus than calling something we do not understand a second
+  time"). From 1.1, after such a call, the controls already moved are put back through their own functions,
+  each of which behaved earlier in that same panel; the function that misbehaved is never called again, and if
+  a put-back call misbehaves, no further call is made at all. The alternative is a panel left half moved: controls
+  out of place with no way for the player to tell why.
 - **Fonts are enlarged when the game reads them, by the same factor, and only when everything else went in**:
   the panel hooks, the list-row sites (`uirows`) and the line-breaker guard (`uiwrap`). x2 adds one to the
   float's exponent as before; x3 multiplies a finite, normal, in-range size and refuses any other.

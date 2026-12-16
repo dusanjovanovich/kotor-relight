@@ -52,6 +52,8 @@ typedef void (RL_GLAPI *rl_progstr_fn)(u32 target, u32 format, int len, const vo
 #define RL_GLWRAP_NO_IMPORT 2       /* the fix does not import GetProcAddress from kernel32 by name */
 #define RL_GLWRAP_EMPTY_SLOT 3      /* the slot holds nothing */
 #define RL_GLWRAP_NOT_WRITTEN 4     /* the slot could not be written; it is left as it was */
+#define RL_GLWRAP_UNALIGNED 5       /* the slot is not at a multiple of four: not a slot as Windows fills them
+                                       (M6/DR-F5; the pinned file's is at 0x90288) */
 
 /* What has happened so far. Counts only ever grow; they are read by the loader's thread. */
 struct rl_glwrap_counts {

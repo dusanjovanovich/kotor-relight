@@ -38,6 +38,8 @@ static u32 un_from, un_to, uw_from, uw_to;     /* the unreadable window, and one
 static const uint8_t *feed;
 static size_t feed_left;
 static int misbehave_at;
+static u32 misbehaved_function;    /* the function that misbehaved in this input, or 0 */
+static int has_misbehaved;
 static u32 calls, thread_now, depth;
 
 static u8 next(void)
@@ -120,7 +122,9 @@ static void poke(void)
 int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
 {
     int i;
-    (void)function;
+    if (has_misbehaved && function == misbehaved_function) {
+        __builtin_trap();       /* a function that misbehaved was called again (native review of M10) */
+    }
     if (!rl_ui_readable(control, 0x14)) {
         abort();        /* the hook called the game for a control it had not looked at */
     }
@@ -133,6 +137,8 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
         __builtin_trap();       /* a control with a negative size */
     }
     if ((int)calls++ == misbehave_at) {
+        has_misbehaved = 1;
+        misbehaved_function = function;
         return 12;
     }
     memcpy(mem + (control + 4 - BASE), rect, 16);
@@ -197,6 +203,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     c.code_end = BASE + 0x400;
     controls = data[2] % 100;
     misbehave_at = (data[3] & 0x80) ? (int)(data[3] & 0x7F) : -1;
+    has_misbehaved = 0;
+    misbehaved_function = 0;
 
     /* A HUD (or a 640x480 panel) as the notes describe it ... */
     lw = c.hud ? layouts[(data[4] >> 5) % 6][0] : 640;
@@ -290,7 +298,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 if (j == 17) {
                     __builtin_trap();       /* a name without its zero byte */
                 }
-                if (note->kind == 0 || note->kind > RL_NOTE_HUD_STRETCH || note->why > RL_WHY_HUD_PART) {
+                if (note->kind == 0 || note->kind > RL_NOTE_HUD_STRETCH || note->why > RL_WHY_CALL_PART) {
                     __builtin_trap();
                 }
                 if (rl_ui_why(note->why, note->kind == RL_NOTE_HUD_LEFT)[0] == '?') {

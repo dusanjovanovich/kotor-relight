@@ -184,6 +184,115 @@ static int same_function(u32 control, u32 saved)
     return in_image(table) && !in_code(table) && rl_ui_readable(table, 8) && get32(table + 4) == saved;
 }
 
+/* ------------------------------------------------------------------ moving a whole panel */
+
+/* What pass 1 found for each control of the panel about to be moved: the control, its
+ * set-rectangle function, its rectangle as read then, and where it goes. Shared by the HUD
+ * pinning and the scaler; only the owner thread, one hook at a time, comes here. */
+static u32 move_control[MAX_CONTROLS], move_function[MAX_CONTROLS];
+static int move_was[MAX_CONTROLS][4], move_to[MAX_CONTROLS][4];
+
+static int same_rect(const int a[4], const int b[4])
+{
+    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+}
+
+/* Is control i still as expected: readable, owned by the panel, the function saved in pass 1
+ * still in its table, and standing at rect? */
+static int as_expected(u32 panel, u32 i, const int rect[4])
+{
+    u32 control = move_control[i], k;
+    int now[4];
+    if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel || !same_function(control, move_function[i])) {
+        return 0;
+    }
+    for (k = 0; k < 4; k++) {
+        now[k] = (int)get32(control + 0x04 + k * 4);
+    }
+    return same_rect(now, rect);
+}
+
+/* Puts controls [0, upto) back where pass 1 found them, newest first. Only a control that still
+ * stands where it was moved to is put back, and only through a function that has behaved: never
+ * through `bad` (the one that just misbehaved, or 0). When a put-back call misbehaves, no further
+ * call is made at all: the hooks stop for the run, and *misbehaved is set (native review, M10).
+ * Returns how many moved controls could not be put back. */
+static u32 put_back(u32 panel, u32 upto, u32 bad, int *misbehaved)
+{
+    u32 left = 0;
+    while (upto-- > 0) {
+        if (same_rect(move_was[upto], move_to[upto])) {
+            continue;       /* never moved */
+        }
+        if (*misbehaved || move_function[upto] == bad || !as_expected(panel, upto, move_to[upto])) {
+            left++;
+            continue;
+        }
+        if (rl_ui_set_extent(move_function[upto], move_control[upto], move_was[upto]) != 0) {
+            ready = 0;      /* as in move_all: never call into what we do not understand again */
+            *misbehaved = 1;
+            left++;
+        }
+    }
+    return left;
+}
+
+/* Moves the found controls to move_to, each through its own function, then gives the panel the
+ * size w by h: all of it or none of it (ADR 0019; M10). Each control must still be as pass 1
+ * found it when its turn comes: the game's own code ran for the controls before it. When one is
+ * not, when a function misbehaves, or when the panel can no longer be written at the end, the
+ * controls already moved are put back (put_back). Returns 0 when the panel was moved whole,
+ * otherwise the why code:
+ *   RL_WHY_CHANGED   a control changed on the way; every moved control was put back
+ *   RL_WHY_MEMORY    the panel could no longer be written at the end; every control was put back
+ *   RL_WHY_CALL      a function misbehaved: the hooks stop for this run. The controls before it
+ *                    were put back; the one it misbehaved on is as that function left it
+ *   RL_WHY_CALL_PART a function misbehaved (moving, or putting back) and some controls stay moved
+ *   RL_WHY_PART      it stopped for another reason and some controls could not be put back
+ * *stop is the index of the control it stopped at (found when the end could not be written).
+ * When controls may stay moved (a misbehaving call, or one that could not be put back) the panel
+ * still gets the size w by h if it can, so that none of them is left outside it (C review E-1). */
+static u8 move_all(u32 panel, u32 found, u32 w, u32 h, u32 *stop)
+{
+    u32 i, left;
+    int misbehaved = 0;
+    u8 why;
+    for (i = 0; i < found; i++) {
+        if (same_rect(move_was[i], move_to[i])) {
+            continue;
+        }
+        if (!as_expected(panel, i, move_was[i])) {
+            left = put_back(panel, i, 0, &misbehaved);
+            why = misbehaved ? RL_WHY_CALL_PART : left != 0 ? RL_WHY_PART : RL_WHY_CHANGED;
+            break;
+        }
+        if (rl_ui_set_extent(move_function[i], move_control[i], move_to[i]) != 0) {
+            /* The function is not what the notes say: stop for good, and never call it again. */
+            ready = 0;
+            left = put_back(panel, i, move_function[i], &misbehaved);
+            why = left == 0 ? RL_WHY_CALL : RL_WHY_CALL_PART;
+            break;
+        }
+    }
+    *stop = i;
+    if (i == found) {
+        /* Looked at again: the game's function ran for each control since the panel was last
+         * looked at (C review F-1). */
+        if (rl_ui_writable(panel + 0x0C, 8)) {
+            set32(panel + 0x0C, w);
+            set32(panel + 0x10, h);
+            return 0;
+        }
+        left = put_back(panel, found, 0, &misbehaved);
+        return misbehaved ? RL_WHY_CALL_PART : left != 0 ? RL_WHY_PART : RL_WHY_MEMORY;
+    }
+    if (why != RL_WHY_CHANGED && rl_ui_writable(panel + 0x0C, 8)) {
+        set32(panel + 0x0C, w);
+        set32(panel + 0x10, h);
+    }
+    return why;
+}
+
 /* ------------------------------------------------------------------ the HUD (M5h) */
 
 /* A HUD control's numbers must be small enough that moving them cannot overflow. */
@@ -224,19 +333,26 @@ int rl_ui_hud_report(u32 lines, u32 taken)
 }
 
 /* The words for a why code (ui.h). One table, so that the HUD's reasons and the scaler's cannot
- * drift apart; the last entry is the HUD's wording of RL_WHY_CALL. */
-#define WHY_HUD_CALL 9
+ * drift apart. The two "set-rectangle" reasons name what stopped: the HUD pinning or the scaler
+ * (both, in fact: the hooks stop for the run). RL_WHY_HUD_RECT is the HUD's alone. */
 const char *rl_ui_why(u8 code, int hud)
 {
     static const char *const why[] = { "", "not 640x480", "the game is not at the configured size", "implausible number of controls",
-        "a control is not as documented", "memory not readable or writable", "the set-rectangle function is not as documented; scaler stopped",
-        "the HUD panel is not at 0,0 or has an implausible size",
-        "stopped after some controls were moved: the panel can no longer be written",
-        "the set-rectangle function is not as documented; HUD pinning stopped" };
-    if (hud && code == RL_WHY_CALL) {
-        return why[WHY_HUD_CALL];
+        "a control is not as documented", "memory not readable or writable", "", "the HUD panel is not at 0,0 or has an implausible size",
+        "stopped part-way: some controls could not be put back and stay moved",
+        "a control changed while the panel was being moved; every control was put back", "" };
+    if (code == RL_WHY_CALL) {
+        return hud ? "the set-rectangle function is not as documented; HUD pinning stopped"
+                   : "the set-rectangle function is not as documented; scaler stopped";
     }
-    return code <= (hud ? RL_WHY_HUD_PART : RL_WHY_CALL) ? why[code] : "?";
+    if (code == RL_WHY_CALL_PART) {
+        return hud ? "the set-rectangle function is not as documented; HUD pinning stopped, some controls stay moved"
+                   : "the set-rectangle function is not as documented; scaler stopped, some controls stay moved";
+    }
+    if (code > RL_WHY_CALL_PART || (code == RL_WHY_HUD_RECT && !hud)) {
+        return "?";
+    }
+    return why[code];
 }
 
 /* Where one HUD control goes (rule v2, M6). The layout is w by h, the screen wider by dx and
@@ -294,9 +410,9 @@ static void hud_place(const int now[4], int w, int h, int dx, int dy, int at[4])
  * set-rectangle function. */
 static void pin_hud(u32 panel)
 {
-    static u32 controls[MAX_CONTROLS], functions[MAX_CONTROLS];
-    u32 manager, list, count, i, found = 0, moved = 0, kept = 0, stretched = 0;
+    u32 manager, list, count, i, found = 0, moved = 0, kept = 0, stretched = 0, stop;
     int rect[4], dx, dy, sizes[4];
+    u8 why;
 
     for (i = 0; i < 4; i++) {
         rect[i] = (int)get32(panel + 0x04 + i * 4);
@@ -325,9 +441,11 @@ static void pin_hud(u32 panel)
         hud_left(panel, RL_WHY_COUNT, rect, count);
         return;
     }
+    dx = (int)cfg.width - rect[2];
+    dy = (int)cfg.height - rect[3];
     for (i = 0; i < count; i++) {
         u32 control = get32(list + i * 4);
-        u32 table, function;
+        u32 table, function, k;
         if (control == 0) {
             continue;
         }
@@ -341,77 +459,53 @@ static void pin_hud(u32 panel)
             return;
         }
         function = get32(table + 4);
+        for (k = 0; k < 4; k++) {
+            move_was[found][k] = (int)get32(control + 0x04 + (u32)k * 4);
+        }
         if (!in_code(function) || get32(control + 0x34) != panel
-            || !plausible((int)get32(control + 0x04), (int)get32(control + 0x08), (int)get32(control + 0x0C), (int)get32(control + 0x10))) {
+            || !plausible(move_was[found][0], move_was[found][1], move_was[found][2], move_was[found][3])) {
             hud_left(panel, RL_WHY_CONTROL, rect, count);
             return;
         }
-        functions[found] = function;
-        controls[found++] = control;
+        hud_place(move_was[found], rect[2], rect[3], dx, dy, move_to[found]);
+        move_function[found] = function;
+        move_control[found++] = control;
     }
 
-    dx = (int)cfg.width - rect[2];
-    dy = (int)cfg.height - rect[3];
     /* From here on the game's HUD is changed. Said first, so that a death in the middle of it is
      * still known to be after it (rl_ui_hud_touched). */
     hud_touched = 1;
-    for (i = 0; i < found; i++) {
-        u32 control = controls[i];
-        int now[4], k;
-        if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel || !same_function(control, functions[i])) {
-            continue;
-        }
-        for (k = 0; k < 4; k++) {
-            now[k] = (int)get32(control + 0x04 + (u32)k * 4);
-        }
-        if (!plausible(now[0], now[1], now[2], now[3])) {
-            continue;
-        }
-        {
-            int at[4], where[4];
-            hud_place(now, rect[2], rect[3], dx, dy, at);
-            if (at[0] == now[0] && at[1] == now[1] && at[2] == now[2] && at[3] == now[3]) {
-                kept++;
-                continue;
-            }
-            if (rl_ui_set_extent(functions[i], control, at) != 0) {
-                ready = 0;
-                /* Controls moved before this one stay moved: give the panel the screen's size all
-                 * the same, so none of them is left outside it (C review E-1). */
-                if (rl_ui_writable(panel + 0x0C, 8)) {
-                    set32(panel + 0x0C, cfg.width);
-                    set32(panel + 0x10, cfg.height);
-                }
-                hud_left(panel, RL_WHY_CALL, rect, i);
-                return;
-            }
-            where[0] = now[0]; where[1] = now[1]; where[2] = at[0]; where[3] = at[1];
-            if (at[2] != now[2] || at[3] != now[3]) {
-                stretched++;
-                if (hud_stretch_told < 8) {
-                    (void)note_more(RL_NOTE_HUD_STRETCH, 0, control, where, (u32)at[2], (u32)at[3], 0, 0);
-                    hud_stretch_told++;
-                }
-            } else {
-                moved++;
-                if (hud_told < 64) {
-                    note(RL_NOTE_HUD_CONTROL, 0, control, where, 0, 0);
-                    hud_told++;
-                }
-            }
-        }
-    }
-    /* The panel now covers the screen, so the moved controls are inside it (drawing and the mouse).
-     * The game's own function ran for each control since the panel was last looked at: look again
-     * before writing to it (C review F-1). */
-    if (!rl_ui_writable(panel + 0x0C, 8)) {
-        /* Controls moved by now stay moved: the reason says so, where "memory not readable or
-         * writable" read as if nothing had been changed (M6/RV-WORD). */
-        hud_left(panel, moved + stretched != 0 ? RL_WHY_HUD_PART : RL_WHY_MEMORY, rect, count);
+    why = move_all(panel, found, cfg.width, cfg.height, &stop);
+    if (why != 0) {
+        /* Where it stopped, for the log (M10 review): kept = which control, count = of how many,
+         * both counted among the controls pass 1 found (the list's empty slots left out). */
+        hud_result(RL_NOTE_HUD_LEFT, why, panel, rect, found, stop < found ? stop + 1 : 0, 0);
         return;
     }
-    set32(panel + 0x0C, cfg.width);
-    set32(panel + 0x10, cfg.height);
+    /* The panel was moved whole: now tell what moved, at most 64 moves and 8 stretches a run (the
+     * log's budget). Nothing is told of a panel that was put back. */
+    for (i = 0; i < found; i++) {
+        int where[4];
+        const int *now = move_was[i], *at = move_to[i];
+        if (same_rect(now, at)) {
+            kept++;
+            continue;
+        }
+        where[0] = now[0]; where[1] = now[1]; where[2] = at[0]; where[3] = at[1];
+        if (at[2] != now[2] || at[3] != now[3]) {
+            stretched++;
+            if (hud_stretch_told < 8) {
+                (void)note_more(RL_NOTE_HUD_STRETCH, 0, move_control[i], where, (u32)at[2], (u32)at[3], 0, 0);
+                hud_stretch_told++;
+            }
+        } else {
+            moved++;
+            if (hud_told < 64) {
+                note(RL_NOTE_HUD_CONTROL, 0, move_control[i], where, 0, 0);
+                hud_told++;
+            }
+        }
+    }
     sizes[0] = rect[2];
     sizes[1] = rect[3];
     sizes[2] = (int)cfg.width;
@@ -423,11 +517,11 @@ static void pin_hud(u32 panel)
 
 void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
 {
-    static u32 controls[MAX_CONTROLS], functions[MAX_CONTROLS];
     u32 panel = frame->ecx;
-    u32 manager, list, count, i, found = 0;
+    u32 manager, list, count, i, found = 0, stop;
     int rect[4];
     int s = (int)cfg.scale;
+    u8 why;
 
     if (!enter()) {
         return;
@@ -482,7 +576,7 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
     /* First pass: look at every control. Nothing is changed unless all of them pass. */
     for (i = 0; i < count; i++) {
         u32 control = get32(list + i * 4);
-        u32 table, function;
+        u32 table, function, k;
         int l, t, w, h;
         if (control == 0) {
             continue;
@@ -508,47 +602,25 @@ void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
             busy = 0;
             return;
         }
-        functions[found] = function;
-        controls[found++] = control;
+        /* Bounded by fits(), so multiplying by 2 or 4 cannot overflow. */
+        move_was[found][0] = l; move_was[found][1] = t; move_was[found][2] = w; move_was[found][3] = h;
+        for (k = 0; k < 4; k++) {
+            move_to[found][k] = move_was[found][k] * s;
+        }
+        move_function[found] = function;
+        move_control[found++] = control;
     }
 
-    /* Second pass: each control lays itself out again in a rectangle s times larger. The list
-     * was copied first, so a control that changes the panel's list cannot mislead the loop. */
-    for (i = 0; i < found; i++) {
-        u32 control = controls[i];
-        int bigger[4], k;
-        /* Earlier calls ran the game's code: look again before using this one, and check its
-         * numbers again before multiplying them (finding H-N8). */
-        if (!rl_ui_readable(control, 0x38) || get32(control + 0x34) != panel || !same_function(control, functions[i])) {
-            continue;
-        }
-        for (k = 0; k < 4; k++) {
-            bigger[k] = (int)get32(control + 0x04 + (u32)k * 4);
-        }
-        if (!fits(bigger[0], bigger[1], bigger[2], bigger[3])) {
-            continue;
-        }
-        for (k = 0; k < 4; k++) {
-            bigger[k] *= s;
-        }
-        if (rl_ui_set_extent(functions[i], control, bigger) != 0) {
-            /* The function is not what the notes say. Stop for good: better small menus than
-             * calling something we do not understand a second time. */
-            ready = 0;
-            note(RL_NOTE_LEFT, RL_WHY_CALL, panel, rect, i, 0);
-            busy = 0;
-            return;
-        }
-    }
-    /* The panel itself: now 640s by 480s, so it is never seen as 640x480 again. Looked at again
-     * first: the game's function ran for each control since the last look (C review F-1). */
-    if (!rl_ui_writable(panel + 0x0C, 8)) {
-        note(RL_NOTE_LEFT, RL_WHY_MEMORY, panel, rect, found, 0);
+    /* Second pass: each control lays itself out again in a rectangle s times larger, and the
+     * panel becomes 640s by 480s, so it is never seen as 640x480 again; all or nothing
+     * (move_all). The list was copied first, so a control that changes the panel's list cannot
+     * mislead the loop. */
+    why = move_all(panel, found, (u32)(640 * s), (u32)(480 * s), &stop);
+    if (why != 0) {
+        note(RL_NOTE_LEFT, why, panel, rect, found, 0);
         busy = 0;
         return;
     }
-    set32(panel + 0x0C, (u32)(640 * s));
-    set32(panel + 0x10, (u32)(480 * s));
     note(RL_NOTE_SCALED, 0, panel, rect, found, 0);
     busy = 0;
 }

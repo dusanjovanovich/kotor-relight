@@ -169,6 +169,15 @@ the scaler's two hooks:
  6. The panel itself then covers the whole screen.
 ```
 
+From 1.1 (M10) steps 5 and 6 are meant to be all or nothing (built and checked by unit tests on made-up
+memory; not yet run on a real PC). Each control is looked at again just before it is moved, because the game's
+own code ran for the controls before it. If one has changed, or the game's function does not behave as
+documented, or the panel can no longer be written, the controls already moved are put back where they were,
+and the log says why and at which control it stopped (for example `hud not pinned: a control changed while
+the panel was being moved; every control was put back (at control 4 of 80)`). Some controls can still stay
+moved: one the game's function misbehaved on, one that something else changed after it was moved, and every
+control left once a call has misbehaved. The log's reason then says that some controls stay moved.
+
 ### The first rule: two halves (1.0.0-rc.9)
 
 The first rule was the one the open-source engine reone uses for its HUD. A control left of the layout's

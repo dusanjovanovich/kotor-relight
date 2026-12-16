@@ -961,8 +961,11 @@ static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f;
 
 static u32 unwritable_from, unwritable_to;
 static int misbehave_at = -1;
+static int misbehave_too_at = -1;   /* a second call that misbehaves (native review of M10) */
 static int panel_gone_at = -1;  /* at this call the game's function takes the panel's memory away (C review F-1) */
 static int swap_table_at = -1;  /* at this call the game's function gives the NEXT control another function table */
+static int orphan_at = -1;      /* at this call it gives the NEXT control another owner */
+static int hide_at = -1;        /* at this call it makes the NEXT control unreadable */
 static u32 grow_next;   /* the game's function changes the next control to this width (0: no) */
 static int writable_asks_left = -1;     /* after this many more questions the panel can no longer be written (-1: never) */
 int rl_ui_writable(u32 address, u32 len)
@@ -978,7 +981,7 @@ int rl_ui_writable(u32 address, u32 len)
 
 int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
 {
-    if ((int)calls == misbehave_at) {
+    if ((int)calls == misbehave_at || (int)calls == misbehave_too_at) {
         calls++;
         return 12;                                       /* took the wrong amount off the stack */
     }
@@ -990,6 +993,12 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
     if ((int)calls - 1 == swap_table_at) {
         w32(VTABLE + 0x40 + 4, SETEXTENT + 0x10);           /* another table, another function */
         w32(control + 0x100, VTABLE + 0x40);                /* CONTROL(i + 1) */
+    }
+    if ((int)calls - 1 == orphan_at) {
+        w32(control + 0x100 + 0x34, PANEL + 0x1000);        /* CONTROL(i + 1) now belongs to another panel */
+    }
+    if ((int)calls - 1 == hide_at) {
+        set_unreadable(control + 0x100, control + 0x100 + 0x38);
     }
     if ((int)calls - 1 == panel_gone_at) {
         unwritable_from = PANEL;
@@ -1016,9 +1025,12 @@ static void fake_panel(u32 controls)
     calls = 0;
     reenter = 0;
     misbehave_at = -1;
+    misbehave_too_at = -1;
     panel_gone_at = -1;
     writable_asks_left = -1;
     swap_table_at = -1;
+    orphan_at = -1;
+    hide_at = -1;
     grow_next = 0;
     unwritable_from = unwritable_to = 0;
     w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
@@ -1114,31 +1126,44 @@ static void test_panels(void)
     n = panel_event();
     CHECK("a call from inside the game's function is ignored", n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(0) + 0x0C) == 200);
 
-    /* Between the two passes the game's code ran: a control whose numbers are absurd now is left
-     * alone, and they are checked before they are multiplied, never after (finding H-N8: the
-     * multiplication overflowed, undefined behaviour, and a wrapped value could pass). */
+    /* Between the two passes the game's code ran: a control whose numbers changed is never
+     * multiplied (finding H-N8: the multiplication overflowed, undefined behaviour, and a wrapped
+     * value could pass), and since M10 the whole panel is put back: never half scaled (ADR 0019). */
     {
-        static const u32 absurd[] = { 0x40000100u, 0x7FFFFFFFu, 0x80000100u, 641u };
+        static const u32 absurd[] = { 0x40000100u, 0x7FFFFFFFu, 0x80000100u, 641u, 101u };
         u32 k;
         for (k = 0; k < sizeof absurd / sizeof absurd[0]; k++) {
             fake_panel(3);
             start_ui(2, 0);
             grow_next = absurd[k];
             n = panel_event();
-            CHECK("a control changed meanwhile to numbers out of range is left, the rest scaled",
-                n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(1) + 0x0C) == absurd[k] && r32(CONTROL(2) + 0x0C) == 200);
+            CHECK("a control changed meanwhile: the panel is put back, the changed control untouched",
+                n.kind == RL_NOTE_LEFT && n.why == RL_WHY_CHANGED && calls == 2 && r32(CONTROL(0) + 0x04) == 10 && r32(CONTROL(0) + 0x0C) == 100
+                && r32(CONTROL(1) + 0x0C) == absurd[k] && r32(CONTROL(2) + 0x0C) == 100 && r32(PANEL + 0x0C) == 640 && r32(PANEL + 0x10) == 480);
         }
     }
 
-    /* The game's function turns out not to be what the notes say: stop, and stay stopped. */
+    /* The game's function turns out not to be what the notes say: stop, and stay stopped. The
+     * control moved before it shares that function, so it is not called again to put it back. */
     fake_panel(3);
     start_ui(2, 0);
     misbehave_at = 1;
     n = panel_event();
-    CHECK("a misbehaving function stops the scaler at once", n.kind == RL_NOTE_LEFT && n.why == RL_WHY_CALL && calls == 2);
+    CHECK("a misbehaving function stops the scaler at once, never called again to put back",
+        n.kind == RL_NOTE_LEFT && n.why == RL_WHY_CALL_PART && calls == 2 && r32(CONTROL(0) + 0x0C) == 200
+        && r32(PANEL + 0x0C) == 1280 && r32(PANEL + 0x10) == 960);
     fake_panel(3);
     n = panel_event();
     CHECK("and it stays stopped for the rest of the run", calls == 0 && n.kind == 0);
+    /* The control moved before has a function of its own that behaved: it is put back through it. */
+    fake_panel(3);
+    w32(VTABLE + 0x40 + 4, SETEXTENT + 0x10);
+    w32(CONTROL(0), VTABLE + 0x40);
+    start_ui(2, 0);
+    misbehave_at = 1;
+    n = panel_event();
+    CHECK("... a control with a function that behaved is put back through that function",
+        n.kind == RL_NOTE_LEFT && n.why == RL_WHY_CALL && calls == 3 && last_fn == SETEXTENT + 0x10 && r32(CONTROL(0) + 0x0C) == 100);
 
     fake_panel(1);
     start_ui(2, 0);
@@ -2104,11 +2129,17 @@ static u32 fake_error;
 
 rl_uptr rl_glwrap_slot_read(u32 offset)
 {
+    if ((offset & 3) != 0) {
+        abort();        /* an unaligned slot must never be read (M6/DR-F5) */
+    }
     return fake_slots[offset / 4];
 }
 
 int rl_glwrap_slot_write(u32 offset, rl_uptr value)
 {
+    if ((offset & 3) != 0) {
+        abort();        /* ... nor written */
+    }
     if (fake_slot_write_fails) {
         return 0;
     }
@@ -2586,6 +2617,14 @@ static void test_glwrap_e2e(void)
         fake_world_reset();
         CHECK("no GetProcAddress import: not in", rl_glwrap_install(other, other_size) == RL_GLWRAP_NO_IMPORT);
         CHECK("no image: not in", rl_glwrap_install(0, 0) == RL_GLWRAP_NO_IMAGE);
+        /* M6/DR-F5: the import table puts the slots at 0x702, so GetProcAddress's is at 0x706. */
+        (void)build_asi_image(other, 1);
+        other[0x410] = 0x02;
+        other[0x411] = 0x07;
+        fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
+        CHECK("an unaligned slot: not in, and nothing read or written", rl_glwrap_install(other, other_size) == RL_GLWRAP_UNALIGNED
+            && fake_slots[ASI_GETPROC_SLOT / 4] == (rl_uptr)fake_getproc);
+        fake_slots[ASI_GETPROC_SLOT / 4] = 0;
         CHECK("an empty slot: not in", rl_glwrap_install(image, size) == RL_GLWRAP_EMPTY_SLOT);
         fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
         fake_slot_write_fails = 1;
@@ -2864,32 +2903,89 @@ static void test_hud(void)
     misbehave_at = 0;
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
-    CHECK("a misbehaving set-rectangle stops the pinning", r != 0 && r->why == RL_WHY_CALL);
+    CHECK("a misbehaving set-rectangle stops the pinning", r != 0 && r->why == RL_WHY_CALL && calls == 1);
     CHECK("... and the HUD counts as touched: the game's function ran once", rl_ui_hud_touched() == 1);
     n = hud_load("mipc28x6", notes, RL_RING);
     CHECK("... for the rest of the run", n == 0);
 
-    /* What is left behind (C review E-1): a control moved before the failure must not end up
-     * outside its panel, so the panel still gets the screen's size; the rest stays where it was. */
+    /* What is left behind (C review E-1): the control moved before the failure shares the
+     * misbehaving function, so it cannot be put back; it must not end up outside its panel, so
+     * the panel still gets the screen's size, and the reason says some controls stay moved. */
     hud_world(800, 600, 1920, 1080);
     misbehave_at = 1;
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
     CHECK("stopped part-way: the control already moved stays moved, the others stay put, the panel covers the screen",
-        r != 0 && r->why == RL_WHY_CALL && at_xy(1, 1820, 10) && at_xy(2, 10, 500) && at_xy(3, 700, 500)
+        r != 0 && r->why == RL_WHY_CALL_PART && calls == 2 && at_xy(1, 1820, 10) && at_xy(2, 10, 500) && at_xy(3, 700, 500)
         && r32(PANEL + 0x0C) == 1920 && r32(PANEL + 0x10) == 1080);
+    /* With a function of its own that behaved, the control moved before is put back (M10). */
+    hud_world(800, 600, 1920, 1080);
+    w32(VTABLE + 0x40 + 4, SETEXTENT + 0x10);
+    w32(CONTROL(1), VTABLE + 0x40);
+    misbehave_at = 1;
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("... a control with a function that behaved is put back through it",
+        r != 0 && r->why == RL_WHY_CALL && calls == 3 && last_fn == SETEXTENT + 0x10 && at_xy(1, 700, 10) && at_xy(2, 10, 500));
 
     /* The game's function takes the panel's memory away while the controls are moved (C review
-     * F-1): the panel's size is not written without a second look. */
+     * F-1): the panel's size is not written without a second look, and (M10) every control is
+     * put back, so nothing is left half pinned and the plain memory reason is true. */
     hud_world(800, 600, 1920, 1080);
     panel_gone_at = 0;
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
     CHECK("a panel that is no longer writable after the game's calls is not written to",
         r != 0 && r->kind == RL_NOTE_HUD_LEFT && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600);
-    /* M6/RV-WORD: a control was moved by then, so the reason must not read as if nothing had changed. */
-    CHECK("... and the reason says that controls were already moved", r != 0 && r->why == RL_WHY_HUD_PART && at_xy(1, 1820, 10));
-    CHECK("... in words of its own", strcmp(rl_ui_why(RL_WHY_HUD_PART, 1), "stopped after some controls were moved: the panel can no longer be written") == 0);
+    CHECK("... and every control is put back", r != 0 && r->why == RL_WHY_MEMORY && at_xy(1, 700, 10) && at_xy(2, 10, 500) && at_xy(3, 700, 500));
+    /* M6/RV-WORD: when a moved control cannot be put back (something else changed it), the reason
+     * must not read as if nothing had changed. */
+    hud_world(800, 600, 1920, 1080);
+    panel_gone_at = 0;
+    grow_next = 77;         /* the first call also changes control 1's width after moving it */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("... a moved control that changed is not put back, and the reason says controls stay moved",
+        r != 0 && r->why == RL_WHY_PART && r32(CONTROL(1) + 0x04) == 1820 && r32(CONTROL(1) + 0x0C) == 77 && at_xy(2, 10, 500) && at_xy(3, 700, 500));
+    CHECK("... in words of its own", strcmp(rl_ui_why(RL_WHY_PART, 1), "stopped part-way: some controls could not be put back and stay moved") == 0);
+
+    /* Putting back after a change, when a moved control has changed too: it stays, the reason says
+     * so, the panel covers the screen, and the note says where it stopped (control 3 of the list,
+     * the fourth found: kept = 4). */
+    hud_world(800, 600, 1920, 1080);
+    grow_next = 77;         /* the first call (control 1) also changes control 1's width */
+    swap_table_at = 1;      /* the second call (control 2) changes control 3's table */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a change, and a moved control that cannot be put back: part-way, said so",
+        r != 0 && r->why == RL_WHY_PART && calls == 3 && r->kept == 4 && r32(CONTROL(1) + 0x04) == 1820 && r32(CONTROL(1) + 0x0C) == 77
+        && at_xy(2, 10, 500) && r32(PANEL + 0x0C) == 1920 && r32(PANEL + 0x10) == 1080);
+
+    /* A put-back call that misbehaves: no call into the game after it, and the reason names the
+     * function, not a plain part-way stop (native review of M10, finding 2). */
+    hud_world(800, 600, 1920, 1080);
+    w32(VTABLE + 0x40 + 4, SETEXTENT + 0x10);
+    w32(CONTROL(1), VTABLE + 0x40);     /* control 1 has a function of its own that behaved */
+    swap_table_at = 1;      /* control 3 changes during control 2's call */
+    misbehave_at = 2;       /* ... and putting control 2 back misbehaves */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a put-back call that misbehaves: no further call at all, the function named",
+        r != 0 && r->why == RL_WHY_CALL_PART && calls == 3 && at_xy(1, 1820, 10) && r->kept == 4 && r->count == 6);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    CHECK("... and the hooks stay stopped", n == 0);
+
+    /* Two functions misbehave: A moving control 3, then B putting control 2 back. Control 1 has A:
+     * it must not be called again (native review of M10, finding 1). */
+    hud_world(800, 600, 1920, 1080);
+    w32(VTABLE + 0x40 + 4, SETEXTENT + 0x10);
+    w32(CONTROL(2), VTABLE + 0x40);
+    misbehave_at = 2;
+    misbehave_too_at = 3;
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a function that misbehaved is never called again, whatever misbehaves after it",
+        r != 0 && r->why == RL_WHY_CALL_PART && calls == 4 && at_xy(1, 1820, 10));
     /* The same loss of the panel when no control had to move (a screen of the layout's own size:
      * nothing was changed): the plain reason stands. */
     hud_world(800, 600, 800, 600);
@@ -2907,8 +3003,14 @@ static void test_hud(void)
     CHECK("why: the other HUD reasons as before", strcmp(rl_ui_why(RL_WHY_SCREEN, 1), "the game is not at the configured size") == 0
         && strcmp(rl_ui_why(RL_WHY_COUNT, 1), "implausible number of controls") == 0 && strcmp(rl_ui_why(RL_WHY_CONTROL, 1), "a control is not as documented") == 0
         && strcmp(rl_ui_why(RL_WHY_HUD_RECT, 1), "the HUD panel is not at 0,0 or has an implausible size") == 0 && strcmp(rl_ui_why(RL_WHY_NOT_640, 0), "not 640x480") == 0);
-    CHECK("why: a code nobody knows is a question mark, never past the table", strcmp(rl_ui_why(9, 1), "?") == 0 && strcmp(rl_ui_why(255, 1), "?") == 0
-        && strcmp(rl_ui_why(7, 0), "?") == 0 && strcmp(rl_ui_why(8, 0), "?") == 0 && strcmp(rl_ui_why(9, 0), "?") == 0 && strcmp(rl_ui_why(255, 0), "?") == 0);
+    CHECK("why: put back after a change (M10)", strcmp(rl_ui_why(RL_WHY_CHANGED, 1), "a control changed while the panel was being moved; every control was put back") == 0
+        && strcmp(rl_ui_why(RL_WHY_CHANGED, 0), rl_ui_why(RL_WHY_CHANGED, 1)) == 0 && strcmp(rl_ui_why(RL_WHY_PART, 0), rl_ui_why(RL_WHY_PART, 1)) == 0);
+    CHECK("why: a misbehaving call with controls left moved names what stopped",
+        strcmp(rl_ui_why(RL_WHY_CALL_PART, 1), "the set-rectangle function is not as documented; HUD pinning stopped, some controls stay moved") == 0
+        && strcmp(rl_ui_why(RL_WHY_CALL_PART, 0), "the set-rectangle function is not as documented; scaler stopped, some controls stay moved") == 0);
+    CHECK("why: a code nobody knows is a question mark, never past the table", strcmp(rl_ui_why(11, 1), "?") == 0 && strcmp(rl_ui_why(255, 1), "?") == 0
+        && strcmp(rl_ui_why(7, 0), "?") == 0 && strcmp(rl_ui_why(11, 0), "?") == 0 && strcmp(rl_ui_why(255, 0), "?") == 0
+        && strcmp(rl_ui_why(0, 1), "") == 0);
 
     /* M6/L6: what the loader says at "healthy" about a HUD it has no result line for. Its two
      * numbers: HUD result lines written to the log, HUD result notes taken from the ring. */
@@ -2960,13 +3062,31 @@ static void test_hud(void)
     CHECK("a HUD that was refused counts as seen too", hud_result(notes, n) != 0 && rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING && rl_ui_hud_report(0, 1) == RL_HUD_SAY_LOST);
 
     /* The game's function replaces the next control's function table while the controls are moved
-     * (formal C review): the function saved in the first pass is not called for that control. */
+     * (formal C review): the function saved in the first pass is not called for that control, and
+     * (M10) the control moved before it is put back, so the HUD is never half pinned. */
     hud_world(800, 600, 1920, 1080);
     swap_table_at = 0;      /* the first call (control 1) changes control 2's table */
     n = hud_load("mipc28x6", notes, RL_RING);
     r = hud_result(notes, n);
-    CHECK("a control whose function table changed under us is left alone; the rest is pinned",
-        r != 0 && r->kind == RL_NOTE_HUD && at_xy(1, 1820, 10) && at_xy(2, 10, 500) && at_xy(3, 1820, 980) && last_fn == SETEXTENT);
+    CHECK("a control whose function table changed under us: the HUD is put back as it was",
+        r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_CHANGED && calls == 2 && last_fn == SETEXTENT
+        && at_xy(1, 700, 10) && at_xy(2, 10, 500) && at_xy(3, 700, 500) && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600);
+
+    /* The other two ways a control can change on the way (safety review of M10): another owner, or
+     * memory that can no longer be read. Either puts the HUD back. */
+    hud_world(800, 600, 1920, 1080);
+    orphan_at = 0;          /* control 1's call gives control 2 another owner */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a control that changed owner on the way: the HUD is put back",
+        r != 0 && r->why == RL_WHY_CHANGED && calls == 2 && at_xy(1, 700, 10) && r32(PANEL + 0x0C) == 800);
+    hud_world(800, 600, 1920, 1080);
+    hide_at = 0;            /* control 1's call makes control 2 unreadable */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a control that became unreadable on the way: the HUD is put back",
+        r != 0 && r->why == RL_WHY_CHANGED && calls == 2 && at_xy(1, 700, 10) && r32(PANEL + 0x0C) == 800);
+    set_unreadable(0, 0);
 
     /* A layout name shorter than sixteen characters at the very end of readable memory (C review
      * F-2): it is read up to its end, and no further. */

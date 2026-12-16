@@ -379,7 +379,8 @@ k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg   (refused: path too l
   k1dc nul guard in | k1dc nul guard not in: <why>   (after "k1dc loaded" only; since version 7. <why> is one of
                                          "the fix's image cannot be read", "the fix does not import
                                          GetProcAddress by name", "its GetProcAddress slot is empty",
-                                         "its GetProcAddress slot could not be written";
+                                         "its GetProcAddress slot could not be written", and from 1.1 (M10) "its
+                                         GetProcAddress slot is not aligned" (a slot not at a multiple of four);
                                          a test build logs "k1dc nul guard off (test build)".
                                          Version 10, after "k1dc nul guard in" and only if it happened:
                                          "k1dc nul guard: the protection of the fix's import page could not be
@@ -425,11 +426,16 @@ hud pinned <layout> <w>x<h> to <W>x<H>: moved=N kept=M stretched=K
 hud not pinned: <reason>                (when a HUD loads: "the game is not at the configured size", "a control is
                                          not as documented", "implausible number of controls", "memory not readable
                                          or writable", "the HUD panel is not at 0,0 or has an implausible size",
-                                         "the set-rectangle function is not as documented; HUD pinning stopped",
-                                         and new in version 10 "stopped after some controls were moved: the panel
-                                         can no longer be written". The last two are written after part of the
-                                         HUD was already changed: "not pinned" then means "not finished".
-                                         Up to version 9 the last case read "memory not readable or writable")
+                                         "the set-rectangle function is not as documented; HUD pinning stopped".
+                                         From 1.1 (M10) a HUD is pinned whole or put back: "a control changed
+                                         while the panel was being moved; every control was put back", and when
+                                         something could not be put back "stopped part-way: some controls could
+                                         not be put back and stay moved" or "...; HUD pinning stopped, some
+                                         controls stay moved"; when it stopped at a control the reason ends with
+                                         " (at control N of M)", both counted among the controls it found.
+                                         Version 10 wrote "stopped after some controls were
+                                         moved: the panel can no longer be written" for a HUD left half pinned;
+                                         up to version 9 that case read "memory not readable or writable")
 panel 0xPANEL l,t,w,h controls=N scaled | left: <why>   (scaler, up to version 7)
 font <name> scaled                                      (scaler, up to version 7)
 savefix observed saves= hits= distinct= repeats= changed= refused=   (observe, when it changed)

@@ -60,7 +60,7 @@ void diag_dump(void)
 {
     const u32 function = 0x005DDBC0;
     const WCHAR *path = path_to(L"relight\\diag-saveleak.txt");
-    u32 at, callers = 0;
+    u32 at, good, callers = 0;
     if (path == 0) {
         return;
     }
@@ -72,13 +72,30 @@ void diag_dump(void)
     diag_region("CERFFile::WriteResource 0x005DDBC0..0x005DDF30", function, 0x370);
     diag_region("free routine A 0x006FB7B2", 0x006FB7B2, 0x80);
     diag_region("free routine B 0x006FA390", 0x006FA390, 0x80);
-    /* Every direct call to the function: E8 followed by the distance to it. */
-    for (at = code_start; at + 5 <= code_end && callers < 16; at++) {
-        const u8 *p = (const u8 *)at;
+    /* Every direct call to the function: E8 followed by the distance to it. Each page is asked
+     * about before it is read, as rl_save_callers does in the shipped loader (H-C36; M8/N-DIAG):
+     * bytes below good are on pages known to be readable. */
+    at = code_start;
+    good = code_start;
+    while (at + 5 <= code_end && callers < 16) {
+        const u8 *p;
+        if (good < at + 5) {
+            u32 page_end = (good | 0xFFFu) + 1;
+            if (page_end <= good) {
+                break;              /* the top of the address space */
+            }
+            if (!readable(good, page_end - good)) {
+                at = page_end;      /* nothing on this page, and nothing that reaches into it */
+            }
+            good = page_end;
+            continue;
+        }
+        p = (const u8 *)at;
         if (p[0] == 0xE8 && at + 5 + read32(p + 1) == function) {
             diag_region("around a call to WriteResource", at >= code_start + 0x100 ? at - 0x100 : code_start, 0x200);
             callers++;
         }
+        at++;
     }
     diag_text("\r\n# end\r\n");
     CloseHandle(diag_file);

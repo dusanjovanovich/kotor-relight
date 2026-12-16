@@ -351,6 +351,16 @@ The rules for them, each enforced by a unit test against made-up memory:
 - touch only what can be recognised: a HUD panel (its layout's name starts with `mipc`) at the size
   Relight set up (for the scaler: a panel that is exactly 640x480, a font whose name is a font's), a
   control whose function table lies in the game and that belongs to this panel;
+- a panel is moved whole or not at all (from 1.1, M10; [ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md),
+  amendment for 1.1): each control must still be as it was first seen (owner, function, rectangle) when its
+  turn comes. When one is not, or the game's function misbehaves, or the panel can no longer be written, the
+  controls already moved are put back through their own functions, each of which behaved earlier in that
+  panel. A control is not put back, and stays moved, when it no longer stands where it was moved to, when its
+  function is the one that misbehaved, or once any call has misbehaved; the panel then still gets its new
+  size, and the log's reason says that some controls stay moved. After any misbehaving call the hooks stop
+  for that game start, the function that misbehaved is never called again, and after a misbehaving call while
+  putting back no further call is made at all. The control the function misbehaved on is as that function
+  left it (1.0 the same);
 - never the same panel or font twice; never from inside another call of ours; never on a second thread;
 - no files, no memory allocation, no waiting, no floating point: notes go to a ring that the
   loader's thread writes to the log;
@@ -369,8 +379,9 @@ kept its size is what triggers that loop. If the guard could not go in, the enla
 ([ADR 0016](adr/0016-fixes-from-kmrp-research.md)).
 
 *Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` and the HUD
-pinning's cases (fake HUD panels; a refused control leaves the panel untouched; a panel that is not a HUD is
-left alone; two threads that call a hook in the same instant) in `native/tests/host_tests.c`; the fuzz target
+pinning's cases (fake HUD panels; a refused control leaves the panel untouched; a control that changes on the
+way, or a call that misbehaves, puts back what was moved; a panel that is not a HUD is left alone; two threads
+that call a hook in the same instant) in `native/tests/host_tests.c`; the fuzz target
 `native/fuzz/fuzz_ui.c`; `eng/native.ps1` ("no floating-point or SSE instruction in the loader": the built DLL
 is disassembled and searched).
 

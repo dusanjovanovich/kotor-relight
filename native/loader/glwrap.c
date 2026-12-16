@@ -170,6 +170,9 @@ int rl_glwrap_install(const u8 *image, u32 image_size)
     if (at == 0) {
         return RL_GLWRAP_NO_IMPORT;
     }
+    if ((at & 3) != 0) {
+        return RL_GLWRAP_UNALIGNED;     /* read and written as one 32-bit value: never across a boundary */
+    }
     was = rl_glwrap_slot_read(at);
     if (was == 0) {
         return RL_GLWRAP_EMPTY_SLOT;
