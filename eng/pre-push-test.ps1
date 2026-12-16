@@ -118,6 +118,40 @@ try {
     $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -ne 0 -and $said -match 'noreply') "a committer address that is not noreply was not refused: $said"
 
+    # A branch rebased onto a main that has a squash merge made on GitHub (committer noreply@github.com): main's
+    # commits are on the remote already and are not judged again; a new commit on top still is.
+    $w = New-Case 'rebased'
+    Add-Commit $w 'src/r.txt'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
+    Expect ($code -eq 0) "the first push of a branch was refused: $said"
+    git -C $w switch -q -c squash main
+    Use-Identity -Committer 'noreply@github.com'
+    Add-Commit $w 'src/merged.txt'
+    Use-Identity
+    git -C $w push -q --no-verify origin squash:main 2>$null   # what GitHub does when it merges
+    Add-Commit $w 'src/next.txt'
+    $code, $said = Push $w '+HEAD:refs/heads/work'
+    Expect ($code -eq 0) "a branch rebased onto a main with GitHub's merge commit was refused: $said"
+    Use-Identity -Committer $private
+    Add-Commit $w 'src/bad.txt'
+    Use-Identity
+    $code, $said = Push $w '+HEAD:refs/heads/work'
+    Expect ($code -ne 0 -and $said -match [regex]::Escape($private)) "a new commit with a private address on a rebased branch was not refused: $said"
+
+    # A branch deleted on the remote can leave a stale remote-tracking ref here: its commits are not trusted when a
+    # branch the remote has is pushed on top of them (safety review M10).
+    $w = New-Case 'stale'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
+    Use-Identity -Author $private
+    Add-Commit $w 'src/old.txt'
+    Use-Identity
+    git -C $w push -q --no-verify origin HEAD:refs/heads/old 2>$null
+    git -C $w fetch -q origin
+    git -C (git -C $w remote get-url origin) branch -q -D old
+    Add-Commit $w 'src/on-top.txt'
+    $code, $said = Push $w '+HEAD:refs/heads/work'
+    Expect ($code -ne 0 -and $said -match [regex]::Escape($private)) "a commit on a stale remote-tracking ref was let through: $said"
+
     $w = New-Case 'tags'
     foreach ($tag in 'v0.3.0', 'release', 'v1.0', 'v1.0.0-rc', 'v1.0.0-rc.0', 'v1.0.0-beta.1', 'v1.0.0-rc.1x', 'v0.1.0-rc.1') {
         git -C $w tag $tag

@@ -91,16 +91,22 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         *) refuse "$remote_ref: only branches and release tags are pushed" ;;
     esac
 
-    # The commits this ref sends: new to the remote's ref, or (a new ref) on no ref of that remote.
+    # The commits this ref sends: a new ref, those on no ref of that remote; a ref the remote has, those new to it
+    # and not on the remote's main. (A branch rebased onto main brings main's commits along: they are on GitHub
+    # already, and a squash merge made there has GitHub's own committer address, noreply@github.com. Only main is
+    # trusted: it moves forward only, by pull requests, while a branch deleted on GitHub can leave a stale ref here.)
     if [ "$remote_sha" = "$zero" ]; then
         range="$local_sha --not --remotes=$remote"
     elif git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-        range="$remote_sha..$local_sha"
+        range="$local_sha --not $remote_sha"
+        if git rev-parse -q --verify "refs/remotes/$remote/main^{commit}" > /dev/null; then
+            range="$range refs/remotes/$remote/main"
+        fi
     else
         refuse "$remote_ref: the remote has $remote_sha, which is not here. Fetch first (git fetch $remote), then push again."
         continue
     fi
-    # shellcheck disable=SC2086 # $range is two or four words on purpose
+    # shellcheck disable=SC2086 # $range is several words on purpose
     if ! git rev-list $range > "$work/commits" 2>/dev/null; then
         refuse "$remote_ref: cannot list the commits to push"
         continue
