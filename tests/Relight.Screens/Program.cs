@@ -52,7 +52,7 @@ var plain = args.Contains("--no-color");
 using var input = new StringReader("y\n");
 game.Environment.Variables["USERPROFILE"] = game.Files.Path.Combine(game.Root, "Users", "you");
 game.Files.Directory.CreateDirectory(game.Files.Path.Combine(game.Root, "Users", "you", "Desktop"));
-var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "1.0.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, game.Display, Width: 100, ForceColor: !plain,
+var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "1.1.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, game.Display, Width: 100, ForceColor: !plain,
     Crashes: game.Crashes, Launcher: game.Launcher, Token: game.Token, Folders: game.Folders, Escapes: game.Escapes, Delay: (_, _) =>
     {
         game.OnWait?.Invoke();
