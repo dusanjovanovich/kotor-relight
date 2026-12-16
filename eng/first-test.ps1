@@ -177,6 +177,73 @@ function Test-WorkFolder {
     return ''
 }
 
+# H-C46 (junction): a folder reached through a junction or a symbolic link (mklink /J, mklink /D) is a second name for
+# another folder, which text cannot compare. On Windows each part of the path that exists is followed to where it
+# points, as Windows does when it opens the path; the parts that do not exist yet stay as typed. Other reparse points
+# (a OneDrive folder) are folders as they are. Throws, with why, when a part cannot be looked at, a link does not lead
+# to a folder on a drive letter (a disk mounted in a folder, a network share) or links lead to links more than 32
+# times. Not followed: a drive letter that is itself another folder's second name (subst, a mapped share). Elsewhere
+# than Windows the path as given.
+function Resolve-Links {
+    param([string]$Path)
+    if ([IO.Path]::DirectorySeparatorChar -ne '\' -or $Path -notmatch '^[a-zA-Z]:[\\/]') { return $Path }
+    $p = $Path -replace '/', '\'
+    for ($hop = 0; $hop -le 32; $hop++) {
+        try { $p = [IO.Path]::GetFullPath($p) } catch { throw "Windows cannot read '$p' as a path ($($_.Exception.Message))." }
+        $parts = @($p.Substring(3).Split('\') | Where-Object { $_ -ne '' })
+        $at = $p.Substring(0, 3)
+        $next = $null
+        for ($i = 0; $i -lt $parts.Count; $i++) {
+            $here = [IO.Path]::Combine($at, $parts[$i])
+            # Only "not there" ends the walk; any other error (access denied) is said, not taken for a plain folder.
+            $item = $null
+            $missing = $false
+            try { $item = Get-Item -LiteralPath $here -Force -ErrorAction Stop }
+            catch {
+                if ($_.CategoryInfo.Category -eq 'ObjectNotFound') { $missing = $true }
+                else { throw "Windows did not let this script look at '$here' ($($_.Exception.Message))." }
+            }
+            if ($missing) { break }
+            # The methods behind the LinkType and Target properties (5.1 and 7), called as methods: read as properties,
+            # a refusal (access denied) would read as "no link" instead of failing.
+            try {
+                $kind = [string][Microsoft.PowerShell.Commands.InternalSymbolicLinkLinkCodeMethods]::GetLinkType($item)
+                $target = if ($kind -eq 'Junction' -or $kind -eq 'SymbolicLink') { [string](@([Microsoft.PowerShell.Commands.InternalSymbolicLinkLinkCodeMethods]::GetTarget($item))[0]) } else { '' }
+            } catch { throw "Windows did not let this script read whether '$here' is a junction or link ($($_.Exception.Message))." }
+            if ($kind -eq 'Junction' -or $kind -eq 'SymbolicLink') {
+                # A junction's target is absolute (\??\ dropped before a drive letter); only a symbolic link's may be relative.
+                $target = $target -replace '^\\(\?\?|\\\?)\\(?=[a-zA-Z]:\\)', ''
+                if (-not $target) { throw "'$here' is a junction or link whose target cannot be read." }
+                if ($kind -eq 'SymbolicLink' -and -not [IO.Path]::IsPathRooted($target)) { $target = [IO.Path]::Combine($at, $target) }
+                if ($target -notmatch '^[a-zA-Z]:\\') { throw "'$here' is a junction or link to '$target', which is not a folder on a drive letter (a disk mounted in a folder, or a network folder)." }
+                $next = $target
+                for ($j = $i + 1; $j -lt $parts.Count; $j++) { $next = [IO.Path]::Combine($next, $parts[$j]) }
+                break
+            }
+            $at = $here
+        }
+        if ($null -eq $next) { return $p }
+        $p = $next
+    }
+    throw "'$Path' leads through junctions or links more than 32 times (links in a loop)."
+}
+
+# H-C46 (junction): Test-WorkFolder on the names as typed, then on the folders the names lead to (Resolve-Links).
+function Test-WorkFolderOnDisk {
+    param([string]$Work, [string]$Source, [string]$HomeFolder)
+    $typed = Test-WorkFolder -Work $Work -Source $Source -HomeFolder $HomeFolder
+    if ($typed) { return $typed }
+    $real = @()
+    foreach ($given in @($Work, $Source, $HomeFolder)) {
+        if (-not $given) { $real += $given; continue }
+        try { $real += Resolve-Links $given }
+        catch { return "$($_.Exception.Message) So this script cannot tell where '$given' really is, and it empties the work folder later. Give -Work and -SteamGame as plain folders on a drive letter (for example -Work 'D:\RelightTest'), or run the first test's steps by hand as docs/testing.md lists them." }
+    }
+    $linked = Test-WorkFolder -Work $real[0] -Source $real[1] -HomeFolder $real[2]
+    if ($linked) { return "Through a junction or symbolic link, the work folder is really $($real[0]) and the game folder $($real[1]). $linked" }
+    return ''
+}
+
 # H-C18: 'new' (does not exist), 'empty', 'ours' (holds this script's marker) or 'foreign' (anything else).
 function Get-WorkFolderKind {
     param([string]$Folder)
@@ -287,7 +354,7 @@ if ($Stage -eq 'Prepare') {
         throw "The game was not found. Give its folder: -SteamGame 'C:\Program Files (x86)\Steam\steamapps\common\swkotor'"
     }
     $source = (Resolve-Path -LiteralPath $source).Path.TrimEnd('\')
-    $refusal = Test-WorkFolder -Work $Work -Source $source -HomeFolder $HOME
+    $refusal = Test-WorkFolderOnDisk -Work $Work -Source $source -HomeFolder $HOME
     if ($refusal) { throw $refusal }
     if (Get-Process -Name swkotor -ErrorAction SilentlyContinue) { throw 'The game is running. Close it first.' }
     $kind = Get-WorkFolderKind $Work
