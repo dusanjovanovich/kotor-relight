@@ -307,7 +307,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 if (j == 17) {
                     __builtin_trap();       /* a name without its zero byte */
                 }
-                if (note->kind == 0 || note->kind > RL_NOTE_UI_STOPPED || note->why > RL_WHY_HUD) {
+                if (note->kind == 0 || note->kind > RL_NOTE_UI_STOPPED || note->why > RL_WHY_MISSED) {
                     __builtin_trap();
                 }
                 if (rl_ui_why(note->why, note->kind == RL_NOTE_HUD_LEFT)[0] == '?') {

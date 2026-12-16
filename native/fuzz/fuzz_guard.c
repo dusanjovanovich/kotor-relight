@@ -55,7 +55,7 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
     static const char mark[] = "strikes=";
     u32 i, j, before = 0, applying_at = 0, exit_at = 0, at = 0, exit_line = 0, applying_line = 0, hud_line = 0, held_line = 0;
     int applying = 0, applying_ui = 0, healthy = 0, exited = 0, applying_timed = 0, exit_timed = 0, gate = 0, quick, ended_well, died;
-    int hud_timed = 0, held = 0;
+    int hud_timed = 0, held = 0, ui_session = 0;
     *ui_off = 0;
     for (i = 0; i < len && text[i] != '\n'; i++) {
         for (j = 0; mark[j] != 0 && i + j < len && text[i + j] == mark[j]; j++) {
@@ -72,6 +72,7 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
             applying |= word_at(text, len, i, "applying");
             /* the interface step: the scaler, or the HUD pinning (M5h) */
             applying_ui |= word_at(text, len, i, "applying ui") || word_at(text, len, i, "applying hud");
+            ui_session |= word_at(text, len, i, "applying ui");     /* loader 11: the scaler or observe */
             healthy |= word_at(text, len, i, "healthy");
             exited |= word_at(text, len, i, "exit");
             if (timed_at(text, len, i, "applying", &at)) {
@@ -123,6 +124,11 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
     /* M6: the last "applying hud t=N" with no "hud held" after it: the game ended within five
      * seconds of the HUD's first change. Only the HUD goes off, whatever else the log says. */
     if (hud_timed && !(held && held_line > hud_line)) {
+        *ui_off = 1;
+    }
+    /* Loader 11: a session with the scaler or observe in ("applying ui") and a timed "applying"
+     * that has no "exit" of either kind ended badly at some time: the interface goes off. */
+    if (ui_session && applying_timed && !exited) {
         *ui_off = 1;
     }
     if (died && applying_ui) {
