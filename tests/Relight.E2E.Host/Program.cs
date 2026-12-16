@@ -124,6 +124,7 @@ var host = new AppHost(
     template.Display,
     Token: new SimulatedProcessToken(),
     Folders: new SimulatedFolderIdentity(),
+    Escapes: new SimulatedConsoleEscapes(),
     Cancel: cancel.Token,
     Launcher: game,
     Delay: game is null ? null : (_, stop) =>
@@ -141,6 +142,9 @@ internal sealed class FileRegistry(string path, string machinePath) : IRegistryS
     public bool IsSimulated => false;
 
     public string? ReadString(string keyPath, string valueName) => Load().GetValueOrDefault(keyPath + "|" + valueName);
+
+    /// <summary>The file holds strings only.</summary>
+    public RegistryValue ReadValue(string keyPath, string valueName) => ReadString(keyPath, valueName) is { } text ? RegistryValue.Of(text) : RegistryValue.Absent;
 
     /// <summary>The machine-wide registry is a second file, which a test writes and the tool can only read.</summary>
     public string? ReadMachineString(string keyPath, string valueName) =>

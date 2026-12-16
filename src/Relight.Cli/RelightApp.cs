@@ -70,6 +70,11 @@ public static partial class RelightApp
 
             return (int)ExitCode.Internal;
         }
+        finally
+        {
+            // The console's mode is the shell's too: what was switched on for colour is put back (M5c/X5).
+            host.Escapes?.Restore();
+        }
     }
 
     /// <summary>Says what went wrong: as text on stderr, and in --json mode also as an object on stdout.</summary>

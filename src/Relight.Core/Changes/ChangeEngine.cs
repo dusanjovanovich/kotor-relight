@@ -785,6 +785,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
                 return true;
 
+            case OpKind.RegistryToken or OpKind.RegistryTokenRemoved when registry.ReadValue(GameFiles.LayersKey, op.Target).IsOtherKind:
+                // Turned into another kind since the plan was made: never written over (rule 1).
+                throw new IOException(GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName) + " They were left as they are. " + GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName));
+
             case OpKind.RegistryTokenRemoved when op.After!.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(t => t == "~"):
                 registry.DeleteValue(GameFiles.LayersKey, op.Target); // nothing of the value is left
                 if (registry.ReadString(GameFiles.LayersKey, op.Target) is not null)
@@ -922,6 +926,16 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 _ = op.Before is null ? ini.Remove(op.Section!, op.Key!) : ini.Set(op.Section!, op.Key!, op.Before);
                 AtomicFile.Write(files, iniPath, ini.ToBytes());
                 done.Add(op.Before is null ? $"Removed {op.Key} from {op.Target}" : $"Set {op.Key} back to {op.Before} in {op.Target}");
+                break;
+
+            case OpKind.RegistryToken or OpKind.RegistryTokenRemoved when state == OpState.Other:
+                // Another kind of value than plain text: never deleted or rewritten, as Relight cannot tell what it says (rule 1).
+                var left = $"Left the compatibility settings for {profiles.Profile.ExeName} as they are: they are stored as another kind of registry value than plain text, so Relight cannot tell what they say";
+                if (!done.Contains(left))
+                {
+                    done.Add(left);
+                }
+
                 break;
 
             case OpKind.RegistryToken when state == OpState.After && Undoable(op):

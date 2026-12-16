@@ -32,4 +32,5 @@ public sealed record AppHost(
     Func<TimeSpan, CancellationToken, Task>? Delay = null,
     IProcessToken? Token = null,
     IFolderIdentity? Folders = null,
+    IConsoleEscapes? Escapes = null,
     CancellationToken Cancel = default);

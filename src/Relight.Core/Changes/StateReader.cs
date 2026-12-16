@@ -100,11 +100,17 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
                 var path = InGame(journal.GamePath, op.Target);
                 var value = files.File.Exists(path) ? IniEditor.Parse(files.File.ReadAllBytes(path)).Get(op.Section!, op.Key!) : null;
                 return value == op.After ? OpState.After : value == op.Before ? OpState.Before : OpState.Other;
-            case OpKind.RegistryTokenRemoved:
-                // Relight's state is the word being gone; the rest of the value is the player's.
-                return HasToken(registry.ReadString(GameFiles.LayersKey, op.Target), op.Key!) ? OpState.Before : OpState.After;
             default:
-                return HasToken(registry.ReadString(GameFiles.LayersKey, op.Target), op.Key!) ? OpState.After : OpState.Before;
+                // A value of another kind than plain text says neither: a state Relight does not understand (rule 1).
+                var flags = registry.ReadValue(GameFiles.LayersKey, op.Target);
+                if (flags.IsOtherKind)
+                {
+                    return OpState.Other;
+                }
+
+                // For a removed mode Relight's state is the word being gone; the rest of the value is the player's.
+                var has = HasToken(flags.Text, op.Key!);
+                return op.Kind == OpKind.RegistryTokenRemoved ? (has ? OpState.Before : OpState.After) : (has ? OpState.After : OpState.Before);
         }
     }
 

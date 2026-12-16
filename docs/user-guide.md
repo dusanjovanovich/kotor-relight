@@ -657,6 +657,18 @@ the settings file cannot be restored. Afterwards `.\relight install` works again
 `install`, `uninstall`, `restore` and `run` refuse and ask which copy you mean. Add
 `--game-dir "<folder>"`.
 
+### The compatibility settings are "another kind of registry value"
+
+Windows keeps the boxes of `swkotor.exe`'s Properties > Compatibility tab as one line of text in
+the registry. If that value is something else (a list or a number, written by another tool or by
+hand), Relight cannot tell what it says. Then `doctor` warns, `install` refuses and changes
+nothing, `verify` warns, and `uninstall` leaves that value as it is. To clear it, open the
+Registry Editor, go to
+`HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers` and delete
+the value named after `swkotor.exe`'s full path (no administrator needed). Then set again any
+setting you want on the Compatibility tab, and run `.\relight doctor`. Checked by unit tests on a
+simulated PC; not yet run on a real PC.
+
 ### You moved the game folder
 
 Relight's record is kept per game folder path, so after a move its files are found without a

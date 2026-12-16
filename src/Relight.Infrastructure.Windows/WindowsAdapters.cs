@@ -22,6 +22,27 @@ public sealed class WindowsRegistryStore : IRegistryStore
     }
 
     /// <inheritdoc />
+    public RegistryValue ReadValue(string keyPath, string valueName)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: false);
+        var value = key?.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (value is null)
+        {
+            return RegistryValue.Absent;
+        }
+
+        // Only REG_SZ is the plain text Windows writes there; a list, a number, binary data or REG_EXPAND_SZ is another kind.
+        try
+        {
+            return value is string text && key!.GetValueKind(valueName) == RegistryValueKind.String ? RegistryValue.Of(text) : RegistryValue.OtherKind;
+        }
+        catch (IOException)
+        {
+            return RegistryValue.OtherKind; // changed while it was read: not understood, so left alone
+        }
+    }
+
+    /// <inheritdoc />
     public string? ReadMachineString(string keyPath, string valueName)
     {
         try

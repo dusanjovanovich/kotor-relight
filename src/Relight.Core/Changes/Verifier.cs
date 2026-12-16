@@ -43,7 +43,7 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         checks.Add(Payload(journal));
         checks.Add(Backups(journal));
         checks.Add(Exe(state, journal));
-        checks.Add(Settings(journal));
+        checks.Add(Settings(state, journal));
         if (registry is not null && Doctor.GraphicsCardCheck.Check(registry, state) is { Status: Doctor.CheckStatus.Warn } card)
         {
             checks.Add(card); // only when the graphics fix is on where it crashes the game
@@ -324,8 +324,14 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         ? new CheckResult("exe", "Game exe", CheckStatus.Pass, "Unchanged since install.")
         : new CheckResult("exe", "Game exe", CheckStatus.Warn, "The exe is not the one that was there at install (a game update?).", "Run 'relight doctor'.");
 
-    private CheckResult Settings(Journal journal)
+    private CheckResult Settings(GameState state, Journal journal)
     {
+        if (state.CompatibilityFlagsOfOtherKind && journal.Ops.Any(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved))
+        {
+            // Rule 1: neither "as set" nor "changed by you": a value Relight cannot read, which it leaves alone.
+            return new CheckResult("settings", "Settings", CheckStatus.Warn, GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName) + " Relight leaves them alone; uninstall does not change them.", GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName));
+        }
+
         var changed = journal.Ops.Where(o => o.Kind != OpKind.File && reader.StateOf(journal, o) != OpState.After).Select(o => o.Key!).ToList();
         var skipped = journal.Ops.All(o => o.Kind != OpKind.IniKey) ? $" {profiles.Profile.IniName} was not changed at install." : string.Empty;
         return changed.Count == 0
