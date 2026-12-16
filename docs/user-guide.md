@@ -273,7 +273,7 @@ tool says it does not know it (exit code 2) and changes nothing. On a 4K screen,
 
 If you tried 1.1.0-rc.1 (or 1.0.0-rc.8) with interface scaling, its settings are still in `relight.cfg` (`ui=`,
 `uifonts=`, `uirows=` lines). `.\relight status` notes them; a plain `.\relight install` takes them out, puts in
-this version's loader (which ignores them in any case) and pins the HUD again.
+this version's loader (which ignores them in any case) and puts the HUD pinning back if it is set up.
 
 ### The save fix (optional, experimental: it can damage saves)
 

@@ -576,7 +576,7 @@ Relight does not enlarge the game's menus and text. It was tried three times
   at start could not be put back while the game ran. Nothing on disk and no save was harmed.
 - **1.1.0 removes it** ([ADR 0020](adr/0020-interface-scaling-removed.md)): `--ui-scale` is an unknown option
   (exit code 2). If you tried 1.1.0-rc.1's scaling, a plain `.\relight install` takes its settings out of
-  `relight.cfg`, puts in a loader without it, and pins the HUD again.
+  `relight.cfg`, puts in a loader without it, and puts the HUD pinning back if it is set up.
 
 On a 4K screen, 1920x1080 stays the advice ([above](#the-interface-is-small-at-3840x2160)).
 

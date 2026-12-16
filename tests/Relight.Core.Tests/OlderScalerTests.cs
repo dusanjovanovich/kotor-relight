@@ -169,7 +169,7 @@ public class OlderScalerTests
         + "layout 0x0A002000 inventory\r\npanel 0x0A002000 inventory 0,0,640,480 controls=37 scaled\r\nhealthy\r\n";
 
     /// <summary>The words that put a folder right after loader 11's guard took its interface step out: never '--ui-scale' (finding 7).</summary>
-    private const string ScalerRemoved = "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg, puts in this version's loader and pins the HUD again.";
+    private const string ScalerRemoved = "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg, puts in this version's loader and puts the HUD pinning back if it is set up.";
 
     /// <summary>What verify advises after a session of loader 11 that changed the interface: install, never '--ui-scale'.</summary>
     private const string ScaledSessionAdvice = "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg and puts in this version's loader. See relight\\relight.log and logs\\K1DriverCompat.log in the game folder.";

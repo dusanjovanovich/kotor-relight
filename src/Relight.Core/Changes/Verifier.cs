@@ -347,7 +347,7 @@ public static partial class LastRun
     /// After loader 11's crash guard took the interface step out (its scaler or observe was in): what puts it right.
     /// Interface scaling is removed since loader 12, so nothing brings it back (design review M11, finding 7).
     /// </summary>
-    private static string ScalerRemoved => "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg, puts in this version's loader and pins the HUD again.";
+    private static string ScalerRemoved => "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg, puts in this version's loader and puts the HUD pinning back if it is set up.";
 
     /// <summary>
     /// After a session of loader 11 with its scaler in that the guard did not judge: what puts the folder right. Nothing
