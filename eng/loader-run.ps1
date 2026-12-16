@@ -3,7 +3,7 @@
 # It runs on Windows only. (Wine on the development Mac was tried and dropped: docs/testing.md.)
 # Where neither is available the test says SKIPPED and succeeds, so it never hides as a pass.
 # Only our own stand-ins run here: never the real game, never Synchro's file.
-# It has never run on the development Mac. Its first real run is on a Windows machine.
+# It has never run on the development Mac. It runs in CI on GitHub's Windows machine (first on 2026-12-15).
 #   pwsh eng/loader-run.ps1            run every scenario
 #   $env:RELIGHT_REQUIRE_NATIVE = '1'  on Windows: not being able to run is a failure
 . "$PSScriptRoot/lib.ps1"
@@ -18,7 +18,7 @@ if (-not (Test-Path "$self/fakegame.exe")) {
 if (-not $IsWindows) { Write-Output 'loader-run: SKIPPED (this is not Windows; the loader has NOT been run here)'; exit 0 }
 
 $work = Join-Path $RepoRoot 'native/build/selftest-run'
-$global:RelightHeld = $null   # a file a scenario keeps open (two scenarios set it); set here, since strict mode refuses an unset variable
+$global:RelightHeld = $null   # a file a scenario keeps open (four scenarios set it); set here, since strict mode refuses an unset variable
 function Scenario {
     param([string]$Name, [string]$Mode, [scriptblock]$Arrange, [string[]]$LogHas, [bool]$FixLoaded, [string[]]$LogLacks = @())
     Step $Name {
@@ -55,9 +55,17 @@ Scenario 'a settings file held open for writing by another program is still read
 # Held shut by a program that shares no reading (a holder that shares reading lets the loader in, above): error 32, nothing applied.
 Scenario 'a settings file held shut by another program: stopped, said why, nothing applied' 'vanilla' { $global:RelightHeld = [IO.File]::Open($cfg, 'Open', 'ReadWrite', 'None') } @('stopped: relight\relight.cfg cannot be read (error 32)') $false -LogLacks @('applying')
 Scenario 'a read-only log: nothing applied, the old log left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 4 strikes=0 ui=on`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline; Set-ItemProperty "$work/relight/relight.log" -Name IsReadOnly -Value $true } @('relight-loader 4 strikes=0 ui=on', 'healthy') $false -LogLacks @('relight-loader 10')
+# The last start's log exists but cannot be read: the guard cannot judge that start, so nothing is applied this time.
+# Held by a program that shares writing only: the guard's read is refused (32), the loader's new log is not.
+Scenario 'the last start''s log held by another program: stopped, said why, nothing applied' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 9 strikes=0 ui=on`r`napplying t=16`r`nhealthy`r`n`r`nexit t=60000`r`n" -NoNewline; $global:RelightHeld = [IO.File]::Open("$work/relight/relight.log", 'Open', 'Read', 'Write') } @('relight-loader 10 ', 'stopped: the last start''s log could not be read (error 32); nothing is applied this time') $false -LogLacks @('applying', 'healthy')
+# Opened, but a range of it locked by another program: the read fails part-way (33). The lock lies past what the new log writes.
+Scenario 'the last start''s log cannot be read through (a locked range): stopped, said why, nothing applied' 'vanilla' { Set-Content "$work/relight/relight.log" ("relight-loader 9 strikes=0 ui=on`r`napplying t=16`r`n" + ("layout 0x00000000 x`r`n" * 2000) + "healthy`r`n") -NoNewline; $global:RelightHeld = [IO.File]::Open("$work/relight/relight.log", 'Open', 'Read', 'ReadWrite'); $global:RelightHeld.Lock(32768, 1) } @('stopped: the last start''s log could not be read (error 33); nothing is applied this time') $false -LogLacks @('applying t=')
 Scenario 'switched off in the config: game untouched' 'vanilla' { Set-Content $cfg "enabled=0`r`nk1dc=1`r`nmemfix=1`r`n" -NoNewline } @('switched off') $false
 Scenario 'no config file: game untouched' 'vanilla' { Remove-Item $cfg } @('relight.cfg is missing') $false
 Scenario 'fix file changed by one byte: not loaded, guards still in' 'patched' { Add-Content $asi 'x' -NoNewline } @('fingerprint mismatch', 'memfix applied 4/4') $false
+# The size limit is checked while the file is read, before its fingerprint: at most 64 MiB and one piece are read.
+Scenario 'a fix file over 64 MiB: refused for its size, guards still in' 'patched' { $f = [IO.File]::Open($asi, 'Open', 'ReadWrite'); $f.SetLength(64MB + 1); $f.Dispose() } @('applying t=', 'k1dc refused: file too large', 'memfix applied 4/4') $false -LogLacks @('k1dc loaded', 'fingerprint mismatch')
+Scenario 'a fix file of exactly 64 MiB: read whole and refused by its fingerprint' 'patched' { $f = [IO.File]::Open($asi, 'Open', 'ReadWrite'); $f.SetLength(64MB); $f.Dispose() } @('fingerprint mismatch', 'memfix applied 4/4') $false -LogLacks @('file too large', 'k1dc loaded')
 Scenario 'fix file missing: not loaded, guards still in' 'patched' { Remove-Item $asi } @('file missing', 'memfix applied 4/4') $false
 Scenario 'guards off: fix loaded, game code untouched, the gate still marks the game''s first call' 'vanilla' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=0`r`n" -NoNewline } @('k1dc loaded', 'gate reached', 'memfix off', 'gate released') $true
 Scenario 'one site is one byte off: none of the four guards go in' 'corrupt' { } @('memfix not applied', '0x004A8380') $true
@@ -67,6 +75,9 @@ Scenario 'crash guards without widescreen wait for Steam to finish unwrapping' '
 $wideCfg = "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1920`r`nheight=1200`r`n"
 Scenario 'widescreen on: gate reached, size check changed, guards in' 'patched wide' { Set-Content $cfg $wideCfg -NoNewline } @('gate reached', 'memfix applied 4/4', 'wide applied 1920x1200', 'gate released') $true
 Scenario 'widescreen on but the game was already running: guards in, size check untouched, said plainly' 'patched late' { Set-Content $cfg $wideCfg -NoNewline } @('gate missed', 'memfix applied 4/4', 'wide not applied: too late') $true
+# Only widescreen gives up early on the gate; without it the guards wait for a late game, up to the wait limit.
+Scenario 'without widescreen the guards wait for a late game: gate reached' 'patched late' { } @('gate reached', 'memfix applied 4/4', 'wide off', 'gate released') $true
+Scenario 'a game later than the wait limit: gate missed without widescreen, guards still in' 'patched verylate' { } @('gate missed', 'memfix applied 4/4', 'wide off') $true -LogLacks @('gate reached', 'gate released')
 Scenario 'a size that is not on the list is ignored' 'patched' { Set-Content $cfg "enabled=1`r`nk1dc=1`r`nmemfix=1`r`nwidth=1366`r`nheight=768`r`n" -NoNewline } @('memfix applied 4/4', 'wide off') $true
 Scenario 'the last start died: nothing applied this time' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=0`r`napplying`r`n" -NoNewline } @('strikes=1', 'the last start did not finish') $false
 # Loader 6 (M5f): the game's C runtime turns a crash into an orderly close, so an "exit" less than ten seconds after

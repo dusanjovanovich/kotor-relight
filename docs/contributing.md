@@ -41,9 +41,9 @@ the commit message. Never update the lock to make a gate pass.
 |---|---|---|
 | `pwsh eng/install-hooks.ps1` | once per clone, before the first push | turns on the pre-push guard (`eng/hooks/pre-push`): no path on the internal list, no address but a GitHub noreply one, no tag but `vX.Y.Z` or `vX.Y.Z-rc.N`, never `main`, no tag from a coding agent's session, no secret gitleaks finds ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) |
 | `pwsh eng/check.ps1` | before each commit | format check, the eng scripts' own check (`eng/scripts-check.ps1`: every script parses, every scenario of `loader-run.ps1` has its shape), build with analyzers, unit and command-line tests, the tests of the first-test, signing and pre-push guard scripts |
-| `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (80%), end-to-end tests, dependency audit, docs check, leak check |
+| `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (88%, hand-written code), end-to-end tests, dependency audit, docs check, leak check |
 | `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
-| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 41 scenarios; on macOS it says SKIPPED. It runs in CI on GitHub's Windows machine (passed on 2026-12-15) |
+| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 47 scenarios; on macOS it says SKIPPED. It runs in CI on GitHub's Windows machine (passed on 2026-12-15) |
 | `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file that is in the repository (not a gitignored one); every script in `eng/` the docs name exists; every how-it-works chapter has a diagram and a "How we know" section |
 | `pwsh eng/leak-check.ps1` | before a push (part of verify) | no tracked file is on the internal list (`eng/internal-paths.txt`) or holds this computer's user name, home folder or host name (read at run time), an address other than a GitHub noreply one, or image metadata (PNG/ICO text chunks); `-SelfTest` proves it catches each |
 | `pwsh eng/verify-full.ps1` | before a release | verify + the Windows zip + fresh screenshots |
