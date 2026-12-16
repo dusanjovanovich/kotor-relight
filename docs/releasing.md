@@ -208,6 +208,18 @@ A pull request is marked ready only after `pwsh eng/verify.ps1` passed locally, 
 be repeated. Pushing to a ready pull request runs CI again: push the fixes for a review in one go,
 or turn the pull request back into a draft (`gh pr ready --undo`) while working on it.
 
+**When the minutes have run out** (first on 2026-12-16, until they reset on 2027-01-01; the owner's decision).
+GitHub's free plan has no branch protection for a private repository, so a merge is never blocked by a red or
+missing CI run: the rule is the project's own. Until the reset:
+
+| Change | Merged on | Why |
+|---|---|---|
+| What the Mac can prove: the tool's logic, tests, docs, scripts | A passing `pwsh eng/verify.ps1` on the pull request's exact head commit. The CI run that marking it ready starts is cancelled at once (`gh run cancel`): the minutes are shared with the owner's other private repositories. Its description says so ("Merged on local verify at <sha>; CI not run (Actions minutes, December 2026)") | The local gate runs everything CI runs except the Windows lanes |
+| Windows-only proof: `eng/loader-run.ps1`'s scenarios, Microsoft's compiler, the Windows adapters, a loader change | CI after the reset, or the Windows VM | The Mac cannot run them |
+| A release | Waits for the reset | The release workflow builds on GitHub's Windows machine |
+
+Pushing to `main` directly stays refused (the pre-push guard): the pull request keeps the record.
+
 ### Making it public, once
 
 - [ ] The files of the newest release were scanned on VirusTotal before they were published (the check list
