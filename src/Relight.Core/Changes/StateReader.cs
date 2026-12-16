@@ -219,18 +219,20 @@ public sealed partial class StateReader(IFileSystem files, Ports.IRegistryStore 
         // What is in effect is what the settings file says; the record only says what install wrote.
         var size = (config is null ? WideOf(journal) : config.Wide)?.ToString();
         // The interface scaler's keys (legacy since 1.1.0): an install of 1.0.0-rc.8 wrote ui=2 at 1920-wide sizes (or ui=4
-        // at 3840x2160), one of 1.1.0-rc.1 ui=1, or ui=2 or 3 with uifonts and uirows. Loader 12 ignores them, as loaders 8
-        // to 10 did; loader 11 and loaders 7 and older may act on them. Which one is installed is told by the log's
-        // first line, the loader that ran the last start (design review M11, finding 6); without a log it is not said.
+        // at 3840x2160), one of 1.1.0-rc.1 ui=1, or ui=2 or 3 with uifonts and uirows. This version's loader (12) ignores
+        // them, as loaders 8 to 10 did; loader 11 and loaders 7 and older may act on them. Which loader is in place is told
+        // by the file itself, not by the log, whose first line may be older than the loader installed since (design
+        // review M11, finding 6; safety review M11). Without the payload to compare with, or with no loader of Relight's in
+        // place (Steam put the game's own back), it is not said.
         if (config is not null && LoaderConfig.LegacyKeys.Where(config.Present.Contains).ToList() is { Count: > 0 } stale)
         {
             var keys = string.Join(", ", stale);
-            var loader = run.Found ? run.Version : 0;
-            notes.Add(loader is 11 or (>= 1 and <= 7)
-                ? $"{GameFiles.Config.Replace('/', '\\')} has interface settings of an earlier version ({keys}). Loader {loader}, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them."
-                : loader >= 8
+            var ours = payload is { Complete: true } ? payload.Items.FirstOrDefault(i => i.Id == "loader")?.Sha256 : null;
+            notes.Add(bink.Kind != BinkKind.RelightProxy || ours is null
+                ? $"{GameFiles.Config.Replace('/', '\\')} has interface settings of an earlier version ({keys}); 'relight install' removes them."
+                : string.Equals(bink.Sha256, ours, StringComparison.OrdinalIgnoreCase)
                     ? $"{GameFiles.Config.Replace('/', '\\')} has interface settings of an earlier version that the loader does not take ({keys}); 'relight install' removes them."
-                    : $"{GameFiles.Config.Replace('/', '\\')} has interface settings of an earlier version ({keys}); 'relight install' removes them.");
+                    : $"{GameFiles.Config.Replace('/', '\\')} has interface settings of an earlier version ({keys}), and the loader in place is an earlier version's, which may act on them; 'relight install' puts in this version's loader and removes them.");
         }
 
         if (config is { Enabled: false })

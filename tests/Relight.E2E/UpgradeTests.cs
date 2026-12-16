@@ -45,7 +45,7 @@ public sealed class UpgradeTests : IDisposable
         var relight = status.Result.GetProperty("relight");
         Assert.Equal("Installed", relight.GetProperty("status").GetString());
         Assert.Empty(relight.GetProperty("problems").EnumerateArray());
-        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows). Loader 7, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them."], relight.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows), and the loader in place is an earlier version's, which may act on them; 'relight install' puts in this version's loader and removes them."], relight.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
         Assert.Equal(size, relight.GetProperty("wide").GetString());
         Assert.False(relight.TryGetProperty("interfaceScale", out _)); // removed with interface scaling (--json schema 2)
         Assert.False(relight.GetProperty("hud").GetBoolean());             // rc.8 knew no HUD pinning
@@ -271,7 +271,7 @@ public sealed class UpgradeTests : IDisposable
         var relight = status.Result.GetProperty("relight");
         Assert.Equal("Installed", relight.GetProperty("status").GetString());
         Assert.Empty(relight.GetProperty("problems").EnumerateArray());
-        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows). Loader 11, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them."],
+        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows), and the loader in place is an earlier version's, which may act on them; 'relight install' puts in this version's loader and removes them."],
             relight.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
         Assert.True(relight.GetProperty("hud").GetBoolean());
         Assert.Equal(EarlierRelease.Loader11, relight.GetProperty("lastRun").GetProperty("version").GetInt32());

@@ -18,15 +18,27 @@ public class OlderScalerTests
 
     private static string Cfg(FakeGame game) => game.Files.File.ReadAllText(game.InGame("relight/relight.cfg"));
 
-    /// <summary>A PC whose screen runs at 2560x1440, with Relight installed there as 1.1.0-rc.1 left it ('--ui-scale on').</summary>
+    /// <summary>The test kit's stand-in for loader 11, the loader 1.1.0-rc.1 installed.</summary>
+    private const int Loader11 = 11;
+
+    /// <summary>
+    /// A PC whose screen runs at 2560x1440, with Relight installed there as 1.1.0-rc.1 left it ('--ui-scale on'), its own
+    /// loader in the game folder; this Relight then carries its usual loader.
+    /// </summary>
     private static FakeGame Rc1()
     {
         var game = FakeGame.Create();
         game.Display.Connect(new DisplayMode(2560, 1440, 32, 60));
+        game.Payload.Replace("loader", FakeDll.RelightLoader(Loader11));
         Assert.Equal(ChangeOutcome.Done, game.Rig().InstallAsRc1().Outcome);
+        game.Payload.Replace("loader", FakeDll.RelightLoader());
         Assert.Equal(Qhd + "ui=2\r\nuifonts=1\r\nuirows=1\r\n", Cfg(game));
         return game;
     }
+
+    private const string EarlierLoaderNote = "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows), and the loader in place is an earlier version's, which may act on them; 'relight install' puts in this version's loader and removes them.";
+
+    private const string NotTakenNote = "relight\\relight.cfg has interface settings of an earlier version that the loader does not take (ui, uifonts, uirows); 'relight install' removes them.";
 
     private static CheckResult Verify(string log)
     {
@@ -60,32 +72,48 @@ public class OlderScalerTests
     }
 
     [Theory]
-    [InlineData(11, "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows). Loader 11, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them.")]
-    [InlineData(7, "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows). Loader 7, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them.")]
-    [InlineData(12, "relight\\relight.cfg has interface settings of an earlier version that the loader does not take (ui, uifonts, uirows); 'relight install' removes them.")]
-    [InlineData(9, "relight\\relight.cfg has interface settings of an earlier version that the loader does not take (ui, uifonts, uirows); 'relight install' removes them.")]
-    [InlineData(0, "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows); 'relight install' removes them.")]
-    public void The_note_on_an_earlier_versions_interface_keys_is_worded_by_the_loader_that_ran_last(int loader, string note)
+    [InlineData("loader 11 in place, its own log", 11, false, false, EarlierLoaderNote)]
+    [InlineData("loader 11 in place, a log of loader 10 from before rc.1 was installed", 10, false, false, EarlierLoaderNote)]   // safety review M11
+    [InlineData("loader 11 in place, no log", 0, false, false, EarlierLoaderNote)]
+    [InlineData("this version's loader in place, a log of loader 11", 11, true, false, NotTakenNote)]
+    [InlineData("Steam put the game's own library back", 11, false, true, "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows); 'relight install' removes them.")]
+    public void The_note_on_an_earlier_versions_interface_keys_is_worded_by_the_loader_in_place(string situation, int log, bool ours, bool reverted, string note)
     {
-        // Design review finding 6: while loader 11 is installed it does take them; loader 12 does not.
+        // Design review finding 6: while loader 11 is installed it does take them; loader 12 does not. The log's first line
+        // can be older than the loader on disk, so the file in the game folder decides (safety review M11).
         var game = Rc1();
         var rig = game.Rig();
-        if (loader != 0)
+        if (log != 0)
         {
-            game.Played(LoaderLogBuilder.For(loader).Wide("2560x1440").Healthy().Exit(95000).ToString());
+            game.Played(LoaderLogBuilder.For(log).Wide("2560x1440").Healthy().Exit(95000).ToString());
+        }
+
+        if (ours)
+        {
+            // This version's loader went in by hand, and the record was told so: only the settings file is still rc.1's.
+            game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), FakeDll.RelightLoader());
+            var store = rig.Journals;
+            var journal = store.Read(rig.Inspector.Inspect(null).Location.Path!)!;
+            store.Write(journal with { Ops = [.. journal.Ops.Select(o => o.Kind == OpKind.File && o.Target == GameFiles.Proxy ? o with { After = GameFiles.Fingerprint(FakeDll.RelightLoader()) } : o)] });
+        }
+
+        if (reverted)
+        {
+            game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), FakeDll.Original());
         }
 
         var state = rig.Inspector.Inspect(null);
 
-        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.True(reverted ? state.Relight.Status == RelightStatus.RevertedBySteam : state.Relight.Status == RelightStatus.Installed, situation);
         Assert.Empty(state.Relight.Problems);
         Assert.Equal([note], state.Relight.Notes);
 
-        // Whatever loader ran, the install's own note is the same, and the keys go.
+        // Whatever loader is in place, the install's own note is the same, and the keys go.
         var plan = rig.Planner.Plan(state, new InstallOptions(), "t");
         Assert.Contains("relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows): interface scaling is removed from Relight, and this install takes them out.", plan.Notes);
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
         Assert.Equal(Qhd, Cfg(game));
+        Assert.Equal(FakeDll.RelightLoader(), game.Files.File.ReadAllBytes(game.InGame("binkw32.dll")));
         Assert.Empty(rig.Inspector.Inspect(null).Relight.Notes);
         Assert.True(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t").NothingToDo);
     }
@@ -99,7 +127,7 @@ public class OlderScalerTests
         Assert.Contains("ui=2\r\nuifonts=1\r\nuirows=1\r\n", Cfg(game), StringComparison.Ordinal);
         var state = rig.Inspector.Inspect(null);
         Assert.Equal(RelightStatus.Installed, state.Relight.Status);
-        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows); 'relight install' removes them."], state.Relight.Notes);
+        Assert.Equal([NotTakenNote], state.Relight.Notes);   // the test kit's rc.8 install has this version's loader
 
         var plan = rig.Planner.Plan(state, new InstallOptions(), "t");
 
@@ -121,7 +149,7 @@ public class OlderScalerTests
         Assert.Equal(RelightStatus.Installed, state.Relight.Status);
         Assert.Equal(
             ["relight\\relight.cfg was edited by hand. In effect: graphics fix on, crash fixes off, widescreen 2560x1440, HUD pinned to the screen edges. 'relight install' keeps that.",
-                "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows); 'relight install' removes them."],
+                NotTakenNote],
             state.Relight.Notes);
 
         Assert.Equal(ChangeOutcome.Done, game.Rig().Install().Outcome);
@@ -202,9 +230,36 @@ public class OlderScalerTests
         Assert.Equal(!judged, game.Files.File.Exists(game.InGame("relight/relight.log")));
     }
 
+    /// <summary>Loader 11's line when its crash guard kept the interface step off (657a593^:native/loader/loader.c:442).</summary>
+    private const string UiSkipped11 = "ui skipped: a start or session with the interface changed did not end normally; off until 'relight install --ui-scale on' or 'observe' is run";
+
+    [Theory]
+    [InlineData("relight-loader 11 strikes=0 ui=off", true)]
+    [InlineData("relight-loader x strikes=0 ui=off", true)]   // a first line whose version cannot be read: not taken for an older loader's
+    [InlineData("relight-loader x strikes=0 ui=on", false)]   // a made-up log: the line without the guard's mark
+    public void A_start_after_loader_11s_guard_kept_the_interface_off_never_names_the_removed_option(string header, bool guardMark)
+    {
+        var game = Rc1();
+        var rig = game.Rig();
+        game.Played(header + "\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 2560x1440\r\n"
+            + UiSkipped11 + "\r\n" + LoaderLogBuilder.HudSkipped11 + "\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n");
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(guardMark, state.Relight.LastRun.Interface is { SwitchedOff: true });
+
+        var check = LastRun.Check(state);
+
+        Assert.DoesNotContain("--ui-scale", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("--ui-scale", check.Advice ?? string.Empty, StringComparison.Ordinal);
+        var plan = rig.Planner.Plan(state, new InstallOptions(), "t");
+        Assert.Equal(guardMark, plan.ClearGuard);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal(Qhd, Cfg(game));
+        Assert.Equal(!guardMark, game.Files.File.Exists(game.InGame("relight/relight.log")));
+    }
+
     private const string GoodLog7 =
         "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\n"
-        + "applying ui\r\nui applied s=2\r\nuifonts applied\r\nuirows context 0x006B4FA9: 00 00 00 00 00 00 00 68 38 00 00 00\r\nuirows applied 16/16\r\nuinames applied\r\n"
+        + "applying ui\r\nui applied s=2\r\nuifonts applied\r\nuirows applied 16/16\r\nuinames applied\r\n"
         + "gate released held=6 ms\r\ndone\r\nlayout 0x0A001000 mainmenu16x12\r\npanel 0x0A001000 0,0,800,600 controls=14 left: not 640x480\r\nfont fnt_d16x16b scaled\r\n"
         + "layout 0x0A002000 inventory\r\npanel 0x0A002000 0,0,640,480 controls=37 scaled\r\npanel 0x0A003000 0,0,640,480 controls=12 scaled\r\n"
         + "panel 0x0A004000 174,210,292,60 controls=3 left: not 640x480\r\nhealthy\r\n";

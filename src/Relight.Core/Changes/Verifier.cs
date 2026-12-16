@@ -480,7 +480,8 @@ public static partial class LastRun
 
         // The interface scaler of an older loader, removed since loader 12: the guard's mark and the words of loaders 7
         // and older (loader 11's own are said with the HUD and widescreen); and a session it was on in.
-        if (run.Interface is { } ui && run.Version < 8)
+        // An unreadable first line (version 0) is not taken for one: loader 11's own "ui skipped" names the removed option.
+        if (run.Interface is { } ui && run.Version is >= 1 and < 8)
         {
             if (ui.SwitchedOff)
             {
