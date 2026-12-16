@@ -116,6 +116,82 @@ public sealed partial class WindowsProcessToken : IProcessToken
     private static partial bool CloseHandle(IntPtr handle);
 }
 
+/// <summary>
+/// A folder's final path from Windows itself: the folder is opened for its attributes only (no read, no write, every
+/// share mode, so nothing else is kept from it) and GetFinalPathNameByHandle names it with every junction, link and
+/// short name followed. Only a drive-letter path is asked about, and only a drive-letter answer is taken: a network
+/// share (whose final path can change between sessions) or a device path is "cannot tell" without being opened, so a
+/// path read from an edited record never makes Windows connect anywhere. Anything that fails is "cannot tell".
+/// </summary>
+public sealed partial class WindowsFolderIdentity : IFolderIdentity
+{
+    private const uint FileReadAttributes = 0x0080;
+    private const uint ShareAll = 0x1 | 0x2 | 0x4; // FILE_SHARE_READ | WRITE | DELETE
+    private const uint OpenExisting = 3;
+    private const uint FileFlagBackupSemantics = 0x0200_0000; // needed to open a folder
+    private static readonly IntPtr Invalid = new(-1);
+
+    /// <inheritdoc />
+    public string? FinalPath(string folder)
+    {
+        if (!OnADrive(folder))
+        {
+            return null;
+        }
+
+        try
+        {
+            var handle = CreateFileW(folder, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero);
+            if (handle == Invalid || handle == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            try
+            {
+                var buffer = new char[1024];
+                // 0 = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS: a drive-letter path.
+                var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+                if (length == 0 || length >= buffer.Length)
+                {
+                    return null;
+                }
+
+                var final = Plain(new string(buffer, 0, (int)length));
+                return OnADrive(final) ? final : null;
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException or MarshalDirectiveException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The path without Windows' long-path prefix: \\?\C:\x is C:\x.</summary>
+    internal static string Plain(string path) => path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
+
+    /// <summary>A full path on a drive letter (C:\ or C:/), nothing else: no share, no device, no relative path.</summary>
+    internal static bool OnADrive(string path) =>
+        path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/';
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial IntPtr CreateFileW(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial uint GetFinalPathNameByHandleW(IntPtr file, [Out] char[] path, uint pathLength, uint flags);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(IntPtr handle);
+}
+
 /// <summary>The real process list.</summary>
 public sealed partial class WindowsProcessInspector : IProcessInspector
 {

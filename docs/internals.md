@@ -66,6 +66,12 @@ The profile cannot be changed at run time. Tests swap in a profile through
 3. For each root, the libraries listed in `steamapps/libraryfolders.vdf`.
 4. In each library, `steamapps/appmanifest_32370.acf` gives the folder name (`installdir`).
 
+A game folder found in two libraries is one game when both names lead to the same folder (a junction
+left after Steam was moved, a link): the folders found are compared by their final paths, which the port
+`IFolderIdentity` asks Windows for (`GetFinalPathNameByHandle` on a folder opened for its attributes only;
+`WindowsFolderIdentity`). Where Windows cannot tell, the names are compared as text, as before, and two
+names are two copies.
+
 The folder name comes from a file, so it is checked: a name containing a path separator, a drive
 colon or `..` is ignored. `VdfReader` is a small tokenizer for Valve's text format; it only needs
 "all values of key X".
@@ -111,7 +117,7 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | Class | Job |
 |---|---|
 | `GameFiles` | The names of everything Relight puts in the game folder, in one place |
-| `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game path |
+| `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game folder's final path (`IFolderIdentity`), so one folder has one record whatever name it is reached by. A folder an earlier Relight made under the name given (each name had its own before 1.1.0) is used through that name while it holds the record (copies of saves left there stay there; a new record always goes under the final path); two records for one folder are refused, and `--forget-record` sets both aside. A record is believed for another name of the same folder, its compatibility-flags step included, and is then used under the name it was read by. `WindowsFolderIdentity` answers only for drive-letter paths (no share, no device) |
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
 | `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `hud` 0/1 (since 1.0.0-rc.9; acted on only with widescreen), `ui` as the loader of version 11 takes it (`1` observe at any widescreen size; `2` or `3` only as the size's own factor and with `hud=1`; anything else is held against the file), `uifonts`/`uirows` only with a factor, `savefix` 0/1/2, the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
 | `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7 and later) the lines of the workaround for Intel's driver, with and without version 10's `declined=`, and (version 8 and later) the `hud` lines |

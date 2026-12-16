@@ -100,6 +100,7 @@ public static partial class RelightApp
         services.AddSingleton(host.Display);
         services.AddSingleton(host.Crashes ?? new SimulatedCrashLog());
         services.AddSingleton(host.Token ?? new SimulatedProcessToken());
+        services.AddSingleton(host.Folders ?? new SimulatedFolderIdentity());
         services.AddSingleton<GameLocator>();
         services.AddSingleton<JournalStore>();
         services.AddSingleton<StateReader>();

@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using System.IO.Abstractions;
+using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Relight.Core.Changes;
+using Relight.Core.Games;
+using Relight.Infrastructure.Windows;
 using Relight.TestKit;
 
 namespace Relight.Core.Tests;
@@ -119,6 +122,41 @@ public sealed class RealLinkTests : IDisposable
         }
 
         Directory.Delete(path);
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void Windows_names_a_folder_reached_through_a_real_junction_by_its_final_path()
+    {
+        // H-C36 (junction): what JunctionTests pretends, from Windows itself.
+        OnWindows();
+        var real = Path.Combine(temp, "real", "swkotor");
+        Directory.CreateDirectory(real);
+        var link = Junction(Path.Combine(temp, "link"), Path.Combine(temp, "real"));
+        var identity = new WindowsFolderIdentity();
+
+        var throughLink = identity.FinalPath(Path.Combine(link, "swkotor"));
+        var direct = identity.FinalPath(real);
+
+        Assert.NotNull(direct);
+        Assert.Equal(direct, throughLink, ignoreCase: true);
+        Assert.True(Path.IsPathFullyQualified(direct), direct);
+        Assert.False(direct.StartsWith(@"\\?\", StringComparison.Ordinal), direct);
+        Assert.EndsWith(Path.Combine("real", "swkotor"), direct, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(identity.FinalPath(Path.Combine(temp, "no such folder")));
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void One_game_folder_reached_through_a_real_junction_has_one_record_folder()
+    {
+        OnWindows();
+        var real = Path.Combine(temp, "real", "swkotor");
+        Directory.CreateDirectory(real);
+        var link = Junction(Path.Combine(temp, "link"), Path.Combine(temp, "real"));
+        var store = new JournalStore(files, new FakeEnvironment(Path.Combine(temp, "data")), new FakeProfiles(new EmbeddedGameProfileProvider().Profile), new WindowsFolderIdentity());
+
+        Assert.Equal(store.FolderFor(real), store.FolderFor(Path.Combine(link, "swkotor")));
     }
 
     /// <summary>Skips off Windows; on Windows, makes the test's own temporary folder.</summary>

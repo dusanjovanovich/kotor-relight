@@ -31,4 +31,5 @@ public sealed record AppHost(
     string Commit = "",
     Func<TimeSpan, CancellationToken, Task>? Delay = null,
     IProcessToken? Token = null,
+    IFolderIdentity? Folders = null,
     CancellationToken Cancel = default);

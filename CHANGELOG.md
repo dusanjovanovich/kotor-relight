@@ -59,6 +59,8 @@ behaved as written; **interface scaling `on` failed** (below, "Known problem").
   game's function misbehaves, the controls already moved are put back, and the log says why and at which control
   it stopped.
 - The workaround for Intel's driver refuses a graphics-fix import slot that is not at a multiple of four.
+- `relight.exe` carries .NET runtime 10.0.16 (Microsoft's security release of 2026-12-08; 1.0.0 carried 10.0.15).
+  Relight has no network code, so most of its fixes never reached it; two concern reading JSON.
 
 ### Fixed
 
@@ -67,6 +69,11 @@ behaved as written; **interface scaling `on` failed** (below, "Known problem").
 - A `binkw32.dll` that forwards only an export without a name is now taken for another mod's loader, not for the
   game's own library; one whose export table claims more functions than the file holds is not read.
 - `first-test.ps1` refuses a folder given by an 8.3 short name (`C:\PROGRA~2`), which it cannot compare as text.
+- A game folder reached by two names (a junction left after Steam was moved, a symbolic link) is one game: it no
+  longer appears in two libraries (which made `install` refuse), and it has one record in Relight's data, found
+  through either name. A record an earlier version made under one of the names is found through that same name:
+  give the same `--game-dir` as then. Two records for one folder are refused with advice, not one picked. Checked by
+  unit tests on a simulated PC; the test with a real junction runs on Windows only and has not run yet.
 
 ### Corrected
 
