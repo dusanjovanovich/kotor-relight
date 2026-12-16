@@ -85,6 +85,17 @@ public static class GameFiles
     public const string LayersKey = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
 
     /// <summary>
+    /// The per-user compatibility flags stored as another kind of registry value than the plain text Windows writes (a
+    /// list, a number): what it is. Relight cannot tell what such a value says, so it never writes or deletes it (rule 1).
+    /// </summary>
+    public static string FlagsOfOtherKind(string exeName) =>
+        $"Windows' compatibility settings for {exeName} are stored as another kind of registry value than the plain text Windows writes, so Relight cannot tell what they say.";
+
+    /// <summary>The way out of <see cref="FlagsOfOtherKind"/>: the value is the player's to remove; Relight never does.</summary>
+    public static string FlagsOfOtherKindAdvice(string exeName) =>
+        $"Open the Registry Editor, go to HKEY_CURRENT_USER\\{LayersKey} and delete the value named after {exeName}'s full path (no administrator needed). Then set again any setting you want under right-click {exeName} > Properties > Compatibility, and run 'relight doctor'.";
+
+    /// <summary>
     /// Files the loader and the graphics fix create when the game runs. Uninstall removes those
     /// that were not there before install.
     /// </summary>

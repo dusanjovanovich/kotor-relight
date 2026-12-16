@@ -64,7 +64,8 @@ New values may also be added to the string lists below; treat a value you do not
 | `components` | array | Other mods recognised in the game folder: `id`, `name`, `kind` (`Info`, `Loader`, `Conflict`), `note` |
 | `iniExists` | boolean | The settings file `swkotor.ini` exists |
 | `settings` | array | The settings `status` shows: `section`, `key`, `value` (string, or `null` when absent) |
-| `compatibilityFlags` | string or null | The per-user compatibility value for the exe, as stored in the registry |
+| `compatibilityFlags` | string or null | The per-user compatibility value for the exe, as stored in the registry; `null` when there is none, or when it is of another kind than plain text (then `compatibilityFlagsOfOtherKind` is true) |
+| `compatibilityFlagsOfOtherKind` | boolean | True when that value is there but is not plain text (a list, a number): Relight cannot tell what it says, so `install` refuses and `uninstall` leaves it. Added in 1.1.0 |
 | `gameRunning` | boolean | The game is running now |
 | `simulated` | boolean | True when not on Windows: registry and process list are stand-ins (development only) |
 | `elevated` | boolean | True when Relight runs elevated with a full administrator token (User Account Control on and "Run as administrator"); the changing commands then refuse. False with User Account Control off, as the built-in Administrator account, or when the token cannot be read. Added in 1.0.0-rc.6 |

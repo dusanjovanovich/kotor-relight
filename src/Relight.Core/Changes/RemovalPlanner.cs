@@ -147,10 +147,17 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             }
 
             var settingsElsewhere = op.Kind == OpKind.IniKey && (whole || options.RestoreSettingsFile);
-            if (!settingsElsewhere && ChangeEngine.Undoable(op))
+            var flagsUnknown = op.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && state.CompatibilityFlagsOfOtherKind;
+            if (!settingsElsewhere && !flagsUnknown && ChangeEngine.Undoable(op))
             {
                 steps.Add(new PlanStep(ChangeEngine.DescribeUndo(op), false));
             }
+        }
+
+        if (state.CompatibilityFlagsOfOtherKind && journal?.Ops.Any(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved) == true)
+        {
+            // Rule 1: a value Relight cannot read is never deleted or rewritten, so what install changed in it stays.
+            notes.Add($"{GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName)} Uninstall leaves that value as it is, with what install changed in it. {GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName)}");
         }
 
         if (journal is not null)

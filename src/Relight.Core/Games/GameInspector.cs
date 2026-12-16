@@ -55,6 +55,7 @@ public sealed class GameInspector(
         var ini = iniBytes is not null && IniEditor.IsPlainText(iniBytes) ? IniEditor.Parse(iniBytes) : null;
         var bink = relight.ReadBink(folder);
         var info = relight.Read(folder, bink);
+        var flags = registry.ReadValue(LayersKey, exePath);
 
         return new GameState(
             profile.Name,
@@ -64,13 +65,16 @@ public sealed class GameInspector(
             [.. components.Where(c => c.Kind != SignatureKind.Relight)],
             iniExists,
             [.. profile.IniKeys.Select(k => new IniSetting(k.Section, k.Key, ini?.Get(k.Section, k.Key)))],
-            registry.ReadString(LayersKey, exePath),
+            flags.Text,
             processes.IsRunning(profile.ProcessName),
             registry.IsSimulated,
             bink,
             info,
             new DisplayInfo(display.Current, display.Modes))
-        { Elevated = token.Elevation == TokenElevation.Full }; // not Default: UAC off has no other profile (M5e audit M5)
+        {
+            Elevated = token.Elevation == TokenElevation.Full, // not Default: UAC off has no other profile (M5e audit M5)
+            CompatibilityFlagsOfOtherKind = flags.IsOtherKind,
+        };
     }
 
     /// <summary>Reads the game's exe in a folder and its fingerprint afresh: `run` looks again just before it starts the game.</summary>

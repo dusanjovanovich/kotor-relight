@@ -135,6 +135,24 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task Compatibility_flags_of_another_kind_are_shown_as_such_and_install_refuses_with_advice()
+    {
+        // docs/safety.md rule 1: a registry value Relight cannot read is neither "(none)" nor written over.
+        var game = FakeGame.Create();
+        game.Registry.SetOtherKind(Relight.Core.Changes.GameFiles.LayersKey, game.InGame("swkotor.exe"));
+        var before = game.Snapshot();
+
+        Assert.Contains("(another kind of registry value: not read, left alone)", (await CliRunner.Run(game, ["status"])).Out, StringComparison.Ordinal);
+        var install = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(3, install.ExitCode);
+        var said = string.Join(' ', (install.Out + install.Error).Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries)); // wrapped at 100 columns
+        Assert.Contains("another kind of registry value", said, StringComparison.Ordinal);
+        Assert.Contains("Registry Editor", said, StringComparison.Ordinal);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
     public async Task Plain_output_is_plain_ascii_apart_from_paths()
     {
         foreach (var args in new string[][] { [], ["status"], ["doctor"], ["about"] })

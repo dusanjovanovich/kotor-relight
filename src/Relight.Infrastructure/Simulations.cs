@@ -15,6 +15,9 @@ public sealed class SimulatedRegistryStore : IRegistryStore
     public string? ReadString(string keyPath, string valueName) => null;
 
     /// <inheritdoc />
+    public RegistryValue ReadValue(string keyPath, string valueName) => RegistryValue.Absent;
+
+    /// <inheritdoc />
     public void WriteString(string keyPath, string valueName, string value)
     {
         // Nothing to write to. Relight plans no registry change when the registry is simulated.

@@ -18,17 +18,42 @@ public sealed class FakeRegistry : IRegistryStore
 
     public string? ReadMachineString(string keyPath, string valueName) => Machine.GetValueOrDefault(keyPath + "|" + valueName);
 
+    private readonly Dictionary<string, string> others = new(StringComparer.OrdinalIgnoreCase);
+
     public string? ReadString(string keyPath, string valueName) =>
         values.TryGetValue(keyPath + "|" + valueName, out var value) ? value : null;
 
-    public void Set(string keyPath, string valueName, string value) => values[keyPath + "|" + valueName] = value;
+    public RegistryValue ReadValue(string keyPath, string valueName) =>
+        others.ContainsKey(keyPath + "|" + valueName) ? RegistryValue.OtherKind
+            : ReadString(keyPath, valueName) is { } text ? RegistryValue.Of(text) : RegistryValue.Absent;
+
+    public void Set(string keyPath, string valueName, string value)
+    {
+        others.Remove(keyPath + "|" + valueName);
+        values[keyPath + "|" + valueName] = value;
+    }
+
+    /// <summary>
+    /// A value of another kind than a plain string (as Windows' REG_MULTI_SZ or REG_DWORD): <see cref="ReadString"/>
+    /// reads it as null, as the Windows adapter does. <paramref name="data"/> stands for its content in <see cref="All"/>.
+    /// </summary>
+    public void SetOtherKind(string keyPath, string valueName, string data = "REG_MULTI_SZ: ~|WINXPSP3")
+    {
+        values.Remove(keyPath + "|" + valueName);
+        others[keyPath + "|" + valueName] = data;
+    }
 
     public void WriteString(string keyPath, string valueName, string value) => Set(keyPath, valueName, value);
 
-    public void DeleteValue(string keyPath, string valueName) => values.Remove(keyPath + "|" + valueName);
+    public void DeleteValue(string keyPath, string valueName)
+    {
+        values.Remove(keyPath + "|" + valueName);
+        others.Remove(keyPath + "|" + valueName);
+    }
 
-    /// <summary>Everything in the registry, for "nothing changed" checks.</summary>
-    public IReadOnlyDictionary<string, string> All => values;
+    /// <summary>Everything in the registry, for "nothing changed" checks; a value of another kind as "(other kind) " and its data.</summary>
+    public IReadOnlyDictionary<string, string> All =>
+        others.Count == 0 ? values : values.Concat(others.Select(o => KeyValuePair.Create(o.Key, "(other kind) " + o.Value))).ToDictionary(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>A console whose answer to escape codes the test sets; it counts each question and each restore.</summary>

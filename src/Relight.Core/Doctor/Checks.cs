@@ -190,6 +190,12 @@ public sealed class CompatibilityModeCheck(Ports.IRegistryStore registry, Ports.
     {
         static List<string> Modes(string? flags) => CompatibilityLayers.Tokens(flags, GameFiles.IsCompatibilityMode);
 
+        if (state.CompatibilityFlagsOfOtherKind)
+        {
+            // Rule 1: not read as "none". Install refuses until the value is plain text again or gone.
+            return new CheckResult(Id, Title, CheckStatus.Warn, GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName) + " 'relight install' refuses until they are.", GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName));
+        }
+
         // "Change settings for all users" in the same dialog writes to the machine-wide key.
         var forAll = Modes(CompatibilityLayers.ForAllUsers(registry, profiles, state));
         if (forAll.Count > 0)

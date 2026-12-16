@@ -78,6 +78,10 @@ behaved as written; **interface scaling `on` failed** (below, "Known problem").
   mode back when it ends. A console that cannot switch them on (the legacy console, "Use legacy console") gets plain
   text instead of raw escape codes. Checked by unit tests on a simulated PC; the Windows adapter has not run yet
   (January CI).
+- Windows' per-user compatibility settings for the game, when stored as another kind of registry value than plain
+  text, are no longer read as absent: `install` refuses with advice instead of writing over them, `doctor` and
+  `verify` warn, and `uninstall` leaves them as they are. Checked by unit tests on a simulated PC; the Windows
+  adapter has not run yet (January CI).
 
 ### Corrected
 

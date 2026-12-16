@@ -366,6 +366,8 @@ public sealed class FaultyRegistry(IRegistryStore inner, Faults faults) : IRegis
 
     public string? ReadString(string keyPath, string valueName) => inner.ReadString(keyPath, valueName);
 
+    public RegistryValue ReadValue(string keyPath, string valueName) => inner.ReadValue(keyPath, valueName);
+
     public string? ReadMachineString(string keyPath, string valueName) => inner.ReadMachineString(keyPath, valueName);
 
     public void WriteString(string keyPath, string valueName, string value)
