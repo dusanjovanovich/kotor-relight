@@ -10,19 +10,19 @@
 | Eng scripts | `eng/scripts-check.ps1` (gate step `eng scripts`) | Every script in `eng/` parses, and every scenario of `eng/loader-run.ps1` has the shape the `Scenario` function takes: that suite runs on Windows only, so nothing else reads its list on the development Mac (an apostrophe in a scenario's name twice joined two scenarios into one, unseen). The step also proves the check fails on such a list | `check` |
 | Signing script | `eng/sign-test.ps1` | `eng/sign.ps1` reads `RELIGHT_SIGN_COMMAND` as a JSON array and starts it as a program with an argument array: the file path arrives as the last argument, and quotes or `$(...)` in an argument are never run as PowerShell; a value that is not such an array is refused. About 3 s, no network | `check` |
 | Pre-push guard | `eng/pre-push-test.ps1` | `eng/hooks/pre-push`, in temporary repositories: a push to `main`, a tag pushed from an AI agent's session, a secret gitleaks finds in what is pushed, a path on the internal list, an author, committer or tagger address that is not a GitHub noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N` is refused and leaves the remote as it was; a clean push, a release tag and a release-candidate tag pass. About 4 s; needs git (`SKIPPED` without it) | `check` |
-| End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`, which also asserts what `--version` prints and the first lines of the help); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a real process killed at eighteen moments of install, uninstall and restore, each finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once); and since 1.0.0 the flows a player goes through, on a made-up PC (`SimulatedPc`: a game folder, graphics cards, a screen, an earlier release's files): a first install with Intel, Intel Arc, AMD or two cards; widescreen and the HUD options; an update over what rc.8 and rc.9 left; repair after Steam's file check; uninstall, purge and restore leaving every file byte for byte as before; `run`, `report` and the crash guard's reset; and refusals (two Steam libraries, an unreadable record, unknown settings, a cut-off log, folders that cannot be written). 119 tests | `verify` |
-| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, its three-column rule against sixteen controls of the game's own 1600x1200 layout, the scaler of loader 11 against the census list, its stops and the fonts set back, and observe) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
+| End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`, which also asserts what `--version` prints and the first lines of the help); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a real process killed at eighteen moments of install, uninstall and restore, each finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once); and since 1.0.0 the flows a player goes through, on a made-up PC (`SimulatedPc`: a game folder, graphics cards, a screen, an earlier release's files): a first install with Intel, Intel Arc, AMD or two cards; widescreen and the HUD options; an update over what rc.8 and rc.9 left; repair after Steam's file check; uninstall, purge and restore leaving every file byte for byte as before; `run`, `report` and the crash guard's reset; an update over what 1.1.0-rc.1 left (its interface settings in `relight.cfg` and a log of loader 11: `status` sane, then install takes the settings out, resets the crash guard and puts in loader 12); and refusals (two Steam libraries, an unreadable record, unknown settings, a cut-off log, folders that cannot be written). 120 tests | `verify` |
+| Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces, and an older loader's `applying ui` still read), old `ui=`, `uifonts=` and `uirows=` lines changing nothing, a fix kind other than width and height building nothing, the interface handler (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, its three-column rule against sixteen controls of the game's own 1600x1200 layout, and every one of its refusals) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does, and, since loader 10, the three handlers the game's thread calls: the HUD hooks over pretend memory with an unreadable window that moves, one wrapped call of the workaround for Intel's driver (the byte after the text is never read), and the save fix's handler over a pretend heap. Seven targets (`cfg`, `ini`, `imports`, `guard`, `ui`, `glwrap`, `savefix`). Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
-| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin and its version information (the number is the loader's version, 10), has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 50 scenarios. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15; all 50, with loader 11, on 2026-12-16; the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
+| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin and its version information (the number is the loader's version, 12), has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 48 scenarios with loader 12. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; the 48 of loader 12 wait for January's CI; the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
 
 The last row runs only on Windows: in CI on every ready pull request that changes code, and by hand on a
-Windows machine. It first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 passing, in the stand-in game (not the real game). The self-test kit runs the same stand-in programs in six tests (five up to 1.0.0; the sixth,
-the interface scaler, is new for 1.1.0 and has not run); it passed on the real PC, last
-with version 1.0.0-rc.9 (five PASS). The kit is a developer tool and not part of a release
+Windows machine. It first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 passing, in the stand-in game (not the real game). The self-test kit runs the same stand-in programs in five tests (1.1.0-rc.1
+had a sixth, the interface scaler, removed with loader 12); it passed on the real PC with 1.0.0-rc.9 (five PASS)
+and 1.1.0-rc.1 (six PASS); loader 12's kit has not run on a PC yet. The kit is a developer tool and not part of a release
 ([below](#the-stand-in-game)). Running it on the Mac under Wine
 was tried early on and dropped (Homebrew's Wine packages fail Apple's Gatekeeper check, and native code is
 tested on Windows only). With `RELIGHT_REQUIRE_NATIVE=1` set, as CI does on Windows, a skipped native build or
@@ -77,7 +77,7 @@ the in-memory disk is forgiving about flushing, renaming over a file, read-only 
 ## The contract between the loader and the tool
 
 The loader (C) and the tool (C#) both read `relight\relight.cfg`. The files in
-`tests/contract/cfg` (26 cases: a BOM, Unix line ends, leading zeros, keys that only start like a real key,
+`tests/contract/cfg` (40 cases, among them old interface lines that both readers ignore: a BOM, Unix line ends, leading zeros, keys that only start like a real key,
 the last value of a key winning, a line without `=`, a file longer than 512 and one longer than
 4096 bytes, a BOM with a setting cut at byte 4096, trailing spaces, and so on) are
 read by the tests of both sides, each listing the folder: `ContractTests` and `host_tests.c`. Each
@@ -104,7 +104,7 @@ arrives with a zero byte after its end.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in 50 scenarios, among them:
+ eng/loader-run.ps1 runs it in 48 scenarios, among them:
    everything on                 -> fix loaded, the workaround for Intel's driver in, four guards in
    the fix compiling programs    -> contexts A, B, A: each program arrives with its zero byte
    the fix taking its fallback   -> glProgramStringARB looked up through GetProcAddress: the same
@@ -126,35 +126,32 @@ arrives with a zero byte after its end.
    HUD pinning on                -> a pretend HUD panel (mipc28x6): its right and bottom controls moved,
                                     the middle one by half, the one that reaches across stretched,
                                     the others kept; "applying hud" and a "hud pinned" line in the log
-   the scaler at x2, 2560x1440   -> a menu, a font, the row heights and the HUD enlarged together (loader 11)
-   observe                       -> each panel written down with the census's word, nothing enlarged
-   a start that died, scaler in  -> ui=off: the interface stays off, the rest goes in
-   ui=2 at 1920x1200             -> not that size's factor: "ui off", the HUD still pinned
+   a relight.cfg of 1.1.0-rc.1   -> its ui=2, uifonts=1, uirows=1 ignored, the HUD pinned at 2560x1440
+   a loader 11 log, died with the scaler in
+                                 -> ui=off: "hud skipped:", the HUD stays off, the rest goes in
    save fix observing            -> evidence logged, counts kept, nothing freed
    save fix on                   -> each buffer freed once, what is not a buffer left alone
    save fix not asked / savefix=7 -> the site untouched
    save site one byte off / free() with 49 callers -> the save fix stays out
-   line-breaker site one byte off -> no guard, so no enlarged text
    applying before the graphics fix, a cfg with a BOM, a cfg held open by an editor,
    a read-only log                -> as the loader's rules say
    a cfg held shut (no sharing)  -> stopped: cannot be read (error 32), nothing applied
 ```
 
-In the interface and save-fix modes the stand-in also runs the code Relight put in: the
-line-breaker guard both ways (a line that progressed, one that did not; EAX as the game's first
-instruction leaves it), and the save fix's wrapper with the carry and direction flags set and the
-last error changed by the pretend `free()`; both must come back as the game had them.
+In the save-fix modes the stand-in also runs the code Relight put in: the save fix's wrapper with the carry and
+direction flags set and the last error changed by the pretend `free()`; both must come back as the game had them.
 
 The stand-in also starts the way the Steam build does: its entry point is in `.bind` and plays
 Steam's wrapper (it calls Windows functions the gate watches, which must pass through), then
 "unwraps" the game, and only then runs the game's own code, whose first act is the call the gate
 holds. It has a real-shaped size check at `0x005F0C60` to test widescreen against, a pretend
-panel and fonts for the interface scaler (loader 11; `inventory`, a name on the census list), a pretend HUD panel for the HUD
-pinning (with a control in the middle and one that reaches across), the line-breaker's bytes, a pretend "write one
+panel that is not a HUD (`inventory`, left alone), a pretend HUD panel for the HUD
+pinning (with a control in the middle and one that reaches across), a pretend "write one
 resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
 `eng/loader-run.ps1` runs on Windows only: in CI on GitHub's Windows machine (first on 2026-12-15, 41 of 41
-passing; all 50, with loader 11, on 2026-12-16, runs 49845606506 and 49852551613), never on the development Mac.
+passing; all 50, with loader 11, on 2026-12-16, runs 49845606506 and 49852551613; the 48 of loader 12 have not
+run yet: January's CI), never on the development Mac.
 
 **The self-test kit (a developer tool).** The same folder can be packed as a kit and run on a Windows PC
 without the game. It is not part of a release since 1.0.0: antivirus scanners flag its stand-in game more than
@@ -165,14 +162,13 @@ gates still build and check it on every run.
 - Build it: `pwsh eng/pack.ps1 -SelfTest`. Besides the release files it writes
   `artifacts/selftest/relight-selftest-<version>-win-x86.zip`. Nothing in `artifacts/selftest` is published.
 - Run it: copy the zip to a Windows PC, unzip it anywhere outside the game folder, and double-click
-  `run-all.cmd`. Six tests, one PASS or FAIL line each: test 3, `run-selftest-hud.cmd`, is the HUD pinning
-  (since 1.0.0-rc.9, in place of the interface scaler); test 5, `run-selftest-gl.cmd`, is the workaround for
-  Intel's driver (new in 1.0.0-rc.8); test 6, `run-selftest-ui.cmd`, is the interface scaler at x2 at
-  2560x1440 (new for 1.1.0, writes `result-6-ui.txt`; passed on the real PC, 2026-12-16). It touches nothing outside its own folder. An antivirus program on that
+  `run-all.cmd`. Five tests, one PASS or FAIL line each: test 3, `run-selftest-hud.cmd`, is the HUD pinning
+  (since 1.0.0-rc.9); test 5, `run-selftest-gl.cmd`, is the workaround for Intel's driver (new in 1.0.0-rc.8).
+  (1.1.0-rc.1 had a sixth, the interface scaler, removed with loader 12.) It touches nothing outside its own folder. An antivirus program on that
   PC may flag the stand-in files.
-- What it has shown: on the one real PC, five PASS with 1.0.0-rc.9 (the kit had five tests then) and all six with
-  1.1.0-rc.1 (2026-12-16, 282 checks). The six
-  tests are a small part of what the 50 scenarios cover.
+- What it has shown: on the one real PC, five PASS with 1.0.0-rc.9 and all six with 1.1.0-rc.1 (2026-12-16, 282
+  checks). Loader 12's five have not run on a PC yet (the January PC check). The five tests are a small part of
+  what the 48 scenarios cover.
 
 ## Snapshots
 
@@ -213,8 +209,8 @@ jump distance off by one, a renamed forward, an extra import, a changed manifest
 loader swapped in before the original is kept, the ini written as UTF-8, the confirmation rule
 dropped; the stub builder no longer checking the size list, the crash guard never staying off,
 the loader's size list differing from the installer's, the refresh rate always 60; the wrapper
-replaying the original bytes before the flags are restored, a control of another panel accepted,
-the credits fonts scaled; the top-level error handler removed, the C parser matching keys by
+replaying the original bytes before the flags are restored, a control of another panel accepted;
+the top-level error handler removed, the C parser matching keys by
 their beginning, the save fix never switching itself off, one wrong original byte at the save
 site, the save fix's stack check dropped; a planted user name for the leak gate.
 
@@ -226,11 +222,41 @@ the tool itself on Windows, the refusal of an elevated run, the compatibility-mo
 `relight run` starting the game, the reading of Windows' crash record, and `first-test.ps1`.
 Those are tested by hand on Windows ([the walk below](#first-run-on-a-real-pc)).
 
+## What was tested where for 1.1.0
+
+1.1.0 is not released. Its code is loader 12 and the tool without interface scaling (M11, 2026-12-16). The last
+candidate a real PC saw is 1.1.0-rc.1 (loader 11), which still had the scaler. So what the real PC showed is for
+rc.1; what changed since is checked on the Mac and waits for January.
+
+| Where | What ran | When | What it shows |
+|---|---|---|---|
+| A real PC (the owner's Intel Arc laptop, Windows 11, the Steam game) | The walk of 1.1.0-rc.1 (loader 11): the self-test kit (six PASS, 282 checks), the first test on a copy, `doctor`, install at 2560x1440 and 1920x1200, every size on two screens, `run`, `verify`, `report`, the HUD pinned (67 controls moved, 3 stretched), the save fix observe then on, a direct start, `uninstall`; interface scaling `on` failed ([below](#questions-only-this-test-can-answer)) | 2026-12-16 | Everything but the scaler behaved as written, with loader 11, on one PC |
+| CI, GitHub's Windows and Linux machines | The Windows gate with `eng/loader-run.ps1` (all 50 scenarios of loader 11, runs 49845606506 and 49852551613), Microsoft's compiler (`msvc-compiles`), the release run of v1.0.0 | Last green on 2026-12-16 | The stand-in game, not the real one. Nothing of M11 has run in CI: the Actions minutes are used up until 2027-01-01 ([releasing](releasing.md#ci-minutes)) |
+| The development Mac only | `pwsh eng/verify.ps1`: the unit and command-line tests, 120 end-to-end tests on a simulated PC, the loader's host tests with the address and undefined-behaviour checkers, seven fuzz targets, the contract cases (both readers to the same digest), the cross-built loader 12 equal to `native/LOADER.lock` | M11, 2026-12-16 | Checked by unit tests on a simulated PC; the loader's portable parts on the build machine |
+| **Not yet** | Loader 12 in the real game; its 48 stand-in scenarios; the Windows-only tests `RealLinkTests`, `RealConsoleEscapesTests` and `RealRegistryValueTests` (written, waiting for CI's Windows lane); `WindowsAdapterTests` and `WindowsConsoleTests` (branch `m11/windows-tests`, draft PR #9: planned for January's CI); the loader's stop when the log loses the `applying` line (CR-LOW (2), Windows only) | January 2027 | CI's first run on `main` after 2027-01-01, and [the January PC check](#the-january-pc-check-of-loader-12) |
+
+### The January PC check of loader 12
+
+About 30 minutes on the owner's PC, with the zip `pwsh eng/pack.ps1` builds (and the kit from `-SelfTest`), after
+CI's first green run in January. Each step is a step of [the walk below](#first-run-on-a-real-pc), shortened:
+
+| # | Do | What you should see |
+|---|---|---|
+| J1 | `.\relight install` over the 1.1.0-rc.1 install, if it is still there | `status` first notes the interface settings of an earlier version; the plan takes them out of `relight.cfg`; afterwards no `ui=`, `uifonts=` or `uirows=` line, and `about` names loader 12 |
+| J2 | Otherwise a fresh `.\relight install --resolution <size>` | "Relight is installed." |
+| J3 | Widescreen and the HUD at two sizes (for example 2560x1440 and 1920x1200): load a save, a fight, save and load | The log starts `relight-loader 12`; `hud pinned ...`; the combat queue whole in the middle; no `ui` line in the log |
+| J4 | The save fix observe (steps 37 to 39) | `savefix observed ...` lines, saving as before |
+| J5 | End the game from Task Manager within 30 seconds, then start it directly (`swkotor.exe`, without Steam) | The direct start runs without Relight's changes (`stopped: the last start did not finish`); `verify` says so |
+| J6 | The self-test kit, `run-all.cmd` | Five PASS |
+| J7 | Colours in the old console: in the console window's properties tick "Use legacy console", open a new one, `.\relight doctor` | Plain text without escape codes such as `←[32m` (colours only where the console can show them) |
+| J8 | The guides' crash-dump steps, in an elevated terminal, and `.\relight doctor` there | The steps as the guide says; `doctor` says "Not run as administrator" `[FAIL]` with advice. Note whether Windows' Administrator protection is on (open question 22) |
+| J9 | `.\relight uninstall` | "Relight is removed. The game is as it was before." |
+
 ## Not yet verified
 
-Verified so far, on the build machine, by the gates: the unit tests, 119 end-to-end tests, seven fuzz targets and
+Verified so far, on the build machine, by the gates: the unit tests, 120 end-to-end tests, seven fuzz targets and
 the contract cases. Verified in the real game, on one PC (a laptop with Intel Arc graphics, Windows 11, the Steam
-game): what [the walk below](#first-run-on-a-real-pc) marks "Done".
+game): what [the walk below](#first-run-on-a-real-pc) marks "Done", with the candidate named there.
 
 Moved off this list on 2026-12-15: the 41 stand-in scenarios of `eng/loader-run.ps1` ran on GitHub's Windows
 machine in CI (runs 49560710607 and 49611853690), all 41 passing. Among them are two of the loader's refusal paths
@@ -248,15 +274,17 @@ library's, which has none, refused as it should be).
 
 | What | Why not yet | How it will be verified |
 |---|---|---|
-| The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a log that is created but cannot be written; a protection that cannot be put back; the three "not the Steam game" reasons | They need a fault that a normal game start does not have, and `eng/loader-run.ps1` has no scenario for them | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` |
-| The interface scaler of loader 11 in the real game | Run once (1.1.0-rc.1, 2026-12-16): it stopped at the first panel, and clicks then landed beside the buttons. Not usable as built | A scaler whose stop puts every changed number back, and a new PC walk |
-| Whether the game calls the panel-loaded function again for a panel built more than 16 panels earlier | The scaler remembers the last 16 panels it looked at; such a repeat call would be taken for a panel it never saw and would stop the scaler for the session. Found by code review, 2026-12-16. Two observe sessions on the real PC (2026-12-16, about 38 panels each) had no panel without a name | Longer sessions with observe |
-| The jobs of `security.yml` (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they are skipped while the repository is private | Their first run after it is public |
-| In `first-test.ps1`: a Steam folder reached through a junction (a folder given by an 8.3 short name such as `C:\PROGRA~2` is refused since 2026-12-16, checked by unit tests) | Nobody has set a PC up for it | A Windows machine set up for it |
-| The tool with a game folder reached through a junction (one game, one record: `JunctionTests` on a simulated PC; `RealLinkTests` makes a real junction and asks Windows, on Windows only) | Written 2026-12-16; the Windows tests run in CI's Windows lane, which waits for the Actions minutes (2027-01-01) | CI's Windows lane; a junction on the Windows VM by hand |
-| The crash-dump steps of the guides | Nobody has walked them | One try on Windows |
-| AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)) |
-| The save fix in the real game | It can damage saves if it is wrong for this game, so it is not switched on untested | It stays experimental until an observe session and a test with copies of saves ([below](#the-save-fix-observe-first)) |
+| Loader 12 in the real game, and in the stand-in game on Windows | Built 2026-12-16, after the last PC walk and after the Actions minutes ran out | CI's first run in January, then [the January PC check](#the-january-pc-check-of-loader-12) |
+| The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a log that is created but cannot be written, also when it stops taking lines at the `applying` line (CR-LOW (2), new in loader 12); a protection that cannot be put back; the three "not the Steam game" reasons | They need a fault that a normal game start does not have | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` (branch `m11/windows-tests`, planned for January's CI) |
+| Five rare paths on Windows that no test reaches: a patch across a page boundary; the putting back of the original bytes after a failed write; the "Steam still unwrapping" refusals; the failure branches of switching the HUD pinning on (`apply_interface`); a negative number in `log_signed` | Neither a stand-in scenario nor the host tests can set them up | Not planned; a public limit. Each is small and reviewed by hand |
+| The Windows adapters behind the fixes of 2026-12-16: the console mode for colours (`RealConsoleEscapesTests`), registry values of another kind (`RealRegistryValueTests`), a game folder reached through a junction (`JunctionTests` on a simulated PC; `RealLinkTests` with a real junction) | Written 2026-12-16; the Windows tests run in CI's Windows lane, which waits for the Actions minutes (2027-01-01) | CI's Windows lane in January; the colours also in the January PC check (J7) |
+| `WindowsAdapterTests` (the process name `FlawlessWidescreen`, a list value read under HKLM and HKCU, a real delete-pending lock) and `WindowsConsoleTests` (the console's code page the same before and after) | On branch `m11/windows-tests` (draft PR #9), not merged; they can only fail on Windows | Planned for January's CI; the PR stays a draft until then |
+| In `first-test.ps1`: a Steam folder reached through a junction (a folder given by an 8.3 short name such as `C:\PROGRA~2` is refused since 2026-12-16, checked by unit tests) | A case in `first-test-test.ps1` is on branch `m11/windows-tests`; nobody has set a PC up for it | January's CI; a junction by hand on a PC |
+| `first-test.ps1` under Windows PowerShell 5.1 (the guides' `powershell` command) | CI and `eng/first-test-test.ps1` run it under PowerShell 7 (`pwsh`) only | The January PC check runs it with `powershell` |
+| The `security.yml` jobs (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they are skipped while the repository is private | Their first run after it is public |
+| The crash-dump steps of the guides, and `relight doctor` in their elevated terminal | Nobody has walked them; whether Administrator protection changes what `doctor` sees is open question 22 | The January PC check (J8) |
+| AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)); an AMD test from the public release |
+| The save fix on other PCs and game builds | It ran on one PC (1.1.0-rc.1, 2026-12-16): observe over three saves, then on for three sessions, nothing refused. It can damage saves if it is wrong for a game build, so it stays experimental and off by default | Players who send an observe log ([below](#the-save-fix-observe-first)) |
 
 ## First run on a real PC
 
@@ -272,15 +300,16 @@ name. It is one list; do it in order. Each stage adds one layer, so the first li
 missing from a log names the layer that failed. Expect surprises, and treat every one as a
 finding.
 
-**Where the walk stands for 1.1.0-rc.1.** It has been walked on one PC only: a laptop with Intel Arc graphics
+**Where the walk stands for 1.1.0.** It has been walked on one PC only: a laptop with Intel Arc graphics
 (Intel driver 32.0.101.8991), Windows 11, with a 1920x1200 panel, a 4K monitor and a 16:9 monitor. On 2026-12-16
-the owner walked the 1.1.0 candidate through every feature and every size and reports all of it fine, except
-`--ui-scale on` (below). "Done" names the candidate a step was seen with. "Open" means nobody has done it, or no
+the owner walked the candidate 1.1.0-rc.1 (loader 11) through every feature and every size and reports all of it
+fine, except interface scaling `on` (below), which loader 12 removes. Loader 12 itself has not been walked: [the
+January PC check](#the-january-pc-check-of-loader-12) does that. "Done" names the candidate a step was seen with. "Open" means nobody has done it, or no
 result is on record.
 
 | Part of the walk | State | With |
 |---|---|---|
-| Stage 0, the self-test (steps 5 and 6; optional, for developers) | Done: five PASS; then all six of 1.1.0, 282 checks, none failed | 1.0.0-rc.9 (2026-12-14); 1.1.0-rc.1 (2026-12-16) |
+| Stage 0, the self-test (steps 5 and 6; optional, for developers) | Done: five PASS; then all six of 1.1.0-rc.1, 282 checks, none failed (loader 12's kit has five) | 1.0.0-rc.9 (2026-12-14); 1.1.0-rc.1 (2026-12-16) |
 | Stage 1, install and restore on a copy (steps 7 to 10) | Done: install, verify and a byte-exact restore on the copy; `first-test.ps1` Prepare, Check and Finish all ok | 1.0.0-rc.5 (2026-12-13); 1.1.0-rc.1 (2026-12-16) |
 | Stage A, steps 11 to 18: install, the first start, the graphics fix, the crash guards, the workaround for Intel's driver | Done: no crash, the fix's lighting, 67 programs for each drawing context handed over terminated; `verify` and `doctor` fully green | 1.0.0-rc.8 and rc.9 (2026-12-14) |
 | Stage A, step 12a (the refusal of an elevated run), steps 20 and 21 (`enabled=0`; Steam's file check) | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips | 1.1.0-rc.1 |
@@ -293,17 +322,17 @@ result is on record.
 | Step 35, a direct start of `swkotor.exe` without Steam | Done: it works (the owner's report) | 1.1.0-rc.1 (2026-12-16) |
 | The save fix, steps 37 to 41 (observe) | Done on one PC: observe over three saves, no buffer handed out again or changed; then on, three sessions, 25 buffers freed in all, none refused | 1.1.0-rc.1 (2026-12-16) |
 | Stage C, the HUD, steps 42 and 43 | Done with the first rule (two halves): pinned at 1920x1080, 1920x1200 and 2560x1440, combat and dialogue fine, one flaw (the combat queue's icon alone at the right edge). The three-column rule of 1.0.0: seen on the same PC at 2560x1440 and 1920x1200, the combat queue whole in the middle | 1.0.0-rc.9; 1.0.0-rc.10 |
-| Stage C, steps 44 and 45 (`--hud original`; 1920x1080 on a 4K screen) | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips (the transcript shows the `--hud original` refusal with `--ui-scale on`) | 1.1.0-rc.1 |
-| Stage D, steps D1 to D9 (interface scaling, 1.1.0) | Observe done at 2560x1440 and 1920x1200 (the census held, but for `computercamera`). The scaler failed: it stopped at the first panel, and clicks then landed beside the buttons ([above](#questions-only-this-test-can-answer)) | 1.1.0-rc.1 (2026-12-16) |
+| Stage C, steps 44 and 45 (`--hud original`; 1920x1080 on a 4K screen) | Done: the owner reports every feature tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips (the transcript shows `--hud original` refused together with the interface scaling of that candidate) | 1.1.0-rc.1 |
+| Stage D of 1.1.0-rc.1 (interface scaling; removed since, so the stage is gone) | Observe done at 2560x1440 and 1920x1200 (the census held, but for `computercamera`). The scaler failed: it stopped at the first panel, and clicks then landed beside the buttons ([below](#questions-only-this-test-can-answer)) | 1.1.0-rc.1 (2026-12-16) |
 | Sending the results (steps 46 to 48) | Done: the report zips and notes of the tests are what these docs cite | 1.0.0-rc.8, rc.9 |
 | Taking it out again (steps 49 to 52) on the Steam install | Done: `relight uninstall` on the Steam install put the game's own `binkw32.dll` back, removed every file and setting it had added and the logs the game wrote, and kept the seven saves copies. Also with 1.0.0-rc.11 (next row) | 1.1.0-rc.1 (2026-12-16) |
 | A short check of the code of 1.0.0 (loader version 10), not the whole walk: `relight uninstall` and `relight status` on the Steam install, then install and play at 2560x1440 and 1920x1200 | Done: after uninstall, `status` named the video library as the game's own (the recognition by export table, names and ordinals: the first time on a real PC); a fight with the combat queue whole in the middle and the target arrows at the screen's edges; saving and loading; `verify` and `doctor` green; `report` made | 1.0.0-rc.11 (2026-12-15) |
 
-Not walked at all: any PC with AMD or NVIDIA graphics, and Windows 10.
+Not walked at all: any PC with AMD or NVIDIA graphics, older Intel graphics, Windows 10, and loader 12.
 
 The newest candidate on the PC is 1.1.0-rc.1 (2026-12-16, loader version 11), walked in full by the owner; the
 report zips and the PowerShell transcript of that day are the record, and the owner's word for the steps they do
-not show. Before it, 1.0.0-rc.11 (2026-12-15), the code of 1.0.0 (loader version 10), had the short check in the
+not show. 1.1.0 has loader 12, which has not run on a PC yet. Before it, 1.0.0-rc.11 (2026-12-15), the code of 1.0.0 (loader version 10), had the short check in the
 last row.
 
 **The rule for the whole walk:** when a step does not show what the table says, stop. Run
@@ -333,8 +362,8 @@ builds the kit (`pwsh eng/pack.ps1 -SelfTest`) and runs it first.
 
 | # | Do | What you should see |
 |---|---|---|
-| 5 | In the self-test folder, double-click `run-all.cmd` | Six lines ending in `PASS` (five up to 1.0.0): crash guards and graphics fix; widescreen and the start gate; the HUD pinning; save fix; the workaround for Intel's driver; the interface scaler, experimental |
-| 6 | Open the result files (`result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-hud.txt`, `result-4-savefix.txt`, `result-5-gl.txt` and, from 1.1.0, `result-6-ui.txt`) | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with the loader's version (`relight-loader 10` in 1.0.0, `11` in 1.1.0) and have `applying t=`, `k1dc loaded`, `k1dc nul guard in` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `hud hooks in` and `hud applied`, and after `done`: `applying hud`, three `hud control` lines (the middle one moved by half), one `hud stretch` line and `hud pinned mipc28x6 800x600 to 1920x1200: moved=3 kept=1 stretched=1`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0`; the fifth also a line `k1dc nul guard handed=N calls=N terminated=N ...` with `terminated` above 0 and `nomem=0`; the sixth (1.1.0) also `wide applied 2560x1440`, `applying ui`, `ui applied s=2`, `uirows applied 16/16`, `uiwrap applied`, `uifonts applied`, a `panel ... inventory 0,0,640,480 controls=3 scaled` line, `font fnt_d16x16b scaled` and `hud pinned mipc28x6 1600x1200 to 2560x1440: moved=3 kept=1 stretched=1` |
+| 5 | In the self-test folder, double-click `run-all.cmd` | Five lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; the HUD pinning; save fix; the workaround for Intel's driver |
+| 6 | Open the result files (`result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-hud.txt`, `result-4-savefix.txt`, `result-5-gl.txt`) | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with the loader's version (`relight-loader 10` in 1.0.0, `12` in 1.1.0) and have `applying t=`, `k1dc loaded`, `k1dc nul guard in` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `hud hooks in` and `hud applied`, and after `done`: `applying hud`, three `hud control` lines (the middle one moved by half), one `hud stretch` line and `hud pinned mipc28x6 800x600 to 1920x1200: moved=3 kept=1 stretched=1`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0`; the fifth also a line `k1dc nul guard handed=N calls=N terminated=N ...` with `terminated` above 0 and `nomem=0` |
 
 Any `FAIL`, or an error window from Windows: stop here. Keep the result files and send
 them; the game has not been touched. This is where a new loader runs first, in a stand-in game,
@@ -491,27 +520,6 @@ cut in two. Photos of the whole screen are the evidence here; take one at each s
 If the game crashes with the HUD pinned: `.\relight report` first, then `.\relight install --hud original`
 and start again; send the report.
 
-### Stage D (1.1.0): interface scaling, experimental
-
-Only for a candidate of 1.1.0 (loader version 11). Nothing of the scaler or observe has run in the real game
-yet, so every step here is a first. Photos of the whole screen are the evidence; take one at each step. Observe
-comes first: it changes nothing, and its log checks Relight's list of panels against the running game.
-
-| # | Do | What you should see |
-|---|---|---|
-| D1 | At 1920x1200: `.\relight install --resolution 1920x1200 --ui-scale observe`, start, play a little (main menu, load a save, inventory, a dialogue, a fight), quit, `.\relight verify`, `.\relight report` | Nothing enlarged. `verify`: "interface observed: N panel(s) written down". The log has `ui observing` and `ui seen <name> ... census=<kind>` lines; note any `census=not listed` or `(rectangle differs)`, and keep the main menu's two `ui seen` lines: with a photo of the main menu they help settle whether 1920x1200 can take x2 |
-| D2 | At 2560x1440: `.\relight install --resolution 2560x1440 --ui-scale on`, start the game | The plan says INTERFACE SCALING IS EXPERIMENTAL. The main menu enlarged x2, every label readable: **no blank label** anywhere in this stage |
-| D3 | Load a save, and answer the load game's Yes/No popup first | Yes and No both readable (the popup rc.8 left blank) |
-| D4 | Menus (inventory, character, equipment, map, journal, options), popups, lists (scroll one), dialogue, tooltips | Each enlarged and whole on the screen, no label blank or cut, list rows the height of their text |
-| D5 | A fight with the HUD | The HUD enlarged and along the screen's edges; the combat queue whole in the middle of the bottom row |
-| D6 | Mini-games (swoop racing, the turret), and clicks near the edges of buttons and lists | Each click lands on the control under the pointer |
-| D7 | Quit, `.\relight verify`, `.\relight report` | "interface x2 with text: P panel(s) enlarged, L left at original size", no warning. A warning that the scaling stopped names the panel: note it |
-| D8 | On the 4K screen: `.\relight install --resolution 3840x2160 --ui-scale on`, then D2 to D7 | The same at x3 |
-| D9 | `.\relight install --ui-scale off`, start, load a save | Menus at their original size, the HUD pinned at its original size; `status` has no "Interface" row |
-
-If a label is blank, a menu is cut off, or the game crashes: `.\relight report` first, then
-`.\relight install --ui-scale off`, and send the report with the photos.
-
 ### Sending the results
 
 | # | Do | What you should see |
@@ -613,37 +621,36 @@ Answered by the walk of 1.1.0-rc.1 (seen on the same Intel Arc laptop, 2026-12-1
 - **The save fix, on:** three sessions, each with `savefix freed=N saves=M hits=N refused=0 disarmed=0` (13 freed
   over three saves, 8 over two, 4 over one), saving and loading as usual, every session ending with `exit`. It
   stays experimental and off by default: one PC, one game build, a few saves.
-- **Observe of the interface:** 38 panels written down at 2560x1440 and 37 at 1920x1200, over the main menu,
+- **Observe of the interface** (the scaler of that candidate, removed in loader 12): 38 panels written down at 2560x1440 and 37 at 1920x1200, over the main menu,
   options, load and save, a dialogue, a store, the computer, the menus in play and a fight. The census knew every
   panel and its rectangle, with two exceptions: `computercamera`, which the game sizes to the screen when it
   builds it (0,0,2560,1440; 0,0,1920,1200), and `fade` (1600x1200, left alone on purpose). No panel without a
   name, so no repeat call for an old panel; no note lost. The first panel the game builds, `tooltip6x4`, comes
   before the interface manager knows the screen: it reports `screen=0x0`; every later one reports the size.
-- **Interface scaling, on: not usable in 1.1.0-rc.1, nor in 1.1.0, which keeps that code (the owner's decision,
-  2026-12-16: the tool says so; the fix comes later).** At 2560x1440 the scaler stopped at the first panel: "the
+- **Interface scaling, on: not usable in 1.1.0-rc.1, and removed in 1.1.0 (loader 12, 2026-12-16;
+  [ADR 0020](adr/0020-interface-scaling-removed.md)).** At 2560x1440 the scaler stopped at the first panel: "the
   game is not at the configured size (panel tooltip6x4 ...)", the `screen=0x0` above. Stopping put the fonts back,
   so every panel looked as without scaling, but clicks landed beside the buttons: the owner could not click
   through the menu to load a game. `--ui-scale off` put it right. Likely cause, from the code and not yet
   confirmed: the numbers the loader changed in the game's code at start stay changed after a stop, the six by
   which the game centres a 640x480 block and maps the mouse into it (group `ui`) and the 16 row heights (group
-  `uirows`). So a stop of the scaler is not a way back to the original as ADR 0019 said; see
-  [known issues](known-issues.md#interface-scaling-is-experimental-110).
-- **The self-test kit, all six tests** (`run-all.cmd`), the sixth (`run-selftest-ui.cmd`) for the first time:
-  282 checks, none failed.
+  `uirows`). So a stop of the scaler was not a way back to the original as ADR 0019 said.
+- **The self-test kit, all six tests of that candidate** (`run-all.cmd`; the sixth, the scaler's, is gone with
+  loader 12): 282 checks, none failed.
 - **The rest of the walk:** the first test on a copy, `doctor`, install at 2560x1440 and 1920x1200, `run`,
-  `verify`, `report`, the HUD pinned (67 elements moved, 3 stretched), the refusals of `--ui-scale on` (1920x1200,
-  1920x1080, `--hud original`), and `uninstall` (the game as it was) behaved as written. The owner also tried
+  `verify`, `report`, the HUD pinned (67 elements moved, 3 stretched), the refusals of that candidate's interface scaling (at
+  1920x1200, at 1920x1080, with `--hud original`), and `uninstall` (the game as it was) behaved as written. The owner also tried
   every size on the laptop's 16:10 screen and on a 16:9 monitor: all offered, all fine.
 
-Still open: whether the save fix is safe on other PCs and game builds (the observe question there), and interface
-scaling (above).
+Still open: whether the save fix is safe on other PCs and game builds (the observe question there).
 
 Checked without the PC, on the development machine, against the real game's code as the PC's crash dumps hold
 it (unpacked; the dumps stay outside this repository):
 
-- All 33 places Relight can patch hold exactly the bytes Relight expects: the crash guards' 4, widescreen's 1,
-  the 10 of the HUD pinning and the dormant scaler's hooks and numbers, the dormant scaler's 16 rows, the
-  line-breaker guard's 1 and the save fix's 1.
+- All 33 places loader 11 could patch hold exactly the bytes Relight expects: the crash guards' 4, widescreen's 1,
+  the 10 of the HUD pinning and the scaler's hooks and numbers, the scaler's 16 rows, the line-breaker guard's 1
+  and the save fix's 1. Loader 12 patches 8 of them, with the same expected bytes: the crash guards' 4,
+  widescreen's 1, the HUD pinning's 2 hooks and the save fix's 1.
 - Relight's import reader finds the start gate's functions in the real game image (three of the four, as
   above) and the `GetProcAddress` slot of the graphics fix.
 - The game's video library exports exactly the 85 functions of the contract file
