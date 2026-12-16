@@ -1820,6 +1820,7 @@ public class BehaviourTests
         Assert.Contains("Steam is starting the game", result.Out, StringComparison.Ordinal);
         Assert.DoesNotContain("a failed start", result.Out, StringComparison.Ordinal);
         Assert.Contains("The game has been closed (it ran 20 min).", result.Out, StringComparison.Ordinal);
+        Assert.Equal([stub, real], game.Processes.Watched); // the stub first, then the game Steam started
         Assert.True(stub.Disposed);
         Assert.True(real.Disposed);
     }

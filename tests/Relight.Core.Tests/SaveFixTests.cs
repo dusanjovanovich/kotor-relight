@@ -31,6 +31,28 @@ public class SaveFixTests
 
     private static string Head => HeadOf(4);
 
+    /// <summary>A start written by the log builder from where <see cref="HeadOf"/> ends: a theory's row, in the loader's own words.</summary>
+    private static string RestOf(int version, Func<LoaderLogBuilder, LoaderLogBuilder> start)
+    {
+        var text = start(LoaderLogBuilder.For(version)).Text();
+        return text.StartsWith(HeadOf(version), StringComparison.Ordinal) ? text[HeadOf(version).Length..] : throw new InvalidOperationException("The start does not begin with the head of its loader.");
+    }
+
+    /// <summary>An observe run whose log reached its size limit and whose game did not exit.</summary>
+    public static TheoryData<string?, string?, string> CutOffObserveRun => new()
+    {
+        { RestOf(5, l => l.SaveFix("observe").Healthy().SaveFixObserved(3, 60, 60).SaveFixLogLimit()), null, "the log reached its size limit and the game did not exit normally, so the newest counts are missing" },
+    };
+
+    /// <summary>The save fix on (freed, disarmed, no exit), and an observe run cut off by the size limit.</summary>
+    public static TheoryData<string, int, CheckStatus, string> SaveFixOnAndCutOff => new()
+    {
+        { RestOf(4, l => l.SaveFix("on").Healthy().SaveFixFreed(42, 2, 42).Exit(0)), 1, CheckStatus.Pass, "save fix ON: 42 buffer(s) given back" },
+        { RestOf(4, l => l.SaveFix("on").Healthy().SaveFixFreed(0, 1, 3, disarmed: true).Exit(0)), 1, CheckStatus.Warn, "stopped itself" },
+        { RestOf(4, l => l.SaveFix("on").Healthy().SaveFixFreed(42, 2, 42)), 1, CheckStatus.Warn, "did not end normally with the save fix on" },
+        { RestOf(4, l => l.SaveFix("observe").Healthy().SaveFixObserved(3, 60, 60).SaveFixLogLimit()), 2, CheckStatus.Warn, "judge nothing from this session" },
+    };
+
     /// <summary>Loader 5 (the first with the save fix's evidence in the normal log): two saves watched, nothing handed out again.</summary>
     private static string Observed => LoaderLogBuilder.For(5).SaveFix("observe").Healthy().SaveFixObserved(2, 42, 42).Exit(0);
 
@@ -46,7 +68,7 @@ public class SaveFixTests
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=3 refused=0\r\n\r\nexit\r\n", null, "3 buffer(s) changed after the game let go of them")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n", "~ FaultTolerantHeap", "Windows' Fault Tolerant Heap is on for swkotor.exe")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n", null, "the observe session did not end with a normal exit")]
-    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=3 hits=60 distinct=60 repeats=0 changed=0 refused=0\r\nsavefix: log size limit reached; the counts are written once more when the game exits\r\n", null, "the log reached its size limit and the game did not exit normally, so the newest counts are missing")]
+    [MemberData(nameof(CutOffObserveRun))]
     public void Switching_it_on_needs_an_observe_run_over_two_saves_that_saw_nothing_wrong(string? rest, string? flags, string missing)
     {
         // The owner's rule (M5c): on only after observe showed two or more saves, nothing handed out again,
@@ -349,13 +371,10 @@ public class SaveFixTests
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=40 distinct=30 repeats=0 changed=0 refused=10\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "30 save buffer(s) looked at over 2 saves")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 2, CheckStatus.Pass, "has not saved in that session")]
     [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=1 hits=10 distinct=10 repeats=0 changed=0 refused=0\r\nsavefix observed saves=2 hits=42 distinct=30 repeats=12 changed=3 refused=0\r\n\r\nexit\r\n", 2, CheckStatus.Warn, "do NOT switch the save fix on")]
-    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 saves=2 hits=42 refused=0 disarmed=0\r\n\r\nexit\r\n", 1, CheckStatus.Pass, "save fix ON: 42 buffer(s) given back")]
-    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=0 saves=1 hits=3 refused=0 disarmed=1 (the function did not behave like free(); nothing more is freed)\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "stopped itself")]
-    [InlineData("savefix applied mode=on\r\ndone\r\nhealthy\r\nsavefix freed=42 saves=2 hits=42 refused=0 disarmed=0\r\n", 1, CheckStatus.Warn, "did not end normally with the save fix on")]
-    [InlineData("savefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=3 hits=60 distinct=60 repeats=0 changed=0 refused=0\r\nsavefix: log size limit reached; the counts are written once more when the game exits\r\n", 2, CheckStatus.Warn, "judge nothing from this session")]
     [InlineData("savefix not applied: 0x006FB7B2 does not look like the game's free()\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "does not look like the game's free()")]
     [InlineData("savefix off\r\ndone\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Pass, "the save fix was set up after that start: it goes in at the next start")]   // off at that start: set up since (IMP-01)
     [InlineData("done\r\nhealthy\r\n\r\nexit\r\n", 1, CheckStatus.Warn, "the save fix was set up but the loader did not report it")]                      // no line at all about it
+    [MemberData(nameof(SaveFixOnAndCutOff))]
     public void What_the_loader_wrote_about_the_save_fix_is_read_and_judged(string rest, int mode, CheckStatus status, string says)
     {
         var game = WithSaves();

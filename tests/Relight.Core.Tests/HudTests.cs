@@ -211,13 +211,19 @@ public class HudTests
     }
 
     [Theory]
-    [InlineData(false, "a control is not as documented")]
-    [InlineData(true, "the game did not survive a start with it; off until 'relight install' is run")]
-    public void A_hud_not_pinned_although_asked_for_is_a_worry(bool skippedByGuard, string reason)
+    [InlineData("left", "a control is not as documented")]
+    [InlineData("not in", "no memory")]
+    [InlineData("skipped", "the game did not survive a start with it; off until 'relight install' is run")]
+    public void A_hud_not_pinned_although_asked_for_is_a_worry(string how, string reason)
     {
-        // Left alone when the game loaded it ("hud not pinned: ..."), or skipped at the start by the crash guard
-        // ("hud skipped: ...", with "ui=off" on the first line).
-        var state = After(skippedByGuard ? LoaderLogBuilder.V8().GuardKeepsHudOff().Wide("1920x1200").Healthy() : Start8.HudLeft(reason).Healthy());
+        // Left alone when the game loaded it ("hud not pinned: ..."), not put in at the start ("hud not pinned: ..."
+        // before "done"), or skipped at the start by the crash guard ("hud skipped: ...", with "ui=off" on the first line).
+        var state = After(how switch
+        {
+            "skipped" => LoaderLogBuilder.V8().GuardKeepsHudOff().Wide("1920x1200").Healthy(),
+            "not in" => Start8.HudNotIn(reason).Healthy(),
+            _ => Start8.HudLeft(reason).Healthy(),
+        });
 
         Assert.Equal(reason, state.Relight.LastRun.Hud!.Problem);
         var check = LastRun.Check(state);

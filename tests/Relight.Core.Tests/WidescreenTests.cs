@@ -260,11 +260,17 @@ public class WidescreenTests
         Assert.DoesNotContain("HUD", check.Detail, StringComparison.Ordinal);   // no hud line in a log without widescreen: nothing to say
     }
 
+    /// <summary>The game's first call came before the start gate was set: widescreen too late for that session.</summary>
+    public static TheoryData<string, CheckStatus, string> TooLate => new()
+    {
+        { LoaderLogBuilder.For(6).WideTooLate("1920x1200").Healthy().Exit(95000), CheckStatus.Warn, "too late" },
+    };
+
     [Theory]
-    [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\ndone\r\nexit\r\n", CheckStatus.Warn, "too late")]
     [InlineData("relight-loader 2 strikes=0\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=400 ms\r\ndone\r\nexit\r\n", CheckStatus.Warn, "did not report it")]
     [InlineData("relight-loader 2 strikes=1\r\nstopped: the last start did not finish; nothing is applied this time\r\ndone\r\n", CheckStatus.Warn, "did not finish")]
     [InlineData("relight-loader 2 strikes=2\r\nstopped: two starts in a row did not finish; switched off until 'relight install' is run\r\ndone\r\n", CheckStatus.Fail, "two starts in a row")]
+    [MemberData(nameof(TooLate))]
     public void Trouble_at_the_last_start_is_reported_with_advice(string log, CheckStatus status, string says)
     {
         var game = FakeGame.Create();
