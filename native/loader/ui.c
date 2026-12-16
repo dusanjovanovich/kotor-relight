@@ -309,6 +309,13 @@ static void set_panel(u32 panel, const int to[4])
  * *stop is the index of the control it stopped at (found when the end could not be written).
  * When controls may stay moved (a misbehaving call, or one that could not be put back) the panel
  * still gets the rectangle `to` if it can, so that none of them is left outside it (C review E-1). */
+#if defined(_MSC_VER) && !defined(__clang__)
+/* C4701 "why may be used uninitialised": every path to `return why` passes a break that sets it.
+ * Initialising it would change the locked loader's bytes (clang keeps the store), so only
+ * Microsoft's compiler, which is not the one that ships, is told (PR #4's CI, 2026-12-16). */
+#pragma warning(push)
+#pragma warning(disable : 4701)
+#endif
 static u8 move_all(u32 panel, u32 found, const int to[4], u32 *stop)
 {
     u32 i, left;
@@ -347,6 +354,9 @@ static u8 move_all(u32 panel, u32 found, const int to[4], u32 *stop)
     }
     return why;
 }
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#endif
 
 /* ------------------------------------------------------------------ names, the census, fonts */
 
