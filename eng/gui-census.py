@@ -419,9 +419,10 @@ def main(argv):
         return self_test()
     if not args.game or not args.header:
         parser.error("give the game folder and --header (or --self-test)")
-    game = os.path.realpath(args.game)
+    # Compared case-blind, as Windows and macOS compare folder names: GAME/x.h is inside game/.
+    game = os.path.realpath(args.game).casefold()
     for out in (args.header, args.report):
-        if out and os.path.commonpath([game, os.path.realpath(out)]) == game:
+        if out and os.path.commonpath([game, os.path.realpath(out).casefold()]) == game:
             parser.error("%s is inside the game folder: the tool never writes there" % out)
     try:
         result = census(args.game)
@@ -713,6 +714,18 @@ def self_test():
             message, sys.stderr = sys.stderr.text, saved
         check(code == 2 and "inside the game folder" in message and not os.path.exists(inside),
               "an output inside the game folder: exit %r, %r" % (code, message.strip()))
+        # The same folder spelt in other letters: still inside.
+        upper = os.path.join(os.path.dirname(folder), os.path.basename(folder).upper(), "data", "out.h")
+        saved, sys.stderr = sys.stderr, Capture()
+        try:
+            main([folder, "--report", upper, "--header", os.path.join(os.path.dirname(folder), "elsewhere.h")])
+            code = 0
+        except SystemExit as e:
+            code = e.code
+        finally:
+            message, sys.stderr = sys.stderr.text, saved
+        check(code == 2 and "inside the game folder" in message,
+              "an output inside the game folder in capitals: exit %r, %r" % (code, message.strip()))
 
     for f in failures:
         print("FAIL " + f, file=sys.stderr)

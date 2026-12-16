@@ -11,4 +11,4 @@ ui observing
 gate released held=0 ms
 done
 healthy
-ui seen mainmenu8x6 0x0A001000 0,0,800,600 controls=14 flags=0x02 census=menu
+ui seen mainmenu8x6 0x0A001000 0,0,800,600 controls=14 flags=0x02 census=main menu

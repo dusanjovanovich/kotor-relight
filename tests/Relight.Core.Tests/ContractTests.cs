@@ -160,7 +160,7 @@ public class ContractTests
     {
         private static readonly string[] Keys = ["enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix", "hud"];
         private static readonly string[] Near = ["Enabled", "enabledx", "xenabled", " enabled", "k1dc ", "ui2", "widt", "heightt", "savefix\t", "uiFonts", "MEMFIX", ""];
-        private static readonly string[] Values = ["0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", ""];
+        private static readonly string[] Values = ["0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", "", "3", "2560", "1440", "1600"];
         private static readonly string[] BeforeEquals = [" ", "\t"];
         private static readonly string[] Trailing = [" ", "\t", "\r"];
         private static readonly string[][] Good = [["1", "1", "1"], ["1", "1", "1"], ["1", "1", "1"], ["2560", "2560", "3840"], ["1440", "1440", "2160"], ["1", "2", "3"], ["1", "1", "1"], ["1", "1", "1"], ["1", "2", "2"], ["1", "1", "0"]];
@@ -227,7 +227,7 @@ public class ContractTests
                     }
                     else if (how == 1 || key == 10)
                     {
-                        Emit(Values[Pick(16)]);
+                        Emit(Values[Pick(20)]);
                     }
                     else
                     {

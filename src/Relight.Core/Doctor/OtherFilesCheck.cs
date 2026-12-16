@@ -31,10 +31,11 @@ public sealed class OtherFilesCheck(IFileSystem files) : IDoctorCheck
         var game = state.Location.Path!;
         var found = new List<string>();
         var advice = new List<string>();
+        var unlisted = new List<string>();
 
         // Synchro's fix in the game folder itself is the other-mods check's conflict; anywhere else it is one plugin of many.
-        var asi = Names(game, "*.asi").Where(n => !n.Equals("k1-modern-driver-compatibility.asi", StringComparison.OrdinalIgnoreCase))
-            .Concat(AsiFolders.SelectMany(sub => Names(files.Path.Combine(game, sub), "*.asi").Select(n => sub + "\\" + n)))
+        var asi = Names(game, "*.asi", unlisted).Where(n => !n.Equals("k1-modern-driver-compatibility.asi", StringComparison.OrdinalIgnoreCase))
+            .Concat(AsiFolders.SelectMany(sub => Names(files.Path.Combine(game, sub), "*.asi", unlisted).Select(n => sub + "\\" + n)))
             .ToList();
         if (asi.Count > 0)
         {
@@ -50,18 +51,25 @@ public sealed class OtherFilesCheck(IFileSystem files) : IDoctorCheck
         }
 
         // Interface files come from menu mods and widescreen mods alike, not only from an on-disk patch (final M5e F7).
-        var menus = Names(files.Path.Combine(game, "Override"), "*.gui").Count;
+        var menus = Names(files.Path.Combine(game, "Override"), "*.gui", unlisted).Count;
         if (menus > 0)
         {
             found.Add((menus == 1 ? "1 interface file" : $"{menus} interface files") + " in Override (from a menu or widescreen mod)");
             advice.Add("Interface files (.gui) in Override replace the game's menu layouts. Ones made for one fixed size can look wrong with Relight's widescreen; if menus look wrong, move them away, keeping a copy.");
         }
 
-        var leftovers = Names(game, "swkotor.bak*").Concat(PatcherFiles.Where(n => files.File.Exists(files.Path.Combine(game, n)))).ToList();
+        var leftovers = Names(game, "swkotor.bak*", unlisted).Concat(PatcherFiles.Where(n => files.File.Exists(files.Path.Combine(game, n)))).ToList();
         if (leftovers.Count > 0)
         {
             found.Add("leftovers of a widescreen patch made on disk: " + List(leftovers));
             advice.Add("These come from patching the exe on disk for widescreen (the hi-res patcher) and do nothing now; they can be moved away.");
+        }
+
+        if (unlisted.Count > 0)
+        {
+            // A folder that cannot be listed is not one without such files (differential review M10).
+            found.Add("folders that could not be listed: " + List([.. unlisted.Distinct(StringComparer.OrdinalIgnoreCase).Select(f => f == game ? "the game folder" : files.Path.GetFileName(f))]));
+            advice.Add("Relight could not see what is in them; check that your user account may open them.");
         }
 
         return found.Count == 0
@@ -71,8 +79,18 @@ public sealed class OtherFilesCheck(IFileSystem files) : IDoctorCheck
 
     private static string List(List<string> names) => names.Count <= Listed ? string.Join(", ", names) : string.Join(", ", names.Take(Listed)) + $" and {names.Count - Listed} more";
 
-    private List<string> Names(string folder, string pattern) =>
-        files.Directory.Exists(folder) ? [.. files.Directory.EnumerateFiles(folder, pattern).Select(f => files.Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase)] : [];
+    private List<string> Names(string folder, string pattern, List<string> unlisted)
+    {
+        try
+        {
+            return files.Directory.Exists(folder) ? [.. files.Directory.EnumerateFiles(folder, pattern).Select(f => files.Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase)] : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            unlisted.Add(folder);
+            return [];
+        }
+    }
 }
 
 /// <summary>

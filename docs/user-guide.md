@@ -280,7 +280,8 @@ unless you ask for it.
   main menu enlarged x2 might be cut at the bottom, and `observe` on a real PC is to show it);
 - the HUD pinned (`--hud pinned`, the default with widescreen);
 - an earlier install: `on` is refused on a first install, so that the game has started once without it;
-- no `.gui` files in the game's `Override` folder: such files are a mod's panels, which are not on Relight's list.
+- no `.gui` files in the game's `Override` folder: such files are a mod's panels, which are not on Relight's list. A folder
+  Relight cannot list counts as one that has them.
 
 The order, as with the save fix: install, `--ui-scale observe`, play a little (the main menu, the inventory, a
 dialogue, a fight), quit, `.\relight report`; then `--ui-scale on`. `.\relight verify` says "interface observed: N
@@ -485,7 +486,8 @@ edit it with Notepad. Relight judges the file by what the loader will make of it
 - A plain `relight install` keeps what you set by hand for `k1dc`, `memfix`, `hud`, `savefix` and
   `ui=1`. Name the part to change it (`--graphics-fix on`, for example). It switches
   `enabled` back on, takes out `ui`, `uifonts` and `uirows` lines the loader does not take, and takes out
-  `ui=2` or `3` set by hand: the scaling experiment goes in only with `--ui-scale on`.
+  `ui=2` or `3` once the file was edited by hand (any line): the scaling experiment goes in only with
+  `--ui-scale on`.
 - The loader takes `ui=2` or `3` only as the size's own factor (2 at 2560x1440 and 2560x1600, 3 at
   3840x2160) and with `hud=1`, and `ui=1` at any widescreen size; another `ui=` value makes the install
   "damaged". Use `--ui-scale` rather than editing these lines.

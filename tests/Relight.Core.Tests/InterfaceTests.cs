@@ -310,7 +310,7 @@ public class InterfaceTests
     public void Observing_counts_the_panels_written_down_but_not_their_controls()
     {
         var log = Start11 + "hud hooks in\r\nhud applied\r\nui observing\r\ngate released held=6 ms\r\ndone\r\n"
-            + "ui seen mainmenu8x6 0x0A001000 0,0,800,600 controls=14 flags=0x02 census=menu\r\nui seen control 0x0A005000 12,20,100,30 screen=2560x1440\r\n"
+            + "ui seen mainmenu8x6 0x0A001000 0,0,800,600 controls=14 flags=0x02 census=main menu\r\nui seen control 0x0A005000 12,20,100,30 screen=2560x1440\r\n"
             + "ui seen mipc28x6 0x0A002000 0,0,800,600 controls=105 flags=0x00 census=hud\r\nhealthy\r\n\r\nexit t=95000\r\n";
 
         var check = Verify(log, new InstallOptions(Interface: InterfaceChoice.Observe));
@@ -393,19 +393,34 @@ public class InterfaceTests
         // because the file says so (differential review M10). Relight keeps only what it wrote itself.
         var game = Installed();
         game.Add("relight/relight.cfg", Qhd + "ui=2\r\nuifonts=1\r\nuirows=1\r\n");
-        Assert.Contains("relight\\relight.cfg was edited by hand. In effect: graphics fix on, crash fixes on, widescreen 2560x1440, HUD pinned to the screen edges, interface x2 (experimental). 'relight install' keeps that. Interface scaling is experimental: a plain 'relight install' takes it out; 'relight install --ui-scale on' sets it.",
+        Assert.Contains("relight\\relight.cfg was edited by hand. In effect: graphics fix on, crash fixes on, widescreen 2560x1440, HUD pinned to the screen edges, interface x2 (experimental). A plain 'relight install' takes the interface scaling out (an experiment, set only by Relight); 'relight install --ui-scale on' sets it.",
             game.Rig().Inspector.Inspect(null).Relight.Notes);
 
         var plan = Plan(game, new InstallOptions());
 
         Assert.Empty(plan.Refusals);
-        Assert.Contains("relight\\relight.cfg asks for the interface enlarged x2, but Relight did not write it so: this install leaves the interface as the game draws it. '--ui-scale on' sets it.", plan.Notes);
+        Assert.Contains("relight\\relight.cfg asks for the interface enlarged x2, but the file was changed since Relight wrote it: this install leaves the interface as the game draws it. '--ui-scale on' sets it.", plan.Notes);
         Assert.Equal(ChangeOutcome.Done, game.Rig().Engine.Install(plan).Outcome);
         Assert.Equal(Qhd, Cfg(game));
 
         // Written by Relight, the same file is kept as it is.
         Assert.Equal(ChangeOutcome.Done, game.Rig().Install(On).Outcome);
         Assert.True(Plan(game, new InstallOptions()).NothingToDo);
+
+        // Kept, but the Override folder cannot be listed now: a mod's layouts cannot be ruled out, so it goes.
+        game.Add("Override/readme.txt", "a mod's notes");
+        var faults = new Faults();
+        faults.Unreadable.Add(game.InGame("Override"));
+        var rig = game.Rig(faults);
+        Assert.Contains("The interface goes back to its original size. The game's Override folder cannot be read, so Relight cannot tell whether a mod changes the panels: it does not enlarge them. Check the folder's permissions; '--ui-scale observe' still works.",
+            rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t").Notes);
+
+        // Another line edited by hand (the crash fixes off): the hand edit is kept, the scaling is not.
+        game.Add("relight/relight.cfg", Cfg(game).Replace("memfix=1", "memfix=0", StringComparison.Ordinal));
+        plan = Plan(game, new InstallOptions());
+        Assert.Contains("relight\\relight.cfg asks for the interface enlarged x2, but the file was changed since Relight wrote it: this install leaves the interface as the game draws it. '--ui-scale on' sets it.", plan.Notes);
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Engine.Install(plan).Outcome);
+        Assert.Equal(Qhd.Replace("memfix=1", "memfix=0", StringComparison.Ordinal), Cfg(game));
     }
 
     [Fact]
@@ -418,6 +433,20 @@ public class InterfaceTests
         game.Add("Override/z.gui", "a mod's layout");
 
         Assert.Equal(["The game's Override folder has interface layouts from a mod (a?[31m.gui, t?ab.gui, x~.gui, ...). Relight's list of panels is the game's own, so it does not enlarge them. '--ui-scale observe' still works."], Plan(game, On).Refusals);
+    }
+
+    [Fact]
+    public void An_override_folder_that_cannot_be_listed_is_not_taken_for_one_without_mod_layouts()
+    {
+        var game = Installed();
+        game.Add("Override/readme.txt", "a mod's notes");
+        var faults = new Faults();
+        faults.Unreadable.Add(game.InGame("Override"));
+        var rig = game.Rig(faults);
+
+        var on = rig.Planner.Plan(rig.Inspector.Inspect(null), On, "t");
+        Assert.Equal(["The game's Override folder cannot be read, so Relight cannot tell whether a mod changes the panels: it does not enlarge them. Check the folder's permissions; '--ui-scale observe' still works."], on.Refusals);
+        Assert.Empty(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(Interface: InterfaceChoice.Observe), "t").Refusals);
     }
 
     [Fact]

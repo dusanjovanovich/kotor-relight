@@ -20,6 +20,21 @@ public class OtherFilesTests
         Assert.Equal(CheckStatus.Pass, Check(game).Status);
     }
 
+    [Fact]
+    public void A_folder_that_cannot_be_listed_is_named_with_advice_not_a_crash()
+    {
+        var game = FakeGame.Create();
+        game.Add("Override/mainmenu16x12.gui", "a mod's layout");
+        var faults = new Faults();
+        faults.Unreadable.Add(game.InGame("Override"));
+        var rig = game.Rig(faults);
+
+        var result = new OtherFilesCheck(rig.Files).Run(rig.Inspector.Inspect(null));
+        Assert.Equal(CheckStatus.Warn, result.Status);
+        Assert.Equal("Found folders that could not be listed: Override. Relight installs anyway.", result.Detail);
+        Assert.Equal("Relight could not see what is in them; check that your user account may open them.", result.Advice);
+    }
+
     [Theory]
     [InlineData("scripts/k1-modern-driver-compatibility.asi", "k1-modern-driver-compatibility.asi")]
     [InlineData("plugins/widescreen.asi", "widescreen.asi")]

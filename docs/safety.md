@@ -389,7 +389,7 @@ scaler, and the HUD is pinned at its own size.
 The tool switches the scaler on only under these conditions (`InstallPlanner`, `InterfaceTests`): it is off
 by default; `--ui-scale on` is refused without widescreen, at a size with no whole-number factor (x2 at
 2560x1440 and 2560x1600, x3 at 3840x2160), without `--hud pinned`, on a first install, and while the game's
-`Override` folder holds `.gui` files; the plan shows the warning that it has not been run in the real game.
+`Override` folder holds `.gui` files or cannot be listed; the plan shows the warning that it has not been run in the real game.
 A plain `relight install` keeps it only from a settings file Relight wrote (not from a hand edit), while the same
 factor still fits and no mod layout has appeared, and never after the crash guard took it out; `--ui-scale off` removes it. Observe (`--ui-scale observe`) enlarges
 nothing; it puts in the same two hooks, which only write down each panel, and is allowed on a first install.

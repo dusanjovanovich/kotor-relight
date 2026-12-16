@@ -2262,7 +2262,7 @@ static void gen_file(void)
 {
     static const char *const keys[] = { "enabled", "k1dc", "memfix", "width", "height", "ui", "uifonts", "uirows", "savefix", "hud" };
     static const char *const near[] = { "Enabled", "enabledx", "xenabled", " enabled", "k1dc ", "ui2", "widt", "heightt", "savefix\t", "uiFonts", "MEMFIX", "" };
-    static const char *const values[] = { "0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", "" };
+    static const char *const values[] = { "0", "1", "2", "4", "00001", "01", "1920", "1080", "1200", "3840", "2160", "99999", "123456", "1 ", "-1", "", "3", "2560", "1440", "1600" };
     static const char *const before_equals[] = { " ", "\t" };
     static const char *const trailing[] = { " ", "\t", "\r" };
     static const char *const good[10][3] = { { "1", "1", "1" }, { "1", "1", "1" }, { "1", "1", "1" }, { "2560", "2560", "3840" },
@@ -2299,7 +2299,7 @@ static void gen_file(void)
                     emit(&digit, 1);
                 }
             } else if (how == 1 || key == 10) {
-                emit_text(values[pick(16)]);
+                emit_text(values[pick(20)]);
             } else {
                 emit_text(good[key][pick(3)]);  /* a value that makes sense for this key */
             }

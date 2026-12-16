@@ -85,7 +85,7 @@ In M10 the owner copied the game's interface files to the development Mac to be 
 - **`observe` writes one line per panel the game loads** (name, kind, rectangle, control count, and what the
   rules would do) and changes nothing, so a PC session can check the census against the running game before `on`.
 - **Mods that replace interface files make the census wrong.** `install --ui-scale on` is refused while the
-  game's `Override` folder holds any `.gui`, `.tpc` or `.txi` file; `doctor` says so.
+  game's `Override` folder holds any `.gui` file (see the amendment below), or cannot be listed; `doctor` says so.
 - **The crash guard keeps one interface flag** (`ui=off` in the log's first line): a start that dies after the
   interface step switches both the scaler and the HUD pinning off for the next start, and `verify` says so in
   those words.
@@ -124,7 +124,7 @@ the build differs from the decision above, the build is what holds:
 | A panel refused after the fonts went in stays, labels possibly blank; nothing put back | The scaler stops for the rest of that game start: the panel stays as the game made it, the fonts the loader enlarged get their original sizes back, and no later panel is enlarged. The log says `ui stopped: <why> (panel <name> <rect> controls=<n>); fonts set back: <k>` | Blank labels for a whole session were the rc.8 failure. Setting a font back writes the value the loader itself replaced, in the same field. Whether the game keeps copies of a size elsewhere is not known: the PC walk looks for it |
 | `.gui`, `.tpc` or `.txi` in Override refuse `on` | Only `.gui` files | A `.gui` replaces a panel the census describes. A font's texture or metrics in Override change nothing the scaler relies on (box and font are multiplied alike), and texture packs there are common |
 | The crash guard's one interface step: a death after `applying ui` | That, and a session with `applying ui` that ends without `exit` at any time, even after `healthy`; observe writes `applying ui` too. A plain `install` then leaves the interface off; only `--ui-scale on` or `observe` puts it back | The scaler's code runs on every panel for the whole session; most panels load long after the first half minute (safety review, 2026-12-16) |
-| A plain `install` keeps what is set up | Only the same factor at the same kind of size, with the HUD pinned and no `.gui` in Override; anything else is taken out with a note | An experiment is never widened or carried over a mod without being named (safety review) |
+| A plain `install` keeps what is set up | Only the same factor at the same kind of size, with the HUD pinned, no `.gui` in Override (and Override listable), and only from the settings file as Relight wrote it (its fingerprint in the record; any hand edit takes the scaling out); anything else is taken out with a note | An experiment is never widened or carried over a mod without being named (safety review) |
 | Fonts after rows and `uiwrap` | The same, and fonts also stay out when `uirows=0`; a panel loaded where the hooks cannot see it, or an enlarged HUD larger than the screen, stops the scaler like an unlisted panel | Enlarged text in rows of their own height is the rc.8 failure (native review, 2026-12-16) |
 | (Not said: what happens to the group's numbers on a stop) | They stay: the frame's centring and the row and popup limits keep the factor for the rest of the session | They are code bytes written once at start-up; panels loaded after a stop look off-centre, which is not unsafe |
 

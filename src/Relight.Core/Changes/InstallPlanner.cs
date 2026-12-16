@@ -660,7 +660,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             // The file is not the one Relight wrote (a hand edit, or one from before this record): other hand-set choices
             // are kept, but a plain install never switches the scaling experiment on by itself (differential review M10).
             // Observe set by hand is kept: it enlarges nothing.
-            notes.Add($"{GameFiles.Config.Replace('/', '\\')} asks for the interface enlarged x{kept}, but Relight did not write it so: this install leaves the interface as the game draws it. '--ui-scale on' sets it.");
+            notes.Add($"{GameFiles.Config.Replace('/', '\\')} asks for the interface enlarged x{kept}, but the file was changed since Relight wrote it: this install leaves the interface as the game draws it. '--ui-scale on' sets it.");
             return 0;
         }
 
@@ -698,6 +698,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             ? $"At {wide} no whole-number enlargement fits: interface scaling is set for 2560x1440 and 2560x1600 (x2) and 3840x2160 (x3); 1920x1200 waits for what '--ui-scale observe' shows of the main menu."
             : !hud ? "Interface scaling enlarges the HUD too, and pins it to the screen's edges: add --hud pinned."
             : !named && wide.InterfaceScale != kept ? $"At {wide} the factor is x{wide.InterfaceScale}, not the x{kept} that was set up: '--ui-scale on' sets the new one."
+            : layouts is null ? "The game's Override folder cannot be read, so Relight cannot tell whether a mod changes the panels: it does not enlarge them. Check the folder's permissions; '--ui-scale observe' still works."
             : layouts.Count > 0 ? $"The game's Override folder has interface layouts from a mod ({string.Join(", ", layouts.Take(3))}{(layouts.Count > 3 ? ", ..." : string.Empty)}). Relight's list of panels is the game's own, so it does not enlarge them. '--ui-scale observe' still works."
             : null;
         if (why is not null)
@@ -724,14 +725,24 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         return wide.InterfaceScale;
     }
 
-    /// <summary>The interface layouts (.gui files) in the game's Override folder, by name: a mod that changes panels.</summary>
-    private List<string> InterfaceLayouts(string game)
+    /// <summary>
+    /// The interface layouts (.gui files) in the game's Override folder, by name: a mod that changes panels. Null when
+    /// the folder cannot be listed: not known, so not "none" (differential review M10).
+    /// </summary>
+    private List<string>? InterfaceLayouts(string game)
     {
         var folder = reader.InGame(game, "Override");
-        return files.Directory.Exists(folder)
-            ? [.. files.Directory.EnumerateFiles(folder).Select(f => files.Path.GetFileName(f)).Where(n => n.EndsWith(".gui", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)
-                .Select(n => new string([.. n.Select(c => c is >= ' ' and <= '~' ? c : '?')]))]   // a name as the user is shown it: printable ASCII
-            : [];
+        try
+        {
+            return files.Directory.Exists(folder)
+                ? [.. files.Directory.EnumerateFiles(folder).Select(f => files.Path.GetFileName(f)).Where(n => n.EndsWith(".gui", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)
+                    .Select(n => new string([.. n.Select(c => c is >= ' ' and <= '~' ? c : '?')]))]   // a name as the user is shown it: printable ASCII
+                : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private bool IniWritable(GameState state, string game) =>
