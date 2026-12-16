@@ -1654,7 +1654,22 @@ static void test_ring(void)
         f.ecx = PANEL;
         rl_ui_panel_loaded(&f);
     }
-    CHECK("a full ring drops new notes and counts them", rl_ui_take(n, RL_RING + 8, &dropped) == RL_RING && dropped >= 20);
+    {
+        /* The last two slots are kept for a HUD result and the scaler's stop (M8/N-RING). */
+        struct { struct rl_frame f; u32 stack[2]; } s;
+        struct rl_frame f;
+        memset(&s, 0, sizeof s);
+        memcpy(mem + 0x9000, "nosuchpanel", 12);
+        s.f.ecx = PANEL;
+        s.stack[1] = MEM_BASE + 0x9000;
+        rl_ui_layout_started(&s.f);
+        memset(&f, 0, sizeof f);
+        f.ecx = PANEL;
+        rl_ui_panel_loaded(&f);
+    }
+    i = rl_ui_take(n, RL_RING + 8, &dropped);
+    CHECK("a full ring drops new panel notes and counts them, and keeps two slots", i == RL_RING - 1 && dropped >= 20);
+    CHECK("... one of which the scaler's stop took", n[i - 1].kind == RL_NOTE_UI_STOPPED && n[i - 1].why == RL_WHY_UNLISTED && n[i - 2].kind != RL_NOTE_UI_STOPPED);
     CHECK("an empty ring gives nothing", rl_ui_take(n, 8, 0) == 0);
 }
 
@@ -3410,8 +3425,11 @@ static void test_hud(void)
     hud_world(800, 600, 1920, 1080);
     {
         /* The ring is full of other notes when the HUD loads (a loading screen: 256 layouts within
-         * the five seconds between two flushes): the HUD is pinned, its result note is dropped. */
+         * the five seconds between two flushes): the HUD is pinned, and its result note still
+         * finds the slot kept for it (M8/N-RING). A second result finds that slot used and is
+         * dropped, and that is said; the last slot stays for the scaler's stop. */
         struct { struct rl_frame f; u32 stack[2]; } s;
+        struct rl_frame f;
         u32 k, dropped = 0;
         memset(&s, 0, sizeof s);
         memcpy(mem + 0x9000, "inventory", 10);
@@ -3420,13 +3438,28 @@ static void test_hud(void)
         for (k = 0; k < RL_RING; k++) {
             rl_ui_layout_started(&s.f);
         }
-        n = hud_load("mipc28x6", notes, RL_RING);
-        CHECK("the ring was full: the HUD was pinned all the same, and no result note came", n == RL_RING && hud_result(notes, n) == 0 && at_xy(1, 1820, 10)
-            && rl_ui_hud_touched() == 1);
-        CHECK("... which is not 'no HUD layout seen' but a lost line", rl_ui_hud_report(0, 0) == RL_HUD_SAY_LOST);
+        memset(mem + 0x9000, 0, 32);
+        memcpy(mem + 0x9000, "mipc28x6", 9);
+        s.f.ecx = PANEL;
+        memset(&f, 0, sizeof f);
+        f.ecx = PANEL;
+        for (k = 0; k < 3; k++) {
+            if (k == 1) {
+                w32(PANEL + 0x04, 5);       /* the next two loads are refused: two more results */
+            }
+            rl_ui_layout_started(&s.f);
+            mem[PANEL + 0x44 - MEM_BASE] = 2;
+            rl_ui_panel_loaded(&f);
+            if (k == 0) {
+                CHECK("the ring was full of panel notes: the HUD was pinned, and its result note still came (a kept slot)", at_xy(1, 1820, 10)
+                    && rl_ui_hud_touched() == 1 && rl_ui_hud_report(0, 0) == RL_HUD_SAY_NOTHING);
+            }
+        }
+        CHECK("... once its kept slot is used, a result is lost: not 'no HUD layout seen' but a lost line", rl_ui_hud_report(0, 0) == RL_HUD_SAY_LOST);
         CHECK("... once a later HUD line is in the log there is nothing to say", rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING);
-        (void)rl_ui_take(notes, RL_RING, &dropped);
-        CHECK("... and the drop was counted", dropped != 0);
+        n = rl_ui_take(notes, RL_RING, &dropped);
+        CHECK("... the ring holds the panel notes and one result, and the drops were counted", n == RL_RING - 1 && notes[RL_RING - 2].kind == RL_NOTE_HUD
+            && dropped != 0);
     }
     hud_world(800, 600, 1920, 1080);
     CHECK("a new start: nothing seen again", rl_ui_hud_report(0, 0) == RL_HUD_SAY_UNSEEN);

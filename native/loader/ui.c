@@ -112,7 +112,10 @@ static int note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u3
 {
     struct rl_note *n;
     u32 i;
-    if (ring_written - ring_taken >= RL_RING) {
+    /* The last two slots are kept for what the tool reads to say what happened (M8/N-RING): one
+     * for a HUD's result, the last for the scaler's stop. Panel and layout notes leave both free. */
+    u32 room = kind == RL_NOTE_UI_STOPPED ? RL_RING : kind == RL_NOTE_HUD || kind == RL_NOTE_HUD_LEFT ? RL_RING - 1 : RL_RING - 2;
+    if (ring_written - ring_taken >= room) {
         ring_dropped++;
         return 0;
     }
