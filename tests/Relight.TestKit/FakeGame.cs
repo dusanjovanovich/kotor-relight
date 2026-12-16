@@ -91,6 +91,9 @@ public sealed class FakeGame
     /// <summary>Which folder a path is: junctions and links on this pretend PC (H-C36).</summary>
     public FakeFolderIdentity Folders { get; } = new();
 
+    /// <summary>The console's answer to escape codes (colour); yes unless a test says otherwise.</summary>
+    public FakeConsoleEscapes Escapes { get; } = new();
+
     /// <summary>What "waiting a moment" does in a test: nothing by default; a test may advance its pretend game here.</summary>
     public Action? OnWait { get; set; }
 

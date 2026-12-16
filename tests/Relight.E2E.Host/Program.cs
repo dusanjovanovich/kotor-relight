@@ -124,6 +124,7 @@ var host = new AppHost(
     template.Display,
     Token: new SimulatedProcessToken(),
     Folders: new SimulatedFolderIdentity(),
+    Escapes: new SimulatedConsoleEscapes(),
     Cancel: cancel.Token,
     Launcher: game,
     Delay: game is null ? null : (_, stop) =>

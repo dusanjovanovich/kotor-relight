@@ -294,7 +294,16 @@ Only `src/Relight.Cli/Terminal/` references Spectre.Console.
   (`Accent`, #4fa8f5) carries headings, the product name and plan numbers; amber (`Warn`) means a warning and
   red (`Fail`) a failure, nothing else. `Emblem` is the start screen's seven-step blue ramp, `Dim` its prompt sign.
 - `Screen.cs`: decides once per command whether output is rich. Rich needs a real terminal and no
-  `--no-color`, no `NO_COLOR`, and `TERM` not `dumb`. Plain output is ASCII only (a test checks).
+  `--no-color`, no `NO_COLOR`, and `TERM` not `dumb`, and then a console that understands escape codes: the
+  port `IConsoleEscapes` is asked last (M5c/X5). Its Windows adapter (`WindowsConsoleEscapes`) reads the console's
+  output mode (`GetConsoleMode`) and, when escape-code processing is off, adds that one switch
+  (`ENABLE_VIRTUAL_TERMINAL_PROCESSING`, `SetConsoleMode`) and nothing else; those decisions are in
+  `Core/Ports/ConsoleEscapesSwitch.cs`, tested against a pretend console. No console, output to a file or a pipe,
+  or a console that refuses (the legacy console) means plain output. `RelightApp.RunAsync` puts the mode found back
+  at the end of every run, the crash path included: the console is the shell's too, as with the code page (H-C36).
+  Spectre.Console's own detection is not used, as it also switches the console's line endings and puts neither
+  back. `ForceColor` (tests, snapshots, screenshots) never asks. Checked by unit tests on a simulated PC; the
+  Windows adapter has not run yet (January CI). Plain output is ASCII only (a test checks).
 - `Views.cs`: one static class per screen. `HomeView` draws the start screen: on a rich terminal
   wide enough for the emblem and the tagline, the emblem coloured by character along the blue ramp,
   the letter-spaced name, the tagline, the version, `GET STARTED` with a thin rule and the first

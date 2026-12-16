@@ -74,6 +74,10 @@ behaved as written; **interface scaling `on` failed** (below, "Known problem").
   through either name. A record an earlier version made under one of the names is found through that same name:
   give the same `--game-dir` as then. Two records for one folder are refused with advice, not one picked. Checked by
   unit tests on a simulated PC; the test with a real junction runs on Windows only and has not run yet.
+- On a Windows console, Relight now switches escape codes on itself before it writes colour, and puts the console's
+  mode back when it ends. A console that cannot switch them on (the legacy console, "Use legacy console") gets plain
+  text instead of raw escape codes. Checked by unit tests on a simulated PC; the Windows adapter has not run yet
+  (January CI).
 
 ### Corrected
 

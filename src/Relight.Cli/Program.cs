@@ -18,6 +18,7 @@ ICrashLog crashes;
 IGameLauncher launcher;
 IProcessToken token;
 IFolderIdentity folders;
+IConsoleEscapes escapes;
 var ownWindow = false;
 if (OperatingSystem.IsWindows())
 {
@@ -29,6 +30,7 @@ if (OperatingSystem.IsWindows())
     launcher = new WindowsGameLauncher();
     token = new WindowsProcessToken();
     folders = new WindowsFolderIdentity();
+    escapes = new WindowsConsoleEscapes();
 }
 else
 {
@@ -39,6 +41,7 @@ else
     launcher = new SimulatedGameLauncher();
     token = new SimulatedProcessToken();
     folders = new SimulatedFolderIdentity();
+    escapes = new SimulatedConsoleEscapes();
 }
 
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
@@ -75,6 +78,7 @@ var host = new AppHost(
     Crashes: crashes,
     Launcher: launcher,
     Token: token,
+    Escapes: escapes,
     Commit: commit.Length > 12 ? commit[..12] : commit);
 
 

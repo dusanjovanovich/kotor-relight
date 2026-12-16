@@ -78,3 +78,15 @@ public sealed class SimulatedProcessToken : IProcessToken
     /// <inheritdoc />
     public TokenElevation Elevation => TokenElevation.Unknown;
 }
+
+/// <summary>Stand-in for the console's escape codes on other systems: their terminals understand them; nothing to put back.</summary>
+public sealed class SimulatedConsoleEscapes : IConsoleEscapes
+{
+    /// <inheritdoc />
+    public bool Enable() => true;
+
+    /// <inheritdoc />
+    public void Restore()
+    {
+    }
+}

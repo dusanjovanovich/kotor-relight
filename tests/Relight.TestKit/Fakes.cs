@@ -31,6 +31,27 @@ public sealed class FakeRegistry : IRegistryStore
     public IReadOnlyDictionary<string, string> All => values;
 }
 
+/// <summary>A console whose answer to escape codes the test sets; it counts each question and each restore.</summary>
+public sealed class FakeConsoleEscapes : IConsoleEscapes
+{
+    /// <summary>What <see cref="Enable"/> answers.</summary>
+    public bool Answer { get; set; } = true;
+
+    /// <summary>How often the console was asked.</summary>
+    public int Asked { get; private set; }
+
+    /// <summary>How often the console's mode was put back.</summary>
+    public int Restored { get; private set; }
+
+    public bool Enable()
+    {
+        Asked++;
+        return Answer;
+    }
+
+    public void Restore() => Restored++;
+}
+
 /// <summary>A process list that says what the test tells it to.</summary>
 public sealed class FakeProcesses : IProcessInspector
 {
