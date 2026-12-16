@@ -6,7 +6,7 @@
 
 /* The next start reads this whole log under the loader lock (crash_guard in loader.c), and the
  * lines it looks for, "healthy" and "exit", come late. So the log must stay small however long
- * the game runs: lines that repeat (the scaler's panel notes, the save fix's counts) are written
+ * the game runs: lines that repeat (the layout notes, the save fix's counts) are written
  * only while the log is below this size; the lines the crash guard needs are always written
  * (finding H-N7: cap the writer, never the reader). */
 #define LOG_BUDGET (512u * 1024u)

@@ -33,8 +33,14 @@ public partial class LoaderLogWordingTests
         "interface scaling is retired", " ", " left: ", "=", "name",
     ];
 
-    /// <summary>Lines only a loader before version 8 wrote (the scaler's guard line): still read from an old log, no longer in the source.</summary>
-    private static readonly string[] OlderLoadersOnly = ["ui skipped"];
+    /// <summary>
+    /// Words only older loaders wrote, still read from an old log and no longer in the source: the scaler's guard line
+    /// (before loader 8), and the interface scaler's lines of loader 11 (gone with loader 12).
+    /// </summary>
+    private static readonly string[] OlderLoadersOnly =
+    [
+        "ui skipped", "applying ui", "ui not applied", "uifonts applied", "uirows applied", "panel ", " scaled", "ui applied s=", "ui observing", "ui stopped: ", "ui seen ", "ui seen control ",
+    ];
 
     [Fact]
     public void Every_text_the_tool_looks_for_in_the_loaders_log_is_one_the_loader_writes()
@@ -55,11 +61,11 @@ public partial class LoaderLogWordingTests
 
         // The scan finds them: these are the reader's words, each as it stands in the code.
         Assert.Superset(
-            new HashSet<string>(["k1dc loaded", "memfix applied ", "wide applied ", "wide not applied", "gate reached", "healthy", "applying", "exit", "applying hud", "applying ui",
+            new HashSet<string>(["k1dc loaded", "memfix applied ", "wide applied ", "wide not applied", "gate reached", "healthy", "applying", "exit", "applying hud",
                 "hud pinned ", "hud not pinned: ", "hud skipped: ", "hud skipped:", "hud: no HUD layout seen", "hud off in relight.cfg", "k1dc nul guard in", "k1dc nul guard not in: ",
                 "k1dc nul guard off (test build)", "savefix applied mode=", "savefix not applied", "savefix observed ", "savefix freed=", "savefix: log size limit reached",
-                "notes: limit reached", "stopped:", "did not finish", " off in relight.cfg", "strikes=", "ui=off", "relight-loader ", " disarmed=1", "ui not applied",
-                "uifonts applied", "uirows applied", "panel ", " scaled", "stopped: relight\\relight.cfg cannot be read (error "]),
+                "notes: limit reached", "stopped:", "did not finish", " off in relight.cfg", "strikes=", "ui=off", "relight-loader ", " disarmed=1",
+                "stopped: relight\\relight.cfg cannot be read (error "]),
             new HashSet<string>(compared));
         var unknown = compared.Where(text => !LoaderWords.LogsOrWill(text)).ToList(); // "or will": announced for the loader, not yet in this branch's source
         Assert.True(unknown.Count == 0, "The tool looks for these in the loader's log, and no log_text call in native/loader writes them: \"" + string.Join("\", \"", unknown) + "\"");
@@ -85,7 +91,7 @@ public partial class LoaderLogWordingTests
         // apply_group writes "<group> not applied: <why>" (apply.c). For each group the shipped loader applies, verify
         // must make something of that: M1 was "hud not applied", which nothing read.
         var groups = Group().Matches(Source("native", "loader", "patches.c")).Select(m => m.Groups[2].Value).ToList();
-        Assert.Equal(["memfix", "wide", "ui", "hud", "uifonts", "uinames", "uirows", "uiwrap", "savefix"], groups);
+        Assert.Equal(["memfix", "wide", "hud", "uinames", "savefix"], groups);
         Assert.True(LoaderWords.Logs(" not applied: these places do not hold the expected code:"));
 
         foreach (var group in new[] { "memfix", "wide", "savefix" })
@@ -102,10 +108,9 @@ public partial class LoaderLogWordingTests
         Assert.Equal(CheckStatus.Warn, hud.Status);
         Assert.Contains("HUD not pinned: the panel-loaded call did not go in", hud.Detail, StringComparison.Ordinal);
         var interfaceC = Source("native", "loader", "interface.c");
-        // Loader 11 says it for the HUD and the scaler alike (say_not: "hud not pinned: " and "ui not applied: ").
-        Assert.Matches(@"static void say_not\(int hud, int ui, const char \*why\)\s*\{\s*if \(hud\) \{\s*log_text\(""hud not pinned: ""\);\s*log_text\(why\);\s*\}\s*if \(ui\) \{\s*log_text\(""ui not applied: ""\);\s*log_text\(why\);", interfaceC);
-        Assert.Matches(@"if \(!apply_group\(&rl_uinames, &values\)\) \{\s+rl_ui_stop\(\);\s+say_not\(config\.hud, config\.ui != 0, ""the layout-name call did not go in\\r\\n""\);", interfaceC);
-        Assert.Matches(@"if \(!apply_group\(scaler \? &rl_ui : &rl_hud, &values\)\) \{[^}]*say_not\(config\.hud, config\.ui != 0, ""the panel-loaded call did not go in\\r\\n""\);", interfaceC);
+        // Loader 12 says it for the HUD alone (loader 11 also said "ui not applied: " for the interface scaler).
+        Assert.Matches(@"if \(!apply_group\(&rl_uinames, &values\)\) \{\s+rl_ui_stop\(\);\s+log_text\(""hud not pinned: the layout-name call did not go in\\r\\n""\);", interfaceC);
+        Assert.Matches(@"if \(!apply_group\(&rl_hud, &values\)\) \{[^}]*log_text\(""hud not pinned: the panel-loaded call did not go in\\r\\n""\);", interfaceC);
     }
 
     private static CheckResult Check(string log, Func<string, string> change)
@@ -135,14 +140,20 @@ public partial class LoaderLogWordingTests
             "relight-loader 9 strikes=0 ui=off\r\napplying t=31\r\nk1dc off in relight.cfg\r\ngate missed\r\nmemfix off in relight.cfg\r\nsavefix off\r\nwide not applied: too late, the game had already started (1920x1080)\r\nui retired: ignored\r\n"
             + "hud skipped: the game did not survive a start with it; off until 'relight install' is run\r\ndone\r\n",
             LoaderLogBuilder.V9().GuardKeepsHudOff().GraphicsFixOff().CrashGuardsOff().WideTooLate("1920x1080").UiRetired().ToString());
-        // Loader 11 does not blame the HUD alone: the flag covers the whole interface step (native review M10).
+        // Loader 11 does not blame the HUD alone: the flag covers the whole interface step (native review M10). Loader 12
+        // keeps that line, and writes no "ui off": it has no interface scaler.
         Assert.Contains(LoaderLogBuilder.HudSkipped11 + "\r\n", LoaderLogBuilder.For(11).Wide("1920x1200").GuardKeepsHudOff().ToString(), StringComparison.Ordinal);
+        Assert.Equal(
+            "relight-loader 12 strikes=0 ui=off\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 1920x1200\r\n"
+            + LoaderLogBuilder.HudSkipped11 + "\r\ngate released held=6 ms\r\ndone\r\n",
+            LoaderLogBuilder.For(12).Wide("1920x1200").GuardKeepsHudOff().ToString());
+        Assert.DoesNotContain("ui off", LoaderLogBuilder.For(12).Wide("1920x1200").Healthy().ToString(), StringComparison.Ordinal);
 
         // In order in the source too: each of these lines is logged after the one before it in loader_thread.
         var loader = Source("native", "loader", "loader.c");
         var thread = loader[loader.IndexOf("log_text(\"relight-loader \"", StringComparison.Ordinal)..];
         var at = 0;
-        foreach (var text in new[] { "\"stopped: ", "\"applying t=\"", "load_graphics_fix();", "\"gate reached\\r\\n\"", "\"memfix applied \"", "apply_savefix();", "\"wide applied \"", "\"ui off\\r\\n\"", "apply_interface();", "\"gate released held=\"", "\"done\\r\\n\"", "\"healthy\\r\\n\"", "report_hud_unseen();", "\"exit t=\"" })
+        foreach (var text in new[] { "\"stopped: ", "\"applying t=\"", "load_graphics_fix();", "\"gate reached\\r\\n\"", "\"memfix applied \"", "apply_savefix();", "\"wide applied \"", "apply_interface();", "\"gate released held=\"", "\"done\\r\\n\"", "\"healthy\\r\\n\"", "report_hud_unseen();", "\"exit t=\"" })
         {
             var next = thread.IndexOf(text, at, StringComparison.Ordinal);
             Assert.True(next >= 0, $"{text} does not come after the line before it in loader.c");
@@ -172,9 +183,10 @@ public partial class LoaderLogWordingTests
     [Theory]
     [InlineData(8)]
     [InlineData(9)]
+    [InlineData(12)]
     public void A_whole_log_as_the_loader_writes_it_is_read_as_a_good_start(int version)
     {
-        var log = (version == 8 ? LoaderLogBuilder.V8() : LoaderLogBuilder.V9()).Wide("1920x1200").NulGuardCounts(1, 3, 3).HudPinned(9, 14, 2).Healthy().Exit(95000);
+        var log = LoaderLogBuilder.For(version).Wide("1920x1200").NulGuardCounts(1, 3, 3).HudPinned(9, 14, 2).Healthy().Exit(95000);
         var game = FakeGame.Create();
         var rig = game.Rig();
         Assert.Equal(ChangeOutcome.Done, rig.Install(new InstallOptions(Resolution: ResolutionChoice.Native)).Outcome);

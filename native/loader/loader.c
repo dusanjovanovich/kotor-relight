@@ -420,7 +420,6 @@ static DWORD WINAPI loader_thread(void *unused)
             u32 slot;
             values.width = config.width;
             values.height = config.height;
-            values.scale = 0;
             for (slot = 0; slot < RL_HANDLER_COUNT; slot++) {
                 values.handlers[slot] = 0;      /* this group calls nothing of ours; never left as the stack had it */
             }
@@ -432,17 +431,10 @@ static DWORD WINAPI loader_thread(void *unused)
             }
         }
 
-        /* The interface (loader 11): the scaler or observe (ui=), and the HUD pinning (hud=). They
-         * need the size to be in, and only then make sense. One start that died with the interface
-         * changed, or a session with the scaler or observe that ended without "exit", keeps all of
-         * it off (guard.c, the interface step). The lines say so without blaming one part. */
-        if (config.ui == 0) {
-            log_text("ui off\r\n");
-        } else if (guard_ui_off) {
-            log_text("ui skipped: a start or session with the interface changed did not end normally; off until 'relight install --ui-scale on' or 'observe' is run\r\n");
-        } else if (!wide_in) {
-            log_text("ui not applied: widescreen is not in\r\n");
-        }
+        /* The interface step: the HUD pinning (hud=). It needs the size to be in, and only then
+         * makes sense. One start that died with the HUD changed, or (a log of loader 11) a session
+         * with the interface scaler that ended without "exit", keeps it off (guard.c, the
+         * interface step). Loader 12 has no interface scaler: a ui= line in relight.cfg is ignored. */
         if (!config.hud) {
             if (wide_wanted) {
                 log_text("hud off in relight.cfg\r\n");
@@ -452,7 +444,7 @@ static DWORD WINAPI loader_thread(void *unused)
         } else if (!wide_in) {
             log_text("hud not pinned: widescreen is not in\r\n");
         }
-        if (!guard_ui_off && wide_in && (config.hud || config.ui != 0)) {
+        if (config.hud && !guard_ui_off && wide_in) {
             apply_interface();
         }
     }

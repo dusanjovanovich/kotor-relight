@@ -1,25 +1,17 @@
-/* The interface: what happens inside the three call sites.
+/* The interface: what happens inside the two call sites. Since loader 12 that is the HUD pinning
+ * alone (pin_hud, M5h, docs/adr/0018), active since 1.0.0-rc.9. Loader 11's interface scaler and
+ * its observe mode (docs/adr/0019) shared these hooks; they were removed with loader 12.
  *
- * Three parts. The HUD pinning (pin_hud, M5h, docs/adr/0018) is active since 1.0.0-rc.9. The
- * interface scaler (scale_panel and the font hook; docs/adr/0019, loader 11) enlarges every panel
- * of the census (ui_census.h, from the game's own files) by one whole number, and the HUD with it
- * before it is pinned. The rc.8 scaler enlarged the text everywhere but only the 640x480 screens,
- * so labels that no longer fitted vanished: this one stops for the run at the first panel it does
- * not know, and sets the fonts back, so that text is never larger than its box. Observe
- * (observe_panel) writes each panel to the log and changes nothing.
- *
- * Where a panel goes: the game draws its menus and popups in a 640x480 frame that it centres
- * itself (the six numbers of the "ui" group become 640s and 480s), so every panel and every
- * control is multiplied by s from the frame's corner. That holds whether a control's rectangle is
- * kept relative to its panel or to the frame: both are multiplied alike. The HUD is drawn from the
- * screen's corner; it is multiplied by s and then pinned (hud_place). Observe shows which is which.
+ * The game lays its HUD out for one of four 4:3 sizes and draws it from the screen's top-left
+ * corner. When the HUD's panel has loaded, every control is moved to where it belongs on the wider
+ * screen (hud_place), each through its own set-rectangle function, all of them or none (move_all).
  *
  * These functions run on the game's own thread, in the middle of the game's own functions.
  * The rules they keep:
  *   - read first, check everything, and only then change anything;
  *   - when something is not as documented, do nothing and leave a note;
  *   - no files, no memory allocation, no waiting, no floating point;
- *   - the same panel or font is never scaled twice.
+ *   - the same panel is never pinned twice.
  *
  * Structure offsets (32-bit Windows, game version 1.03), from KMRP's notes:
  *   panel    +0x04 rectangle (left, top, width, height: four 32-bit integers)
@@ -27,19 +19,13 @@
  *            +0x44 flags (bit 2: a layout has just been loaded)
  *   control  +0x00 table of its functions (slot 1 = set rectangle)
  *            +0x04 rectangle               +0x34 the panel it belongs to
- *   manager  +0x6C / +0x6E the screen size the interface is laid out for (two 16-bit numbers)
- *   texture  +0x38 font measurements, or 0  +0x98 (or +0x78) its name, 16 characters
- *   font     +0x04 fontheight  +0x08 baselineheight  +0x0C texturewidth  +0x10 spacingR  +0x14 spacingB
- *            (32-bit floating-point numbers) */
+ *   manager  +0x6C / +0x6E the screen size the interface is laid out for (two 16-bit numbers) */
 #include "ui.h"
-#include "ui_census.h"
 
 static struct rl_ui_config cfg;
 static volatile u32 ready;      /* set last by rl_ui_start; every hook checks it first */
 static volatile u32 busy;       /* a hook is at work: a call that arrives from inside it is ignored */
 static volatile u32 owner;      /* the first thread to call a hook; others are ignored */
-static volatile u32 scaling;    /* the scaler is at work; cleared for the run when it stops (stop_scaling) */
-static volatile u32 missed;     /* a panel load the hooks had to ignore while scaling (finding: native review M10) */
 
 static volatile u32 hud_panel;  /* the panel that started loading a HUD layout, until it has loaded */
 static char hud_name[17];
@@ -53,32 +39,6 @@ static struct rl_note ring[RL_RING];
 static volatile u32 ring_written, ring_taken, ring_dropped;
 
 #define MAX_CONTROLS 1024
-#define MAX_FONTS 32
-static u32 font_seen[MAX_FONTS][2];     /* a font's address and its scaled height: scaled already */
-static u32 font_was[MAX_FONTS][5];      /* its five measurements as the game set them ... */
-static u32 font_now[MAX_FONTS][5];      /* ... and as the scaler left them (restore_fonts) */
-static u32 font_count;
-
-/* Layouts that started loading and whose panel has not finished: the panel and the layout's name.
- * The name is taken when the panel has loaded, so a panel is looked at once per layout. */
-#define MAX_PENDING 8
-static u32 pending_panel[MAX_PENDING];
-static char pending_name[MAX_PENDING][17];
-static u32 pending_next;
-
-/* Panels the scaler has looked at under a name this run, newest last: the game may call the
- * panel-loaded function for one of them again without a new layout (that call is ignored). */
-#define MAX_HANDLED 16
-static u32 handled[MAX_HANDLED];
-static u32 handled_next;
-
-/* Observe: the layouts written to the log so far, each at most twice a run. */
-#define MAX_SEEN 96
-static char seen_name[MAX_SEEN][17];
-static u8 seen_times[MAX_SEEN];
-static u32 seen_count;
-
-static int lower(int c);
 
 static u32 get32(u32 address)
 {
@@ -112,9 +72,10 @@ static int note_more(u8 kind, u8 why, u32 object, const int *rect, u32 count, u3
 {
     struct rl_note *n;
     u32 i;
-    /* The last two slots are kept for what the tool reads to say what happened (M8/N-RING): one
-     * for a HUD's result, the last for the scaler's stop. Panel and layout notes leave both free. */
-    u32 room = kind == RL_NOTE_UI_STOPPED ? RL_RING : kind == RL_NOTE_HUD || kind == RL_NOTE_HUD_LEFT ? RL_RING - 1 : RL_RING - 2;
+    /* The last slot is kept for a HUD's result, what the tool reads to say what happened
+     * (M8/N-RING): layout and control notes leave it free. Loader 11 kept a second one, for the
+     * interface scaler's stop. */
+    u32 room = kind == RL_NOTE_HUD || kind == RL_NOTE_HUD_LEFT ? RL_RING : RL_RING - 1;
     if (ring_written - ring_taken >= room) {
         ring_dropped++;
         return 0;
@@ -154,9 +115,7 @@ u32 rl_ui_take(struct rl_note *out, u32 max, u32 *dropped)
 
 void rl_ui_start(const struct rl_ui_config *config)
 {
-    u32 i;
     cfg = *config;
-    font_count = 0;
     owner = 0;
     busy = 0;
     hud_panel = 0;
@@ -165,18 +124,7 @@ void rl_ui_start(const struct rl_ui_config *config)
     hud_touched = 0;
     hud_seen = 0;
     hud_lost = 0;
-    for (i = 0; i < MAX_PENDING; i++) {
-        pending_panel[i] = 0;
-    }
-    pending_next = 0;
-    for (i = 0; i < MAX_HANDLED; i++) {
-        handled[i] = 0;
-    }
-    handled_next = 0;
-    seen_count = 0;
-    missed = 0;
-    scaling = cfg.scale == 2 || cfg.scale == 3;
-    ready = scaling || cfg.hud || cfg.observe;
+    ready = cfg.hud != 0;
 }
 
 u32 rl_ui_hud_touched(void)
@@ -206,6 +154,11 @@ static int enter(void)
     return 1;
 }
 
+static int lower(int c)
+{
+    return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
+
 static int in_image(u32 address)
 {
     return address >= cfg.image_start && address < cfg.image_end;
@@ -228,13 +181,13 @@ static int same_function(u32 control, u32 saved)
 /* ------------------------------------------------------------------ moving a whole panel */
 
 /* What pass 1 found for each control of the panel about to be moved: the control, its
- * set-rectangle function, its rectangle as read then, and where it goes. Shared by the HUD
- * pinning and the scaler; only the owner thread, one hook at a time, comes here. */
+ * set-rectangle function, its rectangle as read then, and where it goes. Only the owner thread,
+ * one hook at a time, comes here. */
 static u32 move_control[MAX_CONTROLS], move_function[MAX_CONTROLS];
 static int move_was[MAX_CONTROLS][4], move_to[MAX_CONTROLS][4];
 
-/* A control's numbers must be small enough that multiplying them by 3 and moving them cannot
- * overflow. A popup's controls may stand a little left of or above their panel (negative). */
+/* A control's numbers must be small enough that moving them cannot overflow. A control may stand
+ * a little left of or above its panel (negative). */
 static int plausible(int l, int t, int w, int h)
 {
     return l >= -8192 && l <= 8192 && t >= -8192 && t <= 8192 && w >= 0 && w <= 8192 && h >= 0 && h <= 8192;
@@ -295,7 +248,7 @@ static void set_panel(u32 panel, const int to[4])
 }
 
 /* Moves the found controls to move_to, each through its own function, then gives the panel the
- * rectangle `to`: all of it or none of it (ADR 0019; M10). Each control must still be as pass 1
+ * rectangle `to`: all of it or none of it (M10). Each control must still be as pass 1
  * found it when its turn comes: the game's own code ran for the controls before it. When one is
  * not, when a function misbehaves, or when the panel can no longer be written at the end, the
  * controls already moved are put back (put_back). Returns 0 when the panel was moved whole,
@@ -358,192 +311,7 @@ static u8 move_all(u32 panel, u32 found, const int to[4], u32 *stop)
 #pragma warning(pop)
 #endif
 
-/* ------------------------------------------------------------------ names, the census, fonts */
-
-/* A layout started loading for this panel under this name (at most 16 characters). */
-static void remember_layout(u32 panel, const char *name)
-{
-    u32 i, slot = MAX_PENDING;
-    for (i = 0; i < MAX_PENDING && slot == MAX_PENDING; i++) {
-        if (pending_panel[i] == panel) {
-            slot = i;
-        }
-    }
-    for (i = 0; i < MAX_PENDING && slot == MAX_PENDING; i++) {
-        if (pending_panel[i] == 0) {
-            slot = i;
-        }
-    }
-    if (slot == MAX_PENDING) {
-        slot = pending_next++ % MAX_PENDING;   /* eight layouts at once: one of them gives way */
-    }
-    for (i = 0; i < 16 && name[i] != 0; i++) {
-        pending_name[slot][i] = name[i];
-    }
-    pending_name[slot][i] = 0;
-    pending_panel[slot] = panel;
-}
-
-/* The name this panel's layout started under, taken: a second call for the panel finds none.
- * Returns 0 when there is none. */
-static int take_layout(u32 panel, char name[17])
-{
-    u32 i, k;
-    for (i = 0; panel != 0 && i < MAX_PENDING; i++) {
-        if (pending_panel[i] == panel) {
-            for (k = 0; k < 17; k++) {
-                name[k] = pending_name[i][k];
-            }
-            pending_panel[i] = 0;
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* The census's rule for a layout name (any case), or 0. Both names end within 17 characters:
- * ours is a 17-byte buffer ended by a zero, the census's are at most 16 (eng/gui-census.py). */
-static const struct rl_ui_rule *find_rule(const char *name)
-{
-    u32 i, k;
-    for (i = 0; name != 0 && i < RL_UI_CENSUS_COUNT; i++) {
-        const char *want = rl_ui_census[i].name;
-        for (k = 0; k < 16 && want[k] != 0 && lower(name[k]) == want[k]; k++) {
-        }
-        if (want[k] == 0 && name[k] == 0) {
-            return &rl_ui_census[i];
-        }
-    }
-    return 0;
-}
-
-static int same_as_rule(const int rect[4], const struct rl_ui_rule *rule)
-{
-    return rect[0] == rule->left && rect[1] == rule->top && rect[2] == rule->width && rect[3] == rule->height;
-}
-
-/* A 32-bit floating-point number times three, without the floating-point unit (the game may be in
- * the middle of a calculation of its own): the 24-bit mantissa with its hidden one is multiplied,
- * then shifted back by one or two places, rounded to the nearest (to even on a tie) as the
- * processor would. The caller has checked that the exponent is between 100 and 140, so the result
- * is an ordinary number. */
-static u32 times3(u32 bits)
-{
-    u32 exponent = (bits >> 23) & 0xFF;
-    u32 product = ((bits & 0x7FFFFF) | 0x800000) * 3;  /* 3 * 2^23 .. 3 * 2^24: fits */
-    u32 shift = product >= 0x2000000 ? 2 : 1;           /* 3m below 4: one place; else two */
-    u32 rest = product & ((1u << shift) - 1), half = 1u << (shift - 1);
-    product >>= shift;
-    if (rest > half || (rest == half && (product & 1) != 0)) {
-        product++;
-    }
-    exponent += shift;
-    if (product == 0x1000000) {     /* rounding carried into a new place */
-        product >>= 1;
-        exponent++;
-    }
-    return (bits & 0x80000000u) | (exponent << 23) | (product & 0x7FFFFF);
-}
-
-/* Every font the scaler enlarged that still has the measurements it gave it gets the game's own
- * back. Returns how many. */
-static u32 restore_fonts(void)
-{
-    u32 i, k, back = 0;
-    for (i = 0; i < font_count; i++) {
-        u32 font = font_seen[i][0];
-        int same = rl_ui_readable(font, 0x18) && rl_ui_writable(font + 4, 0x14);
-        for (k = 0; same && k < 5; k++) {
-            same = get32(font + 4 + k * 4) == font_now[i][k];
-        }
-        if (same) {
-            for (k = 0; k < 5; k++) {
-                set32(font + 4 + k * 4, font_was[i][k]);
-            }
-            back++;
-        }
-    }
-    font_count = 0;
-    return back;
-}
-
-/* The scaler stops for the rest of the run: no further panel or font is enlarged, and the fonts
- * get their own size back, so that no text is larger than the box it is drawn in (the rc.8
- * blank labels). Panels already enlarged stay so, with text of the original size. The HUD
- * pinning and observe go on. */
-static void stop_scaling(u8 why, u32 panel, const int *rect, u32 count, const char *name)
-{
-    if (!scaling) {
-        return;
-    }
-    scaling = 0;
-    (void)note_more(RL_NOTE_UI_STOPPED, why, panel, rect, count, restore_fonts(), 0, name);
-}
-
-/* Observe: may this layout be written to the log again? Each name at most twice a run. */
-static int still_to_tell(const char *name)
-{
-    u32 i, k;
-    for (i = 0; i < seen_count; i++) {
-        for (k = 0; k < 16 && seen_name[i][k] != 0 && seen_name[i][k] == name[k]; k++) {
-        }
-        if (seen_name[i][k] == name[k]) {
-            return seen_times[i] < 2 ? (int)++seen_times[i] : 0;
-        }
-    }
-    if (seen_count == MAX_SEEN) {
-        return 0;
-    }
-    for (k = 0; k < 16 && name[k] != 0; k++) {
-        seen_name[seen_count][k] = name[k];
-    }
-    seen_name[seen_count][k] = 0;
-    seen_times[seen_count++] = 1;
-    return 1;
-}
-
-/* Observe: what the game has made of a panel, as it is, for the log: its rectangle, flags and
- * number of controls, the census's word on it, its first readable control's rectangle and the
- * interface manager's screen size. Reads only; changes nothing. */
-static void observe_panel(u32 panel, const char *name)
-{
-    static const char none[1] = { 0 };
-    const struct rl_ui_rule *rule = find_rule(name);
-    u32 manager, list, count, i, k, first = 0, w = 0, h = 0, word = 0;
-    int rect[4], at[4] = { 0, 0, 0, 0 };
-    if (!still_to_tell(name != 0 ? name : none)) {
-        return;
-    }
-    for (i = 0; i < 4; i++) {
-        rect[i] = (int)get32(panel + 0x04 + i * 4);
-    }
-    count = get32(panel + 0x24);
-    if (rule != 0) {
-        word = rule->kind + (same_as_rule(rect, rule) ? 0u : 16u);
-    }
-    (void)note_more(RL_NOTE_SEEN, 0, panel, rect, count, rl_ui_at(panel + 0x44)[0], word, name);
-    manager = get32(panel + 0x18);
-    if (rl_ui_readable(manager, 0x70)) {
-        w = (u32)rl_ui_at(manager + 0x6C)[0] | ((u32)rl_ui_at(manager + 0x6C)[1] << 8);
-        h = (u32)rl_ui_at(manager + 0x6E)[0] | ((u32)rl_ui_at(manager + 0x6E)[1] << 8);
-    }
-    list = get32(panel + 0x20);
-    if (count != 0 && count <= MAX_CONTROLS && rl_ui_readable(list, count * 4)) {
-        for (i = 0; i < count && first == 0; i++) {
-            u32 control = get32(list + i * 4);
-            if (control != 0 && rl_ui_readable(control, 0x14)) {
-                first = control;
-                for (k = 0; k < 4; k++) {
-                    at[k] = (int)get32(control + 0x04 + k * 4);
-                }
-            }
-        }
-    }
-    (void)note_more(RL_NOTE_SEEN_CONTROL, 0, first, at, w, h, 0, name);
-}
-
 /* ------------------------------------------------------------------ the HUD (M5h) */
-
 
 /* What became of one HUD load: one note, RL_NOTE_HUD or RL_NOTE_HUD_LEFT. Counted here, and
  * counted again when the ring had no room for it, so that the loader never takes a HUD whose
@@ -576,30 +344,18 @@ int rl_ui_hud_report(u32 lines, u32 taken)
     return lost != 0 || taken != 0 ? RL_HUD_SAY_LOST : RL_HUD_SAY_NOTHING;
 }
 
-/* The words for a why code (ui.h). One table, so that the HUD's reasons and the scaler's cannot
- * drift apart. The two "set-rectangle" reasons name what stopped: the HUD pinning or the scaler
- * (both, in fact: the hooks stop for the run). RL_WHY_HUD_RECT is the HUD's alone. */
-const char *rl_ui_why(u8 code, int hud)
+/* The words for a why code (ui.h), by its number. 1 was the interface scaler's alone, and so were
+ * 11 to 17 (loader 11): they have none here. */
+const char *rl_ui_why(u8 code)
 {
-    static const char *const why[] = { "", "not 640x480", "the game is not at the configured size", "implausible number of controls",
-        "a control is not as documented", "memory not readable or writable", "", "the HUD panel is not at 0,0 or has an implausible size",
+    static const char *const why[] = { "", "?", "the game is not at the configured size", "implausible number of controls",
+        "a control is not as documented", "memory not readable or writable",
+        "the set-rectangle function is not as documented; HUD pinning stopped",
+        "the HUD panel is not at 0,0 or has an implausible size",
         "stopped part-way: some controls could not be put back and stay moved",
-        "a control changed while the panel was being moved; every control was put back", "",
-        "its layout is not on the census list", "its rectangle is not the census's", "a HUD layout the HUD pinning did not take",
-        "the census leaves it alone", "the HUD could not be pinned", "the enlarged HUD is larger than the screen",
-        "a panel loaded where the scaler could not see it" };
-    if (code == RL_WHY_CALL) {
-        return hud ? "the set-rectangle function is not as documented; HUD pinning stopped"
-                   : "the set-rectangle function is not as documented; scaler stopped";
-    }
-    if (code == RL_WHY_CALL_PART) {
-        return hud ? "the set-rectangle function is not as documented; HUD pinning stopped, some controls stay moved"
-                   : "the set-rectangle function is not as documented; scaler stopped, some controls stay moved";
-    }
-    if (code > RL_WHY_MISSED || (code == RL_WHY_HUD_RECT && !hud) || (code > RL_WHY_CALL_PART && hud)) {
-        return "?";
-    }
-    return why[code];
+        "a control changed while the panel was being moved; every control was put back",
+        "the set-rectangle function is not as documented; HUD pinning stopped, some controls stay moved" };
+    return code < sizeof why / sizeof why[0] ? why[code] : "?";
 }
 
 /* Where one HUD control goes (rule v2, M6). The layout is w by h, the screen wider by dx and
@@ -651,16 +407,14 @@ static void hud_place(const int now[4], int w, int h, int dx, int dy, int at[4])
 }
 
 /* Spreads the HUD over the screen. The game lays its HUD out for one of four 4:3 sizes (at any
- * width other than 1024, 1280 and 1600: 800x600) and draws it from the top-left corner. With the
- * scaler at work the layout is first multiplied by s (an 800x600 HUD becomes 1600x1200 at x2);
- * hud_place then says where each control goes. Same checks as the scaler: read everything first,
- * change nothing unless every control passes, each control moved by its own set-rectangle
- * function. Returns 0 when the HUD was pinned, else the why code its note carries. */
-static u8 pin_hud(u32 panel)
+ * width other than 1024, 1280 and 1600: 800x600) and draws it from the top-left corner; hud_place
+ * says where each control goes. Read everything first, change nothing unless every control
+ * passes, each control moved by its own set-rectangle function, all of them or none (move_all).
+ * Every outcome leaves one result note. */
+static void pin_hud(u32 panel)
 {
     u32 manager, list, count, i, found = 0, moved = 0, kept = 0, stretched = 0, stop;
     int rect[4], dx, dy, sizes[4], screen[4];
-    int s = scaling ? (int)cfg.scale : 1;
     u8 why;
 
     for (i = 0; i < 4; i++) {
@@ -669,51 +423,44 @@ static u8 pin_hud(u32 panel)
     count = get32(panel + 0x24);
     if (rect[0] != 0 || rect[1] != 0 || rect[2] <= 0 || rect[3] <= 0 || rect[2] > 4096 || rect[3] > 4096) {
         hud_left(panel, RL_WHY_HUD_RECT, rect, count);
-        return RL_WHY_HUD_RECT;
-    }
-    if (s > 1 && (rect[2] * s > (int)cfg.width || rect[3] * s > (int)cfg.height)) {
-        /* Enlarged, this layout would not fit the screen (at most 4096 * 3): the scaler stops,
-         * and the HUD is pinned at its own size. */
-        stop_scaling(RL_WHY_HUD_FIT, panel, rect, count, hud_name);
-        s = 1;
+        return;
     }
     manager = get32(panel + 0x18);
     if (!rl_ui_readable(manager, 0x70)) {
         hud_left(panel, RL_WHY_MEMORY, rect, count);
-        return RL_WHY_MEMORY;
+        return;
     }
     if (((u32)rl_ui_at(manager + 0x6C)[0] | ((u32)rl_ui_at(manager + 0x6C)[1] << 8)) != cfg.width
         || ((u32)rl_ui_at(manager + 0x6E)[0] | ((u32)rl_ui_at(manager + 0x6E)[1] << 8)) != cfg.height) {
         hud_left(panel, RL_WHY_SCREEN, rect, count);
-        return RL_WHY_SCREEN;
+        return;
     }
     if (!rl_ui_writable(panel + 0x04, 16)) {
         hud_left(panel, RL_WHY_MEMORY, rect, count);
-        return RL_WHY_MEMORY;
+        return;
     }
     list = get32(panel + 0x20);
     if (count > MAX_CONTROLS || (count != 0 && !rl_ui_readable(list, count * 4))) {
         hud_left(panel, RL_WHY_COUNT, rect, count);
-        return RL_WHY_COUNT;
+        return;
     }
-    /* Bounded by the check above (at most 4096) and s (at most 3). */
-    dx = (int)cfg.width - rect[2] * s;
-    dy = (int)cfg.height - rect[3] * s;
+    /* Bounded by the check above (at most 4096) and the screen sizes on the list. */
+    dx = (int)cfg.width - rect[2];
+    dy = (int)cfg.height - rect[3];
     for (i = 0; i < count; i++) {
         u32 control = get32(list + i * 4);
         u32 table, function, k;
-        int scaled[4];
         if (control == 0) {
             continue;
         }
         if (!rl_ui_readable(control, 0x38)) {
             hud_left(panel, RL_WHY_MEMORY, rect, count);
-            return RL_WHY_MEMORY;
+            return;
         }
         table = get32(control);
         if (!in_image(table) || in_code(table) || !rl_ui_readable(table, 8)) {
             hud_left(panel, RL_WHY_CONTROL, rect, count);
-            return RL_WHY_CONTROL;
+            return;
         }
         function = get32(table + 4);
         for (k = 0; k < 4; k++) {
@@ -722,12 +469,9 @@ static u8 pin_hud(u32 panel)
         if (!in_code(function) || get32(control + 0x34) != panel
             || !plausible(move_was[found][0], move_was[found][1], move_was[found][2], move_was[found][3])) {
             hud_left(panel, RL_WHY_CONTROL, rect, count);
-            return RL_WHY_CONTROL;
+            return;
         }
-        for (k = 0; k < 4; k++) {
-            scaled[k] = move_was[found][k] * s;     /* plausible(): at most 8192, so at most 24576 */
-        }
-        hud_place(scaled, rect[2] * s, rect[3] * s, dx, dy, move_to[found]);
+        hud_place(move_was[found], rect[2], rect[3], dx, dy, move_to[found]);
         move_function[found] = function;
         move_control[found++] = control;
     }
@@ -744,23 +488,20 @@ static u8 pin_hud(u32 panel)
         /* Where it stopped, for the log (M10 review): kept = which control, count = of how many,
          * both counted among the controls pass 1 found (the list's empty slots left out). */
         hud_result(RL_NOTE_HUD_LEFT, why, panel, rect, found, stop < found ? stop + 1 : 0, 0);
-        return why;
+        return;
     }
     /* The panel was moved whole: now tell what moved, at most 64 moves and 8 stretches a run (the
      * log's budget). Nothing is told of a panel that was put back. A control counts as kept, moved
-     * or stretched against its place in the layout multiplied by s. */
+     * or stretched against its place in the layout. */
     for (i = 0; i < found; i++) {
-        int where[4], now[4], k;
-        const int *at = move_to[i];
-        for (k = 0; k < 4; k++) {
-            now[k] = move_was[i][k] * s;
-        }
-        if (same_rect(now, at)) {
+        int where[4];
+        const int *was = move_was[i], *at = move_to[i];
+        if (same_rect(was, at)) {
             kept++;
             continue;
         }
-        where[0] = move_was[i][0]; where[1] = move_was[i][1]; where[2] = at[0]; where[3] = at[1];
-        if (at[2] != now[2] || at[3] != now[3]) {
+        where[0] = was[0]; where[1] = was[1]; where[2] = at[0]; where[3] = at[1];
+        if (at[2] != was[2] || at[3] != was[3]) {
             stretched++;
             if (hud_stretch_told < 8) {
                 (void)note_more(RL_NOTE_HUD_STRETCH, 0, move_control[i], where, (u32)at[2], (u32)at[3], 0, 0);
@@ -774,300 +515,34 @@ static u8 pin_hud(u32 panel)
             }
         }
     }
-    sizes[0] = rect[2] * s;
-    sizes[1] = rect[3] * s;
+    sizes[0] = rect[2];
+    sizes[1] = rect[3];
     sizes[2] = (int)cfg.width;
     sizes[3] = (int)cfg.height;
     hud_result(RL_NOTE_HUD, 0, panel, sizes, moved, kept, stretched);
-    return 0;
 }
 
 /* ------------------------------------------------------------------ a panel has loaded */
 
-/* The scaler and one panel: the census must know its layout's name and rectangle, and then every
- * control and the panel itself are multiplied by s from the 640x480 frame's corner, all or none
- * (move_all). A panel the census leaves alone is noted and left. Anything else stops the scaler for
- * the run (stop_scaling): a panel it does not know would keep its size while its text grew. */
-static void scale_panel(u32 panel, const char *name)
-{
-    const struct rl_ui_rule *rule = find_rule(name);
-    u32 manager, list, count, i, k, found = 0, stop;
-    int rect[4], to[4];
-    int s = (int)cfg.scale;
-    u8 why;
-
-    for (i = 0; i < 4; i++) {
-        rect[i] = (int)get32(panel + 0x04 + i * 4);
-    }
-    count = get32(panel + 0x24);
-    if (rule == 0) {
-        stop_scaling(RL_WHY_UNLISTED, panel, rect, count, name);
-        return;
-    }
-    if (rule->kind == RL_UI_LEAVE) {
-        note(RL_NOTE_LEFT, RL_WHY_LEAVE, panel, rect, count, name);
-        return;
-    }
-    if (!same_as_rule(rect, rule)) {
-        stop_scaling(RL_WHY_RECT, panel, rect, count, name);
-        return;
-    }
-    if (rule->kind == RL_UI_HUD) {
-        stop_scaling(RL_WHY_KIND, panel, rect, count, name);
-        return;
-    }
-    manager = get32(panel + 0x18);
-    if (!rl_ui_readable(manager, 0x70)) {
-        stop_scaling(RL_WHY_MEMORY, panel, rect, count, name);
-        return;
-    }
-    if (((u32)rl_ui_at(manager + 0x6C)[0] | ((u32)rl_ui_at(manager + 0x6C)[1] << 8)) != cfg.width
-        || ((u32)rl_ui_at(manager + 0x6E)[0] | ((u32)rl_ui_at(manager + 0x6E)[1] << 8)) != cfg.height) {
-        stop_scaling(RL_WHY_SCREEN, panel, rect, count, name);
-        return;
-    }
-    if (!rl_ui_writable(panel + 0x04, 16)) {
-        stop_scaling(RL_WHY_MEMORY, panel, rect, count, name);
-        return;
-    }
-    list = get32(panel + 0x20);
-    if (count > MAX_CONTROLS || (count != 0 && !rl_ui_readable(list, count * 4))) {
-        stop_scaling(RL_WHY_COUNT, panel, rect, count, name);
-        return;
-    }
-
-    /* First pass: look at every control. Nothing is changed unless all of them pass. */
-    for (i = 0; i < count; i++) {
-        u32 control = get32(list + i * 4);
-        u32 table, function;
-        if (control == 0) {
-            continue;
-        }
-        if (!rl_ui_readable(control, 0x38)) {
-            stop_scaling(RL_WHY_MEMORY, panel, rect, count, name);
-            return;
-        }
-        table = get32(control);
-        if (!in_image(table) || in_code(table) || !rl_ui_readable(table, 8)) {
-            stop_scaling(RL_WHY_CONTROL, panel, rect, count, name);
-            return;
-        }
-        function = get32(table + 4);
-        for (k = 0; k < 4; k++) {
-            move_was[found][k] = (int)get32(control + 0x04 + k * 4);
-        }
-        if (!in_code(function) || get32(control + 0x34) != panel
-            || !plausible(move_was[found][0], move_was[found][1], move_was[found][2], move_was[found][3])) {
-            stop_scaling(RL_WHY_CONTROL, panel, rect, count, name);
-            return;
-        }
-        for (k = 0; k < 4; k++) {
-            move_to[found][k] = move_was[found][k] * s;     /* plausible(): at most 8192 * 3 */
-        }
-        move_function[found] = function;
-        move_control[found++] = control;
-    }
-
-    /* Second pass: each control lays itself out again in a rectangle s times larger, and the
-     * panel's own rectangle is multiplied too (a census rectangle is at most 1600 across); all or
-     * nothing (move_all). Its rectangle is then no longer the census's, so it is never scaled
-     * twice, and the list was copied first, so a control that changes the panel's list cannot
-     * mislead the loop. */
-    to[0] = rule->left * s;
-    to[1] = rule->top * s;
-    to[2] = rule->width * s;
-    to[3] = rule->height * s;
-    why = move_all(panel, found, to, &stop);
-    if (why != 0) {
-        stop_scaling(why, panel, rect, found, name);
-        return;
-    }
-    note(RL_NOTE_SCALED, 0, panel, rect, found, name);
-}
-
 void __cdecl rl_ui_panel_loaded(struct rl_frame *frame)
 {
     u32 panel = frame->ecx;
-    char name[17];
-    int named;
-    u8 why;
 
     if (!enter()) {
-        /* A panel that has just loaded, ignored here (another thread, or a call from inside a
-         * hook), would keep its size while the fonts are enlarged: the owner stops the scaler at
-         * its next call. Reading only; one store. */
-        if (ready && scaling && rl_ui_readable(panel, 0x48) && (rl_ui_at(panel + 0x44)[0] & 2) != 0) {
-            missed = 1;
-        }
         return;
-    }
-    if (missed) {
-        stop_scaling(RL_WHY_MISSED, 0, 0, 0, 0);
     }
     if (!rl_ui_readable(panel, 0x48) || (rl_ui_at(panel + 0x44)[0] & 2) == 0) {
         busy = 0;       /* not a panel that has just loaded (this function also runs on other occasions) */
         return;
     }
-    named = take_layout(panel, name);
-    if (cfg.observe) {
-        observe_panel(panel, named ? name : 0);
-    }
-    if (cfg.hud && panel != 0 && panel == hud_panel) {
-        hud_panel = 0;  /* once: a second call for the same panel changes nothing ... */
-        handled[handled_next++ % MAX_HANDLED] = panel;  /* ... nor stops the scaler */
-        if (scaling) {
-            /* Enlarged, the HUD must be the census's: a mod's HUD is pinned at its own size. */
-            const struct rl_ui_rule *rule = find_rule(hud_name);
-            int rect[4];
-            u32 i;
-            for (i = 0; i < 4; i++) {
-                rect[i] = (int)get32(panel + 0x04 + i * 4);
-            }
-            if (rule == 0 || rule->kind != RL_UI_HUD || !same_as_rule(rect, rule)) {
-                stop_scaling(rule == 0 ? RL_WHY_UNLISTED : rule->kind != RL_UI_HUD ? RL_WHY_KIND : RL_WHY_RECT,
-                    panel, rect, get32(panel + 0x24), hud_name);
-            }
-        }
-        why = pin_hud(panel);
-        if (why != 0) {
-            stop_scaling(RL_WHY_HUD, panel, 0, 0, hud_name);
-        }
-        busy = 0;
-        return;
-    }
-    if (scaling) {
-        u32 i, again = 0;
-        for (i = 0; i < MAX_HANDLED; i++) {
-            again |= handled[i] == panel;
-        }
-        if (named) {
-            handled[handled_next++ % MAX_HANDLED] = panel;
-            scale_panel(panel, name);
-        } else if (!again) {
-            scale_panel(panel, 0);      /* a panel loaded without a name the hooks saw: it stops the scaler */
-        }
+    if (panel != 0 && panel == hud_panel) {
+        hud_panel = 0;  /* once: a second call for the same panel changes nothing */
+        pin_hud(panel);
     }
     busy = 0;
 }
 
-/* ------------------------------------------------------------------ a font's settings were read */
-
-static int lower(int c)
-{
-    return c >= 'A' && c <= 'Z' ? c + 32 : c;
-}
-
-static int starts(const char *text, const char *with)
-{
-    u32 i;
-    for (i = 0; with[i] != 0; i++) {
-        if (lower(text[i]) != with[i]) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-/* Reads a 16-character name. Returns 1 only for a font that should be scaled. */
-static int wanted_font(u32 address, char name[17])
-{
-    u32 i;
-    if (!rl_ui_readable(address, 16)) {
-        return 0;
-    }
-    for (i = 0; i < 16; i++) {
-        int c = rl_ui_at(address + i)[0];
-        if (c == 0) {
-            break;
-        }
-        if (c < 0x21 || c > 0x7E) {
-            return 0;       /* not a name */
-        }
-        name[i] = (char)c;
-    }
-    name[i] = 0;
-    if (i < 5) {
-        return 0;
-    }
-    /* The credits fonts are left alone: the game enlarges them itself on bigger screens. */
-    return (starts(name, "dialogfont") || starts(name, "fnt_")) && !starts(name, "fnt_credits");
-}
-
-void __cdecl rl_ui_font_loaded(struct rl_frame *frame)
-{
-    u32 texture = frame->edi;
-    u32 font, i, slot = MAX_FONTS;
-    u32 bits[6];
-    char name[17];
-
-    if (!cfg.fonts || !scaling || !enter()) {
-        return;
-    }
-    if (missed) {
-        /* A panel was loaded where the hooks could not see it: no font is enlarged after that,
-         * even when this thread never calls the panel hook (native review M10). */
-        stop_scaling(RL_WHY_MISSED, 0, 0, 0, 0);
-        busy = 0;
-        return;
-    }
-    if (!rl_ui_readable(texture, 0xA8) || (font = get32(texture + 0x38)) == 0 || !rl_ui_readable(font, 0x18) || !rl_ui_writable(font + 4, 0x14)
-        || (!wanted_font(texture + 0x98, name) && !wanted_font(texture + 0x78, name))) {
-        busy = 0;
-        return;
-    }
-    for (i = 0; i < font_count; i++) {
-        if (font_seen[i][0] == font) {
-            if (font_seen[i][1] == get32(font + 0x04)) {
-                busy = 0;
-                return;     /* this very font, already scaled */
-            }
-            slot = i;       /* the same place in memory, new measurements: remember them here */
-        }
-    }
-    if (slot == MAX_FONTS && font_count == MAX_FONTS) {
-        busy = 0;
-        return;             /* no room to remember it, so it cannot be scaled safely */
-    }
-    /* A floating-point number is doubled by adding one to its exponent, the eight bits from bit
-     * 23 up, and tripled by times3. So no floating-point instruction is needed here, where the
-     * game may be in the middle of a calculation of its own. Zero stays zero. Anything unusual (a
-     * number too small, too large or not a number) means: do not touch this font at all. */
-    for (i = 1; i <= 5; i++) {
-        u32 exponent;
-        bits[i] = get32(font + i * 4);
-        exponent = (bits[i] >> 23) & 0xFF;
-        if ((bits[i] & 0x7FFFFFFF) == 0) {
-            continue;
-        }
-        if (exponent < 100 || exponent > 140) {     /* outside about 1e-8 .. 16000 */
-            busy = 0;
-            return;
-        }
-    }
-    /* The height must be a sensible positive size (between about 0.01 and 8). */
-    if ((bits[1] >> 31) != 0 || ((bits[1] >> 23) & 0xFF) < 120 || ((bits[1] >> 23) & 0xFF) > 129) {
-        busy = 0;
-        return;
-    }
-    if (slot == MAX_FONTS) {
-        slot = font_count++;
-    }
-    for (i = 1; i <= 5; i++) {
-        u32 scaled = bits[i];
-        if ((bits[i] & 0x7FFFFFFF) != 0) {
-            scaled = cfg.scale == 3 ? times3(bits[i]) : bits[i] + (1u << 23);
-        }
-        font_was[slot][i - 1] = bits[i];
-        font_now[slot][i - 1] = scaled;
-        set32(font + i * 4, scaled);
-    }
-    font_seen[slot][0] = font;
-    font_seen[slot][1] = get32(font + 0x04);
-    note(RL_NOTE_FONT, 0, texture, 0, 0, name);
-    busy = 0;
-}
-
-/* ------------------------------------------------------------------ a panel starts loading (logging only) */
+/* ------------------------------------------------------------------ a panel starts loading */
 
 void __cdecl rl_ui_layout_started(struct rl_frame *frame)
 {
@@ -1102,12 +577,8 @@ void __cdecl rl_ui_layout_started(struct rl_frame *frame)
         name[i] = 0;
         if (i > 0) {
             note(RL_NOTE_LAYOUT, 0, frame->ecx, 0, 0, name);
-            /* The scaler and observe look a panel up by this name when it has loaded. */
-            if (scaling || cfg.observe) {
-                remember_layout(frame->ecx, name);
-            }
             /* The HUD's layouts are called mipc...: the HUD panel is remembered until it has loaded. */
-            if (cfg.hud && i >= 4 && lower(name[0]) == 'm' && lower(name[1]) == 'i' && lower(name[2]) == 'p' && lower(name[3]) == 'c') {
+            if (i >= 4 && lower(name[0]) == 'm' && lower(name[1]) == 'i' && lower(name[2]) == 'p' && lower(name[3]) == 'c') {
                 u32 k;
                 for (k = 0; k <= i; k++) {
                     hud_name[k] = name[k];

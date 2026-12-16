@@ -70,9 +70,9 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
     for (i = 0; i < len; i++) {
         if (i == 0 || text[i - 1] == '\n') {
             applying |= word_at(text, len, i, "applying");
-            /* the interface step: the scaler, or the HUD pinning (M5h) */
+            /* the interface step: the HUD pinning (M5h), or in a log of loader 11 or older the scaler */
             applying_ui |= word_at(text, len, i, "applying ui") || word_at(text, len, i, "applying hud");
-            ui_session |= word_at(text, len, i, "applying ui");     /* loader 11: the scaler or observe */
+            ui_session |= word_at(text, len, i, "applying ui");     /* loader 11 only: the scaler or observe */
             healthy |= word_at(text, len, i, "healthy");
             exited |= word_at(text, len, i, "exit");
             if (timed_at(text, len, i, "applying", &at)) {
@@ -126,13 +126,15 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
     if (hud_timed && !(held && held_line > hud_line)) {
         *ui_off = 1;
     }
-    /* Loader 11: a session with the scaler or observe in ("applying ui") and a timed "applying"
-     * that has no "exit" of either kind ended badly at some time: the interface goes off. */
+    /* A log of loader 11 (loader 12 never writes "applying ui"): a session with the scaler or
+     * observe in and a timed "applying" that has no "exit" of either kind ended badly at some
+     * time: the interface goes off. */
     if (ui_session && applying_timed && !exited) {
         *ui_off = 1;
     }
     if (died && applying_ui) {
-        /* Died with the interface scaler in: only the scaler goes off; the count stands. */
+        /* Died with the interface step in (the HUD pinning, or an old loader's scaler): only that
+         * step goes off; the count stands. */
         *ui_off = 1;
         *strikes = before;
         return before >= 2 ? 1 : 0;

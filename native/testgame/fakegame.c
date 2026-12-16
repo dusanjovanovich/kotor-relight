@@ -19,7 +19,7 @@
  *         vanilla   expects none (loader off, file missing, wrong fingerprint...)
  *         corrupt   one site is one byte off: expects none, after the full wait
  *         wide      expects the size check to accept 1920x1200 (2560x1440 with qhd) and no longer 800x600
- *         qhd       the screen is 2560x1440: the size the interface scaler takes x2 at (loader 11)
+ *         qhd       the screen is 2560x1440 (the HUD is then pinned at that size)
  *         late      the game's first call comes long after unwrapping: the gate is missed
  *                   when widescreen is on (it gives up early); without it the guards still wait
  *         verylate  the first call comes 12 s after unwrapping, past the loader's wait limit (10 s): missed
@@ -28,13 +28,8 @@
  *                   called, its own instruction still runs, and nothing is freed
  *         savefix   expects the save fix to free each buffer once through the pretend free()
  *         hud       expects the HUD pinned to the screen's edges (M5h): a pretend 800x600 HUD
- *                   layout named mipc28x6 is spread to 1920x1200
- *         ui        expects the interface scaler at x2 (loader 11; with qhd and hud): a pretend
- *                   640x480 panel named inventory, with three controls, is scaled by two exactly
- *                   once, a pretend font is doubled, the credits font is not, the line-breaker guard
- *                   runs (a line that progressed goes on, one that did not is taken whole, EAX as
- *                   the game's own first instruction leaves it), and the HUD is enlarged, then pinned
- *         badwrap   the line-breaker's place is one byte off: no guard, so no enlarged text
+ *                   layout named mipc28x6 is spread to 1920x1200 (2560x1440 with qhd). Always: a
+ *                   pretend 640x480 panel named inventory is left as it is
  *         badsave   the save fix's place is one byte off: the save fix stays out
  *         fewcallers  the pretend free() has only 49 callers: the save fix refuses to go in
  *         steamrw   plays Steam's unwrapper as the rc.5 dumps show it: the code pages are
@@ -61,7 +56,6 @@ IMPORT void *WINAPI GetProcAddress(HANDLE module, const char *name);
 static u32 save_freed = 0xFFFFFFFF;
 static u32 save_free_count;
 static u32 save_flags;          /* the flags the pretend save function saw after its own instruction */
-static u32 wrap_result[4];      /* the pretend line-breaker: way out, then EAX, EBX and [esp+10] there */
 
 /* The pretend free() the save fix calls (0x006FB7B2 jumps here): it writes down what it was given
  * and changes the thread's last error, as a real function may; the loader must put it back. */
@@ -76,7 +70,7 @@ static void __cdecl fake_free(u32 pointer)
  * Its size is chosen so the whole image is exactly 0x4C3000, and it must start by 0x40A000 (the
  * lowest place used is 0x0040A680): eng/native.ps1 checks both. When the stand-in's own code grows
  * by a page, the arena moves up a page and shrinks by one. */
-#define ARENA_SIZE 0x4B9000
+#define ARENA_SIZE 0x4BA000
 #pragma section(".game", read, write, execute)
 __declspec(allocate(".game")) volatile u8 arena[ARENA_SIZE] = { 0 };
 
@@ -111,25 +105,6 @@ static void put32(u32 va, u32 value)
     put(va, b, 4);
 }
 
-/* One way out of the pretend line-breaker: note EAX, EBX and [esp+10], return which way it was.
- *   A3 xx           mov [wrap_result+4],eax
- *   89 1D xx        mov [wrap_result+8],ebx
- *   8B 4C 24 10     mov ecx,[esp+10]
- *   89 0D xx        mov [wrap_result+12],ecx
- *   B8 xx           mov eax,way
- *   83 C4 20        add esp,20h
- *   5F 5E 5B C3     pop edi / pop esi / pop ebx / ret */
-static void put_wrap_exit(u32 va, u32 way)
-{
-    static const u8 tail[] = { 0x83, 0xC4, 0x20, 0x5F, 0x5E, 0x5B, 0xC3 };
-    static const u8 b1[] = { 0xA3 }, b2[] = { 0x89, 0x1D }, b3[] = { 0x8B, 0x4C, 0x24, 0x10, 0x89, 0x0D }, b4[] = { 0xB8 };
-    put(va, b1, 1); put32(va + 1, (u32)&wrap_result[1]);
-    put(va + 5, b2, 2); put32(va + 7, (u32)&wrap_result[2]);
-    put(va + 11, b3, 6); put32(va + 17, (u32)&wrap_result[3]);
-    put(va + 21, b4, 1); put32(va + 22, way);
-    put(va + 26, tail, sizeof tail);
-}
-
 static void expect(const char *what, u32 got, u32 want)
 {
     say(got == want ? "  ok    " : "  FAIL  ");
@@ -142,7 +117,7 @@ static void expect(const char *what, u32 got, u32 want)
 
 /* Is word one of the words after the program's own name on the command line? Whole words only,
  * and never the program's path: a folder called "native\build\selftest-run" or a user called
- * Douglas must not switch on "ui" or "gl" (M5g native review). */
+ * Douglas must not switch on "hud" or "gl" (M5g native review). */
 static int has(const char *text, const char *word)
 {
     const char *p = text;
@@ -286,13 +261,6 @@ static void unwrap(const char *line)
         static const u8 save_site[] = { 0x8B, 0x8B, 0xC0, 0x00, 0x00, 0x00 };
         static const u8 save_flags_head[] = { 0x9C, 0x8F, 0x05 };
         static const u8 save_tail[] = { 0xFC, 0x8B, 0xC1, 0x5B, 0x5E, 0xC3 };
-        static const u8 wrap_site[] = { 0x8B, 0x46, 0x14, 0x4B, 0x3B, 0xD8, 0x89, 0x4C, 0x24, 0x10, 0x0F, 0x84, 0x44, 0x02, 0x00, 0x00 };
-        /* push ebx / push esi / push edi / mov esi,[esp+10h] (an object whose +14h is the string)
-         * / mov ebx,[esp+18h] (where the line-breaker stands) / mov eax,[esp+14h] / sub esp,20h
-         * / mov [esp+18h],eax (the line's start, where the game keeps it) / mov ecx,1234h
-         * / mov eax,0DEADh (EAX holds something else before the site): 32 bytes, up to 0045A5E0 */
-        static const u8 wrap_head[] = { 0x53, 0x56, 0x57, 0x8B, 0x74, 0x24, 0x10, 0x8B, 0x5C, 0x24, 0x18, 0x8B, 0x44, 0x24, 0x14,
-            0x83, 0xEC, 0x20, 0x89, 0x44, 0x24, 0x18, 0xB9, 0x34, 0x12, 0x00, 0x00, 0xB8, 0xAD, 0xDE, 0x00, 0x00 };
         static const u8 jump_to[] = { 0xB8, 0, 0, 0, 0, 0xFF, 0xE0 };      /* mov eax,<fake_free> / jmp eax */
         u32 callers = has(line, "fewcallers") ? 49 : 60;
         put(0x005DDE20, save_head, sizeof save_head);
@@ -315,18 +283,6 @@ static void unwrap(const char *line)
             put(at, call, 1);
             put32(at + 1, 0x006FB7B2 - (at + 5));
         }
-        /* The line-breaker's back-step, inside a small callable function (check_wrap), with its
-         * three ways on: 0045A5F0 (the line progressed), 0045A785 (append the line: where the
-         * guard sends a line that did not progress), 0045A834 (the original's "give up"). */
-        put(0x0045A5C0, wrap_head, sizeof wrap_head);
-        put(0x0045A5E0, wrap_site, sizeof wrap_site);
-        if (has(line, "badwrap")) {
-            static const u8 off[] = { 0x47 };
-            put(0x0045A5E1, off, 1);
-        }
-        put_wrap_exit(0x0045A5F0, 1);
-        put_wrap_exit(0x0045A785, 2);
-        put_wrap_exit(0x0045A834, 3);
     }
 
     /* The size check: IsValidResolution(width, height), reduced to its first test.
@@ -348,34 +304,24 @@ static void unwrap(const char *line)
         put(rl_memfix.sites[i].va, rl_memfix.sites[i].orig, rl_memfix.sites[i].orig_len);
     }
 
-    /* The interface: every place the scaler patches gets its original bytes, and the three
-     * places it hooks get just enough code around them to be called from C.
+    /* The interface: the two places the HUD pinning hooks get their original bytes and just
+     * enough code around them to be called from C.
      *   0040B8F0  (panel finished loading)  <original 7 bytes> / pop esi / ret        ecx = panel
      *   0040A680  (panel starts loading)    <original 6 bytes> / ret 4                ecx = panel, [esp+4] = name
-     *   00422CA1  push edi / mov edi,[esp+8] / sub esp,3000h in three probed steps / 00422CC1 <original 7 bytes>
-     *             / add esp,3000h / pop edi / ret                                     the argument = texture
-     *             (the original bytes read far up the stack, so the stack is made deep first) */
+     * (Loader 11's interface scaler also patched the menus' centring, the item rows, the fonts
+     * and the line-breaker; loader 12 has none of that, and the stand-in no longer plays them.) */
     {
-        static const struct rl_group *const groups[4] = { &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames };
+        static const struct rl_group *const groups[2] = { &rl_hud, &rl_uinames };
         static const u8 stop_tail[] = { 0x5E, 0xC3 };
         static const u8 start_tail[] = { 0xC2, 0x04, 0x00 };
-        /* push edi / mov edi,[esp+8] / three times: sub esp,1000h / test [esp],esp
-         * (the stack is deepened a page at a time, touching each page, as Windows requires) */
-        static const u8 font_head[] = { 0x57, 0x8B, 0x7C, 0x24, 0x08,
-            0x81, 0xEC, 0x00, 0x10, 0x00, 0x00, 0x85, 0x24, 0x24,
-            0x81, 0xEC, 0x00, 0x10, 0x00, 0x00, 0x85, 0x24, 0x24,
-            0x81, 0xEC, 0x00, 0x10, 0x00, 0x00, 0x85, 0x24, 0x24 };
-        static const u8 font_tail[] = { 0x81, 0xC4, 0x00, 0x30, 0x00, 0x00, 0x5F, 0xC3 };
         int g;
-        for (g = 0; g < 4; g++) {
+        for (g = 0; g < 2; g++) {
             for (i = 0; i < (int)groups[g]->count; i++) {
                 put(groups[g]->sites[i].va, groups[g]->sites[i].orig, groups[g]->sites[i].orig_len);
             }
         }
         put(0x0040B8F7, stop_tail, sizeof stop_tail);
         put(0x0040A686, start_tail, sizeof start_tail);
-        put(0x00422CA1, font_head, sizeof font_head);
-        put(0x00422CC8, font_tail, sizeof font_tail);
     }
     if (corrupt) {
         u8 wrong = (u8)(rl_memfix.sites[3].orig[1] ^ 0x01);
@@ -389,10 +335,10 @@ static void unwrap(const char *line)
     FlushInstructionCache(GetCurrentProcess(), (const void *)arena, ARENA_SIZE);
 }
 
-/* ---- A pretend panel, three controls, a manager, and two pretend fonts, laid out as the notes
- * say the game's are (see native/loader/ui.c). */
-static u8 panel[0x60], manager[0x80], control[3][0x40], texture[2][0xB0];
-static u32 list[3], font[2][12];
+/* ---- A pretend panel, three controls and a manager, laid out as the notes say the game's are
+ * (see native/loader/ui.c). */
+static u8 panel[0x60], manager[0x80], control[3][0x40];
+static u32 list[3];
 static u32 set_calls;
 static u32 screen_w = 1920, screen_h = 1200;    /* 2560x1440 with the word qhd */
 
@@ -417,7 +363,6 @@ static u32 read(const u8 *at)
 
 static void make_panel(void)
 {
-    static const char name0[] = "fnt_d16x16b", name1[] = "fnt_creditsa";
     u32 i;
     table[1] = (u32)fake_set_extent;
     word(panel + 0x0C, 640); word(panel + 0x10, 480);
@@ -431,98 +376,50 @@ static void make_panel(void)
         word(control[i] + 0x04, 10 + i); word(control[i] + 0x08, 20); word(control[i] + 0x0C, 100); word(control[i] + 0x10, 30);
         word(control[i] + 0x34, (u32)panel);
     }
-    for (i = 0; i < 2; i++) {
-        word(texture[i] + 0x38, (u32)font[i]);
-        font[i][0] = 256;
-        font[i][1] = 0x3E23D70A;    /* 0.16 */
-        font[i][3] = 0x4023D70A;    /* 2.56 */
-    }
-    rl_copy(texture[0] + 0x98, (const u8 *)name0, sizeof name0);
-    rl_copy(texture[1] + 0x98, (const u8 *)name1, sizeof name1);
 }
 
-/* The pretend line-breaker (0x0045A5C0): the string "abcdef", the line starting at its third
- * character. Unpatched, a step back that lands on the line's start goes on as if it had
- * progressed (in the game: for ever); with the guard the rest is taken as one line. Either way
- * EAX must hold the string's start, as the game's own first instruction leaves it. */
-static void check_wrap(int guarded)
-{
-    static char text[8] = "abcdef";
-    static u32 object[8];
-    u32 got;
-    object[5] = (u32)text;
-    wrap_result[1] = wrap_result[2] = wrap_result[3] = 0;
-    got = ((u32 (__cdecl *)(u32, u32, u32))0x0045A5C0)((u32)object, (u32)(text + 2), (u32)(text + 5));
-    expect("line-breaker, a line that progressed: goes on at 0x0045A5F0", got, 1);
-    expect("... one character back", wrap_result[2], (u32)(text + 4));
-    expect("... EAX holds the string's start, as the game's own instruction left it", wrap_result[1], (u32)text);
-    expect("... the original's store at [esp+10] still happened", wrap_result[3], 0x1234);
-    wrap_result[1] = wrap_result[2] = wrap_result[3] = 0;
-    got = ((u32 (__cdecl *)(u32, u32, u32))0x0045A5C0)((u32)object, (u32)(text + 2), (u32)(text + 3));
-    expect(guarded ? "line-breaker, no progress: the rest is taken as one line (0x0045A785)" : "line-breaker, no progress: the unpatched code goes on (in the game, for ever)",
-        got, guarded ? 2u : 1u);
-    expect(guarded ? "... up to the end of the text" : "... one character back", wrap_result[2], guarded ? (u32)(text + 6) : (u32)(text + 2));
-    expect("... EAX holds the string's start", wrap_result[1], (u32)text);
-}
-
-static void check_interface(int ui, int fonts)
+/* A panel that is not the HUD (a 640x480 inventory): the hooks, in or not, leave it as it is. */
+static void check_interface(void)
 {
     static const char layout[16] = "inventory";
     make_panel();
-    say(ui ? "fakegame: expecting the interface scaler\r\n" : "fakegame: expecting the interface untouched\r\n");
-    expect(ui ? "the centring width is 1280" : "the centring width is 640", read((const u8 *)0x0040AA65), ui ? 1280u : 640u);
-    expect(ui ? "the mouse offset is -960" : "the mouse offset is -480", read((const u8 *)0x0040B6DA), ui ? 0xFFFFFC40u : 0xFFFFFE20u);
-    expect(ui ? "item rows are 112 high" : "item rows are 56 high", read((const u8 *)0x006B4FA9), ui ? 112u : 56u);
-
+    say("fakegame: expecting a panel that is not the HUD untouched\r\n");
     ((void (__fastcall *)(void *, void *, const char *))0x0040A680)(panel, 0, layout);   /* must simply return */
     ((void (__fastcall *)(void *))0x0040B8F0)(panel);
-    expect(ui ? "three controls were given new rectangles" : "no control was touched", set_calls, ui ? 3u : 0u);
-    expect(ui ? "a control is twice as wide" : "a control keeps its width", read(control[2] + 0x0C), ui ? 200u : 100u);
-    expect(ui ? "a control is twice as far from the left" : "a control keeps its place", read(control[2] + 0x04), ui ? 24u : 12u);
-    expect(ui ? "the panel is 1280 wide" : "the panel is 640 wide", read(panel + 0x0C), ui ? 1280u : 640u);
-    ((void (__fastcall *)(void *))0x0040B8F0)(panel);
-    expect("a second call changes nothing more", set_calls, ui ? 3u : 0u);
-
-    ((void (__cdecl *)(void *))0x00422CA1)(texture[0]);
-    ((void (__cdecl *)(void *))0x00422CA1)(texture[1]);
-    expect(fonts ? "the font is twice as high" : "the font keeps its height", font[0][1], fonts ? 0x3EA3D70Au : 0x3E23D70Au);
-    expect(fonts ? "its texture width doubled with it" : "its texture width is unchanged", font[0][3], fonts ? 0x40A3D70Au : 0x4023D70Au);
-    ((void (__cdecl *)(void *))0x00422CA1)(texture[0]);
-    expect("the same font is not scaled again", font[0][1], fonts ? 0x3EA3D70Au : 0x3E23D70Au);
-    expect("the credits font is left alone", font[1][1], 0x3E23D70A);
-    if (ui) {
-        Sleep(5600);    /* long enough for the loader's thread to write the scaler's notes to the log */
-    }
+    expect("no control of the inventory was touched", set_calls, 0);
+    expect("an inventory control keeps its width", read(control[2] + 0x0C), 100);
+    expect("an inventory control keeps its place", read(control[2] + 0x04), 12);
+    expect("the inventory is 640 wide", read(panel + 0x0C), 640);
 }
 
 /* The HUD pinning (M5h): a pretend HUD laid out for 800x600, named as the game's is, with a
  * control top left, one top right, one bottom right, one from the middle of the bottom row and
  * one that reaches across. Pinned at 1920x1200, the right ones move right by 1120, the middle one
  * by 560, the lower ones down by 600, and the last is stretched; the panel then covers the screen.
- * Enlarged x2 first (the scaler, at 2560x1440): every number doubles, the 1600x1200 layout is then
- * pinned with 960 to spare across and 240 down (hud_place in native/loader/ui.c). */
+ * At 2560x1440 (qhd) the right ones move by 1760, the middle one by 880, the lower ones down by 840
+ * (hud_place in native/loader/ui.c). */
 static u8 hud_panel[0x60], hud_manager[0x80], hud_control[5][0x40];
 static u32 hud_list[5];
 
-static void check_hud(int pinned, int scaled)
+static void check_hud(int pinned, int qhd)
 {
     static const char name[16] = "mipc28x6";
     /* A corner control, two that go to other corners, one from the middle of the bottom row (the
      * real HUD's combat queue icon) and one that reaches across the layout (its target-arrow box). */
     static const int at[5][4] = { { 10, 10, 50, 40 }, { 700, 10, 50, 40 }, { 700, 500, 50, 40 }, { 418, 521, 32, 32 }, { 3, 129, 794, 333 } };
-    /* What is read afterwards (control 5 = the panel): as laid out, pinned at 1920x1200, and enlarged
-     * x2, then pinned at 2560x1440 (one table, so that the stand-in's code stays below 0x40A000). */
-    static const struct { u8 control, offset; u16 laid, pinned, scaled; const char *what; } rows[] = {
-        { 0, 0x04, 10, 10, 20, "HUD: the top-left control's left (it stays; x2: doubled in place)" },
-        { 0, 0x0C, 50, 50, 100, "HUD: the top-left control's width (x2: doubled)" },
-        { 1, 0x04, 700, 1820, 2360, "HUD: the top-right control's left (moved right; x2: 1400 + 960)" },
-        { 2, 0x08, 500, 1100, 1240, "HUD: the bottom-right control's top (moved down; x2: 1000 + 240)" },
-        { 2, 0x0C, 50, 50, 100, "HUD: the bottom-right control's width" },
-        { 3, 0x04, 418, 978, 1316, "HUD: the middle of the bottom row, left (moved right by half; x2: 836 + 480)" },
-        { 3, 0x08, 521, 1121, 1282, "HUD: ... and its top (x2: 1042 + 240)" },
-        { 4, 0x04, 3, 3, 6, "HUD: the control that reaches across, left (stays)" },
-        { 4, 0x0C, 794, 1914, 2548, "HUD: ... its width (stretched; x2: 1588 + 960)" },
-        { 4, 0x10, 333, 933, 906, "HUD: ... its height (stretched; x2: 666 + 240)" },
+    /* What is read afterwards (control 5 = the panel): as laid out, pinned at 1920x1200, and pinned
+     * at 2560x1440 (one table, so that the stand-in's code stays below 0x40A000). */
+    static const struct { u8 control, offset; u16 laid, pinned, qhd; const char *what; } rows[] = {
+        { 0, 0x04, 10, 10, 10, "HUD: the top-left control's left (it stays)" },
+        { 0, 0x0C, 50, 50, 50, "HUD: the top-left control's width (it stays)" },
+        { 1, 0x04, 700, 1820, 2460, "HUD: the top-right control's left (moved right)" },
+        { 2, 0x08, 500, 1100, 1340, "HUD: the bottom-right control's top (moved down)" },
+        { 2, 0x0C, 50, 50, 50, "HUD: the bottom-right control's width" },
+        { 3, 0x04, 418, 978, 1298, "HUD: the middle of the bottom row, left (moved right by half)" },
+        { 3, 0x08, 521, 1121, 1361, "HUD: ... and its top" },
+        { 4, 0x04, 3, 3, 3, "HUD: the control that reaches across, left (stays)" },
+        { 4, 0x0C, 794, 1914, 2554, "HUD: ... its width (stretched)" },
+        { 4, 0x10, 333, 933, 1173, "HUD: ... its height (stretched)" },
         { 5, 0x0C, 800, 1920, 2560, "HUD: the panel's width (pinned: the screen's)" },
     };
     u32 i;
@@ -539,13 +436,12 @@ static void check_hud(int pinned, int scaled)
         word(hud_control[i] + 0x0C, (u32)at[i][2]); word(hud_control[i] + 0x10, (u32)at[i][3]);
         word(hud_control[i] + 0x34, (u32)hud_panel);
     }
-    say(scaled ? "fakegame: expecting the HUD enlarged x2, then pinned to the screen's edges\r\n"
-        : pinned ? "fakegame: expecting the HUD pinned to the screen's edges\r\n" : "fakegame: expecting the HUD as laid out\r\n");
+    say(pinned ? "fakegame: expecting the HUD pinned to the screen's edges\r\n" : "fakegame: expecting the HUD as laid out\r\n");
     ((void (__fastcall *)(void *, void *, const char *))0x0040A680)(hud_panel, 0, name);
     ((void (__fastcall *)(void *))0x0040B8F0)(hud_panel);
     for (i = 0; i < sizeof rows / sizeof rows[0]; i++) {
         const u8 *base = rows[i].control == 5 ? hud_panel : hud_control[rows[i].control];
-        expect(rows[i].what, read(base + rows[i].offset), scaled ? rows[i].scaled : pinned ? rows[i].pinned : rows[i].laid);
+        expect(rows[i].what, read(base + rows[i].offset), !pinned ? rows[i].laid : qhd ? rows[i].qhd : rows[i].pinned);
     }
     if (pinned) {
         Sleep(6600);    /* long enough for the loader's thread to write the HUD's notes and "hud held" to the log */
@@ -640,7 +536,6 @@ __declspec(noinline) static void game_main(void)
     int corrupt = has(line, "corrupt");
     int patched = has(line, "patched");
     int wide = has(line, "wide");
-    int ui = has(line, "ui");
     u32 same[16], different[16];
     u32 i;
 
@@ -692,18 +587,8 @@ __declspec(noinline) static void game_main(void)
         expect("triangle bin: a different buffer is still freed", last_freed, 0x00CCCC00);
         expect("free was called four times", free_count, 4);
     }
-    {
-        /* The interface scaler (loader 11) only with the word ui: otherwise menus, fonts, rows and
-         * the line-breaker stay as the game has them, whatever else is on. */
-        check_interface(ui, ui);
-        if (!ui) {
-            expect("the line-breaker is untouched", (u32)*(const u8 *)0x0045A5E0, 0x8Bu);
-        }
-        if (!has(line, "badwrap")) {
-            check_wrap(ui);
-        }
-        check_hud(has(line, "hud"), ui);
-    }
+    check_interface();
+    check_hud(has(line, "hud"), has(line, "qhd"));
     check_savefix(line);
     if (has(line, "gl") || has(line, "glbug") || has(line, "glfallback")) {
         check_gl(line);

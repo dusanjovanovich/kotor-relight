@@ -1,6 +1,6 @@
 /* libFuzzer target: the interface hooks (native/loader/ui.c), which run on the game's own thread
- * in the middle of the game's functions: rl_ui_layout_started, rl_ui_panel_loaded (the HUD pinning,
- * the scaler and observe, in any mix) and rl_ui_font_loaded. They work over a pretend game memory of 16 KB:
+ * in the middle of the game's functions: rl_ui_layout_started and rl_ui_panel_loaded, the HUD
+ * pinning (loader 12 has no interface scaler). They work over a pretend game memory of 16 KB:
  *   - an address outside it that is used at all stops the run (rl_ui_at);
  *   - part of it is "unreadable": the hooks are told so when they ask (rl_ui_readable) and the
  *     address checker is told too, so a read or write that was not asked about first stops the run;
@@ -12,7 +12,7 @@
  *   - every note has a kind and a reason the log has words for, and a name that ends in a zero
  *     byte within its seventeen characters and is printable;
  *   - a HUD the loader has a result note for is never reported as "no HUD layout seen";
- *   - each part speaks only when it is on, and once the scaler has stopped nothing more is scaled.
+ *   - nothing speaks with the HUD pinning off, and a HUD's result names a layout called mipc...
  * The input: 12 bytes that set the world up (which screen, which layout, how many controls, what
  * is damaged), then a stream the events and the game's function draw from. Built by eng/fuzz.ps1; its own stand-ins, nothing shared with the unit tests. */
 #include <stddef.h>
@@ -29,8 +29,6 @@
 #define LIST (BASE + 0x1200)
 #define NAME (BASE + 0x1800)
 #define LONG_NAME (BASE + 0x1840)   /* a layout name longer than a note holds */
-#define TEXTURE (BASE + 0x1900)
-#define FONT (BASE + 0x1A00)
 #define VTABLE (BASE + 0x800)
 #define CONTROL(i) (BASE + 0x2000 + (u32)(i) * 0x40)
 
@@ -131,7 +129,7 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
     }
     for (i = 0; i < 4; i++) {
         if (rect[i] < -32768 || rect[i] > 32768) {
-            __builtin_trap();   /* out of all proportion: something overflowed or was not checked (8192 x 3, and a screen) */
+            __builtin_trap();   /* out of all proportion: something overflowed or was not checked (8192, and a screen) */
         }
     }
     if (rect[2] < 0 || rect[3] < 0) {
@@ -173,15 +171,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     static const u32 sizes[7][2] = { { 1600, 900 }, { 1680, 1050 }, { 1920, 1080 }, { 1920, 1200 }, { 2560, 1440 }, { 2560, 1600 }, { 3840, 2160 } };
     /* The HUD's layout: the game's four, and two larger than any screen (dx or dy below zero). */
     static const u32 layouts[6][2] = { { 800, 600 }, { 1024, 768 }, { 1280, 960 }, { 1600, 1200 }, { 4096, 4096 }, { 2000, 3000 } };
-    /* Panels for the scaler and observe: four of the census at its rectangle, and one it does not have. */
-    static const struct { const char *name; u32 rect[4]; } panels[5] = { { "inventory", { 0, 0, 640, 480 } }, { "confirm", { 174, 210, 290, 87 } },
-        { "mainmenu8x6", { 0, 0, 800, 600 } }, { "fade", { 0, 0, 1600, 1200 } }, { "nosuchpanel", { 0, 0, 640, 480 } } };
-    u32 which, stopped = 0;
     static struct rl_note notes[64];
     struct rl_ui_config c;
     struct { struct rl_frame f; u32 stack[2]; } e;
-    u32 i, n, controls, dropped = 0, events, sz, results = 0, changes = 0, fbits, lw, lh;
-    float one = 0.16f;
+    u32 i, n, controls, dropped = 0, events, sz, results = 0, changes = 0, lw, lh;
+    int not_hud;
 
     if (size < 12) {
         return 0;
@@ -198,10 +192,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     sz = data[1] % 7;
     memset(&c, 0, sizeof c);
     c.hud = (data[0] & 1) != 0;
-    c.scale = (data[0] & 2) ? ((data[0] & 4) ? 3 : 2) : 1;
-    c.observe = (data[0] & 8) != 0;
-    c.fonts = c.scale > 1 && (data[0] & 16) != 0;  /* as the loader sets it: fonts only with the scaler */
-    which = (u32)(data[0] >> 5) % 5;
+    not_hud = (data[0] & 2) != 0;       /* the layout's name is not a HUD's (unless the pokes make it one) */
     c.width = sizes[sz][0];
     c.height = sizes[sz][1];
     c.image_start = BASE;
@@ -213,11 +204,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     has_misbehaved = 0;
     misbehaved_function = 0;
 
-    /* A HUD (or a panel of the census) as the notes describe it ... */
-    lw = c.hud ? layouts[(data[4] >> 5) % 6][0] : panels[which].rect[2];
-    lh = c.hud ? layouts[(data[4] >> 5) % 6][1] : panels[which].rect[3];
-    w32(PANEL + 0x04, c.hud ? 0 : panels[which].rect[0]);
-    w32(PANEL + 0x08, c.hud ? 0 : panels[which].rect[1]);
+    /* A HUD as the notes describe it ... */
+    lw = layouts[(data[4] >> 5) % 6][0];
+    lh = layouts[(data[4] >> 5) % 6][1];
+    w32(PANEL + 0x04, 0);
+    w32(PANEL + 0x08, 0);
     w32(PANEL + 0x0C, lw);
     w32(PANEL + 0x10, lh);
     w32(PANEL + 0x18, MANAGER);
@@ -230,7 +221,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     for (i = 0; i < controls; i++) {
         w32(LIST + i * 4, CONTROL(i));
         w32(CONTROL(i), VTABLE);
-        if (c.hud && (i % 9) == 0) {
+        if ((i % 9) == 0) {
             /* some reach across the layout and lie on its middle line, a few pixels high: stretched */
             w32(CONTROL(i) + 4, lw / 16);
             w32(CONTROL(i) + 8, lh / 2 - 8 - (i % 5));
@@ -244,14 +235,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
         w32(CONTROL(i) + 0x34, PANEL);
     }
-    strcpy((char *)mem + 0x1800, c.hud ? "mipc28x6" : panels[which].name);
-    strcpy((char *)mem + 0x1840, c.hud ? "mipcabcdefghijklmnopqrstuvwxyz0123456789" : "abcdefghijklmnopqrstuvwxyz0123456789");
-    w32(TEXTURE + 0x38, FONT);
-    memcpy(mem + 0x1900 + 0x98, "fnt_d16x16b", 12);
-    memcpy(&fbits, &one, 4);
-    for (i = 1; i <= 5; i++) {
-        w32(FONT + i * 4, fbits);
-    }
+    strcpy((char *)mem + 0x1800, not_hud ? "mainmenu8x6" : "mipc28x6");
+    strcpy((char *)mem + 0x1840, not_hud ? "abcdefghijklmnopqrstuvwxyz0123456789" : "mipcabcdefghijklmnopqrstuvwxyz0123456789");
 
     /* ... and then not quite: bytes changed, a window that cannot be read, one that cannot be written. */
     feed = data + 12;
@@ -281,13 +266,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         memset(&e, 0, sizeof e);
         thread_now = (what & 0x40) ? 9 : 7;
         e.f.ecx = (what & 0x20) ? next32() : PANEL;
-        e.f.edi = (what & 0x10) ? e.f.ecx : TEXTURE;
+        e.f.edi = (what & 0x10) ? next32() : 0;
         e.stack[1] = (what & 0x08) ? next32() : (what & 0x04) ? LONG_NAME : NAME;
         switch (what & 3) {
         case 0: rl_ui_layout_started(&e.f); rl_ui_panel_loaded(&e.f); break;
         case 1: rl_ui_layout_started(&e.f); break;
         case 2: rl_ui_panel_loaded(&e.f); break;
-        default: rl_ui_font_loaded(&e.f); break;
+        default: rl_ui_panel_loaded(&e.f); rl_ui_layout_started(&e.f); break;
         }
         if (what & 0x80) {
             continue;           /* the loader's thread does not get round to the ring this time */
@@ -307,26 +292,21 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 if (j == 17) {
                     __builtin_trap();       /* a name without its zero byte */
                 }
-                if (note->kind == 0 || note->kind > RL_NOTE_UI_STOPPED || note->why > RL_WHY_MISSED) {
+                if (note->kind != RL_NOTE_LAYOUT && note->kind != RL_NOTE_HUD && note->kind != RL_NOTE_HUD_CONTROL
+                    && note->kind != RL_NOTE_HUD_LEFT && note->kind != RL_NOTE_HUD_STRETCH) {
+                    __builtin_trap();       /* a kind loader 12 does not write (the scaler's and observe's are gone) */
+                }
+                if (note->kind == RL_NOTE_HUD_LEFT ? rl_ui_why(note->why)[0] == '?' || note->why == 0 : note->why != 0) {
+                    __builtin_trap();       /* a reason the log has no words for, or one where none belongs */
+                }
+                if (!c.hud) {
+                    __builtin_trap();       /* the hooks spoke with the HUD pinning off */
+                }
+                if ((note->kind == RL_NOTE_HUD || note->kind == RL_NOTE_HUD_LEFT)
+                    && !((note->name[0] | 0x20) == 'm' && (note->name[1] | 0x20) == 'i' && (note->name[2] | 0x20) == 'p' && (note->name[3] | 0x20) == 'c')) {
+                    /* a HUD result of a layout that is not a HUD's. Judged by the name the hook read,
+                     * not by not_hud: the pokes may rewrite the name into a HUD's (native review of M11). */
                     __builtin_trap();
-                }
-                if (rl_ui_why(note->why, note->kind == RL_NOTE_HUD_LEFT)[0] == '?') {
-                    __builtin_trap();       /* a reason the log has no words for */
-                }
-                if ((note->kind == RL_NOTE_HUD || note->kind == RL_NOTE_HUD_LEFT || note->kind == RL_NOTE_HUD_CONTROL || note->kind == RL_NOTE_HUD_STRETCH) && !c.hud) {
-                    __builtin_trap();       /* a HUD note with the HUD pinning off */
-                }
-                if ((note->kind == RL_NOTE_SCALED || note->kind == RL_NOTE_FONT || note->kind == RL_NOTE_UI_STOPPED || note->kind == RL_NOTE_LEFT) && c.scale == 1) {
-                    __builtin_trap();       /* the scaler spoke while it is off */
-                }
-                if ((note->kind == RL_NOTE_SCALED || note->kind == RL_NOTE_FONT) && stopped) {
-                    __builtin_trap();       /* something was scaled after the scaler stopped */
-                }
-                if (note->kind == RL_NOTE_UI_STOPPED && stopped++ != 0) {
-                    __builtin_trap();       /* it stops once a run */
-                }
-                if ((note->kind == RL_NOTE_SEEN || note->kind == RL_NOTE_SEEN_CONTROL) && !c.observe) {
-                    __builtin_trap();       /* observe spoke while it is off */
                 }
                 if (note->kind == RL_NOTE_HUD) {
                     if (note->rect[0] <= 0 || note->rect[1] <= 0 || (u32)note->rect[2] != c.width || (u32)note->rect[3] != c.height

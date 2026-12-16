@@ -37,9 +37,7 @@ public class InterfaceTests
     [Fact]
     public void The_installer_and_the_loader_agree_on_the_factor_for_each_size()
     {
-        var source = File.ReadAllText(Path.Combine(RepoPaths.Root, "native", "loader", "cfg.c")).ReplaceLineEndings("\n");
-
-        Assert.Contains("if (width == 3840) {\n        return 3;\n    }\n    return width == 2560 ? 2 : 0;", source, StringComparison.Ordinal);
+        // Loader 12 has no interface scaler, and cfg.c no factor (rl_scale_for) to agree with: the tool's side alone.
         Assert.All(ScreenSize.Allowed, s => Assert.Equal(s.Width switch { 3840 => 3, 2560 => 2, _ => 0 }, s.InterfaceScale));
         Assert.Equal(0, new ScreenSize(2560, 1080).InterfaceScale);   // not on the list: no factor, whatever its width
     }

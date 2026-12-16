@@ -125,7 +125,6 @@ void apply_savefix(void)
     }
     values.width = 0;
     values.height = 0;
-    values.scale = 0;
     for (i = 0; i < RL_HANDLER_COUNT; i++) {
         values.handlers[i] = 0;
     }

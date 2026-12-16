@@ -70,136 +70,33 @@ static const struct rl_site wide_sites[] = {
 };
 const struct rl_group rl_wide = { "wide", wide_sites, 1 };
 
-/* The interface ("ui", "uifonts", "uirows", "uinames"). First wave; see docs/adr/0014.
+/* The HUD pinning ("hud", "uinames"; M5h, docs/adr/0018).
  *
- * Dormant from 1.0.0-rc.9 to 1.0.0 (docs/adr/0018); applied again by loader 11 as an experiment
- * (docs/adr/0019, interface.c, apply_interface). The HUD pinning alone uses "uinames" and its own
- * group "hud" (the same panel-loaded call site as "ui").
+ * Two call sites, each a jump to a wrapper that calls one of our functions (ui.c) and then runs
+ * the site's own instructions:
  *
- * The game's menus are laid out for a 640x480 screen and drawn in the middle of a larger one.
- * Relight enlarges them by a whole number s (2 or 3 since loader 11; 2 or 4 up to 1.0.0-rc.8):
- *
- *   - when a panel has finished loading (StopLoadFromLayout, 0x0040B8F0), our function gives
- *     every control of a 640x480 panel a rectangle s times larger, through the control's own
- *     "set rectangle" function, so each control lays out its own parts;
- *   - the six numbers by which the game centres a 640x480 block (and maps the mouse back into
- *     it) become 640s and 480s;
- *   - when a font's settings have been read (0x00422CC1), our function multiplies its five
- *     measurements by s;
- *   - a handful of row heights and popup limits that live in the game's code, not in its layout
- *     files, are multiplied by s.
+ *   - when a panel starts loading a layout (StartLoadFromLayout, 0x0040A680), our function notes
+ *     the layout's name: the HUD's layouts are called mipc...;
+ *   - when a panel has finished loading (StopLoadFromLayout, 0x0040B8F0), our function spreads a
+ *     HUD panel over the screen through each control's own "set rectangle" function.
  *
  * Addresses, original bytes and structure offsets are from KMRP's reverse-engineering notes
  * (GPL-3, RaymanGT) and the macOS widescreen patch in KotOR Patch Manager (MIT; FTD, RaymanGT,
- * J, Vriff). The code is our own. None of it has been run in the game. */
+ * J, Vriff). The code is our own. Loader 11 also had the interface scaler here (docs/adr/0019):
+ * its groups "ui", "uifonts", "uirows" and "uiwrap" were removed with loader 12. */
 #define NOFIX { { 0, 0 }, { 0, 0 } }
-#define SCALED { { RL_FIX_SCALE, 0 }, { 0, 0 } }
 
-static const u8 p640[] = { 0x80, 0x02, 0x00, 0x00 };    /*  640 */
-static const u8 p480[] = { 0xE0, 0x01, 0x00, 0x00 };    /*  480 */
-static const u8 n640[] = { 0x80, 0xFD, 0xFF, 0xFF };    /* -640 */
-static const u8 n480[] = { 0x20, 0xFE, 0xFF, 0xFF };    /* -480 */
 static const u8 stop_load[] = { 0x56, 0x8B, 0xF1, 0xF6, 0x46, 0x44, 0x02 };    /* push esi / mov esi,ecx / test byte [esi+44h],2 */
-static const struct rl_site ui_sites[] = {
-    { 0x0040AA65, RL_INPLACE, 4, 4, p640, p640, SCALED, 0 },   /* where a panel is drawn: across */
-    { 0x0040AA85, RL_INPLACE, 4, 4, p480, p480, SCALED, 0 },   /*                         down   */
-    { 0x0040B6C7, RL_INPLACE, 4, 4, n640, n640, SCALED, 0 },   /* which control the mouse is over */
-    { 0x0040B6DA, RL_INPLACE, 4, 4, n480, n480, SCALED, 0 },
-    { 0x0040BA6C, RL_INPLACE, 4, 4, n640, n640, SCALED, 0 },   /* mouse position inside a panel */
-    { 0x0040BA83, RL_INPLACE, 4, 4, n480, n480, SCALED, 0 },
-    { 0x0040B8F0, RL_CALL, sizeof stop_load, 0, stop_load, 0, NOFIX, RL_HANDLER_PANEL },
-};
-const struct rl_group rl_ui = { "ui", ui_sites, 7 };
-
-/* The HUD pinning (M5h, docs/adr/0018): only the panel-loaded call site, no scaled numbers. It
- * shares the site with "ui" (the scaler, which pins the HUD itself); the two are never applied together. */
 static const struct rl_site hud_sites[] = {
     { 0x0040B8F0, RL_CALL, sizeof stop_load, 0, stop_load, 0, NOFIX, RL_HANDLER_PANEL },
 };
 const struct rl_group rl_hud = { "hud", hud_sites, 1 };
-
-static const u8 txi_done[] = { 0x8B, 0x8C, 0x24, 0x14, 0x20, 0x00, 0x00 };     /* mov ecx,[esp+2014h] */
-static const struct rl_site uifonts_sites[] = {
-    { 0x00422CC1, RL_CALL, sizeof txi_done, 0, txi_done, 0, NOFIX, RL_HANDLER_FONT },
-};
-const struct rl_group rl_uifonts = { "uifonts", uifonts_sites, 1 };
 
 static const u8 start_load[] = { 0x64, 0xA1, 0x00, 0x00, 0x00, 0x00 };          /* mov eax,fs:[0] */
 static const struct rl_site uinames_sites[] = {
     { 0x0040A680, RL_CALL, sizeof start_load, 0, start_load, 0, NOFIX, RL_HANDLER_NAME },
 };
 const struct rl_group rl_uinames = { "uinames", uinames_sites, 1 };
-
-static const u8 v56[] = { 56, 0, 0, 0 }, v42[] = { 42, 0, 0, 0 }, v40[] = { 40, 0, 0, 0 }, v440[] = { 0xB8, 0x01, 0, 0 };
-static const u8 v280[] = { 0x18, 0x01, 0, 0 }, v32[] = { 32, 0, 0, 0 }, v25[] = { 25, 0, 0, 0 };
-static const struct rl_site uirows_sites[] = {
-    { 0x006B4FA9, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },     /* item, store and workbench rows */
-    { 0x006B527F, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },
-    { 0x006B55E3, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },
-    { 0x006C265F, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },
-    { 0x006C2A23, RL_INPLACE, 4, 4, v56, v56, SCALED, 0 },
-    { 0x006AB8EF, RL_INPLACE, 4, 4, v42, v42, SCALED, 0 },     /* skill rows */
-    { 0x006ACB20, RL_INPLACE, 4, 4, v42, v42, SCALED, 0 },
-    { 0x006CD8D9, RL_INPLACE, 4, 4, v40, v40, SCALED, 0 },     /* power and feat chart rows */
-    { 0x006CDB79, RL_INPLACE, 4, 4, v40, v40, SCALED, 0 },
-    { 0x006256DC, RL_INPLACE, 4, 4, v440, v440, SCALED, 0 },   /* widest a message box grows */
-    { 0x006256F6, RL_INPLACE, 4, 4, v440, v440, SCALED, 0 },
-    { 0x006256E3, RL_INPLACE, 4, 4, v280, v280, SCALED, 0 },   /* tallest */
-    { 0x00625759, RL_INPLACE, 4, 4, v280, v280, SCALED, 0 },
-    { 0x0062540D, RL_INPLACE, 4, 4, v32, v32, SCALED, 0 },     /* message box icon and text inset */
-    { 0x00626F95, RL_INPLACE, 4, 4, v32, v32, SCALED, 0 },
-    { 0x006DE012, RL_INPLACE, 4, 4, v25, v25, SCALED, 0 },     /* check box circle */
-};
-const struct rl_group rl_uirows = { "uirows", uirows_sites, 16 };
-
-/* The text line-breaker ("uiwrap"). See docs/adr/0016.
- *
- * The game's line-breaker (0x0045A2F0) breaks a line that has no space in it by stepping back
- * one character and starting the line again there. It only stops when it is back at the start
- * of the whole string:
- *
- *   0045A5E0  8B 46 14           mov eax,[esi+14]     ; start of the STRING
- *   0045A5E3  4B                 dec ebx              ; back one character
- *   0045A5E4  3B D8              cmp ebx,eax
- *   0045A5E6  89 4C 24 10        mov [esp+10],ecx
- *   0045A5EA  0F 84 44 02 00 00  je  0045A834         ; give up only at the string's start
- *
- * When it lands on the start of the current LINE instead, the line restarts where it began and
- * the loop never ends: it adds a line-break entry on every turn until memory runs out, and the
- * game dies. It takes a label narrower than its text with no space to break at, which the
- * original fonts avoid by one pixel and enlarged fonts do not. So this goes in with enlarged
- * text. The cause and the cure are documented by KMRP (tools/build_wrap_progress_fix.py); the
- * bytes below are ours, laid out for our stub mechanism. They start with the original's own first
- * instruction, unchanged, so EAX holds the string's start on both ways out, as the game left it
- * (finding H-N18; KMRP's stub leaves it out too):
- *
- *   8B 46 14           mov eax,[esi+14]     ; as the original: start of the STRING
- *   4B                 dec ebx
- *   3B 5C 24 18        cmp ebx,[esp+18]     ; the LINE's start
- *   89 4C 24 10        mov [esp+10],ecx     ; the original's side effect
- *   77 12              ja  +18              ; progressed: on to the jump back (0045A5F0)
- *   8B 5C 24 18        mov ebx,[esp+18]     ; no progress: take the rest as ONE line
- *   80 3B 00     scan: cmp byte [ebx],0
- *   74 03              je  done
- *   43                 inc ebx
- *   EB F8              jmp scan
- *   68 85 A7 45 00 done: push 0045A785      ; the game's own "append this line and go on"
- *   C3                 ret
- *
- * Absolute addresses only, so it runs wherever the stub page is. KMRP also removes two earlier
- * checks so that very short texts still show in a too-narrow label; that is about looks, not
- * about the crash, and is not taken. */
-static const u8 ow[] = { 0x8B, 0x46, 0x14, 0x4B, 0x3B, 0xD8, 0x89, 0x4C, 0x24, 0x10, 0x0F, 0x84, 0x44, 0x02, 0x00, 0x00 };
-static const u8 rw[] = {
-    0x8B, 0x46, 0x14,
-    0x4B, 0x3B, 0x5C, 0x24, 0x18, 0x89, 0x4C, 0x24, 0x10, 0x77, 0x12,
-    0x8B, 0x5C, 0x24, 0x18, 0x80, 0x3B, 0x00, 0x74, 0x03, 0x43, 0xEB, 0xF8,
-    0x68, 0x85, 0xA7, 0x45, 0x00, 0xC3,
-};
-static const struct rl_site uiwrap_sites[] = {
-    { 0x0045A5E0, RL_STUB, sizeof ow, sizeof rw, ow, rw, { { 0, 0 }, { 0, 0 } }, 0 },
-};
-const struct rl_group rl_uiwrap = { "uiwrap", uiwrap_sites, 1 };
 
 /* The save-buffer call site ("savefix"). See docs/adr/0016 and savefix.c.
  *
@@ -351,21 +248,14 @@ u32 rl_build_group(const struct rl_group *group, const struct rl_values *values,
                 if (site->fix[f].kind == RL_FIX_NONE) {
                     continue;
                 }
-                /* A size is only ever written into the game if it is on the list. */
+                /* A size is only ever written into the game if it is on the list. A kind that is
+                 * neither width nor height (3 was loader 11's scale) builds nothing. */
                 if (values == 0 || (u32)site->fix[f].offset + 4 > site->repl_len
-                    || (site->fix[f].kind != RL_FIX_SCALE && !rl_size_allowed(values->width, values->height))) {
+                    || (site->fix[f].kind != RL_FIX_WIDTH && site->fix[f].kind != RL_FIX_HEIGHT)
+                    || !rl_size_allowed(values->width, values->height)) {
                     return RL_BUILD_FAILED;
                 }
-                if (site->fix[f].kind == RL_FIX_SCALE) {
-                    /* The number that is there, times the scale: 2 or 3 (rl_scale_for, loader 11). */
-                    const u8 *was = site->repl + site->fix[f].offset;
-                    if (values->scale != 2 && values->scale != 3) {
-                        return RL_BUILD_FAILED;
-                    }
-                    value = ((u32)was[0] | ((u32)was[1] << 8) | ((u32)was[2] << 16) | ((u32)was[3] << 24)) * values->scale;
-                } else {
-                    value = site->fix[f].kind == RL_FIX_WIDTH ? values->width : values->height;
-                }
+                value = site->fix[f].kind == RL_FIX_WIDTH ? values->width : values->height;
                 put32(out[i].bytes + site->fix[f].offset, value);
             }
             out[i].len = site->orig_len;

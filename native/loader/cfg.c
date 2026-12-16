@@ -11,7 +11,9 @@
  * plain digits, at most five. The last line for a key counts. width and height only count as
  * a pair that is on the loader's list. Lines with a key the loader does not know, or with no
  * '=', are ignored; so are spaces, tabs and a carriage return at the end of a line, and a
- * byte-order mark at the start of the file. A missing file never reaches this code.
+ * byte-order mark at the start of the file. A missing file never reaches this code. The keys of
+ * loader 11's interface scaler (ui, uifonts, uirows), which a 1.1.0-rc.1 install wrote, are such
+ * unknown keys since loader 12: 'relight install' takes them out.
  *
  * The tool reads this file too (src/Relight.Core/Changes/LoaderConfig.cs). The two must agree:
  * the cases in tests/contract/cfg are run against both. */
@@ -52,21 +54,6 @@ static u32 value_number(const char *value, u32 len)
     return number;
 }
 
-u32 rl_scale_for(u32 width, u32 height)
-{
-    if (!rl_size_allowed(width, height)) {
-        return 0;
-    }
-    /* One whole number for every panel, from the census of the game's panels (ADR 0019): the
-     * largest, the 800x600 main menu and HUD, must fit enlarged. x2 at 2560x1440 and 2560x1600, x3 at
-     * 3840x2160. 1920x1200 would fit x2 only if the game centres the main menu by its own size,
-     * which observe mode has to show first; the other sizes are too small for x2. */
-    if (width == 3840) {
-        return 3;
-    }
-    return width == 2560 ? 2 : 0;
-}
-
 int rl_size_allowed(u32 width, u32 height)
 {
     return (width == 1600 && height == 900) || (width == 1680 && height == 1050)
@@ -83,9 +70,6 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
     out->memfix = 0;
     out->width = 0;
     out->height = 0;
-    out->ui = 0;
-    out->uifonts = 0;
-    out->uirows = 0;
     out->savefix = 0;
     out->hud = 0;
     /* A byte-order mark that an editor may have put in front. */
@@ -121,12 +105,6 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
                 out->k1dc = value_on(value, value_len);
             } else if (key_is(key, key_len, "memfix")) {
                 out->memfix = value_on(value, value_len);
-            } else if (key_is(key, key_len, "uifonts")) {
-                out->uifonts = value_on(value, value_len);
-            } else if (key_is(key, key_len, "uirows")) {
-                out->uirows = value_on(value, value_len);
-            } else if (key_is(key, key_len, "ui")) {
-                out->ui = value_number(value, value_len);
             } else if (key_is(key, key_len, "width")) {
                 out->width = value_number(value, value_len);
             } else if (key_is(key, key_len, "height")) {
@@ -147,17 +125,6 @@ void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out)
     if (!rl_size_allowed(out->width, out->height)) {
         out->width = 0;
         out->height = 0;
-    }
-    /* The interface (ADR 0019): 1 only observes, at any widescreen size, and enlarges nothing;
-     * 2 or 3 only when it is the factor that goes with the size, and with the HUD pinned (the
-     * scaler enlarges the HUD, and pinning is what puts it on the screen's edges). */
-    if (out->ui == 1 && out->width != 0) {
-        out->uifonts = 0;
-        out->uirows = 0;
-    } else if (out->ui < 2 || out->ui != rl_scale_for(out->width, out->height) || !out->hud) {
-        out->ui = 0;
-        out->uifonts = 0;
-        out->uirows = 0;
     }
 }
 
