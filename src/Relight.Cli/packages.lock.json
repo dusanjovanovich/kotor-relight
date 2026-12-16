@@ -78,7 +78,6 @@
       "relight.core": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "System.IO.Abstractions": "[23.1.1, )"
         }
       },
