@@ -399,7 +399,7 @@ Its `SOURCE.txt` names a commit of the local history, which the cleaning for pub
 - [ ] `artifacts/release/` holds the tool zip and `SHA256SUMS.txt`; the loader's fingerprint
       printed by `eng/native.ps1` is the one in `native/LOADER.lock`; the tool zip holds
       `first-test.ps1` and the folder `guides`. `artifacts/selftest/` holds the self-test zip, with
-      `run-all.cmd` and five `run-selftest*.cmd`: it is the developer's own tool for this test and is not
+      `run-all.cmd` and six `run-selftest*.cmd` (five up to 1.0.0): it is the developer's own tool for this test and is not
       published.
 - [ ] The owner copies the files to the PC and follows
       [testing.md](testing.md#first-run-on-a-real-pc), self-test first (stage 0).
