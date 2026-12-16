@@ -39,7 +39,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     public IReadOnlySet<string> Present { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>The effective values in the form the contract files use (tests/contract/cfg/*.expect); hud is last (loader 8).</summary>
-    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} ui={InterfaceScale} uifonts={(Fonts ? 1 : 0)} uirows={(Rows ? 1 : 0)} savefix={SaveFix} hud={(Hud ? 1 : 0)}");
+    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} savefix={SaveFix} hud={(Hud ? 1 : 0)}");
 
     private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "uifonts", "uirows", "hud"];
     private static readonly string[] Numbers = ["width", "height", "ui", "savefix"];

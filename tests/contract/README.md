@@ -5,7 +5,9 @@ way. These files are that agreement, written down once and read by the tests of 
 
 - `cfg/NAME.cfg` is a loader settings file, byte for byte (some have a BOM, some have Unix line
   ends, on purpose). `cfg/NAME.expect` is one line saying what is in effect once the loader has
-  read it: `enabled= k1dc= memfix= width= height= ui= uifonts= uirows= savefix=`.
+  read it: `enabled=E k1dc=K memfix=M width=W height=H savefix=S hud=U` (single spaces). Since loader 12
+  neither reader takes `ui=`, `uifonts=` or `uirows=` (the interface scaler was removed): cases 03, 11, 27
+  and 33 to 40 hold such lines from earlier installs, and expect them ignored.
 
 Readers: `tests/Relight.Core.Tests/ContractTests.cs` (through `LoaderConfig.Parse`) and
 `native/tests/host_tests.c` (through `rl_cfg_parse`; `eng/native.ps1` passes the folder). Both
@@ -15,7 +17,7 @@ byte-order mark among them, and skip the mark only after that cut (case 25).
 - `guard/NAME.log` is a loader log, byte for byte (the previous start's, as the crash guard reads it at
   the next start). `guard/NAME.expect` is one line: `died= strikes= ui_off= skip=`, what the guard
   makes of it (`died=1`: that start died with Relight's changes in; the rest is the next start's
-  count, whether the scaler stays off and whether that start applies nothing). The cases pin the
+  count, whether the interface step (the HUD pinning) stays off and whether that start applies nothing). The cases pin the
   times of loader 6: an `exit t=` less than 10,000 ms after `applying t=`, with `gate reached`
   between the last `applying` line before it and it, is a start that died; without that gate line
   (a Steam relaunch, or `gate missed`) it is not; a log without times keeps the old meaning.

@@ -2125,8 +2125,8 @@ static void test_cfg_contract(const char *folder)
         }
         expect[m] = 0;
         rl_cfg_parse(text, (u32)(n > RL_CFG_MAX ? RL_CFG_MAX : n), &c);   /* the loader reads no more */
-        snprintf(got, sizeof got, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u hud=%d",
-            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix, c.hud);
+        snprintf(got, sizeof got, "enabled=%d k1dc=%d memfix=%d width=%u height=%u savefix=%u hud=%d",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.savefix, c.hud);
         if (strcmp(got, expect) != 0) {
             printf("  FAIL contract case %s\n    expected %s\n    got      %s\n", names[i], expect, got);
             failures++;
@@ -2327,7 +2327,8 @@ static void gen_file(void)
                 emit_text("x");
             }
         } else if (pick(3) == 0) {
-            /* A whole interface block as install writes it (loader 11): a factor needs its size and hud=1. */
+            /* A whole interface block as 1.1.0-rc.1's install wrote it (loader 11). The ui lines are
+             * keys no reader takes any more (loader 12): the size and hud=1 around them still count. */
             emit_text(pick(2) == 0 ? "width=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1" : "width=3840\r\nheight=2160\r\nhud=1\r\nui=3\r\nuifonts=1\r\nuirows=1");
         }
         end = pick(8);
@@ -2340,7 +2341,7 @@ static void test_cfg_digest(const char *folder)
     struct rl_sha256 sha;
     u8 digest[32];
     char hexed[65], expect[80] = { 0 }, path[1024], line[256];
-    u32 i, counts[10] = { 0 }, past = 0, marked = 0;
+    u32 i, counts[7] = { 0 }, past = 0, marked = 0;
     FILE *f, *mine, *theirs;
     size_t m;
 
@@ -2356,8 +2357,8 @@ static void test_cfg_digest(const char *folder)
         past += gen_len > RL_CFG_MAX;
         marked += gen_len >= 3 && gen_out[0] == 0xEF && gen_out[1] == 0xBB && gen_out[2] == 0xBF;
         rl_cfg_parse((const char *)gen_out, gen_len > RL_CFG_MAX ? RL_CFG_MAX : gen_len, &c);
-        snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u hud=%d",
-            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix, c.hud);
+        snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u savefix=%u hud=%d",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.savefix, c.hud);
         if (i != 0) {
             rl_sha256_update(&sha, (const u8 *)"\n", 1);
         }
@@ -2366,7 +2367,7 @@ static void test_cfg_digest(const char *folder)
             fprintf(mine, "%s\n", line);
         }
         counts[0] += c.enabled != 0; counts[1] += c.k1dc != 0; counts[2] += c.memfix != 0; counts[3] += c.width != 0;
-        counts[4] += c.ui != 0; counts[5] += c.uifonts != 0; counts[6] += c.uirows != 0; counts[7] += c.savefix == 1; counts[8] += c.savefix == 2; counts[9] += c.hud != 0;
+        counts[4] += c.savefix == 1; counts[5] += c.savefix == 2; counts[6] += c.hud != 0;
     }
     if (mine != NULL) {
         fclose(mine);
@@ -2376,8 +2377,8 @@ static void test_cfg_digest(const char *folder)
 
     /* Enough files of every kind, or agreeing on them proves little. */
     CHECK("made-up files: some go past 4096 bytes, some start with a byte-order mark", past >= 500 && marked >= 500);
-    CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500 && counts[9] >= 1000);
-    CHECK("made-up files: a size, a scale and its parts in some", counts[3] >= 200 && counts[4] >= 50 && counts[5] >= 20 && counts[6] >= 20);
+    CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[4] >= 500 && counts[5] >= 500 && counts[6] >= 1000);
+    CHECK("made-up files: a size in some", counts[3] >= 200);
 
     snprintf(path, sizeof path, "%s/random-digest.txt", folder);
     f = fopen(path, "rb");
