@@ -1400,7 +1400,7 @@ public class BehaviourTests
         var result = await CliRunner.Run(game, ["report", "--output", "//server"]);
 
         Assert.Equal(2, result.ExitCode);
-        Assert.StartsWith("--output: '//server' is not a path Windows accepts (The UNC path should be of the form ", result.Error, StringComparison.Ordinal);
+        Assert.StartsWith("--output: '//server' is not a path Windows accepts (", result.Error, StringComparison.Ordinal);   // then the file system's own words
         Assert.Equal(string.Empty, result.Out);
     }
 
@@ -1412,7 +1412,7 @@ public class BehaviourTests
         var unknown = await CliRunner.Run(game, ["doctor"], width: null);
         var hundred = await CliRunner.Run(game, ["doctor"], width: 100);
 
-        Assert.Contains(unknown.Out.Split('\n'), line => line.Length > 80); // wide enough that another width would wrap it differently
+        Assert.Contains(unknown.Out.Split('\n'), line => line.Length > 95); // within a few columns of 100: a default of 80 or 120 would wrap differently
         Assert.All(unknown.Out.Split('\n'), line => Assert.True(line.Length <= 100, line));
         Assert.Equal(hundred.Out, unknown.Out);
     }

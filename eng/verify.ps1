@@ -44,7 +44,7 @@ Step "coverage floor ($Floor%)" {
             if ($package.name -cnotmatch '^(relight|Relight\.Core|Relight\.Infrastructure|Relight\.Infrastructure\.Windows)$') { continue }
             # Hand-written code only: the source generators' output (regex, JSON, LibraryImport) lives under obj/.
             # The paths are absolute and Windows writes backslashes, so both separators count.
-            $lines = @($package.classes.class | Where-Object { $_.filename -notmatch '[\\/]obj[\\/]' } | ForEach-Object { $_.lines.line } | Where-Object { $_ })
+            $lines = @($package.classes.class | Where-Object { $_.filename -notmatch '[\\/]obj[\\/](Debug|Release)[\\/]' } | ForEach-Object { $_.lines.line } | Where-Object { $_ })
             $hit = @($lines | Where-Object { [int]$_.hits -gt 0 }).Count
             if (-not $seen.ContainsKey($package.name) -or $seen[$package.name].Hit -lt $hit) {
                 $seen[$package.name] = @{ Hit = $hit; All = $lines.Count }

@@ -45,6 +45,7 @@ public sealed class FileLogTests : IDisposable
         Write(log, LogLevel.Error, "something went wrong");
 
         Assert.Equal("a file, not a folder", File.ReadAllText(Data));
+        Assert.Equal([Data], Directory.GetFileSystemEntries(temp));   // and no log written somewhere else instead
     }
 
     private static void Write(FileLog log, LogLevel level, string text, Exception? exception = null) =>

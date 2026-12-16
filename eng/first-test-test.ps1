@@ -26,6 +26,9 @@ Expect ((Test-WorkFolder -Work 'C:\PROGRA~2\Steam\steamapps\common\swkotor\Relig
 Expect ((Test-WorkFolder -Work 'D:\RelightTest' -Source 'C:\PROGRA~2\Steam\steamapps\common\swkotor' -HomeFolder $home_) -match 'short name') 'a game folder given by its short name was accepted'
 Expect ((Test-WorkFolder -Work 'C:\Users\JANE~1.DOE\Test' -Source $game -HomeFolder 'C:\Users\Jane.Doe') -match 'short name') 'a work folder under a short home name was accepted'
 Expect ((Test-WorkFolder -Work 'D:\Tests~old\Relight' -Source $game -HomeFolder $home_) -eq '') 'a folder whose name holds a ~ without a digit was refused'
+Expect ((Test-WorkFolder -Work 'D:\Backup~2024\Relight' -Source $game -HomeFolder $home_) -eq '') 'a long folder name ending in ~ and digits was refused as a short name'
+Expect ((Test-WorkFolder -Work 'D:\RelightTest' -Source $game -HomeFolder 'C:\Users\JOHNSM~1') -match 'short name') 'a home folder given by its short name was accepted'
+Expect ((Test-WorkFolder -Work 'D:\RELIGH~1.TST\x' -Source $game -HomeFolder $home_) -match 'short name') 'a short name with an extension was accepted'
 foreach ($work in 'C:\RelightTest', 'D:\Tests\Relight', 'C:\Users\Jane\Desktop\RelightTest', 'C:\Program Files (x86)\Steam\steamapps\common\swkotor2',
                   'C:\Tests\..\RelightTest', 'C:\RelightTest\') {
     Expect ((Test-WorkFolder -Work $work -Source $game -HomeFolder $home_) -eq '') "the work folder '$work' was refused: $(Test-WorkFolder -Work $work -Source $game -HomeFolder $home_)"

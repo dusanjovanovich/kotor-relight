@@ -52,7 +52,8 @@ function Set-GateFact {
 }
 
 # The test runner's summary in English, so its counts below can be read on a Windows in another language
-# (a translated summary would hide skipped tests). Steps marked -Tests also fail when no count was read.
+# (a translated summary would hide skipped tests). Steps marked -Tests also fail when no count was read. It is set for
+# the process: a gate started from an interactive pwsh leaves that session's dotnet in English (harmless).
 $env:DOTNET_CLI_UI_LANGUAGE = 'en'
 
 # Runs one named step. Quiet on success; on failure prints the step's output and remembers it.

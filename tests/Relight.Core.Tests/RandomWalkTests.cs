@@ -134,14 +134,19 @@ public class RandomWalkTests
         {
             if (key.StartsWith("registry:", StringComparison.Ordinal))
             {
-                Assert.True(journal.Ops.Any(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && key.EndsWith("|" + o.Target, StringComparison.Ordinal)), $"{at}: {key} changed and the record does not name it");
+                var tokens = journal.Ops.Where(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && key.EndsWith("|" + o.Target, StringComparison.Ordinal)).ToList();
+                Assert.True(tokens.Count > 0, $"{at}: {key} changed and the record does not name it");
+                Assert.All(tokens, o => Assert.True(rig.Reader.StateOf(journal, o) == OpState.After, $"{at}: {o.Target} ({o.Key}) is not what the record says Relight left"));
                 continue;
             }
 
             var file = journal.Ops.FirstOrDefault(o => o.Kind == OpKind.File && game.InGame(o.Target) == key);
             if (file is null)
             {
-                Assert.True(journal.Ops.Any(o => o.Kind == OpKind.IniKey && game.InGame(o.Target) == key), $"{at}: {key} changed and the record does not name it");
+                // A settings file: each key the record names holds the value it says Relight set.
+                var keys = journal.Ops.Where(o => o.Kind == OpKind.IniKey && game.InGame(o.Target) == key).ToList();
+                Assert.True(keys.Count > 0, $"{at}: {key} changed and the record does not name it");
+                Assert.All(keys, o => Assert.True(rig.Reader.StateOf(journal, o) == OpState.After, $"{at}: {o.Key} in {o.Target} is not what the record says Relight set"));
                 continue;
             }
 

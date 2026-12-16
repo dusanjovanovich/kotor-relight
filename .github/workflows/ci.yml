@@ -229,7 +229,7 @@ jobs:
             InternalName = 'relight-loader'; OriginalFilename = 'binkw32.dll'; ProductName = 'Relight'; CompanyName = 'Relight contributors' }
           function Get-Wrong([string]$Path) {
             $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path $Path).Path)
-            @($expect.Keys | Sort-Object | Where-Object { "$($info.$_)" -ne "$($expect[$_])" } | ForEach-Object { "$_ is '$($info.$_)', expected '$($expect[$_])'" })
+            @($expect.Keys | Sort-Object | Where-Object { "$($info.$_)" -cne "$($expect[$_])" } | ForEach-Object { "$_ is '$($info.$_)', expected '$($expect[$_])'" })
           }
           foreach ($dll in 'binkw32', 'binkw32_diag', 'binkw32_test', 'binkw32_test_nowrap') {
             $wrong = Get-Wrong "native/build/msvc/Release/$dll.dll"

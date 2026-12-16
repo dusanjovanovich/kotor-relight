@@ -19,11 +19,14 @@ internal static class NativeBuild
     public static string StandInVideoLibrary => Path.Combine(RepoPaths.Root, "native", "build", "x86-clang", "relight_bink.dll");
 
     /// <summary>The path when the file is there. Otherwise the test is skipped, or fails when this run must have the native build.</summary>
-    public static string Require(string path, string missing)
+    public static string Require(string path, string missing) => Require(path, missing, Environment.GetEnvironmentVariable(RequireVariable));
+
+    /// <summary><see cref="Require(string, string)"/> with the variable's value given (its own tests).</summary>
+    internal static string Require(string path, string missing, string? required)
     {
         if (!File.Exists(path))
         {
-            if (Environment.GetEnvironmentVariable(RequireVariable) == "1")
+            if (required == "1")
             {
                 Assert.Fail($"{missing} {RequireVariable}=1 says this run must have it: a failure, not a skip.");
             }
