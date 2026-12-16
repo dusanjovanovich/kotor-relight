@@ -82,6 +82,47 @@ public class FileFormatTests
     }
 
     [Fact]
+    public void A_library_that_forwards_only_an_export_without_a_name_is_still_a_proxy()
+    {
+        // The game's names and numbers, as code, plus one more export by number only that points at another DLL
+        // (M8/T-NITS): the names alone look like the game's own file.
+        var bytes = FakeDll.Build(FakeDll.BinkExports, null, nameless: "binkw32_real.#5");
+        var pe = PeImage.Read(bytes);
+
+        Assert.True(pe is { Valid: true, Forwards: true });
+        Assert.Equal(FakeDll.BinkExports, pe.Exports);
+        Assert.Equal([1, 2, 3, 4], pe.Ordinals);
+        Assert.False(PeImage.Read(FakeDll.Build(FakeDll.BinkExports, null, nameless: null)).Forwards);
+
+        var game = FakeGame.Create();
+        game.Files.File.WriteAllBytes(game.InGame(GameFiles.Proxy), bytes);
+        Assert.Equal(BinkKind.ForeignProxy, game.Rig().Reader.ReadBink(game.GameFolder).Kind);
+    }
+
+    [Theory]
+    [InlineData(0x3000)]    // code
+    [InlineData(0)]         // a gap in the numbers, as linkers leave them
+    public void An_export_without_a_name_that_is_not_a_forward_changes_nothing(int address)
+    {
+        var bytes = FakeDll.Build(FakeDll.BinkExports, null, namelessAddress: address);
+
+        Assert.True(PeImage.Read(bytes) is { Valid: true, Forwards: false });
+        var game = FakeGame.Create();
+        game.Files.File.WriteAllBytes(game.InGame(GameFiles.Proxy), bytes);
+        Assert.Equal(BinkKind.Original, game.Rig().Reader.ReadBink(game.GameFolder).Kind);
+    }
+
+    [Fact]
+    public void An_export_table_that_claims_more_functions_than_the_file_holds_is_not_read()
+    {
+        var bytes = FakeDll.Build(FakeDll.BinkExports, null, nameless: "x.y");
+        var directory = 0x200;      // the export directory is the first thing in the one section
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(directory + 20), 4000);
+
+        Assert.False(PeImage.Read(bytes).Valid);
+    }
+
+    [Fact]
     public void Pe_reader_never_throws_on_damaged_input()
     {
         var good = FakeDll.RelightLoader();
@@ -148,6 +189,10 @@ public class FileFormatTests
 
         Assert.Equal(PeExportTable.GameBinkContract().Select(e => $"{e.Ordinal} {e.Name}"), exports.Select(e => $"{e.Ordinal} {e.Name}"));
         Assert.All(exports, e => Assert.Null(e.ForwardedTo));
+
+        // The same file through the reader that judges a library: built by a real linker, it is no proxy (M8/T-NITS
+        // reads every export, also one without a name).
+        Assert.True(PeImage.Read(File.ReadAllBytes(path)) is { Valid: true, Is32Bit: true, IsDll: true, Forwards: false });
     }
 
     [Fact]

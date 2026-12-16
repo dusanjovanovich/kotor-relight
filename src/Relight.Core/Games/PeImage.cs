@@ -8,7 +8,7 @@ namespace Relight.Core.Games;
 /// <param name="Is32Bit">Built for 32-bit x86, like the game.</param>
 /// <param name="IsDll">Marked as a DLL.</param>
 /// <param name="Exports">The names it exports.</param>
-/// <param name="Forwards">True when at least one export only points at another DLL: the mark of a proxy.</param>
+/// <param name="Forwards">True when at least one export, named or by number only, points at another DLL: the mark of a proxy.</param>
 public sealed record PeInfo(bool Valid, bool Is32Bit, bool IsDll, IReadOnlyList<string> Exports, bool Forwards)
 {
     /// <summary>The number (ordinal) each name in <see cref="Exports"/> is exported under, in the same order.</summary>
@@ -94,9 +94,19 @@ public static class PeImage
                 names.Add(name);
                 numbers.Add((int)Math.Min(ordinalBase + (uint)index, int.MaxValue));
 
-                // An export whose address lies inside the export table itself is a forward:
-                // it holds the text "otherdll.Function" instead of code.
-                var target = U32(file, functions + (index * 4));
+            }
+
+            // An export whose address lies inside the export table itself is a forward: it holds the text
+            // "otherdll.Function" instead of code. Every function counts, also one exported by number only, without a
+            // name (M8/T-NITS): a proxy could forward only those.
+            if (functions + ((long)functionCount * 4) > file.Length)
+            {
+                return Invalid;
+            }
+
+            for (var i = 0; i < functionCount; i++)
+            {
+                var target = U32(file, functions + (i * 4));
                 forwards |= target >= exportRva && target < exportRva + exportSize;
             }
         }
