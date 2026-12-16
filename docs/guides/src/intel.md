@@ -69,7 +69,8 @@ Download `relight-1.0.0-win-x64.zip` (the tool: `relight.exe`, the licences and 
 | 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.0.0-win-x64`. |
 | 1.3 | Open the folder `relight-1.0.0-win-x64`, open a terminal in it as in 1.1, and run: ``.\relight --version`` | A version that starts with `1.0.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
 
-> [!NOTE] **Antivirus scanners.** On VirusTotal (2026-12-15) no engine flagged the files of the last candidate,
+> [!NOTE]
+> **Antivirus scanners.** On VirusTotal (2026-12-15) no engine flagged the files of the last candidate,
 > 1.0.0-rc.11 (the code of 1.0.0; the same loader): `relight.exe` 0 of 67, and the loader 0 of 69. The loader is the
 > file `binkw32.dll` that `install` puts into the game folder. It is a small unsigned DLL that stands in for the game's
 > video library, loads the graphics fix and changes the game's code in memory. Malware does the same things, so a

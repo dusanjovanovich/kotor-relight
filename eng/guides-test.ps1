@@ -18,6 +18,9 @@ Same (ConvertTo-GuideInline 'See [the page](https://example.org/a?b=1&c=2) and `
 Same (ConvertTo-GuideInline 'Run: ``.\relight install --resolution 1920x1080`` Read the plan.') 'Run:<div class="cmd"><span>.\relight install --resolution 1920x1080</span></div>Read the plan.' 'a command box in a cell'
 Same (ConvertTo-GuideInline '``Get-Item "a<b>"`` ``second``') '<div class="cmd"><span>Get-Item "a&lt;b&gt;"</span></div><div class="cmd"><span>second</span></div>' 'two command boxes, escaped'
 Refused { ConvertTo-GuideInline 'an **open bold' } 'not closed' 'an unclosed **'
+Refused { ConvertTo-GuideInline 'a lone ` backtick' } 'opens no code span' 'a lone backtick'
+Refused { ConvertTo-GuideInline 'see [the page](' } 'not [text](target)' 'a link with no target'
+Refused { ConvertTo-GuideInline 'see [the page](a b.md)' } 'not [text](target)' 'a link target with a space'
 
 $source = @'
 # The title of the guide
@@ -176,6 +179,14 @@ Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n| # | Do |`n|---|---|`n| one | 
 Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n| A | B |`n|---|---|`n| only one |" 'x' } 'cells in a table of' 'a row with a cell missing'
 Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n``````n never closed" 'x' } 'not closed' 'an unclosed fenced block'
 Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n{html} x" 'x' } 'unknown mark' 'an unknown paragraph mark'
+$fence = '```'
+Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n$fence`n$fence" 'x' } 'at least one line' 'an empty fenced block'
+Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n$fence`nrun it`n$fence`nText right after." 'x' } 'followed by an empty line' 'text right after a closing fence'
+Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n> [!NOTE] on one line" 'x' } 'stands alone on its first line' 'a box marker with text on its line'
+Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n> [!note]`n> x" 'x' } 'stands alone on its first line' 'a box marker in lower case'
+Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n#### Too deep" 'x' } 'headings are # to ###' 'a #### heading'
+Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n1. First" 'x' } 'lists start with' 'a numbered list'
+Refused { ConvertTo-GuideHtml "# T`n`n{sub} s`n`n* Star" 'x' } 'lists start with' 'a star list'
 
 # The real guides: the same sections in the same order in the page's navigation, the page and the Markdown; and
 # every command of the page is in the Markdown (the two can no longer drift: they are built from one text).

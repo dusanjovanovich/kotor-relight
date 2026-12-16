@@ -51,10 +51,15 @@ function Set-GateFact {
     $script:RelightGateFacts[$Name] = $Value
 }
 
+# The test runner's summary in English, so its counts below can be read on a Windows in another language
+# (a translated summary would hide skipped tests). Steps marked -Tests also fail when no count was read.
+$env:DOTNET_CLI_UI_LANGUAGE = 'en'
+
 # Runs one named step. Quiet on success; on failure prints the step's output and remembers it.
-# Every step's full output goes to artifacts/gates/<gate>/<step>.log.
+# Every step's full output goes to artifacts/gates/<gate>/<step>.log. -Tests: the step runs the test
+# runner, whose summary ("total: N") must be found, or the step fails instead of counting nothing.
 function Step {
-    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Action)
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Action, [switch]$Tests)
     if ($script:RelightOnlySteps.Count -gt 0 -and $Name -notin $script:RelightOnlySteps) {
         $script:RelightStepResults.Add([ordered]@{ name = $Name; status = 'not-run'; seconds = 0; log = $null; firstLines = $null; skippedTests = 0 })
         return
@@ -65,6 +70,11 @@ function Step {
     # Output is collected line by line, so what a step printed before it threw is kept in its log.
     $lines = [System.Collections.Generic.List[string]]::new()
     try { & $Action 2>&1 | ForEach-Object { $lines.Add("$_") } } catch { $lines.Add("$_"); $lines.Add($_.ScriptStackTrace); $ok = $false }
+    if ($Tests -and $ok -and -not ($lines -match '^\s*total:\s*\d+\s*$')) {
+        $lines.Add("The test runner's summary was not found (no 'total: N' line), so skipped tests could not be counted.")
+        $lines.Add('Is its output in another language? lib.ps1 sets DOTNET_CLI_UI_LANGUAGE=en for it.')
+        $ok = $false
+    }
     $output = ($lines -join "`n") + "`n"
     if ($LASTEXITCODE -ne 0) { $ok = $false }
     $seconds = [math]::Round($watch.Elapsed.TotalSeconds, 1)

@@ -44,9 +44,10 @@ Step 'publish' {
     Get-ChildItem src -Recurse -Filter packages.lock.json | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } | ForEach-Object { $locks[$_.FullName] = [IO.File]::ReadAllBytes($_.FullName) }
     dotnet restore src/Relight.Cli --locked-mode -p:RuntimeIdentifier=$Runtime -p:SelfContained=true -p:RelightSingleFile=true --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "The locked restore failed ($LASTEXITCODE): a package differs from the lock files. Run dotnet restore Relight.slnx and review the lock-file diff." }
-    dotnet publish src/Relight.Cli -c Release -r $Runtime --self-contained true --no-restore `
-        -p:RelightSingleFile=true -p:PublishTrimmed=false -p:EnableCompressionInSingleFile=false `
-        -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=embedded -p:ContinuousIntegrationBuild=true `
+    # What a release exe is (one self-contained file, not trimmed, not compressed) is in the CLI project,
+    # switched on by RelightSingleFile; only the runtime stays here (Relight.Cli.csproj says why).
+    dotnet publish src/Relight.Cli -c Release -r $Runtime --no-restore `
+        -p:RelightSingleFile=true -p:DebugType=embedded -p:ContinuousIntegrationBuild=true `
         -o $stage --nologo -v q
     $code = $LASTEXITCODE
     foreach ($entry in $locks.GetEnumerator()) {

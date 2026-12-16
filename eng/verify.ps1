@@ -26,7 +26,7 @@ Step 'native fuzzing' { & "$PSScriptRoot/fuzz.ps1" -Seconds 25 }
 Step 'loader run test' { & "$PSScriptRoot/loader-run.ps1" }
 Step 'format' { Invoke-FormatCheck }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
-Step 'tests with coverage' {
+Step 'tests with coverage' -Tests {
     Remove-Item -Recurse -Force $results -ErrorAction SilentlyContinue
     foreach ($project in 'Relight.Core.Tests', 'Relight.Cli.Tests') {
         dotnet test --project "tests/$project" --no-build --coverage --coverage-output-format cobertura --coverage-output "$results/$project.xml"
@@ -57,7 +57,7 @@ Step "coverage floor ($Floor%)" {
     Set-GateFact 'coveragePercent' $percent
     if ($percent -lt $Floor) { throw "Line coverage is $percent%, below the floor of $Floor%." }
 }
-Step 'end-to-end tests' { dotnet test --project tests/Relight.E2E --no-build }
+Step 'end-to-end tests' -Tests { dotnet test --project tests/Relight.E2E --no-build }
 Step 'no stray snapshots' {
     $received = Get-ChildItem -Recurse -Filter '*.received.txt' tests
     if ($received) { throw "Unreviewed snapshot output: $($received.Name -join ', ')" }
