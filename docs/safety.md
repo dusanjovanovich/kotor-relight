@@ -44,6 +44,9 @@ numbers, that Relight's loader passes on. A library with another table is called
 (another mod's proxy that exports the same names and resolves them by hand): what holds then is the rest of the
 plan, which keeps the file found as "the original" and puts exactly that back.
 
+The one registry value Relight changes, the game's per-user compatibility settings, is changed only while it
+is the plain text Windows writes; one of another kind is unknown state too (rule 5).
+
 *Enforced by:* `GameTests.One_changed_byte_makes_the_exe_unknown`; `ChangeTests.Install_refuses_and_touches_nothing`
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E
 test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `group_is_stock`
@@ -190,7 +193,12 @@ next to it.
 No administrator rights (`asInvoker` manifest). Only three places are ever written: the game
 folder, the user's own registry hive (one compatibility value: the word `HIGHDPIAWARE` added, and
 old compatibility modes such as `WINXPSP3` or `640X480` taken off, each recorded and put back by
-uninstall), and Relight's data folder. A mode set for all users (HKLM) is only warned about.
+uninstall), and Relight's data folder. A mode set for all users (HKLM) is only warned about. That
+value is changed only while it is plain text (REG_SZ), as Windows writes it: one of another kind (a
+list, a number) is a state Relight does not understand (rule 1), so `install` refuses with advice,
+`doctor` and `verify` warn, and `uninstall` neither deletes nor rewrites it and says so
+(`IRegistryStore.ReadValue`; `CompatibilityFlagsKindTests`; the Windows adapter's half,
+`RealRegistryValueTests`, has not run yet).
 (*Enforced by:* `CompatibilityModeTests`, the `OldCompatibilityModes` scenarios of
 `FaultInjectionTests` and `UndoPropertyTests`: the registry value after uninstall is the one before
 install, byte for byte.) Never

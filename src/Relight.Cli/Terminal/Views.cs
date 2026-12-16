@@ -286,7 +286,7 @@ internal static class StatusView
             }
         }
 
-        settings.AddRow(screen.Muted("Compatibility flags"), Markup.Escape(state.CompatibilityFlags ?? "(none)"));
+        settings.AddRow(screen.Muted("Compatibility flags"), Markup.Escape(state.CompatibilityFlagsOfOtherKind ? "(another kind of registry value: not read, left alone)" : state.CompatibilityFlags ?? "(none)"));
         if (state.Display.Current is { } now)
         {
             settings.AddRow(screen.Muted("Screen now"), Markup.Escape($"{now.Width}x{now.Height} at {now.RefreshRate} Hz"));

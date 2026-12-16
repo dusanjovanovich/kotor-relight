@@ -25,14 +25,18 @@ internal sealed class Screen
     public Glyphs Glyphs { get; }
 
     /// <summary>
-    /// Colour is used only on a real terminal, and never when --no-color, NO_COLOR or TERM=dumb say otherwise.
+    /// Colour is used only on a real terminal, and never when --no-color, NO_COLOR or TERM=dumb say otherwise, or the
+    /// console cannot show escape codes (a Windows console with them off, M5c/X5): it is asked last, only then.
     /// </summary>
     public static Screen For(TextWriter writer, AppHost host, bool noColorOption)
     {
-        var rich = host.ForceColor || (host.OutIsTerminal
+        var wanted = host.OutIsTerminal
             && !noColorOption
             && string.IsNullOrEmpty(host.Environment.GetVariable("NO_COLOR"))
-            && !string.Equals(host.Environment.GetVariable("TERM"), "dumb", StringComparison.OrdinalIgnoreCase));
+            && !string.Equals(host.Environment.GetVariable("TERM"), "dumb", StringComparison.OrdinalIgnoreCase);
+        // Spectre's own detection is not used: on Windows it also switches the console's line endings and never puts
+        // either back. AnsiSupport.Yes writes escape codes without asking, so the console is asked here.
+        var rich = host.ForceColor || (wanted && (host.Escapes?.Enable() ?? true));
 
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {

@@ -96,6 +96,63 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_console_that_cannot_show_escape_codes_gets_plain_output_and_its_mode_back()
+    {
+        // M5c/X5: a console with escape codes off (the classic console host, "Use legacy console") would show them as
+        // text. Relight asks the console first; when it says no, the output is plain, as with --no-color.
+        var game = FakeGame.Create();
+        game.Escapes.Answer = false;
+
+        var result = await CliRunner.Run(game, ["doctor"], terminal: true);
+
+        Assert.DoesNotContain(Escape, result.Out);
+        Assert.DoesNotContain(result.Out, c => c > 127);
+        Assert.Equal(1, game.Escapes.Asked);
+        Assert.Equal(1, game.Escapes.Restored); // the console's mode is the shell's too: put back at the end of the run
+    }
+
+    [Fact]
+    public async Task The_console_is_asked_only_when_colour_is_wanted_and_its_mode_is_put_back_after_every_run()
+    {
+        var game = FakeGame.Create();
+
+        Assert.Contains(Escape, (await CliRunner.Run(game, ["doctor"], terminal: true)).Out);
+        Assert.Equal((1, 1), (game.Escapes.Asked, game.Escapes.Restored));
+
+        Assert.DoesNotContain(Escape, (await CliRunner.Run(game, ["doctor"], terminal: false)).Out);
+        Assert.DoesNotContain(Escape, (await CliRunner.Run(game, ["doctor", "--no-color"], terminal: true)).Out);
+        Assert.Equal((1, 3), (game.Escapes.Asked, game.Escapes.Restored));
+
+        // Tests, snapshots and screenshots force colour: they never ask the console.
+        game.Escapes.Answer = false;
+        Assert.Contains(Escape, (await CliRunner.Run(game, ["doctor"], forceColor: true)).Out);
+        Assert.Equal(1, game.Escapes.Asked);
+
+        // A run that fails in a way Relight did not expect puts the mode back too.
+        game.Lock.Fault = new InvalidOperationException("thought impossible");
+        Assert.Equal(70, (await CliRunner.Run(game, ["install", "--yes"], terminal: true)).ExitCode);
+        Assert.Equal(5, game.Escapes.Restored);
+    }
+
+    [Fact]
+    public async Task Compatibility_flags_of_another_kind_are_shown_as_such_and_install_refuses_with_advice()
+    {
+        // docs/safety.md rule 1: a registry value Relight cannot read is neither "(none)" nor written over.
+        var game = FakeGame.Create();
+        game.Registry.SetOtherKind(Relight.Core.Changes.GameFiles.LayersKey, game.InGame("swkotor.exe"));
+        var before = game.Snapshot();
+
+        Assert.Contains("(another kind of registry value: not read, left alone)", (await CliRunner.Run(game, ["status"])).Out, StringComparison.Ordinal);
+        var install = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(3, install.ExitCode);
+        var said = string.Join(' ', (install.Out + install.Error).Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries)); // wrapped at 100 columns
+        Assert.Contains("another kind of registry value", said, StringComparison.Ordinal);
+        Assert.Contains("Registry Editor", said, StringComparison.Ordinal);
+        Assert.Equal(before, game.Snapshot());
+    }
+
+    [Fact]
     public async Task Plain_output_is_plain_ascii_apart_from_paths()
     {
         foreach (var args in new string[][] { [], ["status"], ["doctor"], ["about"] })

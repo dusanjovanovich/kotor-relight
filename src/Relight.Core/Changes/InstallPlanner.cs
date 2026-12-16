@@ -162,6 +162,12 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             refusals.Add("The game is running. Close it first.");
         }
 
+        if (state.CompatibilityFlagsOfOtherKind)
+        {
+            // Install writes the per-user flags and uninstall puts them back: neither may guess at a value it cannot read (rule 1).
+            refusals.Add($"{GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName)} Relight changes them at install, so it changes nothing. {GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName)}");
+        }
+
         foreach (var conflict in state.Components.Where(c => c.Kind == SignatureKind.Conflict))
         {
             refusals.Add($"Another mod is installed: {conflict.Name}. {conflict.Note}");

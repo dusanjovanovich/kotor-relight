@@ -39,6 +39,7 @@ public static partial class CliRunner
             Launcher: game.Launcher,
             Token: game.Token,
             Folders: game.Folders,
+            Escapes: game.Escapes,
             Delay: (_, stop) =>
             {
                 stop.ThrowIfCancellationRequested();

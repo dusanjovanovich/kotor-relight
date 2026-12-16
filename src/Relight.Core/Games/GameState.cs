@@ -478,4 +478,10 @@ public sealed record GameState(
 {
     /// <summary>True when Relight itself runs elevated with UAC on (a full token, TokenElevationTypeFull): the changing commands refuse then.</summary>
     public bool Elevated { get; init; }
+
+    /// <summary>
+    /// True when the per-user compatibility flags are there but are not plain text (a list, a number):
+    /// <see cref="CompatibilityFlags"/> is null then, and the value is a state Relight does not understand (rule 1).
+    /// </summary>
+    public bool CompatibilityFlagsOfOtherKind { get; init; }
 }

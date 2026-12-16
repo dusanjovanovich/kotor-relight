@@ -15,6 +15,9 @@ public sealed class SimulatedRegistryStore : IRegistryStore
     public string? ReadString(string keyPath, string valueName) => null;
 
     /// <inheritdoc />
+    public RegistryValue ReadValue(string keyPath, string valueName) => RegistryValue.Absent;
+
+    /// <inheritdoc />
     public void WriteString(string keyPath, string valueName, string value)
     {
         // Nothing to write to. Relight plans no registry change when the registry is simulated.
@@ -77,4 +80,16 @@ public sealed class SimulatedProcessToken : IProcessToken
 {
     /// <inheritdoc />
     public TokenElevation Elevation => TokenElevation.Unknown;
+}
+
+/// <summary>Stand-in for the console's escape codes on other systems: their terminals understand them; nothing to put back.</summary>
+public sealed class SimulatedConsoleEscapes : IConsoleEscapes
+{
+    /// <inheritdoc />
+    public bool Enable() => true;
+
+    /// <inheritdoc />
+    public void Restore()
+    {
+    }
 }

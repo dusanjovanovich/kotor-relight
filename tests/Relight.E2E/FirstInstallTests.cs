@@ -266,7 +266,7 @@ public sealed class FirstInstallTests : IDisposable
         Assert.Equal(["schemaVersion", "relightVersion", "command", "result"], status.Root.EnumerateObject().Select(p => p.Name));
         Assert.Equal(1, status.Root.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("status", status.Root.GetProperty("command").GetString());
-        string[] top = ["gameName", "location", "exe", "relightInstalled", "components", "iniExists", "settings", "compatibilityFlags", "gameRunning", "simulated", "elevated", "bink", "relight", "display"];
+        string[] top = ["gameName", "location", "exe", "relightInstalled", "components", "iniExists", "settings", "compatibilityFlags", "compatibilityFlagsOfOtherKind", "gameRunning", "simulated", "elevated", "bink", "relight", "display"];
         Assert.Equal(top.Order(StringComparer.Ordinal), status.Result.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         string[] relight = ["status", "summary", "problems", "lastRun", "dataFolder", "wide", "interfaceScale", "hud", "saveFix", "graphicsFix", "notes"];
         Assert.Equal(relight.Order(StringComparer.Ordinal), status.Result.GetProperty("relight").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
