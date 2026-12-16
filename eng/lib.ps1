@@ -70,7 +70,9 @@ function Step {
     # Output is collected line by line, so what a step printed before it threw is kept in its log.
     $lines = [System.Collections.Generic.List[string]]::new()
     try { & $Action 2>&1 | ForEach-Object { $lines.Add("$_") } } catch { $lines.Add("$_"); $lines.Add($_.ScriptStackTrace); $ok = $false }
-    if ($Tests -and $ok -and -not ($lines -match '^\s*total:\s*\d+\s*$')) {
+    # The summary is read without colour codes: on GitHub's Windows machines the runner writes "ESC[m  total: N".
+    $plain = @($lines -replace '\x1b\[[0-9;]*[A-Za-z]', '')
+    if ($Tests -and $ok -and -not ($plain -match '^\s*total:\s*\d+\s*$')) {
         $lines.Add("The test runner's summary was not found (no 'total: N' line), so skipped tests could not be counted.")
         $lines.Add('Is its output in another language? lib.ps1 sets DOTNET_CLI_UI_LANGUAGE=en for it.')
         $ok = $false
@@ -84,7 +86,7 @@ function Step {
     # The test runner's own count ("  skipped: 4" in its summary, once per test project): the step is still ok, but
     # its line and the summary say so, so tests that did not run are never read as tests that passed (M6/T12).
     $skippedTests = 0
-    foreach ($m in [regex]::Matches($output, '(?m)^\s*skipped:\s*(\d+)\s*$')) { $skippedTests += [int]$m.Groups[1].Value }
+    foreach ($m in [regex]::Matches(($plain -join "`n"), '(?m)^\s*skipped:\s*(\d+)\s*$')) { $skippedTests += [int]$m.Groups[1].Value }
     if ($ok -and $output -cmatch '(?m)^.*SKIPPED.*$') {
         # A step that could not run says so here, so it is never mistaken for a pass.
         $status = 'skip'

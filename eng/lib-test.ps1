@@ -5,7 +5,8 @@
 #   - a step that could not run ("SKIPPED: why") is a skip, as before;
 #   - a gate's own facts (verify's coverage floor, M5c/E7) are written to summary.json;
 #   - a step marked -Tests whose output has no "total: N" (a summary in another language) fails, so skipped tests
-#     are never counted as none.
+#     are never counted as none; colour codes in front of the summary's lines (the runner on GitHub's Windows
+#     machines writes "ESC[m  total: N") do not hide it.
 #   pwsh -NoProfile -File eng/lib-test.ps1
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -22,7 +23,7 @@ try {
     Set-Content -LiteralPath $gate -Value @"
 . '$($PSScriptRoot -replace "'", "''")/lib.ps1'
 Set-GateFact 'coverageFloor' 85
-Step 'some tests' -Tests { Write-Output 'Test run summary: Passed!'; Write-Output '  total: 10'; Write-Output '  skipped: 3'; Write-Output 'Test run summary: Passed!'; Write-Output '  skipped: 1' }
+Step 'some tests' -Tests { Write-Output 'Test run summary: Passed!'; Write-Output "``e[m  total: 10"; Write-Output "``e[m  skipped: 3"; Write-Output 'Test run summary: Passed!'; Write-Output '  skipped: 1' }
 Step 'all tests' { Write-Output 'Test run summary: Passed!'; Write-Output '  total: 10'; Write-Output '  skipped: 0' }
 Step 'not here' { Write-Output 'SKIPPED: the tool is not installed' }
 Set-GateFact 'coveragePercent' 91.5

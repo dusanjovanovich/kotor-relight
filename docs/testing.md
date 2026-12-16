@@ -149,7 +149,7 @@ pinning (with a control in the middle and one that reaches across), the line-bre
 resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
 `eng/loader-run.ps1` runs on Windows only: in CI on GitHub's Windows machine (first on 2026-12-15, 41 of 41
-passing), never on the development Mac.
+passing; all 47 on 2026-12-16), never on the development Mac.
 
 **The self-test kit (a developer tool).** The same folder can be packed as a kit and run on a Windows PC
 without the game. It is not part of a release since 1.0.0: antivirus scanners flag its stand-in game more than
@@ -232,11 +232,16 @@ widescreen on. The CI and release workflows ran,
 and Microsoft's compiler built the loader (`msvc-compiles`). All of that was the stand-in game on GitHub's
 machine, not the real game.
 
+Moved off this list on 2026-12-16: the six stand-in scenarios added that day ran in CI (run 49799360848), all
+passing: a previous log another program holds (error 32) or has partly locked (error 33); a graphics-fix file
+over 64 MiB, and one of exactly 64 MiB; a late game without widescreen (the gate still reached), and one later
+than the wait limit (the gate missed). In the same run the `msvc-compiles` job read the version resource of the
+loader Microsoft's compiler built, as Windows reads it, and found it as `version.rc` says (and the stand-in
+library's, which has none, refused as it should be).
+
 | What | Why not yet | How it will be verified |
 |---|---|---|
 | The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a log that is created but cannot be written; a protection that cannot be put back; the three "not the Steam game" reasons | They need a fault that a normal game start does not have, and `eng/loader-run.ps1` has no scenario for them | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` |
-| Six stand-in scenarios added on 2026-12-16: a previous log another program holds (error 32) or has partly locked (error 33); a graphics-fix file over 64 MiB, and one of exactly 64 MiB; a late game without widescreen (the gate still reached), and one later than the wait limit (the gate missed) | Written, not yet run: `eng/loader-run.ps1` runs on Windows only | The next CI run |
-| The loader's version resource as Microsoft's compiler builds it | `msvc-compiles` passed in CI, but nobody looked at the resource it built. A step that reads it as Windows does was added on 2026-12-16, not yet run | A look at that job's output |
 | The jobs of `security.yml` (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they are skipped while the repository is private | Their first run after it is public |
 | In `first-test.ps1`: a Steam folder reached through a junction (a folder given by an 8.3 short name such as `C:\PROGRA~2` is refused since 2026-12-16, checked by unit tests) | Nobody has set a PC up for it | A Windows machine set up for it |
 | The crash-dump steps of the guides | Nobody has walked them | One try on Windows |
