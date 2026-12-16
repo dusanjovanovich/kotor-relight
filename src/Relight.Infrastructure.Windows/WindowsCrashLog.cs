@@ -25,8 +25,6 @@ public sealed class WindowsCrashLog : ICrashLog
         var milliseconds = (long)Math.Max(0, (DateTimeOffset.UtcNow - since).TotalMilliseconds);
         var recent = FormattableString.Invariant($"TimeCreated[timediff(@SystemTime) <= {milliseconds}]");
 
-        // Event 1000 of "Application Error": the program, its version and stamp, the faulting
-        // module, its version and stamp, the exception code, the offset.
         // Event 1000 of "Application Error"; the mapping is WindowsEventMapping's, tested on any system.
         Read("Application", $"*[System[Provider[@Name='Application Error'] and (EventID=1000) and {recent}]]", record =>
         {
