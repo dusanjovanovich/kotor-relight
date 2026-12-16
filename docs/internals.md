@@ -377,7 +377,11 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 
 The log, `relight\relight.log` (version 12 in 1.1.0, not released; version 11 in 1.1.0-rc.1; version 10 in 1.0.0; version 9 in 1.0.0-rc.10, version 8 in 1.0.0-rc.9, version 7 in 1.0.0-rc.8;
 `Payload.LoaderFormat` gives the same number as the loader's version in `relight about`), is what `StateReader`
-parses. If it cannot be created, the loader releases the gate and applies nothing. In order:
+parses. If it cannot be created, the loader releases the gate and applies nothing. It does the same when a line
+has not reached the file (`log_broken`), asked after the first line and, since version 12, again after `applying`,
+before the graphics fix or any patch (CR-LOW 2). That second stop is not yet tested: its stand-in scenario, with a log
+fault hook only in the test loader, comes on branch `m11/windows-tests` and must pass in January's CI before 1.1.0 is
+tagged. In order:
 
 ```
 relight-loader 12 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; in version 11 also

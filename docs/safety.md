@@ -492,7 +492,11 @@ or does not know, is reported as damage, naming that line. The exception is the 
 version (`ui`, `uifonts`, `uirows`; 8a): loader 12 takes nothing from them, so they are a note, not damage, and
 `relight install` takes them out. Uninstall removes the file whatever
 it holds. If the loader cannot create its log, it applies nothing on that start, so nothing is
-ever done that cannot be told afterwards.
+ever done that cannot be told afterwards. It also stops, changing nothing, when the log breaks after its
+`applying` line (a line has not reached the file: a full disk, a handle gone bad), before it loads the graphics
+fix or patches anything, since the next start's crash guard could not see that start. That stop is not yet tested:
+its stand-in scenario, with a log fault hook only in the test loader, comes on branch `m11/windows-tests` and must
+pass in January's CI before 1.1.0 is tagged.
 
 The loader also guards against a start that dies with its changes in. Before it changes anything,
 and before it loads Synchro's graphics fix (which applies its own changes as it loads, and the

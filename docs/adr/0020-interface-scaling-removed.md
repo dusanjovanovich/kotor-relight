@@ -41,7 +41,8 @@ The owner, 2026-12-16: interface scaling is dropped for good, and every trace go
   - `ui`, `uifonts` and `uirows` are legacy keys in the tool's reader: present, never "unknown" and never damage,
     with no effect. `relight status` notes them, worded by the loader in the game folder (this version's loader
     "does not take" them; an earlier loader of Relight's "may act on them"); `relight install` takes them out, puts
-    in loader 12 and resets the crash guard;
+    in loader 12 and resets the crash guard if it holds anything against the next start (a session of loader 11
+    that ended with `exit` leaves nothing to reset);
   - the crash guard, in the loader and in the tool, still reads `applying ui` in a log of loader 11 or older, so a
     start that died with the old scaler in still counts as one; the first log line keeps ` ui=on|off`, the HUD
     pinning's guard mark;
