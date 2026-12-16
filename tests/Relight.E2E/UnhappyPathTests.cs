@@ -570,19 +570,23 @@ public sealed class UnhappyPathTests : IDisposable
         Assert.Contains("Relight was switched off in its settings file (enabled was not 1). This install switches it on again.", on.Texts("notes"));
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n", pc.Cfg());
 
-        // ui=1 added by hand (observing the interface, ADR 0019): no damage, and install keeps it.
+        // ui=1 added by hand (observing the interface in 1.1.0-rc.1, removed since): an earlier version's key, no damage
+        // and no effect; loader 12 says nothing about it, and install takes it out.
         pc.Write("relight/relight.cfg", "enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\nui=1\r\n");
-        pc.Played(LoaderLog.Played(LoaderLog.Current, new(1920, 1200), hud: false).Replace("ui off\r\nhud off in relight.cfg\r\n", "hud off in relight.cfg\r\nui observing\r\n", StringComparison.Ordinal));
+        pc.Played(LoaderLog.Played(LoaderLog.Current, new(1920, 1200), hud: false));
         status = await pc.Run("status", "--json");
         Assert.Equal("Installed", status.Result.GetProperty("relight").GetProperty("status").GetString());
-        Assert.Equal(1, status.Result.GetProperty("relight").GetProperty("interfaceScale").GetInt32());
-        Assert.Contains("relight\\relight.cfg was edited by hand. In effect: graphics fix on, crash fixes off, widescreen 1920x1200, HUD original layout, interface observed. 'relight install' keeps that.", status.Result.GetProperty("relight").GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
+        Assert.Empty(status.Result.GetProperty("relight").GetProperty("problems").EnumerateArray());
+        Assert.Equal(
+            ["relight\\relight.cfg was edited by hand. In effect: graphics fix on, crash fixes off, widescreen 1920x1200, HUD original layout. 'relight install' keeps that.",
+                "relight\\relight.cfg has interface settings of an earlier version that the loader does not take (ui); 'relight install' removes them."],
+            status.Result.GetProperty("relight").GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
         verify = await pc.Run("verify", "--json");
         Assert.Equal(0, verify.Exit);
+        Assert.Equal(("Pass", "All 5 files are as installed; relight\\relight.cfg was edited by hand, which is allowed."), verify.Row("files"));
         Assert.Equal("Pass", verify.Row("last-run").Status);
-        Assert.Contains("interface observed: 0 panel(s) written down", verify.Row("last-run").Detail, StringComparison.Ordinal);
         Assert.Equal(0, (await pc.Run("install", "--yes")).Exit);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\nui=1\r\n", pc.Cfg());
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n", pc.Cfg());
 
         // An emptied file (a crashed editor): everything it does not mention goes back to the default, on.
         pc.Write("relight/relight.cfg", string.Empty);

@@ -337,10 +337,11 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
 /// <summary>Reads what the loader said the last time the game started.</summary>
 public static partial class LastRun
 {
-    /// <summary>After the crash guard took the interface out (loader 11): what brings it back, for the choice in relight.cfg.</summary>
-    private static string InterfaceAgain(GameState state) => state.Relight.InterfaceScale == 1
-        ? "Observing the interface is experimental: 'relight install' keeps it off and pins the HUD again; 'relight install --ui-scale observe' tries it again."
-        : "Interface scaling is experimental: 'relight install' keeps it off and pins the HUD again; 'relight install --ui-scale on' tries it again.";
+    /// <summary>
+    /// After loader 11's crash guard took the interface step out (its scaler or observe was in): what puts it right.
+    /// Interface scaling is removed since loader 12, so nothing brings it back (design review M11, finding 7).
+    /// </summary>
+    private static string ScalerRemoved => "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg, puts in this version's loader and pins the HUD again.";
 
     /// <summary>One check result for the last start of the game.</summary>
     public static CheckResult Check(GameState state)
@@ -392,7 +393,7 @@ public static partial class LastRun
             // interface step off at the next start, "healthy" or not (guard.c: ui_session).
             return new CheckResult(id, title, CheckStatus.Warn,
                 "In the last session the game did not close normally (a crash, or it was ended from outside) while the interface was changed. Relight's crash guard switches the interface scaling or observing, and the HUD pinning, off at the next start; everything else stays on.",
-                InterfaceAgain(state) + " If you ended the game yourself, that is all. 'relight report' collects the log; please send it.");
+                ScalerRemoved + " 'relight report' collects the log of that session first, if you would like to send it.");
         }
 
         if (state.Relight.Hud && run.HudEndedEarly() && !run.DiedAfterApplying() && !state.GameRunning)
@@ -413,7 +414,7 @@ public static partial class LastRun
             {
                 return new CheckResult(id, title, CheckStatus.Warn,
                     "The last start did not finish after the interface was changed. Relight's crash guard has switched the interface scaling or observing, and the HUD pinning, off; everything else stays on.",
-                    InterfaceAgain(state) + " 'relight report' collects the log; please send it.");
+                    ScalerRemoved + " 'relight report' collects the log of that start first, if you would like to send it.");
             }
 
             if (run.AppliedHud())
@@ -477,24 +478,11 @@ public static partial class LastRun
         Hud(state, parts, worries);
         LeftWritable(run, worries);
 
-        // The interface scaler: loader 11 (experimental, ADR 0019) and loader 7 and older report it; loader 11 also observes.
-        if (run.Interface is { } ui)
+        // The interface scaler of an older loader, removed since loader 12: the guard's mark and the words of loaders 7
+        // and older (loader 11's own are said with the HUD and widescreen); and a session it was on in.
+        if (run.Interface is { } ui && run.Version < 8)
         {
-            var cut = run.Lines.Any(l => l.StartsWith("notes: limit reached", StringComparison.Ordinal)) ? " (the log stopped listing panels at its size limit, so there were more)" : string.Empty;
-            if (ui.Stopped is not null)
-            {
-                worries.Add($"the interface scaling stopped after {ui.PanelsScaled} panel(s): {ui.Stopped}. The rest of that session kept the original size; please send 'relight report'");
-            }
-            else if (ui.Scale != 0)
-            {
-                var left = ui.PanelsLeft.Sum(p => p.Value);
-                parts.Add($"interface x{ui.Scale}{(ui.Fonts ? " with text" : ", text NOT scaled")}: {ui.PanelsScaled} panel(s) enlarged, {left} left at original size{cut}");
-            }
-            else if (ui.Observing)
-            {
-                parts.Add($"interface observed: {ui.PanelsSeen} panel(s) written down{cut} ('relight report' collects them)");
-            }
-            else if (ui.SwitchedOff && run.Version < 8)
+            if (ui.SwitchedOff)
             {
                 // Loader 8 switches its HUD pinning off with the same mark ("hud skipped", read with the HUD).
                 worries.Add("the interface scaler was switched off by the crash guard because the game did not survive a start with it; interface scaling is retired in 1.0, and 'relight install' removes its settings and resets the guard");
@@ -504,9 +492,10 @@ public static partial class LastRun
                 worries.Add(ui.Problem);
             }
         }
-        else if (state.Relight.InterfaceScale != 0 && run.Version >= 11 && run.Wide is not null)
+
+        if (run.Lines.Any(l => l.StartsWith("ui applied s=", StringComparison.Ordinal)) || run.Lines.Contains("ui observing"))
         {
-            worries.Add(state.Relight.InterfaceScale == 1 ? "observing the interface was set up but the loader did not report it" : $"interface x{state.Relight.InterfaceScale} was set up but the loader did not report it");
+            parts.Add("the interface scaling or observing of an earlier version was on (this version of Relight has none; 'relight install' takes its settings out of relight\\relight.cfg)");
         }
 
         var saveFixAsked = state.Relight.SaveFix;

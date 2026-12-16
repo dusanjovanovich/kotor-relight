@@ -58,7 +58,7 @@ public sealed class LifecycleTests : IDisposable
         Assert.Equal(0, (await Run("install", "--yes", "--resolution", "1920x1200", "--crash-fixes", "off")).Exit);
         Assert.Equal(FakeGame.Ini.Replace("Width=1280", "Width=1920", StringComparison.Ordinal).Replace("Height=960", "Height=1200", StringComparison.Ordinal), await File.ReadAllTextAsync(Path.Combine(game, "swkotor.ini"), TestContext.Current.CancellationToken));
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken));
-        Assert.Equal(2, (await Run("install", "--yes", "--ui-scale", "auto")).Exit);   // retired in 1.0 (M5h)
+        Assert.Equal(2, (await Run("install", "--yes", "--ui-scale", "off")).Exit);   // removed with interface scaling (M11): an unknown option
         Assert.Equal(0, (await Run("install", "--yes", "--hud", "original")).Exit);
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\n", await File.ReadAllTextAsync(Path.Combine(game, "relight", "relight.cfg"), TestContext.Current.CancellationToken));
 

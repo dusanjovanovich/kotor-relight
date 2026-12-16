@@ -27,7 +27,7 @@ public class BehaviourTests
 
         using var json = JsonDocument.Parse(result.Out);
         var root = json.RootElement;
-        Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(2, root.GetProperty("schemaVersion").GetInt32());
         Assert.Equal("status", root.GetProperty("command").GetString());
         var state = root.GetProperty("result");
         Assert.True(state.GetProperty("location").GetProperty("found").GetBoolean());
@@ -634,42 +634,22 @@ public class BehaviourTests
     }
 
     [Fact]
-    public async Task Ui_scale_is_offered_as_experimental_and_takes_on_observe_and_off()
+    public async Task Ui_scale_is_removed_and_is_an_unknown_option_now()
     {
-        // ADR 0019: '--ui-scale on|observe|off', any case; anything else is a usage error.
+        // Interface scaling is removed (M11): '--ui-scale' (hidden in 1.0.0, experimental in 1.1.0-rc.1) is a usage
+        // error like any option the tool does not know, whatever its value, and nothing is changed.
         var game = FakeGame.Create();
         game.Display.Connect(new Relight.Core.Ports.DisplayMode(2560, 1440, 32, 60));
         var before = game.Snapshot();
-        var cfg = () => game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken);
 
-        Assert.Contains("--ui-scale <on|observe|off>", (await CliRunner.Run(game, ["install", "--help"])).Out, StringComparison.Ordinal);
-        Assert.Equal(2, (await CliRunner.Run(game, ["install", "--ui-scale", "auto", "--yes"])).ExitCode);   // 1.0.0-rc.8's word
-        Assert.Equal(2, (await CliRunner.Run(game, ["install", "--ui-scale", "3", "--yes"])).ExitCode);
-        var first = await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "on", "--yes"]);
-        Assert.Equal(3, first.ExitCode);
-        Assert.Contains("Interface scaling cannot be switched on with a first install.", first.Out, StringComparison.Ordinal);
-        Assert.Equal(before, game.Snapshot());
-
-        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", "OBSERVE", "--yes"])).ExitCode);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\nui=1\r\n", await cfg());
-        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--ui-scale", "on", "--yes"])).ExitCode);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", await cfg());
-        using (var json = JsonDocument.Parse((await CliRunner.Run(game, ["status", "--json"])).Out))
+        Assert.DoesNotContain("--ui-scale", (await CliRunner.Run(game, ["install", "--help"])).Out, StringComparison.Ordinal);
+        foreach (var value in new[] { "on", "observe", "off", "auto" })
         {
-            var relight = json.RootElement.GetProperty("result").GetProperty("relight");
-            Assert.Equal(2, relight.GetProperty("interfaceScale").GetInt32());
-            Assert.True(relight.GetProperty("hud").GetBoolean());
+            var run = await CliRunner.Run(game, ["install", "--resolution", "native", "--ui-scale", value, "--yes"]);
+            Assert.Equal(2, run.ExitCode);
+            Assert.Contains("--ui-scale", run.Error, StringComparison.Ordinal);
         }
 
-        // A session with the scaler that ended without its "exit": the guard takes it out, and status says so (safety review M10).
-        game.Add("relight/relight.log", "relight-loader 11 strikes=0 ui=on\r\napplying t=31\r\nhud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ndone\r\nhealthy\r\n");
-        var status = System.Text.RegularExpressions.Regex.Replace((await CliRunner.Run(game, ["status"])).Out, @"\s+", " ");   // the table wraps
-        Assert.Contains("enlarged x2 in relight.cfg, but switched off by the crash guard until 'relight install --ui-scale on' is run", status, StringComparison.Ordinal);
-        Assert.DoesNotContain("does not work yet", status, StringComparison.Ordinal);
-
-        Assert.Equal(0, (await CliRunner.Run(game, ["install", "--ui-scale", "off", "--yes"])).ExitCode);
-        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n", await cfg());
-        Assert.Equal(0, (await CliRunner.Run(game, ["uninstall", "--yes"])).ExitCode);
         Assert.Equal(before, game.Snapshot());
     }
 
@@ -684,7 +664,7 @@ public class BehaviourTests
         Assert.Equal(0, install.ExitCode);
         using (var json = JsonDocument.Parse(install.Out))
         {
-            Assert.Contains(json.RootElement.GetProperty("result").GetProperty("notes").EnumerateArray().Select(n => n.GetString()), n => n == "relight\\relight.cfg has interface settings the loader does not take (ui, uifonts, uirows): this install removes them. 'relight install --ui-scale on' (experimental) sets them anew.");
+            Assert.Contains(json.RootElement.GetProperty("result").GetProperty("notes").EnumerateArray().Select(n => n.GetString()), n => n == "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows): interface scaling is removed from Relight, and this install takes them out.");
         }
 
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
@@ -1179,7 +1159,7 @@ public class BehaviourTests
     [Fact]
     public async Task Every_choice_of_an_install_option_is_understood_in_any_case()
     {
-        // M5e A5: --ui-scale took AUTO; --graphics-fix, --crash-fixes, --save-fix and --verbosity refused ON.
+        // M5e A5: --graphics-fix, --crash-fixes, --save-fix and --verbosity refused ON (the removed --ui-scale took AUTO).
         var game = FakeGame.Create();
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--yes", "--graphics-fix", "ON", "--crash-fixes", "Off", "--save-fix", "Observe", "--verbosity", "Quiet"])).ExitCode);
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nsavefix=2\r\n", await game.Files.File.ReadAllTextAsync(game.InGame("relight/relight.cfg"), TestContext.Current.CancellationToken));
@@ -1219,7 +1199,7 @@ public class BehaviourTests
 
         Assert.Equal(1, verify.ExitCode);
         Assert.Contains("width=2560 and height=1080 are not a size Relight sets", verify.Out, StringComparison.Ordinal);
-        Assert.Contains("ui=4 needs a widescreen size", verify.Out, StringComparison.Ordinal);    // the size is refused, so the factor is too
+        Assert.DoesNotContain("ui=4", verify.Out, StringComparison.Ordinal);    // an earlier version's key: no effect, never held against the file
         Assert.Contains("turbo=1", verify.Out, StringComparison.Ordinal);
         using (var json = JsonDocument.Parse(verify.Out))
         {

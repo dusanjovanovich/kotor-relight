@@ -19,6 +19,12 @@ internal static class EarlierRelease
     /// <summary>The host as 1.0.0-rc.9: its version and its loader (log format <see cref="LoaderLog.Rc9"/>).</summary>
     public static Dictionary<string, string> Rc9 => As("1.0.0-rc.9", LoaderLog.Rc9);
 
+    /// <summary>The host as 1.1.0-rc.1: its version and its loader (loader 11, with the interface scaler).</summary>
+    public static Dictionary<string, string> Rc1 => As("1.1.0-rc.1", Loader11);
+
+    /// <summary>The loader 1.1.0-rc.1 installed: the HUD pinned, and the interface scaler (ui=) back, as an experiment.</summary>
+    public const int Loader11 = 11;
+
     private static Dictionary<string, string> As(string version, int loader) =>
         new() { ["RELIGHT_E2E_VERSION"] = version, ["RELIGHT_E2E_LOADER"] = loader.ToString(CultureInfo.InvariantCulture) };
 
@@ -60,5 +66,29 @@ internal static class EarlierRelease
         var install = await pc.Run(["install", "--yes", "--resolution", size, .. more], Rc9);
         Assert.True(install.Exit == 0, $"The install as rc.9 failed with {install.Exit}: {install.Out}{install.Error}");
         return pc.Cfg();
+    }
+
+    /// <summary>
+    /// 1.1.0-rc.1 installed with '--resolution 2560x1440' and then '--ui-scale on': relight.cfg has the size, hud=1, and
+    /// after it the interface scaler's ui=2, uifonts=1 and uirows=1 (removed in 1.1.0). The record holds that file's
+    /// fingerprint, as rc.1's own install wrote it. Returns the settings file's text.
+    /// </summary>
+    public static async Task<string> LeftByRc1(SimulatedPc pc)
+    {
+        var install = await pc.Run(["install", "--yes", "--resolution", "2560x1440", "--hud", "pinned"], Rc1);
+        Assert.True(install.Exit == 0, $"The install as rc.1 failed with {install.Exit}: {install.Out}{install.Error}");
+
+        var written = pc.Cfg();
+        Assert.True(written.Contains("hud=1\r\n", StringComparison.Ordinal), "rc.1 wrote the scaler's lines after hud=1.");
+        var asRc1 = written.Replace("hud=1\r\n", "hud=1\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", StringComparison.Ordinal);
+        var bytes = Encoding.ASCII.GetBytes(asRc1);
+        await File.WriteAllBytesAsync(pc.InGame("relight/relight.cfg"), bytes, TestContext.Current.CancellationToken);
+
+        var record = Path.Combine(pc.GameData(), "journal.json");
+        var journal = JsonNode.Parse(await File.ReadAllTextAsync(record, TestContext.Current.CancellationToken))!;
+        var op = journal["ops"]!.AsArray().Single(o => o!["target"]!.GetValue<string>() == "relight/relight.cfg")!;
+        op["after"] = Convert.ToHexString(SHA256.HashData(bytes));
+        await File.WriteAllTextAsync(record, journal.ToJsonString(), TestContext.Current.CancellationToken);
+        return asRc1;
     }
 }

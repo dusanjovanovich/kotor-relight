@@ -68,11 +68,11 @@ public class UndoPropertyTests
             3 => (ResolutionChoice.Exact, new ScreenSize(1920, 1080)),
             _ => (ResolutionChoice.Exact, new ScreenSize(1920, 1200)),
         };
-        // '--ui-scale auto' is retired (refused) since 1.0.0-rc.9; the HUD choice took its place among the picks.
-        var ui = random.Next(2) == 0 ? InterfaceChoice.Keep : InterfaceChoice.Off;
+        // The draw for '--ui-scale' keep or off stays (the option is removed in 1.1.0), so each seed walks the same PCs as before.
+        _ = random.Next(2);
         var hud = random.Next(3) switch { 0 => HudChoice.Keep, 1 => HudChoice.Pinned, _ => HudChoice.Original };
         var save = random.Next(4) switch { 0 => SaveFixChoice.Keep, 1 => SaveFixChoice.Off, 2 => SaveFixChoice.Observe, _ => SaveFixChoice.On };
-        return new InstallOptions(Part(), Part(), resolution, size, ui, save, Hud: hud);
+        return new InstallOptions(Part(), Part(), resolution, size, save, Hud: hud);
     }
 
     /// <summary>A made-up PC: odd settings files, compatibility modes, saves. Shared with <see cref="RandomWalkTests"/>.</summary>

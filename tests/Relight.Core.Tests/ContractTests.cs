@@ -291,21 +291,7 @@ public class ContractTests
                     Assert.True(read.Enabled);
                     Assert.Equal((graphics, crash, size), (read.GraphicsFix, read.CrashFixes, read.Wide));
                     Assert.Equal(size is not null && hud, read.Hud);  // no hud line without widescreen
-                    Assert.Equal(0, read.InterfaceScale);
                 }
-
-                // The scaler's settings are read as the contract says: the size's own factor, with the HUD pinned
-                // (loader 11, ADR 0019).
-                var scaled = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, ui: size?.InterfaceScale ?? 0, hud: true));
-                Assert.Equal(size?.InterfaceScale ?? 0, scaled.InterfaceScale);
-                Assert.Equal(size?.InterfaceScale > 0, scaled.Fonts && scaled.Rows);
-                Assert.True(scaled.Sound);
-                Assert.Empty(scaled.Ignored);
-
-                // Observing goes with every widescreen size, and is written only with one.
-                var observed = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, ui: 1, hud: true));
-                Assert.Equal(size is null ? 0 : 1, observed.InterfaceScale);
-                Assert.True(observed.Sound);
             }
         }
     }

@@ -1,0 +1,243 @@
+using Relight.Core.Changes;
+using Relight.Core.Doctor;
+using Relight.Core.Games;
+using Relight.Core.Ports;
+using Relight.TestKit;
+
+namespace Relight.Core.Tests;
+
+/// <summary>
+/// Interface scaling is removed (M11, loader 12), but earlier versions left it behind: the scaler's ui, uifonts and
+/// uirows in relight.cfg (1.0.0-rc.8, ADR 0018; 1.1.0-rc.1, ADR 0019), and the scaler's lines in a log of loader 11
+/// or of loaders 7 and older. Such a folder is read sanely, the keys are legacy keys with no effect, the crash guard's
+/// twin still judges an old log as the loader's guard does, and a plain install takes the keys out.
+/// </summary>
+public class OlderScalerTests
+{
+    private const string Qhd = "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n";
+
+    private static string Cfg(FakeGame game) => game.Files.File.ReadAllText(game.InGame("relight/relight.cfg"));
+
+    /// <summary>A PC whose screen runs at 2560x1440, with Relight installed there as 1.1.0-rc.1 left it ('--ui-scale on').</summary>
+    private static FakeGame Rc1()
+    {
+        var game = FakeGame.Create();
+        game.Display.Connect(new DisplayMode(2560, 1440, 32, 60));
+        Assert.Equal(ChangeOutcome.Done, game.Rig().InstallAsRc1().Outcome);
+        Assert.Equal(Qhd + "ui=2\r\nuifonts=1\r\nuirows=1\r\n", Cfg(game));
+        return game;
+    }
+
+    private static CheckResult Verify(string log)
+    {
+        var game = Rc1();
+        game.Played(log);
+        return LastRun.Check(game.Rig().Inspector.Inspect(null));
+    }
+
+    [Theory]
+    [InlineData("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n")]  // 1.1.0-rc.1 at 2560x1440
+    [InlineData("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=3840\r\nheight=2160\r\nhud=1\r\nui=3\r\nuifonts=1\r\nuirows=1\r\n")]  // 1.1.0-rc.1 at 3840x2160
+    [InlineData("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n")]          // 1.0.0-rc.8 at 1920x1200
+    [InlineData("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=0\r\nui=1\r\n")]                          // observe, 1.1.0-rc.1
+    [InlineData("enabled=1\r\nk1dc=1\r\nmemfix=0\r\nui=4\r\nuifonts=7\r\nuirows=yes\r\nui\r\n")]                                // no widescreen, values that were never valid
+    public void The_interface_keys_of_earlier_versions_are_legacy_keys_with_no_effect(string text)
+    {
+        var config = LoaderConfig.Parse(text);
+        var without = LoaderConfig.Parse(string.Concat(text.Split("\r\n").Where(l => l.Length > 0 && l != "ui" && !l.StartsWith("ui=", StringComparison.Ordinal) && !l.StartsWith("uifonts=", StringComparison.Ordinal) && !l.StartsWith("uirows=", StringComparison.Ordinal)).Select(l => l + "\r\n")));
+
+        // Listed, so the note and the install can name them; never unknown, never held against the file.
+        Assert.Contains("ui", config.Present);
+        Assert.Empty(config.Unknown);
+        Assert.Empty(config.Ignored);
+        Assert.True(config.Sound);
+
+        // And they change nothing the loader does, or what the tool says it does.
+        Assert.Equal(without.Effective(), config.Effective());
+        Assert.Equal(without.Describe(), config.Describe());
+        Assert.Equal(without.Wide, config.Wide);
+        Assert.Equal(without.Hud, config.Hud);
+    }
+
+    [Theory]
+    [InlineData(11, "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows). Loader 11, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them.")]
+    [InlineData(7, "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows). Loader 7, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them.")]
+    [InlineData(12, "relight\\relight.cfg has interface settings of an earlier version that the loader does not take (ui, uifonts, uirows); 'relight install' removes them.")]
+    [InlineData(9, "relight\\relight.cfg has interface settings of an earlier version that the loader does not take (ui, uifonts, uirows); 'relight install' removes them.")]
+    [InlineData(0, "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows); 'relight install' removes them.")]
+    public void The_note_on_an_earlier_versions_interface_keys_is_worded_by_the_loader_that_ran_last(int loader, string note)
+    {
+        // Design review finding 6: while loader 11 is installed it does take them; loader 12 does not.
+        var game = Rc1();
+        var rig = game.Rig();
+        if (loader != 0)
+        {
+            game.Played(LoaderLogBuilder.For(loader).Wide("2560x1440").Healthy().Exit(95000).ToString());
+        }
+
+        var state = rig.Inspector.Inspect(null);
+
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.Empty(state.Relight.Problems);
+        Assert.Equal([note], state.Relight.Notes);
+
+        // Whatever loader ran, the install's own note is the same, and the keys go.
+        var plan = rig.Planner.Plan(state, new InstallOptions(), "t");
+        Assert.Contains("relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows): interface scaling is removed from Relight, and this install takes them out.", plan.Notes);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal(Qhd, Cfg(game));
+        Assert.Empty(rig.Inspector.Inspect(null).Relight.Notes);
+        Assert.True(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t").NothingToDo);
+    }
+
+    [Fact]
+    public void A_plain_install_over_an_rc8_install_with_its_scaler_removes_the_settings_with_a_note()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.InstallWithRetiredScaling().Outcome);
+        Assert.Contains("ui=2\r\nuifonts=1\r\nuirows=1\r\n", Cfg(game), StringComparison.Ordinal);
+        var state = rig.Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows); 'relight install' removes them."], state.Relight.Notes);
+
+        var plan = rig.Planner.Plan(state, new InstallOptions(), "t");
+
+        Assert.Contains(plan.Notes, n => n == "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows): interface scaling is removed from Relight, and this install takes them out.");
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1200\r\nhud=1\r\n", Cfg(game));
+        Assert.True(rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t").NothingToDo);
+    }
+
+    [Fact]
+    public void Interface_keys_added_by_hand_are_no_damage_and_a_plain_install_takes_them_out()
+    {
+        // A 1.0 or 1.1 user adds ui=2 by hand: no loader since 12 takes it, and install keeps only what it writes itself.
+        var game = FakeGame.Create();
+        game.Display.Connect(new DisplayMode(2560, 1440, 32, 60));
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Install(new InstallOptions(Resolution: ResolutionChoice.Native, CrashFixes: false)).Outcome);
+        game.Add("relight/relight.cfg", Cfg(game) + "ui=2\r\nuifonts=1\r\nuirows=1\r\n");
+        var state = game.Rig().Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.Equal(
+            ["relight\\relight.cfg was edited by hand. In effect: graphics fix on, crash fixes off, widescreen 2560x1440, HUD pinned to the screen edges. 'relight install' keeps that.",
+                "relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows); 'relight install' removes them."],
+            state.Relight.Notes);
+
+        Assert.Equal(ChangeOutcome.Done, game.Rig().Install().Outcome);
+        Assert.Equal(Qhd.Replace("memfix=1", "memfix=0", StringComparison.Ordinal), Cfg(game));
+    }
+
+    private const string Start11 =
+        "relight-loader 11 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 2560x1440\r\n";
+
+    private const string Scaled11 =
+        Start11 + "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\nuirows applied 16/16\r\nuiwrap applied\r\nuifonts applied\r\ngate released held=6 ms\r\ndone\r\n"
+        + "layout 0x0A001000 mainmenu8x6\r\npanel 0x0A001000 mainmenu8x6 0,0,800,600 controls=14 scaled\r\nfont fnt_d16x16b scaled\r\n"
+        + "layout 0x0A002000 inventory\r\npanel 0x0A002000 inventory 0,0,640,480 controls=37 scaled\r\nhealthy\r\n";
+
+    /// <summary>The words that put a folder right after loader 11's guard took its interface step out: never '--ui-scale' (finding 7).</summary>
+    private const string ScalerRemoved = "Interface scaling, an experiment of 1.1.0-rc.1, is removed from Relight: 'relight install' takes its settings out of relight\\relight.cfg, puts in this version's loader and pins the HUD again.";
+
+    [Fact]
+    public void A_session_of_loader_11_with_its_scaler_on_is_said_as_an_earlier_versions()
+    {
+        var check = Verify(Scaled11 + "\r\nexit t=95000\r\n");
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("the interface scaling or observing of an earlier version was on (this version of Relight has none; 'relight install' takes its settings out of relight\\relight.cfg)", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("panel", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_start_of_loader_11_that_died_with_the_scaler_in_says_the_guard_took_out_the_scaler_and_the_hud()
+    {
+        var check = Verify(Start11 + "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ngate released held=6 ms\r\ndone\r\n");
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Equal("The last start did not finish after the interface was changed. Relight's crash guard has switched the interface scaling or observing, and the HUD pinning, off; everything else stays on.", check.Detail);
+        Assert.Equal(ScalerRemoved + " 'relight report' collects the log of that start first, if you would like to send it.", check.Advice);
+    }
+
+    [Fact]
+    public void A_session_of_loader_11_with_the_scaler_that_ended_without_exit_keeps_it_off_and_verify_says_so()
+    {
+        // "healthy", then the game was gone without its "exit" (a crash 5 minutes in, or Task Manager): the guard's
+        // ui_session rule (guard.c; tests/contract/guard 46 and 48), which loader 12 still applies to loader 11's log.
+        var check = Verify(Scaled11);
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.StartsWith("In the last session the game did not close normally (a crash, or it was ended from outside) while the interface was changed.", check.Detail, StringComparison.Ordinal);
+        Assert.Equal(ScalerRemoved + " 'relight report' collects the log of that session first, if you would like to send it.", check.Advice);
+
+        // Observing: the same.
+        var observed = Verify(Start11 + "applying ui\r\nui observing\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n");
+        Assert.StartsWith("In the last session the game did not close normally", observed.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("--ui-scale", observed.Advice, StringComparison.Ordinal);
+
+        // A game still running is not judged.
+        var game = Rc1();
+        game.Played(Scaled11);
+        game.Processes.Running.Add("swkotor");
+        Assert.DoesNotContain("did not close normally", LastRun.Check(game.Rig().Inspector.Inspect(null)).Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n")]   // guard case 46: no exit
+    [InlineData(true, "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ndone\r\n")]                                     // guard case 49: died
+    [InlineData(true, "applying ui\r\nui observing\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n")]                                  // guard case 48: observing, no exit
+    [InlineData(false, "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n\r\nexit t=95000\r\n")]   // a session that ended well
+    public void A_plain_install_after_loader_11s_guard_judged_the_interface_resets_the_guard_and_takes_the_keys_out(bool judged, string rest)
+    {
+        // The log's first line still says ui=on: only the guard's verdict on this log (NextStart) says off (test review M10).
+        var game = Rc1();
+        var rig = game.Rig();
+        game.Played(Start11 + rest);
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+
+        Assert.Equal(judged, plan.ClearGuard);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal(Qhd, Cfg(game));
+        Assert.Equal(!judged, game.Files.File.Exists(game.InGame("relight/relight.log")));
+    }
+
+    private const string GoodLog7 =
+        "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=310 ms\r\nwide applied 1920x1200\r\n"
+        + "applying ui\r\nui applied s=2\r\nuifonts applied\r\nuirows context 0x006B4FA9: 00 00 00 00 00 00 00 68 38 00 00 00\r\nuirows applied 16/16\r\nuinames applied\r\n"
+        + "gate released held=6 ms\r\ndone\r\nlayout 0x0A001000 mainmenu16x12\r\npanel 0x0A001000 0,0,800,600 controls=14 left: not 640x480\r\nfont fnt_d16x16b scaled\r\n"
+        + "layout 0x0A002000 inventory\r\npanel 0x0A002000 0,0,640,480 controls=37 scaled\r\npanel 0x0A003000 0,0,640,480 controls=12 scaled\r\n"
+        + "panel 0x0A004000 174,210,292,60 controls=3 left: not 640x480\r\nhealthy\r\n";
+
+    [Fact]
+    public void The_notes_of_an_older_loaders_scaler_are_still_read()
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.InstallWithRetiredScaling();
+        game.Played(GoodLog7);
+
+        var state = rig.Inspector.Inspect(null);
+
+        Assert.Null(state.Relight.LastRun.Interface);   // neither the guard's mark nor trouble
+        var check = LastRun.Check(state);
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("widescreen 1920x1200 in place; the interface scaling or observing of an earlier version was on", check.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("relight-loader 3 strikes=0 ui=off\r\nk1dc loaded\r\ngate reached\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\nui skipped: the game did not survive a start with it; off until 'relight install' is run\r\ndone\r\nhealthy\r\n", "the interface scaler was switched off by the crash guard because the game did not survive a start with it")]
+    [InlineData("relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate missed\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nwide not applied: too late, the game had already started (1920x1200)\r\nui not applied: widescreen is not in\r\ndone\r\nexit\r\n", "ui not applied: widescreen is not in")]
+    public void Trouble_with_an_older_loaders_scaler_is_reported(string log, string says)
+    {
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        rig.InstallWithRetiredScaling();
+        game.Played(log);
+
+        var check = LastRun.Check(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains(says, check.Detail, StringComparison.Ordinal);
+    }
+}

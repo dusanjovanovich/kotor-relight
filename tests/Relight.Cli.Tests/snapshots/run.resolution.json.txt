@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "relightVersion": "0.0.0-test",
   "command": "run",
   "result": {

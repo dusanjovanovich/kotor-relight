@@ -21,22 +21,6 @@ public enum ResolutionChoice
     Exact,
 }
 
-/// <summary>What to do about the size of the game's menus and text (ADR 0019): experimental, off unless asked for.</summary>
-public enum InterfaceChoice
-{
-    /// <summary>Not said: keep what an earlier install set up, if it still goes with the size (off for a first install).</summary>
-    Keep,
-
-    /// <summary>Original size.</summary>
-    Off,
-
-    /// <summary>Original size, and the loader writes down each panel the game builds (ui=1): what the census is checked against.</summary>
-    Observe,
-
-    /// <summary>Enlarged by the whole number that goes with the screen size (2 at 2560x1440 and 2560x1600, 3 at 3840x2160), the HUD with it.</summary>
-    On,
-}
-
 /// <summary>What to do about the game's HUD at widescreen (1.0.0-rc.9).</summary>
 public enum HudChoice
 {
@@ -72,12 +56,11 @@ public enum SaveFixChoice
 /// <param name="CrashFixes">The four crash guards. Null: keep what is set up now (on for a first install).</param>
 /// <param name="Resolution">What to do about the screen size.</param>
 /// <param name="Size">The size, for <see cref="ResolutionChoice.Exact"/>.</param>
-/// <param name="Interface">What to do about the size of menus and text (experimental, ADR 0019).</param>
 /// <param name="SaveFix">What to do about the save fix.</param>
 /// <param name="GraphicsFixAuto">'--graphics-fix auto': the default now, whatever is set up: on, on every graphics card
 /// (Intel Arc too, since 1.0.0-rc.9). Ignored when <paramref name="GraphicsFix"/> is given.</param>
 /// <param name="Hud">What to do about the game's HUD at widescreen.</param>
-public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, InterfaceChoice Interface = InterfaceChoice.Keep, SaveFixChoice SaveFix = SaveFixChoice.Keep, bool GraphicsFixAuto = false, HudChoice Hud = HudChoice.Keep);
+public sealed record InstallOptions(bool? GraphicsFix = null, bool? CrashFixes = null, ResolutionChoice Resolution = ResolutionChoice.Keep, ScreenSize? Size = null, SaveFixChoice SaveFix = SaveFixChoice.Keep, bool GraphicsFixAuto = false, HudChoice Hud = HudChoice.Keep);
 
 /// <summary>One line of a plan, as shown to the user.</summary>
 /// <param name="Text">What will be done.</param>
@@ -218,16 +201,10 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return Refused(refusals);
         }
 
-        var ui = Interface(state, game, options, wide, hud, existing, present, refusals, notes);
-        if (refusals.Count > 0)
+        if (present is not null && LoaderConfig.LegacyKeys.Where(present.Present.Contains).ToList() is { Count: > 0 } legacy)
         {
-            return Refused(refusals);
-        }
-
-        if (ui >= 2)
-        {
-            // Said better by the interface note: the menus and the HUD are enlarged, not left at their pixel size.
-            notes.RemoveAll(n => n.Contains("original pixel size", StringComparison.Ordinal) || n.StartsWith("The game's HUD is pinned to the screen's edges at its original size.", StringComparison.Ordinal));
+            // The interface scaler's keys of 1.0.0-rc.8 or 1.1.0-rc.1 (removed in 1.1.0): the file written below leaves them out.
+            notes.Add($"{GameFiles.Config.Replace('/', '\\')} has interface settings of an earlier version ({string.Join(", ", legacy)}): interface scaling is removed from Relight, and this install takes them out.");
         }
 
         // A switch the file does not mention (an empty or unreadable file) is repaired to its default, on;
@@ -299,7 +276,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             notes.Add("The save fix only observes: it changes nothing about saving. Play, save a few times, quit, then run 'relight verify' (and 'relight report'): the log says what the game does with the buffer.");
         }
 
-        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(graphicsFix, crashFixes, wide, ui, saveFix, hud));
+        var config = Encoding.ASCII.GetBytes(GameFiles.ConfigText(graphicsFix, crashFixes, wide, saveFix, hud));
         var licences = Encoding.UTF8.GetBytes(payload.Licences);
         var content = new Dictionary<string, byte[]> { [GameFiles.Config] = config, [GameFiles.Licences] = licences };
         var loader = payload.Items.Single(i => i.Id == "loader");
@@ -322,7 +299,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         AddFile(GameFiles.Fix, fix.Sha256, $"Add {GameFiles.Fix.Replace('/', '\\')}  ({fix.Name} {fix.Version}, unmodified)");
-        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(graphicsFix)}, crash fixes {OnOff(crashFixes)}, widescreen {wide?.ToString() ?? "off"}{(wide is null ? string.Empty : hud ? ", HUD pinned to the screen edges" : ", HUD original layout")}{ui switch { 1 => ", interface observed", 2 or 3 => $", interface x{ui} (experimental)", _ => string.Empty }}{saveFix switch { 1 => ", save fix ON (experimental)", 2 => ", save fix observing", _ => string.Empty }})");
+        AddFile(GameFiles.Config, GameFiles.Fingerprint(config), $"Add {GameFiles.Config.Replace('/', '\\')}  (graphics fix {OnOff(graphicsFix)}, crash fixes {OnOff(crashFixes)}, widescreen {wide?.ToString() ?? "off"}{(wide is null ? string.Empty : hud ? ", HUD pinned to the screen edges" : ", HUD original layout")}{saveFix switch { 1 => ", save fix ON (experimental)", 2 => ", save fix observing", _ => string.Empty }})");
         AddFile(GameFiles.Licences, GameFiles.Fingerprint(licences), $"Add {GameFiles.Licences.Replace('/', '\\')}");
         AddFile(GameFiles.Original, original, $"Keep the game's own video library as {GameFiles.Original}");
         var kept = new HashSet<JournalOp>(ReferenceEqualityComparer.Instance);
@@ -631,118 +608,6 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             ? "The game's HUD is pinned to the screen's edges at its original size. '--hud original' keeps the game's own layout (top-left corner)."
             : $"The game's HUD keeps its own layout: at {wide} it sits in the top-left corner. '--hud pinned' pins it to the screen's edges.");
         return pinned;
-    }
-
-    /// <summary>
-    /// Decides the interface (ADR 0019, experimental): 0 original size, 1 observed, 2 or 3 the factor written for the
-    /// loader. Only with widescreen; a factor only at a size that takes one, with the HUD pinned, after a first install,
-    /// and with no interface layouts of a mod in the Override folder. Not named: kept while it still fits.
-    /// </summary>
-    private int Interface(GameState state, string game, InstallOptions options, ScreenSize? wide, bool hud, Journal? existing, LoaderConfig? present, List<string> refusals, List<string> notes)
-    {
-        var kept = present?.InterfaceScale ?? 0;
-        if (options.Interface == InterfaceChoice.Keep && kept == 0 && present is not null && StateReader.InterfaceKeys.Where(present.Present.Contains).ToList() is { Count: > 0 } stale)
-        {
-            // An install of 1.0.0-rc.8 wrote ui=2 at 1920x1200 (or ui=4 at 3840x2160): the loader no longer takes those.
-            notes.Add($"{GameFiles.Config.Replace('/', '\\')} has interface settings the loader does not take ({string.Join(", ", stale)}): this install removes them. 'relight install --ui-scale on' (experimental) sets them anew.");
-        }
-
-        if (options.Interface == InterfaceChoice.Off || (options.Interface == InterfaceChoice.Keep && kept == 0))
-        {
-            return 0;
-        }
-
-        var asked = options.Interface switch { InterfaceChoice.Observe => 1, InterfaceChoice.On => 2, _ => kept };
-        var named = options.Interface != InterfaceChoice.Keep;
-        var written = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Config)?.After;
-        if (!named && kept >= 2 && (written is null || written != reader.Fingerprint(reader.InGame(game, GameFiles.Config))))
-        {
-            // The file is not the one Relight wrote (a hand edit, or one from before this record): other hand-set choices
-            // are kept, but a plain install never switches the scaling experiment on by itself (differential review M10).
-            // Observe set by hand is kept: it enlarges nothing.
-            notes.Add($"{GameFiles.Config.Replace('/', '\\')} asks for the interface enlarged x{kept}, but the file was changed since Relight wrote it: this install leaves the interface as the game draws it. '--ui-scale on' sets it.");
-            return 0;
-        }
-
-        var run = state.Relight.LastRun;
-        if (!named && (run.Interface is { SwitchedOff: true } || run.NextStart().InterfaceOff))
-        {
-            // The crash guard took the interface out after a start or session that did not end well: a plain install
-            // (the general advice after a guard stop) does not put an experiment back; naming it does.
-            notes.Add($"The crash guard switched the interface {(kept == 1 ? "observing" : "scaling")} off after a start that did not end well: this install leaves it off. '--ui-scale {(kept == 1 ? "observe" : "on")}' tries it again.");
-            return 0;
-        }
-
-        if (wide is null)
-        {
-            if (named)
-            {
-                refusals.Add("'--ui-scale' needs widescreen: add --resolution native (or a size).");
-            }
-            else
-            {
-                notes.Add("Widescreen is off, so the interface goes back to its original size, and observing it stops.");
-            }
-
-            return 0;
-        }
-
-        if (asked == 1)
-        {
-            notes.Add("The interface keeps its size; the loader writes down each panel the game builds, to check Relight's list of them (an experiment, ADR 0019). Play a little: the main menu, the inventory, a dialogue, a fight. Quit, then 'relight report' collects the log. '--ui-scale off' stops it.");
-            return 1;
-        }
-
-        var layouts = InterfaceLayouts(game);
-        string? why = wide.InterfaceScale == 0
-            ? $"At {wide} no whole-number enlargement fits: interface scaling is set for 2560x1440 and 2560x1600 (x2) and 3840x2160 (x3); 1920x1200 waits for what '--ui-scale observe' shows of the main menu."
-            : !hud ? "Interface scaling enlarges the HUD too, and pins it to the screen's edges: add --hud pinned."
-            : !named && wide.InterfaceScale != kept ? $"At {wide} the factor is x{wide.InterfaceScale}, not the x{kept} that was set up: '--ui-scale on' sets the new one."
-            : layouts is null ? "The game's Override folder cannot be read, so Relight cannot tell whether a mod changes the panels: it does not enlarge them. Check the folder's permissions; '--ui-scale observe' still works."
-            : layouts.Count > 0 ? $"The game's Override folder has interface layouts from a mod ({string.Join(", ", layouts.Take(3))}{(layouts.Count > 3 ? ", ..." : string.Empty)}). Relight's list of panels is the game's own, so it does not enlarge them. '--ui-scale observe' still works."
-            : null;
-        if (why is not null)
-        {
-            if (named)
-            {
-                refusals.Add(why);
-            }
-            else
-            {
-                notes.Add($"The interface goes back to its original size. {why}");
-            }
-
-            return 0;
-        }
-
-        if (named && existing is null)
-        {
-            refusals.Add("Interface scaling cannot be switched on with a first install. Install first and start the game once (with '--ui-scale observe' if you like), then run 'relight install --ui-scale on'.");
-            return 0;
-        }
-
-        notes.Add($"INTERFACE SCALING DOES NOT WORK YET (an experiment, a work in progress). In its first run in the real game (2026-12-16) the enlarging stopped at the first panel the game builds (a tooltip), before it enlarged anything, and clicks then missed the buttons: the menus could not be clicked through to load a game. In that run no file and no save was harmed; 'relight install --ui-scale off', then a new start of the game, put it right. '--ui-scale observe' is what helps the next version. (At {wide} it is meant to show menus, popups, the main menu, the HUD and the text enlarged x{wide.InterfaceScale}. Do not change the screen size in the game's own options while it is on.)");
-        return wide.InterfaceScale;
-    }
-
-    /// <summary>
-    /// The interface layouts (.gui files) in the game's Override folder, by name: a mod that changes panels. Null when
-    /// the folder cannot be listed: not known, so not "none" (differential review M10).
-    /// </summary>
-    private List<string>? InterfaceLayouts(string game)
-    {
-        var folder = reader.InGame(game, "Override");
-        try
-        {
-            return files.Directory.Exists(folder)
-                ? [.. files.Directory.EnumerateFiles(folder).Select(f => files.Path.GetFileName(f)).Where(n => n.EndsWith(".gui", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)
-                    .Select(n => new string([.. n.Select(c => c is >= ' ' and <= '~' ? c : '?')]))]   // a name as the user is shown it: printable ASCII
-                : [];
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
     }
 
     private bool IniWritable(GameState state, string game) =>

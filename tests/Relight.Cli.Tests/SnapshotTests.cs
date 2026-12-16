@@ -240,36 +240,6 @@ public class SnapshotTests
         game.Played(LoaderLogUi);
     }
 
-    /// <summary>A start of loader 11 with the interface enlarged x2 at 2560x1440 (experimental, ADR 0019).</summary>
-    private const string LoaderLogUi11 =
-        "relight-loader 11 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 2560x1440\r\n"
-        + "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\nuirows applied 16/16\r\nuiwrap applied\r\nuifonts applied\r\ngate released held=6 ms\r\ndone\r\n"
-        + "k1dc nul guard handed=1 calls=67 terminated=67 passed=0 nomem=0 missing=0 declined=0\r\nhealthy\r\n"
-        + "layout 0x0A001000 mainmenu8x6\r\npanel 0x0A001000 mainmenu8x6 0,0,800,600 controls=14 scaled\r\nfont fnt_d16x16b scaled\r\n"
-        + "layout 0x0A002000 inventory\r\npanel 0x0A002000 inventory 0,0,640,480 controls=37 scaled\r\npanel 0x0A004000 fade 0,0,640,480 controls=1 left: the census leaves it alone\r\n"
-        + "applying hud t=41250\r\nlayout 0x0A3F1C20 mipc28x6\r\nhud pinned mipc28x6 1600x1200 to 2560x1440: moved=75 kept=30 stretched=3\r\nhud held\r\n\r\nexit t=95000\r\n";
-
-    /// <summary>Relight installed with widescreen at 2560x1440, the screen's own size.</summary>
-    private static void QhdInstalled(FakeGame game)
-    {
-        game.Display.Connect(new Relight.Core.Ports.DisplayMode(2560, 1440, 32, 60));
-        game.Rig().Install(new Relight.Core.Changes.InstallOptions(Resolution: Relight.Core.Changes.ResolutionChoice.Native));
-    }
-
-    /// <summary>Then '--ui-scale on', and a start of loader 11 with it.</summary>
-    private static void ScaledInstalledAndPlayed(FakeGame game)
-    {
-        QhdInstalled(game);
-        game.Rig().Install(new Relight.Core.Changes.InstallOptions(Interface: Relight.Core.Changes.InterfaceChoice.On));
-        game.Played(LoaderLogUi11);
-    }
-
-    [Fact]
-    public Task Install_with_the_interface_enlarged_is_refused_at_a_size_without_a_factor() => Check("install.ui.refused", null, ["install", "--resolution", "native", "--ui-scale", "on", "--dry-run"]);
-
-    [Fact]
-    public Task Install_with_the_interface_enlarged_dry_run() => CheckAfter("install.ui.on", QhdInstalled, ["install", "--ui-scale", "on", "--dry-run"]);
-
     [Fact]
     public Task Install_over_an_rc8_install_with_the_interface_enlarged() => CheckAfter("install.ui.removed", Rc8ScaledInstalledAndPlayed, ["install", "--dry-run"]);
 
@@ -303,12 +273,6 @@ public class SnapshotTests
             g.Add("relight/relight.log", LoaderLogBuilder.V8().Wide("1920x1200").NulGuardCounts(1, 67, 67).HudLeft("a control is not as documented").Healthy().Exit(95000));
         },
         ["verify"]);
-
-    [Fact]
-    public Task Status_with_the_interface_enlarged() => CheckAfter("status.ui", ScaledInstalledAndPlayed, ["status"]);
-
-    [Fact]
-    public Task Verify_with_the_interface_enlarged() => CheckAfter("verify.ui", ScaledInstalledAndPlayed, ["verify"]);
 
     [Fact]
     public Task Verify_after_the_scaler_was_switched_off_by_the_crash_guard() => CheckAfter(

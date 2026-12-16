@@ -28,18 +28,19 @@ public partial class LoaderLogWordingTests
         "hooks ", "ati_fragment_shader=accepted", "installed=28/28",              // logs\K1DriverCompat.log
         "ig", "nvogl", "atio", "atig", ".asi", "ntdll.dll", "kernelbase.dll", "kernel32.dll", "c0000374",  // Windows' crash record
         "32", "33", "5",                                                           // Windows error numbers after "(error "
-        "observe", "ui applied s=2", "ui applied s=4",                           // values after a prefix that is checked
+        "observe",                                                                 // a value after a prefix that is checked
         "install", "last-run", "Last game start", "Relight", "windows-record", "Windows crash record", "files", "payload", "backups", "exe", "settings", "loader", "k1dc",
-        "interface scaling is retired", " ", " left: ", "=", "name",
+        " ", "=", "name",
     ];
 
     /// <summary>
-    /// Words only older loaders wrote, still read from an old log and no longer in the source: the scaler's guard line
-    /// (before loader 8), and the interface scaler's lines of loader 11 (gone with loader 12).
+    /// Words only older loaders wrote, still read from an old log and no longer in the source: the interface scaler's
+    /// lines of loader 11 and of loaders 7 and older (gone with loader 12). "applying ui" is the crash guard's (guard.c
+    /// still reads it); the rest say that the scaler did not go in, or that it was on.
     /// </summary>
     private static readonly string[] OlderLoadersOnly =
     [
-        "ui skipped", "applying ui", "ui not applied", "uifonts applied", "uirows applied", "panel ", " scaled", "ui applied s=", "ui observing", "ui stopped: ", "ui seen ", "ui seen control ",
+        "ui skipped", "applying ui", "ui not applied", "ui applied s=", "ui observing",
     ];
 
     [Fact]
@@ -64,7 +65,7 @@ public partial class LoaderLogWordingTests
             new HashSet<string>(["k1dc loaded", "memfix applied ", "wide applied ", "wide not applied", "gate reached", "healthy", "applying", "exit", "applying hud",
                 "hud pinned ", "hud not pinned: ", "hud skipped: ", "hud skipped:", "hud: no HUD layout seen", "hud off in relight.cfg", "k1dc nul guard in", "k1dc nul guard not in: ",
                 "k1dc nul guard off (test build)", "savefix applied mode=", "savefix not applied", "savefix observed ", "savefix freed=", "savefix: log size limit reached",
-                "notes: limit reached", "stopped:", "did not finish", " off in relight.cfg", "strikes=", "ui=off", "relight-loader ", " disarmed=1",
+                "stopped:", "did not finish", " off in relight.cfg", "strikes=", "ui=off", "relight-loader ", " disarmed=1",
                 "stopped: relight\\relight.cfg cannot be read (error "]),
             new HashSet<string>(compared));
         var unknown = compared.Where(text => !LoaderWords.LogsOrWill(text)).ToList(); // "or will": announced for the loader, not yet in this branch's source

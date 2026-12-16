@@ -7,8 +7,9 @@ namespace Relight.E2E;
 /// <summary>
 /// The update to 1.0.0 over what the last two release candidates left in a game folder (as processes): 1.0.0-rc.8 with
 /// the interface scaler's ui, uifonts and uirows in relight\relight.cfg and a loader 7 log, and 1.0.0-rc.9 with the
-/// HUD pinned and a loader 8 log. Such a folder is in order ("Installed", never "Damaged"); a plain install takes the
-/// retired ui keys out, brings this Relight's loader and keeps every choice.
+/// HUD pinned and a loader 8 log, and 1.1.0-rc.1 with the scaler back on (ui=2, uifonts=1, uirows=1) and a loader 11
+/// log. Such a folder is in order ("Installed", never "Damaged"); a plain install takes the ui keys of the removed
+/// interface scaling out, brings this Relight's loader and keeps every choice.
 /// </summary>
 public sealed class UpgradeTests : IDisposable
 {
@@ -44,12 +45,12 @@ public sealed class UpgradeTests : IDisposable
         var relight = status.Result.GetProperty("relight");
         Assert.Equal("Installed", relight.GetProperty("status").GetString());
         Assert.Empty(relight.GetProperty("problems").EnumerateArray());
-        Assert.Equal(["relight\\relight.cfg has interface settings from an earlier version that the loader does not take (ui, uifonts, uirows); 'relight install' removes them."], relight.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows). Loader 7, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them."], relight.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
         Assert.Equal(size, relight.GetProperty("wide").GetString());
-        Assert.Equal(0, relight.GetProperty("interfaceScale").GetInt32()); // loader 11 does not take rc.8's factors: nothing is in effect
+        Assert.False(relight.TryGetProperty("interfaceScale", out _)); // removed with interface scaling (--json schema 2)
         Assert.False(relight.GetProperty("hud").GetBoolean());             // rc.8 knew no HUD pinning
         Assert.Equal(LoaderLog.Rc8, relight.GetProperty("lastRun").GetProperty("version").GetInt32());
-        Assert.Equal(scale, relight.GetProperty("lastRun").GetProperty("interface").GetProperty("scale").GetInt32());
+        Assert.Equal(JsonValueKind.Null, relight.GetProperty("lastRun").GetProperty("interface").ValueKind); // rc.8's scaler went in: no guard mark, no trouble
         Assert.Equal(JsonValueKind.Null, relight.GetProperty("lastRun").GetProperty("hud").ValueKind);
         Assert.DoesNotContain("[FAIL]", (await pc.Run("status")).Out, StringComparison.Ordinal);
 
@@ -60,7 +61,7 @@ public sealed class UpgradeTests : IDisposable
         Assert.Equal(("Pass", "All 5 files have the fingerprints recorded at install."), verify.Row("files"));
         Assert.Equal(("Warn", "Installed by a different Relight version: binkw32.dll."), verify.Row("payload"));
         Assert.Equal("Pass", verify.Row("last-run").Status);
-        Assert.Contains($"widescreen {size} in place; interface x{scale} with text", verify.Row("last-run").Detail, StringComparison.Ordinal);
+        Assert.Contains($"widescreen {size} in place; the interface scaling or observing of an earlier version was on", verify.Row("last-run").Detail, StringComparison.Ordinal);
 
         var doctor = await pc.Run("doctor", "--json");
         Assert.Equal(0, doctor.Exit);
@@ -82,7 +83,7 @@ public sealed class UpgradeTests : IDisposable
 
         var plan = await pc.Run("install", "--dry-run", "--json");
         Assert.Equal(0, plan.Exit);
-        Assert.Contains("relight\\relight.cfg has interface settings the loader does not take (ui, uifonts, uirows): this install removes them. 'relight install --ui-scale on' (experimental) sets them anew.", plan.Texts("notes"));
+        Assert.Contains("relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows): interface scaling is removed from Relight, and this install takes them out.", plan.Texts("notes"));
         Assert.Equal(
             ["+ Add relight\\relight.cfg  (graphics fix on, crash fixes off, widescreen 1920x1080, HUD pinned to the screen edges)", "+ Replace binkw32.dll with Relight's loader (last, in one step)"],
             plan.Plan().Where(s => s.StartsWith('+')));
@@ -221,6 +222,7 @@ public sealed class UpgradeTests : IDisposable
         var status = (await pc.Run("status", "--json")).Result.GetProperty("relight");
         Assert.Equal("Installed", status.GetProperty("status").GetString());
         Assert.True(status.GetProperty("lastRun").GetProperty("interface").GetProperty("switchedOff").GetBoolean());
+        Assert.Equal(["switchedOff", "problem"], status.GetProperty("lastRun").GetProperty("interface").EnumerateObject().Select(p => p.Name)); // --json schema 2
         var verify = await pc.Run("verify", "--json");
         Assert.Equal(0, verify.Exit);
         Assert.Equal("Warn", verify.Row("last-run").Status);
@@ -245,9 +247,67 @@ public sealed class UpgradeTests : IDisposable
 
         var lastRun = (await pc.Run("verify", "--json")).Row("last-run");
 
-        // Interface scaling is retired: 'relight install' takes ui, uifonts and uirows out (the test above), it does not
-        // switch the scaler back on, and '--ui-scale off' is no longer needed to remove it.
+        // Interface scaling is removed: 'relight install' takes ui, uifonts and uirows out (the test above), it does not
+        // switch the scaler back on, and '--ui-scale off' is no longer needed (or known) to remove it.
         Assert.DoesNotContain("'relight install' switches it back on", lastRun.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_folder_left_by_rc1_with_the_scaler_on_is_in_order_and_a_plain_install_takes_the_scaler_out()
+    {
+        // Design review finding 15: 1.1.0-rc.1 with '--ui-scale on' at 2560x1440, and a session of its loader 11 with the
+        // scaler in that ended without "exit" (a crash, or Task Manager): the guard keeps the interface step off.
+        Arrange();
+        var cfg = await EarlierRelease.LeftByRc1(pc);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", cfg);
+        const string log = "relight-loader 11 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc nul guard in\r\ngate reached\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix off\r\nwide applied 2560x1440\r\n"
+            + "hud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\nuirows applied 16/16\r\nuiwrap applied\r\nuifonts applied\r\ngate released held=6 ms\r\ndone\r\nhealthy\r\n"
+            + "panel 0x0A002000 inventory 0,0,640,480 controls=37 scaled\r\n";
+        pc.Played(log);
+        var left = pc.Tree();
+
+        var status = await pc.Run("status", "--json");
+        Assert.Equal(0, status.Exit);
+        var relight = status.Result.GetProperty("relight");
+        Assert.Equal("Installed", relight.GetProperty("status").GetString());
+        Assert.Empty(relight.GetProperty("problems").EnumerateArray());
+        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows). Loader 11, which ran the last start, may still act on them; 'relight install' puts in this version's loader and removes them."],
+            relight.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
+        Assert.True(relight.GetProperty("hud").GetBoolean());
+        Assert.Equal(EarlierRelease.Loader11, relight.GetProperty("lastRun").GetProperty("version").GetInt32());
+        var text = System.Text.RegularExpressions.Regex.Replace((await pc.Run("status")).Out, @"\s+", " ");   // the table wraps
+        Assert.Contains("pinned to the screen edges in relight.cfg, but switched off by the crash guard until 'relight install' is run", text, StringComparison.Ordinal);
+
+        var verify = await pc.Run("verify", "--json");
+        Assert.Equal(0, verify.Exit);
+        Assert.Equal(("Pass", "Installed."), verify.Row("install"));
+        Assert.Equal("Warn", verify.Row("last-run").Status);
+        Assert.StartsWith("In the last session the game did not close normally", verify.Row("last-run").Detail, StringComparison.Ordinal);
+        var advice = verify.Check("last-run")!.Value.GetProperty("advice").GetString()!;
+        Assert.DoesNotContain("--ui-scale", advice, StringComparison.Ordinal);
+        Assert.Contains("'relight install'", advice, StringComparison.Ordinal);
+        Assert.Equal(left, pc.Tree());
+
+        // The update: the scaler's keys go, the guard is reset as for any start it holds something against, loader 12 goes in.
+        var install = await pc.Run("install", "--yes", "--json");
+        Assert.Equal(0, install.Exit);
+        Assert.Equal("done", install.Result.GetProperty("outcome").GetString());
+        Assert.Contains("relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows): interface scaling is removed from Relight, and this install takes them out.", install.Texts("notes"));
+        Assert.Equal("+ Reset the crash guard (the game did not survive a recent start with Relight in it)", install.Plan()[0]);
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n", pc.Cfg());
+        Assert.False(File.Exists(pc.InGame("relight/relight.log")));
+        Assert.Equal(log, await File.ReadAllTextAsync(pc.InGame("relight/relight.previous.log"), TestContext.Current.CancellationToken));
+        Assert.Equal(FakeDll.RelightLoader(), await File.ReadAllBytesAsync(pc.InGame("binkw32.dll"), TestContext.Current.CancellationToken));
+        Assert.Equal(FakeDll.Original(), await File.ReadAllBytesAsync(pc.InGame("relight_bink.dll"), TestContext.Current.CancellationToken));
+
+        relight = (await pc.Run("status", "--json")).Result.GetProperty("relight");
+        Assert.Equal("Installed", relight.GetProperty("status").GetString());
+        Assert.Empty(relight.GetProperty("notes").EnumerateArray());
+        verify = await pc.Run("verify", "--json");
+        Assert.Equal(0, verify.Exit);
+        Assert.Equal(("Pass", "The installed files are the ones this Relight carries."), verify.Row("payload"));
+        Assert.Equal(("Skip", "The game has not been started since install."), verify.Row("last-run"));
+        Assert.Equal("nothing-to-do", (await pc.Run("install", "--yes", "--json")).Result.GetProperty("outcome").GetString());
     }
 
     /// <summary>The start of rc.8's loader after one that died with the interface scaler in: its first line says ui=off, and the scaler is skipped.</summary>
