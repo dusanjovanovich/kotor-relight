@@ -665,7 +665,7 @@ public class BehaviourTests
         game.Add("relight/relight.log", "relight-loader 11 strikes=0 ui=on\r\napplying t=31\r\nhud hooks in\r\napplying ui\r\nhud applied\r\nui applied s=2\r\ndone\r\nhealthy\r\n");
         var status = System.Text.RegularExpressions.Regex.Replace((await CliRunner.Run(game, ["status"])).Out, @"\s+", " ");   // the table wraps
         Assert.Contains("enlarged x2 in relight.cfg, but switched off by the crash guard until 'relight install --ui-scale on' is run", status, StringComparison.Ordinal);
-        Assert.DoesNotContain("not yet run in the real game", status, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not work yet", status, StringComparison.Ordinal);
 
         Assert.Equal(0, (await CliRunner.Run(game, ["install", "--ui-scale", "off", "--yes"])).ExitCode);
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n", await cfg());

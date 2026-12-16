@@ -59,7 +59,7 @@ public class InterfaceTests
         var plan = Plan(game, On);
 
         Assert.Empty(plan.Refusals);
-        Assert.Contains(plan.Notes, n => n.StartsWith("INTERFACE SCALING IS EXPERIMENTAL and has not been run in the real game yet.", StringComparison.Ordinal) && n.Contains($"enlarged x{factor}", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, n => n.StartsWith("INTERFACE SCALING DOES NOT WORK YET (an experiment, a work in progress).", StringComparison.Ordinal) && n.Contains($"enlarged x{factor}", StringComparison.Ordinal));
         Assert.DoesNotContain(plan.Notes, n => n.Contains("original pixel size", StringComparison.Ordinal));
         Assert.Contains(plan.Steps, s => s.Text.EndsWith($"HUD pinned to the screen edges, interface x{factor} (experimental))", StringComparison.Ordinal));
         Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);

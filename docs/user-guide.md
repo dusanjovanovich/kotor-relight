@@ -266,8 +266,9 @@ Use `relight install --resolution`.
 ### The interface scaling experiment (optional)
 
 New in 1.1.0 (not released), **experimental.** It is off unless you ask for it. **Its first run in the real game
-failed (1.1.0-rc.1, 2026-12-16): the menus kept their size and clicks landed beside the buttons. Do not use
-`on` with that candidate**; `observe` ran as described (seen on one PC, 2026-12-16). What happened: [known issues](known-issues.md#interface-scaling-is-experimental-110).
+failed (1.1.0-rc.1, 2026-12-16): the menus kept their size and clicks landed beside the buttons. It is a work in
+progress: do not use `on` with 1.1.0** (the tool still takes it, and says so in its plan); a fix is planned for a
+later version; `observe` ran as described (seen on one PC, 2026-12-16). What happened: [known issues](known-issues.md#interface-scaling-is-experimental-110).
 
 | Command | What it does |
 |---|---|

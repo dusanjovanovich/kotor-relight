@@ -721,7 +721,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             return 0;
         }
 
-        notes.Add($"INTERFACE SCALING IS EXPERIMENTAL and has not been run in the real game yet. At {wide} menus, popups, the main menu, the HUD and the text are enlarged x{wide.InterfaceScale}. A panel that is not on Relight's list stops the enlarging for the rest of that game session and puts the text back to its size (the log says which panel). Do not change the screen size in the game's own options while it is on. 'relight install --ui-scale off' switches it off.");
+        notes.Add($"INTERFACE SCALING DOES NOT WORK YET (an experiment, a work in progress). In its first run in the real game (2026-12-16) the enlarging stopped at the first panel the game builds (a tooltip), before it enlarged anything, and clicks then missed the buttons: the menus could not be clicked through to load a game. In that run no file and no save was harmed; 'relight install --ui-scale off', then a new start of the game, put it right. '--ui-scale observe' is what helps the next version. (At {wide} it is meant to show menus, popups, the main menu, the HUD and the text enlarged x{wide.InterfaceScale}. Do not change the screen size in the game's own options while it is on.)");
         return wide.InterfaceScale;
     }
 

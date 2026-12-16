@@ -239,7 +239,8 @@ a panel) and the 16 of `uirows` stayed enlarged after the stop, because a stop s
 else, and code is not written again while the game runs. That the panels did not look off-centre, although two
 of the six place them, is not explained yet.
 
-The stop was safe for files and saves, but it left the game unusable until `--ui-scale off`. A next scaler has to keep those numbers where a
+The stop was safe for files and saves, but it left the game unusable until `--ui-scale off`. 1.1.0 keeps this
+scaler and says in its plan that `on` does not work yet; the fix is planned for a later version. A next scaler has to keep those numbers where a
 stop can set them back ([ADR 0019](../adr/0019-interface-scaling-from-a-census.md), "Seen on the real PC").
 
 Still only the real game can show: whether popups and the main menu are placed as the rules assume, whether

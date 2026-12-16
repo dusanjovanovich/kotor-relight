@@ -12,7 +12,9 @@ RELIGHT
   Widescreen           2560x1440
   Save fix             off
   HUD                  enlarged x2 with the interface, and pinned to the screen edges
-  Interface            [warn] enlarged x2 (experimental; not yet run in the real game)
+  Interface            [warn] enlarged x2 (experimental; does not work yet: clicks missed the
+                       buttons in its first real run; 'relight install --ui-scale off' puts it
+                       right)
   Last game start      [ok] Graphics fix loaded; Intel driver workaround in: 67 program(s) handed
                        over terminated; crash guards applied; widescreen 2560x1440 in place; HUD
                        pinned to 2560x1440 (75 element(s) moved, 3 stretched); interface x2 with

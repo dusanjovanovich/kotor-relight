@@ -207,7 +207,7 @@ internal static class StatusView
             {
                 relight.AddRow(screen.Muted("Interface"), info.LastRun.HudOffByGuard(state.GameRunning) ? $"{(info.InterfaceScale == 1 ? "observing" : $"enlarged x{info.InterfaceScale}")} in relight.cfg, but switched off by the crash guard until 'relight install --ui-scale {(info.InterfaceScale == 1 ? "observe" : "on")}' is run"
                     : info.InterfaceScale == 1 ? "original size, observed (the log lists each panel the game builds)"
-                    : StatusView.Mark(screen, CheckStatus.Warn) + $" enlarged x{info.InterfaceScale} (experimental; not yet run in the real game)");
+                    : StatusView.Mark(screen, CheckStatus.Warn) + $" enlarged x{info.InterfaceScale} (experimental; does not work yet: clicks missed the buttons in its first real run; 'relight install --ui-scale off' puts it right)");
             }
         }
 

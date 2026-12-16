@@ -202,7 +202,7 @@ public sealed class WidescreenHudTests : IDisposable
         Assert.Equal(Pinned, pc.Cfg());
         var on = await pc.Run("install", "--ui-scale", "on", "--yes", "--json");
         Assert.Equal(0, on.Exit);
-        Assert.Contains(on.Texts("notes"), n => n.StartsWith("INTERFACE SCALING IS EXPERIMENTAL", StringComparison.Ordinal));
+        Assert.Contains(on.Texts("notes"), n => n.StartsWith("INTERFACE SCALING DOES NOT WORK YET", StringComparison.Ordinal));
         Assert.Equal(Pinned + "ui=2\r\nuifonts=1\r\nuirows=1\r\n", pc.Cfg());
 
         // A start of loader 11 with the interface enlarged: verify reads it.

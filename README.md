@@ -228,6 +228,10 @@ The complete list for 1.0.0, with what to do about each:
   3840x2160), and only if your screen offers them. All seven were tried by the owner on 2026-12-16 (1.1.0-rc.1), on the laptop's 16:10 screen and on a 16:9 monitor: all seven offered and fine.
 - Menus, the HUD and text keep their original size: small, and tiny at 3840x2160. The menus are
   centred; the HUD is pinned to the screen's edges. Interface scaling is retired for 1.0.
+- **Interface scaling is a work in progress.** 1.1.0 (not released) brings it back as an experiment, but
+  `--ui-scale on` does not work yet: in its first run in the real game (2026-12-16) clicks missed the buttons.
+  Only `--ui-scale observe` is useful in 1.1.0: it changes nothing you see and its report helps the fix, planned
+  for a later version ([known issues](docs/known-issues.md#interface-scaling-is-experimental-110)).
 - No full-size movies: the game still switches the screen to 640x480 for each movie. No sharp or
   larger fonts.
 - While widescreen is on, change the size with `relight install --resolution`, not in the game's

@@ -66,8 +66,8 @@ further down only say more about the same points.
   and Relight 1.0.0 does not enlarge it: interface scaling (`--ui-scale`) was retired for 1.0. On a 4K screen,
   play at 1920x1080: the screen shows it at exactly twice the size. 2560x1440 is a middle way
   ([below](#the-interface-is-small-at-3840x2160)). 1.1.0 (not released) brings scaling back as an experiment.
-  Its first run in the real game failed (1.1.0-rc.1, 2026-12-16): do not use `--ui-scale on` with that candidate
-  ([below](#interface-scaling-is-experimental-110)).
+  Its first run in the real game failed (1.1.0-rc.1, 2026-12-16): it is a work in progress, and `--ui-scale on`
+  is not to be used with 1.1.0 ([below](#interface-scaling-is-experimental-110)).
 - **The HUD pinning knows the game's own HUD layouts only.** It moves the controls of a layout whose name
   starts with `mipc`, by a rule made for the game's own layout files. A mod that replaces those files (`.gui`
   files in `Override`) has not been tried and may end up placed wrongly; `.\relight doctor` names such files
@@ -579,7 +579,8 @@ interface the screen size (it reports 0x0 for that one panel). Stopping set the 
 as without scaling, but clicks landed beside the buttons: the owner could not click through the menu to load a
 game. Likely cause, from the code and not yet confirmed: the numbers by which the game centres its menus and maps
 the mouse into them, and the heights of list rows, are changed in the game's code at start, and a stop does not
-put them back. **Do not use `--ui-scale on` with 1.1.0-rc.1.** If you did: `.\relight install --ui-scale off`,
+put them back. **Do not use `--ui-scale on` with 1.1.0** (the code of 1.1.0-rc.1; the tool still takes it and its plan says it
+does not work yet). A fix is planned for a later version; `--ui-scale observe` helps it. If you did: `.\relight install --ui-scale off`,
 then start the game again. The failure changes nothing on disk and touches no save.
 
 **What observe showed** (same PC, 2560x1440 and 1920x1200). Relight's list knew every panel the game built in a

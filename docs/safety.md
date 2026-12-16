@@ -391,7 +391,7 @@ scaler, and the HUD is pinned at its own size.
 The tool switches the scaler on only under these conditions (`InstallPlanner`, `InterfaceTests`): it is off
 by default; `--ui-scale on` is refused without widescreen, at a size with no whole-number factor (x2 at
 2560x1440 and 2560x1600, x3 at 3840x2160), without `--hud pinned`, on a first install, and while the game's
-`Override` folder holds `.gui` files or cannot be listed; the plan shows the warning that it has not been run in the real game.
+`Override` folder holds `.gui` files or cannot be listed; the plan shows the warning that it does not work yet (seen in its first real run, 2026-12-16).
 A plain `relight install` keeps it only from a settings file Relight wrote (not from a hand edit), while the same
 factor still fits and no mod layout has appeared, and never after the crash guard took it out; `--ui-scale off` removes it. Observe (`--ui-scale observe`) enlarges
 nothing; it puts in the same two hooks, which only write down each panel, and is allowed on a first install.
@@ -410,7 +410,9 @@ the game's threads run ([ADR 0013](adr/0013-start-gate.md)). In that run the sca
 (the game reported a screen of 0x0 for it), every panel stayed at its own size, and clicks landed beside the
 buttons. That the numbers left enlarged are the cause is likely, from the code, and not yet confirmed. Nothing on
 disk and no save was harmed; `--ui-scale off` put it right. Until the scaler keeps those numbers where a stop can
-set them back, `on` is not to be used; nothing in the tool enforces that yet (the owner decides before 1.1.0).
+set them back, `on` is not to be used. For 1.1.0 the owner decided (2026-12-16) not to refuse it in the tool but to say it:
+the plan, `--help` and `status` say that it does not work yet and that `--ui-scale off` puts it right; the fix is
+planned for a later version.
 
 *Enforced by:* `test_call_sites`, `test_panels`, `test_fonts`, `test_ring`, `test_uiwrap` and the HUD
 pinning's cases (fake HUD panels; a refused control leaves the panel untouched; a control that changes on the

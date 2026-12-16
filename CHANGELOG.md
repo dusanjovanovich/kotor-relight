@@ -42,12 +42,13 @@ behaved as written; **interface scaling `on` failed** (below, "Known problem").
   in, and `ui=2` at 1920x1200 rewritten); all passed in CI on 2026-12-16. The self-test kit has a sixth test,
   `run-selftest-ui.cmd`; all six passed on the real PC on 2026-12-16.
 
-### Known problem in 1.1.0-rc.1
+### Known problem: interface scaling is a work in progress
 
 - **`--ui-scale on` does not work in the real game.** The scaler stopped at the first panel the game builds (a
   tooltip, made before the game knows the screen size), and after its stop clicks landed beside the buttons (likely
   because the numbers it changes in the game's code at start, the mouse's mapping among them, stay changed). `--ui-scale off` puts it
-  right; nothing on disk is harmed. Not to be released in this form
+  right; nothing on disk is harmed. 1.1.0 keeps this code: the install plan, `--help` and `status` say that `on`
+  does not work yet, and `observe` is the useful part. The fix is planned for a later version
   ([ADR 0019](docs/adr/0019-interface-scaling-from-a-census.md), "Seen on the real PC").
 
 ### Changed

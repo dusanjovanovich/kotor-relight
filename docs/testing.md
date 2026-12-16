@@ -617,7 +617,8 @@ Answered by the walk of 1.1.0-rc.1 (seen on the same Intel Arc laptop, 2026-12-1
   builds it (0,0,2560,1440; 0,0,1920,1200), and `fade` (1600x1200, left alone on purpose). No panel without a
   name, so no repeat call for an old panel; no note lost. The first panel the game builds, `tooltip6x4`, comes
   before the interface manager knows the screen: it reports `screen=0x0`; every later one reports the size.
-- **Interface scaling, on: not usable in 1.1.0-rc.1.** At 2560x1440 the scaler stopped at the first panel: "the
+- **Interface scaling, on: not usable in 1.1.0-rc.1, nor in 1.1.0, which keeps that code (the owner's decision,
+  2026-12-16: the tool says so; the fix comes later).** At 2560x1440 the scaler stopped at the first panel: "the
   game is not at the configured size (panel tooltip6x4 ...)", the `screen=0x0` above. Stopping put the fonts back,
   so every panel looked as without scaling, but clicks landed beside the buttons: the owner could not click
   through the menu to load a game. `--ui-scale off` put it right. Likely cause, from the code and not yet
