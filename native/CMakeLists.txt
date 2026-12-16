@@ -9,6 +9,13 @@ if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "The game is a 32-bit program: build for x86 (Win32).")
 endif()
 
+# C11, as the host tests and fuzz targets compile the portable sources (the shipped clang build
+# passes no -std and uses clang's default). With MSVC, /std:c11 also switches on the conforming
+# preprocessor (/Zc:preprocessor); msvc/std_probe.c stops the build if either is missing.
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
 # For the C files only: the resource compiler (loader/version.rc) knows none of these options.
 add_compile_options("$<$<COMPILE_LANGUAGE:C>:/W4;/WX;/GS-;/Zl;/arch:IA32>")
 add_link_options(/NODEFAULTLIB /NXCOMPAT /Brepro)
@@ -41,6 +48,9 @@ target_compile_definitions(binkw32_test_nowrap PRIVATE RELIGHT_TEST_PIN RELIGHT_
 target_include_directories(binkw32_test_nowrap PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/pin)
 target_link_options(binkw32_test_nowrap PRIVATE /ENTRY:DllEntry /DYNAMICBASE)
 target_link_libraries(binkw32_test_nowrap PRIVATE kernel32)
+
+# Built for its #error lines only (see the file).
+add_library(std_probe OBJECT msvc/std_probe.c)
 
 # Stand-ins for tests (see testgame/fakegame.c).
 add_library(relight_bink SHARED testgame/fakebink.c testgame/fakebink.def)

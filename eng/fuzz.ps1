@@ -24,6 +24,9 @@
 param([int]$Seconds = 25, [string[]]$Target = @('cfg', 'ini', 'imports', 'guard', 'ui', 'glwrap', 'savefix'))
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
+# "pwsh -File eng/fuzz.ps1 -Target cfg,guard" passes one string: split it as the comment above promises.
+$Target = @($Target | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($Target.Count -eq 0) { Write-Output 'fuzz: FAILED, because no target was given (-Target cfg,guard, or leave it out for all).'; exit 1 }
 
 $clang = @($env:RELIGHT_FUZZ_CLANG, '/opt/homebrew/opt/llvm/bin/clang', '/usr/local/opt/llvm/bin/clang') | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if ($IsWindows) { Write-Output 'fuzz: SKIPPED (runs on the macOS build machine only)'; exit 0 }

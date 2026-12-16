@@ -161,6 +161,14 @@ function Test-WorkFolder {
     if ($Work.StartsWith('\\') -or $Work.StartsWith('//') -or $w -notmatch '^[a-z]:\\.') {
         return "Give a folder on a local drive with -Work, for example 'D:\RelightTest' (not a drive, a network path or a relative path)."
     }
+    # H-C46: an 8.3 short name (C:\PROGRA~2) is another spelling of a folder that text cannot be compared with. Only a
+    # part shaped as one counts: at most eight characters before the dot, ending in ~ and digits (D:\Backup~2024 is a name).
+    foreach ($given in @($Work, $Source, $HomeFolder)) {
+        $short = @(($given -replace '/', '\').Split('\') | Where-Object { $_ -match '^([^~.]+~[0-9]+)(\.[^.]{1,3})?$' -and $Matches[1].Length -le 8 })
+        if ($given -and $short.Count -gt 0) {
+            return "Write '$given' with its full folder names, not a short name such as PROGRA~2: short names cannot be compared safely."
+        }
+    }
     $s = Get-NormalPath $Source
     $h = Get-NormalPath $HomeFolder
     if (($w + '\').StartsWith($s + '\')) { return "The work folder ($Work) must not be inside the game folder." }

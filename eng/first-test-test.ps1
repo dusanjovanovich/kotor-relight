@@ -21,6 +21,14 @@ foreach ($work in 'C:\RelightTest\..', 'C:\Users\Jane\Desktop\..', 'C:\Users\Jan
 }
 Expect ((Test-WorkFolder -Work "$game\RelightTest" -Source "$game\..\swkotor\" -HomeFolder $home_) -ne '') 'a game folder given with .. and a trailing separator was not recognised'
 Expect ((Test-WorkFolder -Work 'C:\Users' -Source $game -HomeFolder 'C:\Users\Jane\Desktop\..\') -ne '') 'a home folder given with .. was not recognised'
+# H-C46: a short (8.3) name is refused wherever it is given, since it cannot be compared as text.
+Expect ((Test-WorkFolder -Work 'C:\PROGRA~2\Steam\steamapps\common\swkotor\RelightTest' -Source $game -HomeFolder $home_) -match 'short name') 'a work folder given by its short name was accepted'
+Expect ((Test-WorkFolder -Work 'D:\RelightTest' -Source 'C:\PROGRA~2\Steam\steamapps\common\swkotor' -HomeFolder $home_) -match 'short name') 'a game folder given by its short name was accepted'
+Expect ((Test-WorkFolder -Work 'C:\Users\JANE~1.DOE\Test' -Source $game -HomeFolder 'C:\Users\Jane.Doe') -match 'short name') 'a work folder under a short home name was accepted'
+Expect ((Test-WorkFolder -Work 'D:\Tests~old\Relight' -Source $game -HomeFolder $home_) -eq '') 'a folder whose name holds a ~ without a digit was refused'
+Expect ((Test-WorkFolder -Work 'D:\Backup~2024\Relight' -Source $game -HomeFolder $home_) -eq '') 'a long folder name ending in ~ and digits was refused as a short name'
+Expect ((Test-WorkFolder -Work 'D:\RelightTest' -Source $game -HomeFolder 'C:\Users\JOHNSM~1') -match 'short name') 'a home folder given by its short name was accepted'
+Expect ((Test-WorkFolder -Work 'D:\RELIGH~1.TST\x' -Source $game -HomeFolder $home_) -match 'short name') 'a short name with an extension was accepted'
 foreach ($work in 'C:\RelightTest', 'D:\Tests\Relight', 'C:\Users\Jane\Desktop\RelightTest', 'C:\Program Files (x86)\Steam\steamapps\common\swkotor2',
                   'C:\Tests\..\RelightTest', 'C:\RelightTest\') {
     Expect ((Test-WorkFolder -Work $work -Source $game -HomeFolder $home_) -eq '') "the work folder '$work' was refused: $(Test-WorkFolder -Work $work -Source $game -HomeFolder $home_)"

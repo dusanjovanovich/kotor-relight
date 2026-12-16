@@ -853,8 +853,7 @@ public class ChangeTests
         // The first PC test (2026-12-13): the real game's binkw32.dll has 85 exports and the
         // loader passed on only 57, so install refused. With the built loader as the payload, a
         // library exporting exactly the names in tests/contract/binkw32-exports.txt is accepted.
-        var path = Path.Combine(RepoPaths.Root, "artifacts", "payload", "binkw32.dll");
-        Assert.SkipUnless(File.Exists(path), "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
+        var path = NativeBuild.Require(NativeBuild.Loader, "The loader is not built (eng/native.ps1 builds it; eng/verify.ps1 runs that first).");
         var game = FakeGame.Create();
         game.Payload.Replace("loader", File.ReadAllBytes(path));
         game.Files.File.WriteAllBytes(game.InGame("binkw32.dll"), FakeDll.Build([.. PeExportTable.GameBinkContract().Select(e => e.Name)], null));

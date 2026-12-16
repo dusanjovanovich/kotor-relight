@@ -4,10 +4,12 @@
 # and the leak gate.
 # Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
 # Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.
-param([int]$Floor = 80, [switch]$NoExit, [string[]]$Only = @())
+# The floor counts hand-written code only (generated files under obj/ are left out): 88 since 2026-12-16 (M10),
+# when that measure was 89.2% on the Mac. Before, generated code was most of what was counted and the floor was 80.
+param([int]$Floor = 88, [switch]$NoExit, [string[]]$Only = @())
 # A lower floor is a weaker gate: -Floor may raise it, never lower it (raise the default here, with a reason).
-if ($Floor -lt 80 -or $Floor -gt 100) {
-    Write-Host "verify: -Floor $Floor refused. The coverage floor is 80% at least (and 100% at most); a lower one would weaken the gate."
+if ($Floor -lt 88 -or $Floor -gt 100) {
+    Write-Host "verify: -Floor $Floor refused. The coverage floor is 88% at least (and 100% at most); a lower one would weaken the gate."
     exit 2
 }
 . "$PSScriptRoot/lib.ps1"
@@ -26,7 +28,7 @@ Step 'native fuzzing' { & "$PSScriptRoot/fuzz.ps1" -Seconds 25 }
 Step 'loader run test' { & "$PSScriptRoot/loader-run.ps1" }
 Step 'format' { Invoke-FormatCheck }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
-Step 'tests with coverage' {
+Step 'tests with coverage' -Tests {
     Remove-Item -Recurse -Force $results -ErrorAction SilentlyContinue
     foreach ($project in 'Relight.Core.Tests', 'Relight.Cli.Tests') {
         dotnet test --project "tests/$project" --no-build --coverage --coverage-output-format cobertura --coverage-output "$results/$project.xml"
@@ -40,7 +42,9 @@ Step "coverage floor ($Floor%)" {
             # Shipped code only (the exact assembly names, case counts: Relight.TestKit is not shipped), and
             # each assembly once (take the report that covers it best).
             if ($package.name -cnotmatch '^(relight|Relight\.Core|Relight\.Infrastructure|Relight\.Infrastructure\.Windows)$') { continue }
-            $lines = @($package.classes.class.lines.line)
+            # Hand-written code only: the source generators' output (regex, JSON, LibraryImport) lives under obj/.
+            # The paths are absolute and Windows writes backslashes, so both separators count.
+            $lines = @($package.classes.class | Where-Object { $_.filename -notmatch '[\\/]obj[\\/](Debug|Release)[\\/]' } | ForEach-Object { $_.lines.line } | Where-Object { $_ })
             $hit = @($lines | Where-Object { [int]$_.hits -gt 0 }).Count
             if (-not $seen.ContainsKey($package.name) -or $seen[$package.name].Hit -lt $hit) {
                 $seen[$package.name] = @{ Hit = $hit; All = $lines.Count }
@@ -57,7 +61,7 @@ Step "coverage floor ($Floor%)" {
     Set-GateFact 'coveragePercent' $percent
     if ($percent -lt $Floor) { throw "Line coverage is $percent%, below the floor of $Floor%." }
 }
-Step 'end-to-end tests' { dotnet test --project tests/Relight.E2E --no-build }
+Step 'end-to-end tests' -Tests { dotnet test --project tests/Relight.E2E --no-build }
 Step 'no stray snapshots' {
     $received = Get-ChildItem -Recurse -Filter '*.received.txt' tests
     if ($received) { throw "Unreviewed snapshot output: $($received.Name -join ', ')" }

@@ -1315,6 +1315,109 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_report_whose_part_written_file_cannot_be_removed_either_says_where_it_is_left()
+    {
+        // The disk stays full: the half-written zip cannot be deleted, so the user is told to delete it.
+        var game = FakeGame.Create();
+        var folder = game.Files.Path.Combine(game.Root, "Reports");
+        game.Files.Directory.CreateDirectory(folder);
+        var target = game.Files.Path.Combine(folder, "report.zip");
+        var faults = new Faults { Mode = FaultMode.IOError };
+        var writes = 0;
+        faults.Watcher = (number, text) =>
+        {
+            if (faults.Fired is null && text.Contains(folder, StringComparison.Ordinal) && text.Contains(" write ", StringComparison.Ordinal) && ++writes == 2)
+            {
+                faults.At = number;
+            }
+        };
+
+        var cut = await CliRunner.Run(game, ["report", "--output", target], files: new FaultyFileSystem(game.Files, faults));
+
+        Assert.Equal(1, cut.ExitCode);
+        var partial = Assert.Single(game.Files.Directory.EnumerateFileSystemEntries(folder));
+        Assert.Matches(@"^report\.zip\.[0-9a-f]{8}\.partial$", game.Files.Path.GetFileName(partial));
+        var error = cut.Error.Replace("{PC}", game.Root, StringComparison.Ordinal).Replace('/', game.Files.Path.DirectorySeparatorChar).Split('\n');
+        Assert.Equal($"A part-written file is left at {partial}; delete it.", error[0]);
+        Assert.StartsWith($"The report could not be written to {target}: Simulated: ", error[1], StringComparison.Ordinal);
+        Assert.Equal(string.Empty, cut.Out);
+    }
+
+    [Fact]
+    public async Task A_report_given_a_folder_is_named_by_the_time_inside_it()
+    {
+        var game = FakeGame.Create();
+        game.Clock = new FixedClock(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
+        var folder = game.Files.Path.Combine(game.Root, "Reports");
+        game.Files.Directory.CreateDirectory(folder);
+
+        var result = await CliRunner.Run(game, ["report", "--output", folder]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal([game.Files.Path.Combine(folder, "relight-report-20261213-120000.zip")], game.Files.Directory.EnumerateFileSystemEntries(folder)); // the time in UTC
+        Assert.Contains("Written to {PC}/Reports/relight-report-20261213-120000.zip\n", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_report_without_output_goes_to_the_desktop_then_the_onedrive_desktop_then_the_current_folder()
+    {
+        var game = FakeGame.Create();
+        game.Clock = new FixedClock(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
+        const string Name = "relight-report-20261213-120000.zip";
+        var home = game.Files.Path.Combine(game.Root, "Users", "Someone");
+        var desktop = game.Files.Path.Combine(home, "Desktop");
+        var oneDrive = game.Files.Path.Combine(home, "OneDrive", "Desktop");
+        game.Environment.Variables["USERPROFILE"] = home;
+
+        // Neither desktop exists: the current folder.
+        game.Files.Directory.CreateDirectory(home);
+        var here = game.Files.Directory.GetCurrentDirectory();
+        Assert.Equal(0, (await CliRunner.Run(game, ["report"])).ExitCode);
+        Assert.True(game.Files.File.Exists(game.Files.Path.Combine(here, Name)));
+
+        // The Desktop moved into OneDrive.
+        game.Files.Directory.CreateDirectory(oneDrive);
+        Assert.Equal(0, (await CliRunner.Run(game, ["report"])).ExitCode);
+        Assert.True(game.Files.File.Exists(game.Files.Path.Combine(oneDrive, Name)));
+
+        // The plain Desktop comes first; HOME stands in where there is no USERPROFILE (not Windows).
+        game.Files.Directory.CreateDirectory(desktop);
+        game.Environment.Variables.Remove("USERPROFILE");
+        game.Environment.Variables["HOME"] = home;
+        var result = await CliRunner.Run(game, ["report"]);
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(game.Files.File.Exists(game.Files.Path.Combine(desktop, Name)));
+        Assert.Contains("Written to {PC}/Users/Someone/Desktop/" + Name + "\n", result.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_report_output_that_is_not_a_path_is_a_usage_error()
+    {
+        // A server's name with no share is no folder path: the in-memory disk refuses it as Windows' path rules do. (It
+        // takes a NUL character, which the real Path.GetFullPath refuses, and fails later: no use for this test.)
+        var game = FakeGame.Create();
+
+        var result = await CliRunner.Run(game, ["report", "--output", "//server"]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.StartsWith("--output: '//server' is not a path Windows accepts (", result.Error, StringComparison.Ordinal);   // then the file system's own words
+        Assert.Equal(string.Empty, result.Out);
+    }
+
+    [Fact]
+    public async Task Output_to_a_file_or_pipe_with_no_width_given_is_drawn_100_columns_wide()
+    {
+        var game = FakeGame.Create(new FakeGameOptions { Kmrp = true, Running = true, Ini = false });
+
+        var unknown = await CliRunner.Run(game, ["doctor"], width: null);
+        var hundred = await CliRunner.Run(game, ["doctor"], width: 100);
+
+        Assert.Contains(unknown.Out.Split('\n'), line => line.Length > 95); // within a few columns of 100: a default of 80 or 120 would wrap differently
+        Assert.All(unknown.Out.Split('\n'), line => Assert.True(line.Length <= 100, line));
+        Assert.Equal(hundred.Out, unknown.Out);
+    }
+
+    [Fact]
     public async Task A_refusal_by_windows_from_before_the_loader_last_ran_is_over()
     {
         var game = FakeGame.Create();
@@ -1717,6 +1820,7 @@ public class BehaviourTests
         Assert.Contains("Steam is starting the game", result.Out, StringComparison.Ordinal);
         Assert.DoesNotContain("a failed start", result.Out, StringComparison.Ordinal);
         Assert.Contains("The game has been closed (it ran 20 min).", result.Out, StringComparison.Ordinal);
+        Assert.Equal([stub, real], game.Processes.Watched); // the stub first, then the game Steam started
         Assert.True(stub.Disposed);
         Assert.True(real.Disposed);
     }

@@ -9,12 +9,12 @@
 | First-test script | `eng/first-test-test.ps1` | The parts of `eng/first-test.ps1` that run anywhere, through its `-Stage None` hook: the stage names (none waits for a start of the copy), the work-folder refusals and marker, which differences after install are install's own, the stage results Finish counts, the Fault Tolerant Heap flag. The stages themselves need Windows and the game | `check` |
 | Eng scripts | `eng/scripts-check.ps1` (gate step `eng scripts`) | Every script in `eng/` parses, and every scenario of `eng/loader-run.ps1` has the shape the `Scenario` function takes: that suite runs on Windows only, so nothing else reads its list on the development Mac (an apostrophe in a scenario's name twice joined two scenarios into one, unseen). The step also proves the check fails on such a list | `check` |
 | Signing script | `eng/sign-test.ps1` | `eng/sign.ps1` reads `RELIGHT_SIGN_COMMAND` as a JSON array and starts it as a program with an argument array: the file path arrives as the last argument, and quotes or `$(...)` in an argument are never run as PowerShell; a value that is not such an array is refused. About 3 s, no network | `check` |
-| Pre-push guard | `eng/pre-push-test.ps1` | `eng/hooks/pre-push`, in temporary repositories: a push of a path on the internal list, an author, committer or tagger address that is not a GitHub noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N` is refused and leaves the remote as it was; a clean push, a release tag and a release-candidate tag pass. About 4 s; needs git (`SKIPPED` without it) | `check` |
+| Pre-push guard | `eng/pre-push-test.ps1` | `eng/hooks/pre-push`, in temporary repositories: a push to `main`, a tag pushed from an AI agent's session, a secret gitleaks finds in what is pushed, a path on the internal list, an author, committer or tagger address that is not a GitHub noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N` is refused and leaves the remote as it was; a clean push, a release tag and a release-candidate tag pass. About 4 s; needs git (`SKIPPED` without it) | `check` |
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`, which also asserts what `--version` prints and the first lines of the help); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a real process killed at eighteen moments of install, uninstall and restore, each finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once); and since 1.0.0 the flows a player goes through, on a made-up PC (`SimulatedPc`: a game folder, graphics cards, a screen, an earlier release's files): a first install with Intel, Intel Arc, AMD or two cards; widescreen and the HUD options; an update over what rc.8 and rc.9 left; repair after Steam's file check; uninstall, purge and restore leaving every file byte for byte as before; `run`, `report` and the crash guard's reset; and refusals (two Steam libraries, an unreadable record, unknown settings, a cut-off log, folders that cannot be written). 119 tests | `verify` |
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces), the interface handlers (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, its three-column rule against sixteen controls of the game's own 1600x1200 layout, and the dormant scaler) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does, and, since loader 10, the three handlers the game's thread calls: the HUD hooks over pretend memory with an unreadable window that moves, one wrapped call of the workaround for Intel's driver (the byte after the text is never read), and the save fix's handler over a pretend heap. Seven targets (`cfg`, `ini`, `imports`, `guard`, `ui`, `glwrap`, `savefix`). Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin and its version information (the number is the loader's version, 10), has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 41 scenarios. It runs only on Windows: in CI on GitHub's Windows machine (passed on 2026-12-15, the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 47 scenarios. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15, the stand-in game only; six were added on 2026-12-16); on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -25,7 +25,8 @@ with version 1.0.0-rc.9 (five PASS). The kit is a developer tool and not part of
 ([below](#the-stand-in-game)). Running it on the Mac under Wine
 was tried early on and dropped (Homebrew's Wine packages fail Apple's Gatekeeper check, and native code is
 tested on Windows only). With `RELIGHT_REQUIRE_NATIVE=1` set, as CI does on Windows, a skipped native build or
-loader run is a failure instead of a skip.
+loader run is a failure instead of a skip, and so are the four .NET tests that read the built loader or the stand-in
+video library (`tests/Relight.Core.Tests/NativeBuild.cs`).
 
 ## The fake PC
 
@@ -102,7 +103,7 @@ arrives with a zero byte after its end.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in 41 scenarios, among them:
+ eng/loader-run.ps1 runs it in 47 scenarios, among them:
    everything on                 -> fix loaded, the workaround for Intel's driver in, four guards in
    the fix compiling programs    -> contexts A, B, A: each program arrives with its zero byte
    the fix taking its fallback   -> glProgramStringARB looked up through GetProcAddress: the same
@@ -148,7 +149,7 @@ pinning (with a control in the middle and one that reaches across), the line-bre
 resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
 `eng/loader-run.ps1` runs on Windows only: in CI on GitHub's Windows machine (first on 2026-12-15, 41 of 41
-passing), never on the development Mac.
+passing; all 47 on 2026-12-16), never on the development Mac.
 
 **The self-test kit (a developer tool).** The same folder can be packed as a kit and run on a Windows PC
 without the game. It is not part of a release since 1.0.0: antivirus scanners flag its stand-in game more than
@@ -164,7 +165,7 @@ gates still build and check it on every run.
   Intel's driver (new in 1.0.0-rc.8). It touches nothing outside its own folder. An antivirus program on that
   PC may flag the stand-in files.
 - What it has shown: on the one real PC, last with 1.0.0-rc.9, five PASS. The five tests are a small part of
-  what the 41 scenarios cover.
+  what the 47 scenarios cover.
 
 ## Snapshots
 
@@ -191,8 +192,10 @@ people; regressions are caught by the text snapshots, not by comparing pixels.
 
 ## Coverage
 
-`verify` measures line coverage of the shipped assemblies and fails below 80%. Raise the floor as
-it becomes true; lower it only with a reason in the commit message.
+`verify` measures line coverage of the shipped assemblies' hand-written code and fails below 88%. Code the
+source generators write (regular expressions, JSON, calls into Windows) is left out: until 2026-12-16 it was
+counted and made up most of the measured lines, and the floor was 80%. Raise the floor as it becomes true;
+lower it only with a reason in the commit message.
 
 ## Proving a gate
 
@@ -229,12 +232,18 @@ widescreen on. The CI and release workflows ran,
 and Microsoft's compiler built the loader (`msvc-compiles`). All of that was the stand-in game on GitHub's
 machine, not the real game.
 
+Moved off this list on 2026-12-16: the six stand-in scenarios added that day ran in CI (run 49799360848), all
+passing: a previous log another program holds (error 32) or has partly locked (error 33); a graphics-fix file
+over 64 MiB, and one of exactly 64 MiB; a late game without widescreen (the gate still reached), and one later
+than the wait limit (the gate missed). In the same run the `msvc-compiles` job read the version resource of the
+loader Microsoft's compiler built, as Windows reads it, and found it as `version.rc` says (and the stand-in
+library's, which has none, refused as it should be).
+
 | What | Why not yet | How it will be verified |
 |---|---|---|
-| The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a previous log that cannot be read; a log that is created but cannot be written; a graphics-fix file over 64 MiB; a protection that cannot be put back; a missed start gate without widescreen | They need a fault that a normal game start does not have, and `eng/loader-run.ps1` has no scenario for them | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` |
-| The loader's version resource as Microsoft's compiler builds it | `msvc-compiles` passed in CI, but nobody looked at the resource it built | A look at that job's output |
+| The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a log that is created but cannot be written; a protection that cannot be put back; the three "not the Steam game" reasons | They need a fault that a normal game start does not have, and `eng/loader-run.ps1` has no scenario for them | Unit tests on the build machine only so far; a scenario each in `eng/loader-run.ps1` |
 | The jobs of `security.yml` (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they are skipped while the repository is private | Their first run after it is public |
-| In `first-test.ps1`: a Steam folder reached through a junction, and 8.3 short names | Nobody has set a PC up for it | A Windows machine set up for it |
+| In `first-test.ps1`: a Steam folder reached through a junction (a folder given by an 8.3 short name such as `C:\PROGRA~2` is refused since 2026-12-16, checked by unit tests) | Nobody has set a PC up for it | A Windows machine set up for it |
 | The crash-dump steps of the guides | Nobody has walked them | One try on Windows |
 | AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; the sizes 1600x900, 1680x1050 and 2560x1600; a start of the game without Steam; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)) |
 | The save fix in the real game | It can damage saves if it is wrong for this game, so it is not switched on untested | It stays experimental until an observe session and a test with copies of saves ([below](#the-save-fix-observe-first)) |

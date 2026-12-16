@@ -4,8 +4,8 @@ Relight loader self-test
 This folder tests Relight's loader on a Windows PC WITHOUT the game. Nothing is installed, and
 nothing outside this folder is read or written. Delete the folder when you are done.
 
-Why it exists: the loader was written and checked on a Mac, where it cannot run. This is its
-first run on Windows. Do this before letting it near the real game.
+Why it exists: the loader is written and checked on a Mac, where it cannot run. The kit runs it on a
+Windows PC without the game. Do this before letting a new loader near the real game.
 
 How to run it
 -------------

@@ -56,7 +56,8 @@ public class UndoPropertyTests
         return (random.Next(8) == 0 ? "\uFEFF" : string.Empty) + text;
     }
 
-    private static InstallOptions RandomOptions(Random random)
+    /// <summary>Install options picked at random, as a user might type them. Shared with <see cref="RandomWalkTests"/>.</summary>
+    internal static InstallOptions RandomOptions(Random random)
     {
         bool? Part() => random.Next(3) switch { 0 => null, 1 => true, _ => false };
         var (resolution, size) = random.Next(5) switch
@@ -74,7 +75,8 @@ public class UndoPropertyTests
         return new InstallOptions(Part(), Part(), resolution, size, ui, save, Hud: hud);
     }
 
-    private static FakeGame RandomPc(Random random)
+    /// <summary>A made-up PC: odd settings files, compatibility modes, saves. Shared with <see cref="RandomWalkTests"/>.</summary>
+    internal static FakeGame RandomPc(Random random)
     {
         var flags = random.Next(7) switch { 0 => "~ WINXPSP3", 1 => string.Empty, 2 => "~ HIGHDPIAWARE", 3 => "~ DPIUNAWARE", 4 => "~ 256COLOR WIN98 DISABLETHEMES", 5 => "640X480", _ => null };
         var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = flags, Ini = random.Next(12) != 0 });

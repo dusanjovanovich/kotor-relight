@@ -36,6 +36,7 @@ public class LoaderLogTests
     [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=40\r\nk1dc loaded\r\n\r\nexit t=600\r\n", false)] // Steam's wrapper hands the start on: no gate, no strike
     [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n\r\nexit t=20031\r\n", false)]
     [InlineData("relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n", true)]
+    [MemberData(nameof(TimedStarts))]
     public void Install_and_verify_read_a_start_that_died_alike(string log, bool died)
     {
         // Pins the one "start that died" rule (began applying, no healthy, no exit) that the install plan's
@@ -49,6 +50,13 @@ public class LoaderLogTests
         Assert.Equal(died, rig.Planner.Plan(state, new InstallOptions(), "t").ClearGuard);
         Assert.Equal(died, LastRun.Check(state).Detail.StartsWith("The last start did not finish", StringComparison.Ordinal));
     }
+
+    /// <summary>Starts of loader 6, whose times count from "applying": a late one, and one that missed the gate.</summary>
+    public static TheoryData<string, bool> TimedStarts => new()
+    {
+        { LoaderLogBuilder.For(6).ApplyingAt(20000).Exit(23412), true },       // 3.4 s after a late "applying": it died
+        { LoaderLogBuilder.For(6).ApplyingAt(40).GateMissed().Exit(600), false }, // the game's code ran before the gate: no strike, as with no gate line
+    };
 
     [Fact]
     public void An_exit_three_seconds_after_applying_is_a_start_that_died_and_verify_says_why()
@@ -117,7 +125,7 @@ public class LoaderLogTests
     [Fact]
     public void The_size_limit_lines_are_not_mistaken_for_trouble()
     {
-        var check = After("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\ndone\r\nhealthy\r\nnotes: limit reached, no more panel lines in this log\r\nsavefix: log size limit reached; the counts are written once more when the game exits\r\nsavefix observed saves=3 hits=60 distinct=60 repeats=0 changed=0 refused=0\r\nexit\r\n", cfg: "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=2\r\n");
+        var check = After(LoaderLogBuilder.For(5).SaveFix("observe").Healthy().SaveFixLogLimit().SaveFixObserved(3, 60, 60).Exit(0).Text().Replace("healthy\r\n", "healthy\r\nnotes: limit reached, no more panel lines in this log\r\n", StringComparison.Ordinal), cfg: "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=2\r\n");
 
         Assert.Equal(CheckStatus.Pass, check.Status);
         Assert.Contains("60 save buffer(s) looked at over 3 saves", check.Detail, StringComparison.Ordinal);
@@ -126,7 +134,7 @@ public class LoaderLogTests
     [Fact]
     public void Save_fix_counts_cut_off_by_the_size_limit_of_a_start_that_did_not_exit_are_called_old()
     {
-        var check = After("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\nsavefix: log size limit reached; the counts are written once more when the game exits\r\n", cfg: "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=2\r\n");
+        var check = After(LoaderLogBuilder.For(5).SaveFix("observe").Healthy().SaveFixObserved(2, 42, 42).SaveFixLogLimit(), cfg: "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=2\r\n");
 
         Assert.Equal(CheckStatus.Warn, check.Status);
         Assert.Contains("the log reached its size limit and the game did not exit normally, so the save fix's newest counts are missing: judge nothing from this session", check.Detail, StringComparison.Ordinal);

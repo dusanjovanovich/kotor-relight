@@ -20,6 +20,9 @@
  *         corrupt   one site is one byte off: expects none, after the full wait
  *         wide      expects the size check to accept 1920x1200 and no longer 800x600
  *         late      the game's first call comes long after unwrapping: the gate is missed
+ *                   when widescreen is on (it gives up early); without it the guards still wait
+ *         verylate  the first call comes 12 s after unwrapping, past the loader's wait limit (10 s): missed
+ *                   also without widescreen
  *         observe   expects the save fix in its observing mode: the game's "save" function is
  *                   called, its own instruction still runs, and nothing is freed
  *         savefix   expects the save fix to free each buffer once through the pretend free()
@@ -610,6 +613,9 @@ __declspec(code_seg(".bind")) void Entry(void)
     unwrap(line);
     if (has(line, "late")) {
         Sleep(2000);                        /* far longer than the gate waits after unwrapping (250 ms) */
+    }
+    if (has(line, "verylate")) {
+        Sleep(12000);                       /* past WAIT_LIMIT_MS (10 s), with room for the loader's own start */
     }
     game_main();
 }

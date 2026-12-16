@@ -92,6 +92,8 @@ or switch off Smart App Control.
   built, so the provenance attestation would not cover them. That needs its own decision then.
 - Nothing about signing has been tried: no certificate exists, `eng/sign.ps1` has only been run
   with stand-in commands on macOS, and its Windows check has never run.
+  (2026-12-16: `eng/sign-test.ps1` is part of `check` and has run on GitHub's Windows machine in CI since
+  2026-12-15. Still no certificate and no real signing command.)
 
 ## Appendix: draft application to SignPath Foundation
 

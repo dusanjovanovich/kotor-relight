@@ -48,10 +48,6 @@ dotnet_diagnostic.CA1002.severity = none
 dotnet_diagnostic.CA2227.severity = none
 # Paths and hashes are compared with explicit comparers where it matters.
 dotnet_diagnostic.CA1308.severity = none
-# URIs are shown as text, never fetched.
-dotnet_diagnostic.CA1054.severity = none
-dotnet_diagnostic.CA1055.severity = none
-dotnet_diagnostic.CA1056.severity = none
 # No strong naming, no CLS compliance, no COM.
 dotnet_diagnostic.CA1014.severity = none
 dotnet_diagnostic.CA1017.severity = none

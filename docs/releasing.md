@@ -84,8 +84,8 @@ the SDK's version (`global.json` pins the SDK exactly) and NuGet checks their re
 Versions come from git tags (MinVer): the tag `v1.2.3` gives version `1.2.3`, `v1.2.3-rc.1` gives
 `1.2.3-rc.1`, and commits after a tag get a `-dev.N` version. Only tags from `v1.0.0` upwards start
 the release workflow. The local tags from development (`v0.x`, and the release candidates up to
-the first public release) are never pushed: the first push sends `main` and the `vX.Y.Z` release
-tags only.
+the first public release) are never pushed: only `vX.Y.Z` release tags go to GitHub (the first, `v1.0.0`,
+on 2026-12-15), and a `vX.Y.Z-rc.N` tag only for the release rehearsal below.
 
 The pre-push guard (`eng/hooks/pre-push`, turned on once per clone with `pwsh eng/install-hooks.ps1`,
 see [CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) holds every push to that: a tag passes it only
@@ -95,11 +95,12 @@ pushed only for the release rehearsal below; the candidates made for tests on a 
 guard also refuses a push to `main`, any tag pushed from a coding agent's session (where `CLAUDECODE`
 is set), and commits in which gitleaks finds a secret (without gitleaks it refuses the push). It is
 local and can be skipped (`--no-verify`: never). Once GitHub allows them (a public repository, or a
-paid plan), its rulesets guard `main` and the tags on the server too; until then the guard is what
-holds them.
+paid plan), its rulesets guard `main` and the tags on the server too. Until then the guard holds back pushes, but
+nothing stops a deletion of `main` or a tag (a deletion sends nothing for the guard to check); immutable
+releases protect only the files of published releases.
 
-On GitHub a pushed `v*` tag can never be moved or deleted (the "version tags" ruleset), and with
-immutable releases a published release and its files cannot be changed. A mistake in a release is
+Immutable releases are on, so a published release and its files cannot be changed. Once the repository is
+public, the "version tags" ruleset also keeps a pushed `v*` tag from being moved or deleted. A mistake in a release is
 fixed by the next patch version, never by editing the old one.
 
 ## The loader lock
@@ -174,8 +175,8 @@ plan lacks some of what the rest of this page relies on. What changes, and only 
 | Release files | The same three files, a draft the owner reviews and publishes; visible to invited people only | The same, for everyone |
 | Build attestations | **None.** `publish-private` runs in place of `publish`; `SHA256SUMS.txt` is the only check, and the release notes say so | Provenance and the bill of materials, from the first release made after it is public |
 | Approval before publishing (the `release` environment) | None: the tag push goes straight to the draft | The owner approves each run |
-| Rulesets for `main` and version tags, immutable releases | Applied if GitHub allows them there, otherwise they wait (`pwsh eng/setup-repo.ps1 -Visibility private` lists which) | Applied |
-| Secret scanning with push protection, private vulnerability reporting | Wait | Applied |
+| Immutable releases | On (GitHub allows them for a private repository) | On |
+| Eight settings `setup-repo.ps1 -Visibility private -Apply` left waiting (2026-12-15): the rulesets for `main` and for version tags; the `release` environment's required reviewer and its `v*` tag rule; approval of fork pull requests from all outside contributors; secret scanning with push protection; private vulnerability reporting; code scanning's default setup switched off (this repository uses `security.yml`) | Wait: GitHub refuses them, or has them only for public repositories, on the free plan | Applied by `setup-repo.ps1` run again without `-Visibility` |
 | CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
 | Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
 | The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes ([CI minutes](#ci-minutes)) and a macOS minute counts ten times | Runs on every ready pull request that changes code |
@@ -212,15 +213,33 @@ or turn the pull request back into a draft (`gh pr ready --undo`) while working 
 - [ ] The files of the newest release were scanned on VirusTotal before they were published (the check list
       under [The first release](#the-first-release)), and the loader in its zip is the locked one
       (`native/LOADER.lock`).
-- [ ] With the publishing kit: `./publish.sh --make-public relight`. It checks the whole published
+- [ ] With the publishing kit (the owner's own scripts, kept outside this repository): `./publish.sh --make-public relight`. It checks the whole published
       history again on a fresh clone, lists the workflow runs whose logs and artifacts become
       public with the repository, and only then changes the visibility.
-- [ ] `pwsh eng/setup-repo.ps1`, then `-Apply`, now without `-Visibility`: everything that waited.
-- [ ] Remove the three `open-pull-requests-limit: 0` lines from `.github/dependabot.yml`, through a
-      pull request; that push also starts `security.yml` for the first time (re-running an old run
-      would replay its old event and skip again).
-- [ ] After the first green runs: Harden-Runner's reports, then block mode, as described above.
-- [ ] The next release is the first with attestations; its notes get the `gh attestation verify` lines.
+- [ ] **No tag is pushed until the next step is done:** until then the `release` environment has no approval step.
+- [ ] `pwsh eng/setup-repo.ps1`, then `-Apply`, now without `-Visibility`: everything that waited. Check what it
+      set: it ends with "Done: every setting" and lists nothing as waiting; `gh api repos/dusanjovanovich/kotor-relight/rulesets`
+      lists `main` and `version tags` as active; the `release` environment has the owner as reviewer and a `v*` tag rule;
+      private vulnerability reporting, secret scanning and push protection are on.
+- [ ] **The flip pull request**, one for all that was true only while private: remove the three
+      `open-pull-requests-limit: 0` lines from `.github/dependabot.yml`; turn the "while private" wording of this page,
+      `docs/security.md` (Status), `docs/testing.md` (the `security.yml` row, after its first run), the workflow headers
+      (`ci.yml`, `release.yml`, `security.yml`), `.github/dependabot.yml` and `eng/hooks/pre-push` into the past tense;
+      switch on the release badge in the README. Its run is the first under the `main` ruleset, and the first with the
+      macOS job, Harden-Runner, CodeQL and dependency review. The Scorecard runs on the push to `main` its merge makes.
+- [ ] **Harden-Runner:** the owner starts a dry run of the release workflow by hand (Actions > release > Run workflow),
+      reads its report, then switches the build job to block mode through a pull request, as described above.
+- [ ] **Attestations:** the `publish` job (approval, the two attest steps) has never run, only `publish-private` has.
+      Either a release-candidate rehearsal first (below, "For a public repository only"), or accept that the next
+      release is its first run, as a draft that can be deleted.
+- [ ] **No release while private:** the user guide and the 1.0.0 notes say releases after the change to public have
+      an attestation. The next release comes after this list, and its notes get the `gh attestation verify` lines.
+- [ ] Optional: delete the failed workflow runs of 2026-12-15 if they should not become public (`--make-public` lists
+      the runs); remove GitHub's default labels that `.github/labels.yml` does not use.
+
+What changes for CI minutes: standard GitHub runners are free for public repositories, so the macOS job (it switches
+on by itself) and `security.yml` cost nothing there. The monthly 2,000 minutes then only cover the owner's other,
+private repositories.
 
 ## The first release
 
@@ -271,7 +290,8 @@ workflow. So no tag `v1.0.0` is made locally before the first push either (the p
 - [ ] **Branch** from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
 - [ ] **Fix**, with a test that fails before the fix and passes after it. `pwsh eng/check.ps1`
       before each commit.
-- [ ] **CHANGELOG.md:** a section `## [X.Y.Z] - <date>` with what changed, in the words a player
+- [ ] **CHANGELOG.md:** move the entries under `## [Unreleased]` into a section `## [X.Y.Z] - <date>`, point the
+      `[Unreleased]` link line at `vX.Y.Z...HEAD`, and say what changed in the words a player
       would use, and the link line `[X.Y.Z]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/vX.Y.Z`.
       The release workflow refuses a tag without its section. Bump the patch number for fixes, the
       minor number for new features.

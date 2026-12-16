@@ -10,7 +10,7 @@ public static partial class CliRunner
 {
     public const string Version = "0.0.0-test";
 
-    public static async Task<CliResult> Run(FakeGame game, string[] args, bool terminal = false, bool forceColor = false, string? typed = null, bool ownWindow = false, System.IO.Abstractions.IFileSystem? files = null)
+    public static async Task<CliResult> Run(FakeGame game, string[] args, bool terminal = false, bool forceColor = false, string? typed = null, bool ownWindow = false, System.IO.Abstractions.IFileSystem? files = null, int? width = 100)
     {
         using var input = new StringReader(typed ?? string.Empty);
         using var output = new StringWriter();
@@ -31,7 +31,7 @@ public static partial class CliRunner
             input,
             InIsTerminal: typed is not null,
             game.Display,
-            Width: 100,
+            Width: width,   // null: as a run whose output goes to a file or a pipe, with no width given
             ForceColor: forceColor,
             OwnWindow: ownWindow,
             Cancel: game.Stop,

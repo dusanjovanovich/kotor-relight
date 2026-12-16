@@ -232,6 +232,58 @@ public class CrashRecordTests
     }
 
     [Fact]
+    public void A_code_given_as_a_signed_number_or_as_anything_else_is_written_as_windows_prints_it_or_unknown()
+    {
+        // The event log may hand the code over as an Int32 (0xC0000374 is negative there), or not as a number or text at all.
+        object?[] signed = ["swkotor.exe", "1", "2", "ntdll.dll", "4", "5", unchecked((int)0xC0000374), "7"];
+        object?[] other = ["swkotor.exe", "1", "2", "ntdll.dll", "4", "5", 3.5, "7"];
+        object?[] none = ["swkotor.exe", "1", "2", "ntdll.dll", "4", "5", null, "7"];
+
+        Assert.Equal("c0000374", WindowsEventMapping.ApplicationError(signed, When, "swkotor.exe")!.Code);
+        Assert.Equal("?", WindowsEventMapping.ApplicationError(other, When, "swkotor.exe")!.Code);
+        Assert.Equal("?", WindowsEventMapping.ApplicationError(none, When, "swkotor.exe")!.Code);
+    }
+
+    public static TheoryData<object?, int?> ProcessNumbers => new()
+    {
+        { 6700u, 6700 },
+        { 6700, 6700 },
+        { 6700UL, 6700 },
+        { 6700L, 6700 },
+        { "0x1A2C", 0x1a2c },
+        { " 6700 ", 6700 },
+        { -1, null },               // a negative Int32 or Int64 is no process number
+        { -1L, null },
+        { 0u, null },               // Windows never gives a process number 0 to a program
+        { (ulong)int.MaxValue + 1, null },
+        { "0xZZ", null },
+        { "-6700", null },
+        { 6700.0, null },
+        { null, null },
+    };
+
+    [Theory]
+    [MemberData(nameof(ProcessNumbers))]
+    public void A_process_number_is_read_from_any_integer_type_or_from_hex_or_decimal_text(object? value, int? expected)
+    {
+        object?[] values = ["swkotor.exe", "1", "2", "ntdll.dll", "4", "5", "c0000005", "0x1", value];
+
+        Assert.Equal(expected, WindowsEventMapping.ApplicationError(values, When, "swkotor.exe")!.ProcessId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_creation_time_given_as_a_64_bit_integer_is_the_process_start(bool asLong)
+    {
+        var created = new DateTimeOffset(2026, 12, 13, 11, 59, 58, TimeSpan.Zero);
+        object? time = asLong ? created.ToFileTime() : (ulong)created.ToFileTime();
+        object?[] values = ["swkotor.exe", "1", "2", "ntdll.dll", "4", "5", "c0000005", "0x1", 6700, time];
+
+        Assert.Equal(created, WindowsEventMapping.ApplicationError(values, When, "swkotor.exe")!.ProcessStarted);
+    }
+
+    [Fact]
     public void Another_programs_crash_or_a_short_record_is_nothing()
     {
         Assert.Null(WindowsEventMapping.ApplicationError(["notepad.exe", "1", "2", "ntdll.dll", "4", "5", "c0000005", "7"], When, "swkotor.exe"));

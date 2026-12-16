@@ -218,6 +218,27 @@ jobs:
         run: cmake -S native -B native/build/msvc -A Win32
       - name: Build
         run: cmake --build native/build/msvc --config Release
+      # What Windows reads from the version resource Microsoft's rc built from loader/version.rc:
+      # the numbers equal RELIGHT_LOADER_VERSION in loader.h, the names are the loader's. (The clang
+      # build's resource, the one that ships, is checked by eng/native.ps1.)
+      - name: The version resource, as Windows reads it
+        run: |
+          $want = [regex]::Match((Get-Content -Raw native/loader/loader.h), '#define RELIGHT_LOADER_VERSION "(\d+)"').Groups[1].Value
+          if (-not $want) { throw 'RELIGHT_LOADER_VERSION not found in native/loader/loader.h' }
+          $expect = @{ FileMajorPart = $want; ProductMajorPart = $want; FileVersion = "$want.0.0.0"; ProductVersion = "$want.0.0.0"
+            InternalName = 'relight-loader'; OriginalFilename = 'binkw32.dll'; ProductName = 'Relight'; CompanyName = 'Relight contributors' }
+          function Get-Wrong([string]$Path) {
+            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path $Path).Path)
+            @($expect.Keys | Sort-Object | Where-Object { "$($info.$_)" -cne "$($expect[$_])" } | ForEach-Object { "$_ is '$($info.$_)', expected '$($expect[$_])'" })
+          }
+          foreach ($dll in 'binkw32', 'binkw32_diag', 'binkw32_test', 'binkw32_test_nowrap') {
+            $wrong = Get-Wrong "native/build/msvc/Release/$dll.dll"
+            if ($wrong) { throw "$dll.dll: $($wrong -join '; ')" }
+            Write-Output "$dll.dll: version $want, the names of loader/version.rc"
+          }
+          # The check must be able to say no: the stand-in fix carries no version resource.
+          if (-not (Get-Wrong native/build/msvc/Release/fakeasi.dll)) { throw 'the check accepted fakeasi.dll, which has no version resource' }
+          Write-Output 'fakeasi.dll (no version resource): refused, as it must be'
 
   # The workflows themselves: actionlint (syntax, expressions, permissions) and zizmor (injection,
   # credentials left in the checkout, unpinned actions, dangerous triggers), with zizmor's online

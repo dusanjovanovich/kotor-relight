@@ -35,8 +35,8 @@ if ($Failures.Count -gt 0) { Complete 'check' } # stop before a test could overw
 
 Step 'format' { Invoke-FormatCheck }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
-Step 'core tests' { dotnet test --project tests/Relight.Core.Tests --no-build }
-Step 'cli tests' { dotnet test --project tests/Relight.Cli.Tests --no-build }
+Step 'core tests' -Tests { dotnet test --project tests/Relight.Core.Tests --no-build }
+Step 'cli tests' -Tests { dotnet test --project tests/Relight.Cli.Tests --no-build }
 # The AI set-up (.claude/ and its hook tests) is local only: a public clone has neither, and says so.
 Step 'hook tests' {
     if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.claude/hooks')) -or -not (Test-Path -LiteralPath "$PSScriptRoot/hooks-test.ps1")) {

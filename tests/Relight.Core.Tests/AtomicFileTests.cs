@@ -115,6 +115,20 @@ public class AtomicFileTests
     }
 
     [Fact]
+    public void What_is_read_back_unlike_what_was_written_fails_after_three_attempts_and_the_old_content_stays()
+    {
+        using var noPauses = AtomicFile.WithoutRetryPauses();
+        var flipping = new FlippingDisk(Target + AtomicFile.StagingSuffix);
+        flipping.AddFile(Target, new MockFileData("enabled=0\r\n"));
+
+        var error = Assert.Throws<IOException>(() => AtomicFile.Write(flipping, Target, "enabled=1\r\n"u8.ToArray()));
+
+        Assert.Equal("relight.cfg: what was written is not what was read back.", error.Message);
+        Assert.Equal(3, flipping.Flips);
+        Assert.Equal("enabled=0\r\n", flipping.File.ReadAllText(Target));
+    }
+
+    [Fact]
     public void Delete_clears_a_read_only_flag_and_does_nothing_when_the_file_is_gone()
     {
         disk.AddFile(Target, new MockFileData("x") { Attributes = FileAttributes.ReadOnly });
@@ -137,6 +151,35 @@ public class AtomicFileTests
         public VanishingDisk(string victim) => file = new VanishingFile(this, victim);
 
         public override IFile File => file;
+    }
+
+    /// <summary>A disk that hands back one file with a bit changed, as a failing drive or cable would.</summary>
+    private sealed class FlippingDisk : MockFileSystem
+    {
+        private readonly FlippingFile file;
+
+        public FlippingDisk(string victim) => file = new FlippingFile(this, victim);
+
+        public override IFile File => file;
+
+        public int Flips => file.Flips;
+    }
+
+    private sealed class FlippingFile(MockFileSystem disk, string victim) : MockFile(disk)
+    {
+        public int Flips { get; private set; }
+
+        public override byte[] ReadAllBytes(string path)
+        {
+            var bytes = base.ReadAllBytes(path);
+            if (path == victim)
+            {
+                Flips++;
+                bytes[0] ^= 1;
+            }
+
+            return bytes;
+        }
     }
 
     private sealed class VanishingFile(MockFileSystem disk, string victim) : MockFile(disk)

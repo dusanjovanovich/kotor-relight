@@ -65,12 +65,15 @@ function ConvertTo-GuideInline([string]$Text) {
         } elseif ($piece.StartsWith('`')) {
             [void]$html.Append('<code>').Append((ConvertTo-GuideText $piece.Trim('`'))).Append('</code>')
         } else {
+            # What the source would show as literal marks is refused, not passed through (M8/T-NITS).
+            if ($piece.Contains('`')) { throw "guides: a backtick that opens no code span: $Text" }
             $piece = ConvertTo-GuideText $piece
             # A link's target goes into an attribute: only https, an anchor or a relative path, and no quote.
             foreach ($target in [regex]::Matches($piece, '\[[^\]]+\]\(([^)\s]+)\)') | ForEach-Object { $_.Groups[1].Value }) {
                 if ($target -match '["''<>]' -or ($target -match '^[A-Za-z][A-Za-z0-9+.-]*:' -and $target -notmatch '^https://')) { throw "guides: a link target that is not https, an anchor or a relative path: $target" }
             }
             $piece = [regex]::Replace($piece, '\[([^\]]+)\]\(([^)\s]+)\)', '<a href="$2">$1</a>')
+            if ($piece.Contains('](')) { throw "guides: a link that is not [text](target) with no space in the target: $Text" }
             # Bold may reach across a code span ("**`passed` must be 0.**"): each ** switches it on or off.
             $parts = $piece.Split('**')
             for ($j = 0; $j -lt $parts.Count; $j++) {
@@ -143,6 +146,10 @@ function ConvertTo-GuideHtml([string]$Source, [string]$Badge) {
         } elseif ($first.StartsWith('### ')) {
             $out.Add('<h3>' + (ConvertTo-GuideInline $first.Substring(4)) + '</h3>')
         } elseif ($first.StartsWith('```')) {
+            # A fenced block is a paragraph of its own: opened, at least one line, closed, then an empty line.
+            if ($lines.Count -lt 3 -or $lines[-1] -ne '```' -or @($lines[1..($lines.Count - 2)] | Where-Object { $_.StartsWith('```') }).Count -gt 0) {
+                throw "guides: a fenced block holds at least one line and is followed by an empty line: $first"
+            }
             foreach ($line in $lines[1..($lines.Count - 2)]) {
                 if ($line.Trim().Length -gt 0) { $out.Add('<div class="cmd"><span>' + (ConvertTo-GuideText $line) + '</span></div>') }
             }
@@ -169,6 +176,7 @@ function ConvertTo-GuideHtml([string]$Source, [string]$Badge) {
         } elseif ($first.StartsWith('>')) {
             $text = @($lines | ForEach-Object { if (-not $_.StartsWith('>')) { throw "guides: every line of a quote starts with >: $_" }; $_.Substring(1).Trim() })
             $kind = [regex]::Match($text[0], '^\[!([A-Z]+)\]$')
+            if (-not $kind.Success -and $text[0].StartsWith('[!')) { throw "guides: a box's [!NOTE], [!WARN] or [!STOP] stands alone on its first line, in capitals: $($text[0])" }
             if ($kind.Success) {
                 $class = @{ NOTE = 'note'; WARN = 'warn'; STOP = 'stop' }[$kind.Groups[1].Value]
                 if (-not $class) { throw "guides: a box is [!NOTE], [!WARN] or [!STOP], not $($text[0])" }
@@ -196,6 +204,8 @@ function ConvertTo-GuideHtml([string]$Source, [string]$Badge) {
             $out.Add('<p class="foot">' + (ConvertTo-GuideInline (($lines -join ' ').Substring(7))) + '</p>')
         } elseif ($first -match '^\{[a-z]+\}') {
             throw "guides: unknown mark at the start of a paragraph: $first"
+        } elseif ($first -match '^(#|\d+\. |\* |\+ )') {
+            throw "guides: headings are # to ###, lists start with '- ', steps go in a table: $first"
         } else {
             $out.Add('<p>' + (ConvertTo-GuideInline (($lines | ForEach-Object { $_.Trim() }) -join ' ')) + '</p>')
         }

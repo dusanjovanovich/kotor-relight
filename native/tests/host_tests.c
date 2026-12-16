@@ -1685,7 +1685,7 @@ static void test_cfg_contract(const char *folder)
     }
     closedir(dir);
     qsort(names, count, sizeof names[0], by_name);
-    CHECK("the contract folder holds at least its 25 cases", count >= 25);
+    CHECK("the contract folder holds at least its 32 cases", count >= 32);   /* as ContractTests.cs: none may get lost */
     for (i = 0; i < count; i++) {
         char path[1024], text[8192], expect[256], got[256];
         struct rl_cfg c;
@@ -1700,6 +1700,11 @@ static void test_cfg_contract(const char *folder)
         }
         n = fread(text, 1, sizeof text, f);
         fclose(f);
+        if (n == sizeof text) {   /* a case this long would be cut here without a word */
+            printf("  FAIL contract case %s: longer than this test reads (%u bytes)\n", names[i], (unsigned)sizeof text);
+            failures++;
+            continue;
+        }
         snprintf(path, sizeof path, "%s/%s.expect", folder, names[i]);
         f = fopen(path, "rb");
         if (f == NULL) {
@@ -1750,7 +1755,7 @@ static void test_guard_contract(const char *cfg_folder)
     }
     closedir(dir);
     qsort(names, count, sizeof names[0], by_name);
-    CHECK("the guard contract folder holds at least its 20 cases", count >= 20);
+    CHECK("the guard contract folder holds at least its 45 cases", count >= 45);   /* as ContractTests.cs */
     for (i = 0; i < count; i++) {
         char path[1200], text[4096], expect[256], got[256];
         struct rl_guard_seen seen;
@@ -1767,6 +1772,11 @@ static void test_guard_contract(const char *cfg_folder)
         }
         n = fread(text, 1, sizeof text, f);
         fclose(f);
+        if (n == sizeof text) {   /* a case this long would be cut here without a word */
+            printf("  FAIL guard contract case %s: longer than this test reads (%u bytes)\n", names[i], (unsigned)sizeof text);
+            failures++;
+            continue;
+        }
         snprintf(path, sizeof path, "%s/%s.expect", folder, names[i]);
         f = fopen(path, "rb");
         if (f == NULL) {
@@ -3043,6 +3053,9 @@ int main(int argc, char **argv)
     test_glwrap_e2e();
     if (argc > 1) {
         test_sha256_of_file(argv[1]);
+    } else {
+        printf("  FAIL the pinned file was not given (first argument)\n");
+        failures++;
     }
     if (argc > 2) {
         test_cfg_contract(argv[2]);

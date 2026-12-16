@@ -15,7 +15,9 @@ With 1.0.0-rc.11, the code of 1.0.0 (log version 10), a fight, saving and loadin
 and 1920x1200, and `verify` and `doctor` were green (2026-12-15).
 So the Windows adapters behind
 the checks of `verify` and `doctor` have run on that one PC; nothing more is claimed for them. What has not run
-anywhere: the save fix in the real game, the stand-in suite `eng/loader-run.ps1`, and the GitHub workflows.
+in the real game: the save fix. The stand-in suite `eng/loader-run.ps1` (all 47 scenarios, the last six first on 2026-12-16)
+and the GitHub workflows have run in CI on GitHub's machines since 2026-12-15
+(the stand-in game, not the real one).
 
 ## Solution layout
 
@@ -509,5 +511,5 @@ version is not expected: such a build is reported as a developer build, and fail
 game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
 opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
 `native/loader` is missing from its own list or from `CMakeLists.txt`. The loader has run in the real game (up to version 10) and
-in the self-test kit's stand-in game (up to version 8, with 1.0.0-rc.9) on one PC; neither the CI jobs (the Microsoft build among them) nor
-`eng/loader-run.ps1` have run anywhere yet.
+in the self-test kit's stand-in game (up to version 8, with 1.0.0-rc.9) on one PC. In CI on GitHub's Windows machine (since 2026-12-15) the Microsoft build compiles every target and
+`eng/loader-run.ps1` runs the loader in the stand-in game (all 47 scenarios, passing on 2026-12-16).

@@ -3,7 +3,10 @@
 #   - a step whose test runner printed "skipped: N" is still "ok", but says so on its line and in summary.json
 #     (M6/T12: four tests skip when the loader is not built, and the gate showed a plain "ok");
 #   - a step that could not run ("SKIPPED: why") is a skip, as before;
-#   - a gate's own facts (verify's coverage floor, M5c/E7) are written to summary.json.
+#   - a gate's own facts (verify's coverage floor, M5c/E7) are written to summary.json;
+#   - a step marked -Tests whose output has no "total: N" (a summary in another language) fails, so skipped tests
+#     are never counted as none; colour codes in front of the summary's lines (the runner on GitHub's Windows
+#     machines writes "ESC[m  total: N") do not hide it.
 #   pwsh -NoProfile -File eng/lib-test.ps1
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -20,7 +23,7 @@ try {
     Set-Content -LiteralPath $gate -Value @"
 . '$($PSScriptRoot -replace "'", "''")/lib.ps1'
 Set-GateFact 'coverageFloor' 85
-Step 'some tests' { Write-Output 'Test run summary: Passed!'; Write-Output '  total: 10'; Write-Output '  skipped: 3'; Write-Output 'Test run summary: Passed!'; Write-Output '  skipped: 1' }
+Step 'some tests' -Tests { Write-Output 'Test run summary: Passed!'; Write-Output "``e[m  total: 10"; Write-Output "``e[m  skipped: 3"; Write-Output 'Test run summary: Passed!'; Write-Output '  skipped: 1' }
 Step 'all tests' { Write-Output 'Test run summary: Passed!'; Write-Output '  total: 10'; Write-Output '  skipped: 0' }
 Step 'not here' { Write-Output 'SKIPPED: the tool is not installed' }
 Set-GateFact 'coveragePercent' 91.5
@@ -44,6 +47,19 @@ Complete 'lib-test'
         Expect ($steps['not here'].status -eq 'skip') "summary.json: 'not here' should be a skip"
         Expect ($summary.PSObject.Properties.Name -contains 'facts' -and $summary.facts.coverageFloor -eq 85 -and $summary.facts.coveragePercent -eq 91.5) "summary.json does not carry the gate's facts: $($summary | ConvertTo-Json -Compress -Depth 3)"
     }
+
+    # A summary in another language: the step must fail, not pass with nothing skipped.
+    $german = Join-Path $scratch "$name.ps1"
+    Set-Content -LiteralPath $german -Value @"
+. '$($PSScriptRoot -replace "'", "''")/lib.ps1'
+Step 'deutsche tests' -Tests { Write-Output 'Zusammenfassung des Testlaufs: Erfolgreich!'; Write-Output '  gesamt: 10'; Write-Output '  übersprungen: 3' }
+Step 'no tests here' { Write-Output 'nothing to count' }
+Complete 'lib-test'
+"@
+    $said = & $pwsh -NoProfile -File $german 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    Expect ($code -ne 0 -and $said -match '(?m)^  FAIL  deutsche tests' -and $said -match "summary was not found") "a test step without a readable summary did not fail: exit $code, '$said'"
+    Expect ($said -match '(?m)^  ok    no tests here') "a step not marked -Tests must not need a summary: '$said'"
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $gateFolder -Recurse -Force -ErrorAction SilentlyContinue
