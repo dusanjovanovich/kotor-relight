@@ -1,3 +1,5 @@
 -std=c11
 -Wall
 -Wextra
+-fdeclspec
+-Wno-ignored-attributes
