@@ -3,7 +3,8 @@
 Status: accepted (2026-12-14). Amends 0014. New in 1.0.0-rc.9; designed and tested on the development Mac,
 then seen on the real PC (2026-12-14, version 1.0.0-rc.9: the HUD pinned at 1920x1080, 1920x1200 and
 2560x1440). Amended for 1.0.0: the rule has three columns and stretches what reaches across
-([below](#amendment-100-three-columns-and-stretching)).
+([below](#amendment-100-three-columns-and-stretching)). Amended by [0019](0019-interface-scaling-from-a-census.md)
+(proposed 2026-12-16): interface scaling comes back as an experiment.
 
 ## Context
 
