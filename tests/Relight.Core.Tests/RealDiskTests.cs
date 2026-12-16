@@ -108,6 +108,42 @@ public sealed class RealDiskTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_with_read_only_files_and_a_read_only_folder_inside_is_deleted_whole_and_a_missing_one_is_no_error()
+    {
+        // A copy of the saves keeps the flags of what it was copied from (H-C1); Windows deletes no read-only folder.
+        var files = new FileSystem();
+        var copy = Path.Combine(temp, "saves-copy");
+        var empty = Path.Combine(copy, "000002 - Empty");
+        Directory.CreateDirectory(empty);
+        File.WriteAllText(Path.Combine(copy, "SAVEGAME.sav"), "save");
+        File.SetAttributes(Path.Combine(copy, "SAVEGAME.sav"), FileAttributes.ReadOnly);
+        File.SetAttributes(empty, FileAttributes.Directory | FileAttributes.ReadOnly);
+        Assert.True(files.File.GetAttributes(empty).HasFlag(FileAttributes.ReadOnly)); // this disk keeps the flag on a folder
+
+        AtomicFile.DeleteFolder(files, copy);
+        Assert.False(Directory.Exists(copy));
+
+        AtomicFile.DeleteFolder(files, copy); // gone already: nothing to do, no error
+        Assert.False(Directory.Exists(copy));
+    }
+
+    [Fact]
+    public void An_empty_read_only_folder_is_deleted_and_a_missing_one_is_no_error()
+    {
+        var files = new FileSystem();
+        var folder = Path.Combine(temp, "relight");
+        Directory.CreateDirectory(folder);
+        File.SetAttributes(folder, FileAttributes.Directory | FileAttributes.ReadOnly);
+        Assert.True(files.File.GetAttributes(folder).HasFlag(FileAttributes.ReadOnly));
+
+        AtomicFile.DeleteEmptyFolder(files, folder);
+        Assert.False(Directory.Exists(folder));
+
+        AtomicFile.DeleteEmptyFolder(files, folder);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
     public void Read_only_files_of_ours_are_replaced_and_a_read_only_settings_file_is_respected()
     {
         var ini = Path.Combine(gameFolder, "swkotor.ini");
