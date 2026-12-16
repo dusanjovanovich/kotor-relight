@@ -427,12 +427,12 @@ public class InterfaceTests
     public void Mod_layout_names_are_shown_in_printable_ascii_and_at_most_three()
     {
         var game = Installed();
-        game.Add("Override/a\u001b[31m.gui", "a mod's layout");
-        game.Add("Override/t\tab.gui", "a mod's layout");
+        game.Add("Override/a\u00e9.gui", "a mod's layout");   // allowed in a Windows name, not ASCII
+        game.Add("Override/t\u202eab.gui", "a mod's layout");  // right-to-left override: turns the text around
         game.Add("Override/x~.gui", "a mod's layout");
         game.Add("Override/z.gui", "a mod's layout");
 
-        Assert.Equal(["The game's Override folder has interface layouts from a mod (a?[31m.gui, t?ab.gui, x~.gui, ...). Relight's list of panels is the game's own, so it does not enlarge them. '--ui-scale observe' still works."], Plan(game, On).Refusals);
+        Assert.Equal(["The game's Override folder has interface layouts from a mod (a?.gui, t?ab.gui, x~.gui, ...). Relight's list of panels is the game's own, so it does not enlarge them. '--ui-scale observe' still works."], Plan(game, On).Refusals);
     }
 
     [Fact]
