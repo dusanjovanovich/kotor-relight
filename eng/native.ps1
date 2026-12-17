@@ -54,6 +54,12 @@ if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
     Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
         "$loader/log.c", "$RepoRoot/native/tests/host_log_tests.c", '-o', "$hostOut/host_log_tests")
     Run "$hostOut/host_log_tests" @()
+    # The same file as the test loaders compile it (RELIGHT_TEST_PIN): their log fault, run with the
+    # fault file there and without it (the fault is asked about once per process).
+    Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-DRELIGHT_TEST_PIN',
+        "$loader/log.c", "$RepoRoot/native/tests/host_log_fault_tests.c", '-o', "$hostOut/host_log_fault_tests")
+    Run "$hostOut/host_log_fault_tests" @('present')
+    Run "$hostOut/host_log_fault_tests" @('absent')
 } else {
     Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run on the macOS job)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
 }
@@ -74,9 +80,15 @@ $cflags = '--target=i686-pc-windows-msvc', '-ffreestanding', '-fno-stack-protect
 $dll = '/nologo', '/machine:x86', '/dll', '/nodefaultlib', '/entry:DllEntry', '/Brepro', '/nxcompat'
 
 function Compile { param([string]$Source, [string]$Object, [string[]]$Extra = @()) Run clang ($cflags + $Extra + @($Source, '-o', "$out/$Object")) }
-function LinkLoader { param([string]$Name, [string]$LoaderObject, [string[]]$More = @(), [string]$K1dcObject = 'k1dc.obj')
+# -Swap puts a test build of a unit in its place (e.g. @{ 'log.obj' = 'log-test.obj' }). The order of
+# the objects is the shipped loader's, whatever is swapped: it shapes the file (native/LOADER.lock).
+function LinkLoader { param([string]$Name, [string]$LoaderObject, [string[]]$More = @(), [hashtable]$Swap = @{})
     New-Item -ItemType Directory -Force (Split-Path "$out/$Name") | Out-Null
-    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject", "$out/log.obj", "$out/gate.obj", "$out/apply.obj", "$out/interface.obj", "$out/save.obj", "$out/savefix.obj", "$out/glwrap.obj", "$out/$K1dcObject", "$out/sha256.obj", "$out/cfg.obj", "$out/patches.obj", "$out/imports.obj", "$out/guard.obj", "$out/ui.obj", "$out/crt.obj", "$out/kernel32.lib", "$out/version.res") + $More)
+    $order = 'log', 'gate', 'apply', 'interface', 'save', 'savefix', 'glwrap', 'k1dc', 'sha256', 'cfg', 'patches', 'imports', 'guard', 'ui', 'crt'
+    foreach ($key in $Swap.Keys) { if ($key -notin @($order | ForEach-Object { "$_.obj" })) { throw "LinkLoader: $key is not one of the loader's units" } }
+    $objects = $order | ForEach-Object {
+        $object = "$_.obj"; if ($Swap.ContainsKey($object)) { "$out/$($Swap[$object])" } else { "$out/$object" } }
+    Run lld-link ($dll + @('/dynamicbase', "/def:$loader/proxy.def", "/out:$out/$Name", "$out/$LoaderObject") + $objects + @("$out/kernel32.lib", "$out/version.res") + $More)
 }
 
 # 2. The loader.
@@ -97,11 +109,24 @@ Run lld-link ($dll + @("/out:$out/fakeasi.dll", "$out/fakeasi.obj", "$out/kernel
 $fakePin = (Sha "$out/fakeasi.dll") -replace '(..)', '0x$1, '
 Set-Content "$out/test_pin.h" "static const unsigned char rl_k1dc_sha256[32] = { $fakePin };"
 Compile "$loader/loader.c" 'loader-test.obj' @('-DRELIGHT_TEST_PIN', "-I$out")
-LinkLoader 'binkw32-test.dll' 'loader-test.obj'
+# The test loaders' log also has a fault to switch on (a file relight\test-log-fault): the scenario
+# for the second log_broken question (CR-LOW 2). Not in the shipped loader (a check below).
+Compile "$loader/log.c" 'log-test.obj' @('-DRELIGHT_TEST_PIN')
+LinkLoader 'binkw32-test.dll' 'loader-test.obj' -Swap @{ 'log.obj' = 'log-test.obj' }
 # The same test loader without the workaround for Intel's driver: the stand-in scenario that must
 # fail without it (eng/loader-run.ps1, "glbug") proves the stand-in can tell the difference.
 Compile "$loader/k1dc.c" 'k1dc-nowrap.obj' @('-DRELIGHT_TEST_NO_GLWRAP')
-LinkLoader 'binkw32-test-nowrap.dll' 'loader-test.obj' -K1dcObject 'k1dc-nowrap.obj'
+LinkLoader 'binkw32-test-nowrap.dll' 'loader-test.obj' -Swap @{ 'log.obj' = 'log-test.obj'; 'k1dc.obj' = 'k1dc-nowrap.obj' }
+# The same test loader where putting an import slot's page back fails (native/testgame/failprotect.c):
+# apply.c compiled again with its VirtualProtect renamed to the stand-in's; native/loader is unchanged.
+Compile "$loader/apply.c" 'apply-failprotect.obj' @('-DVirtualProtect=rl_test_VirtualProtect')
+Compile "$testgame/failprotect.c" 'failprotect.obj'
+LinkLoader 'binkw32-test-failprotect.dll' 'loader-test.obj' @("$out/failprotect.obj") -Swap @{ 'log.obj' = 'log-test.obj'; 'apply.obj' = 'apply-failprotect.obj' }
+# The same test loader where the game's headers read as "no access" (native/testgame/noheaders.c): apply.c
+# compiled again with its VirtualQuery renamed to the stand-in's. The page itself is never changed.
+Compile "$loader/apply.c" 'apply-noheaders.obj' @('-DVirtualQuery=rl_test_VirtualQuery')
+Compile "$testgame/noheaders.c" 'noheaders.obj'
+LinkLoader 'binkw32-test-noheaders.dll' 'loader-test.obj' @("$out/noheaders.obj") -Swap @{ 'log.obj' = 'log-test.obj'; 'apply.obj' = 'apply-noheaders.obj' }
 # The diagnostic variant (native/diag/README.md): the same source with one extra step. Never shipped inside relight.exe.
 Compile "$loader/loader.c" 'loader-diag.obj' @('-DRELIGHT_DIAG')
 Compile "$loader/diag.c" 'diag.obj' @('-DRELIGHT_DIAG')
@@ -149,6 +174,10 @@ $fakeNames = @([regex]::Matches($fakeExports, '(?m)^\s+Name: (\S+)') | ForEach-O
 $fakeOrdinals = @([regex]::Matches($fakeExports, '(?m)^\s+Ordinal: (\d+)') | ForEach-Object { $_.Groups[1].Value })
 $pinText = [BitConverter]::ToString([Convert]::FromHexString((Sha $pinned))) # bytes as they sit in the file
 $dllText = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32.dll"))
+# The symbols of log.c as the shipped loader links it, and as the test loaders do (their log fault).
+function Symbols { param([string]$Object) @([regex]::Matches(((llvm-readobj --symbols $Object) -join "`n"), '(?m)^\s+Name: (\S+)$') | ForEach-Object { $_.Groups[1].Value }) }
+$logSymbols = Symbols "$out/log.obj"
+$logTestSymbols = Symbols "$out/log-test.obj"
 # Where the fake game starts: the entry point must lie in its ".bind" section, as on Steam.
 $entry = [Convert]::ToUInt32(([regex]::Match($game, 'AddressOfEntryPoint: (0x[0-9A-Fa-f]+)')).Groups[1].Value, 16)
 $sections = @([regex]::Matches($game, 'Name: (\.\w+)[^\n]*\n\s+VirtualSize: (0x[0-9A-Fa-f]+)\n\s+VirtualAddress: (0x[0-9A-Fa-f]+)') | ForEach-Object {
@@ -185,7 +214,7 @@ $checks = [ordered]@{
     'loader has a version resource (RT_VERSION, US English)' = (HasVersion "$out/binkw32.dll")
     'the version resource says what the file is, in Unicode' = $dllText.Contains((Wide 'Relight loader for Star Wars: Knights of the Old Republic')) -and $dllText.Contains((Wide 'OriginalFilename')) -and $dllText.Contains((Wide 'binkw32.dll')) -and $dllText.Contains((Wide "$format.0.0.0"))
     'the version resource carries the loader''s format number' = $format -ne '?' -and $rcNumbers
-    'the test and diagnostic loaders have the version resource too' = (HasVersion "$out/binkw32-test.dll") -and (HasVersion "$out/binkw32-test-nowrap.dll") -and (HasVersion "$out/diag/binkw32.dll")
+    'the test and diagnostic loaders have the version resource too' = (HasVersion "$out/binkw32-test.dll") -and (HasVersion "$out/binkw32-test-nowrap.dll") -and (HasVersion "$out/binkw32-test-failprotect.dll") -and (HasVersion "$out/binkw32-test-noheaders.dll") -and (HasVersion "$out/diag/binkw32.dll")
     'loader forwards the 85 exports of the game library, same ordinals' = $wanted.Count -eq 85 -and $got.Count -eq 85 -and -not (Compare-Object $wanted $got -SyncWindow 0)
     'loader exports nothing else but RelightLoader (ordinal 86)' = $exportNames.Count -eq 86 -and $exportOrdinals.Count -eq 86 -and $marker.Success -and $marker.Groups[1].Value -eq '86'
     'stand-in video library exports the same 85 names and ordinals' = $fakeNames.Count -eq 85 -and $fakeOrdinals.Count -eq 85 -and -not (Compare-Object @($contract) $fakeGot -SyncWindow 0)
@@ -195,6 +224,8 @@ $checks = [ordered]@{
     'the shipped loader has no diagnostic code'          = -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('diag-saveleak')))
     'the diagnostic build is a separate file with it'    = [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/diag/binkw32.dll")).Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('relight diagnostic 1')))
     'test loader does not carry the real pin'            = -not [BitConverter]::ToString([IO.File]::ReadAllBytes("$out/binkw32-test.dll")).Contains($pinText)
+    # By the objects: the compiler writes the fault file's name as instructions, not as text in the file.
+    'the log fault is in the test build of log.c only'   = $logSymbols.Count -gt 5 -and '_log_fault' -notin $logSymbols -and '__imp__CreateFileW@28' -notin $logSymbols -and '_log_fault' -in $logTestSymbols
     'the shipped loader has the Intel driver workaround'  = $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('k1dc nul guard in'))) -and -not $dllText.Contains([BitConverter]::ToString([Text.Encoding]::ASCII.GetBytes('nul guard off (test build)')))
     'fake game sits at 0x400000'                         = $game -match 'ImageBase: 0x400000'
     'fake game has five sections, one named .bind'       = $game -match 'SectionCount: 5' -and $game -match 'Name: \.bind'

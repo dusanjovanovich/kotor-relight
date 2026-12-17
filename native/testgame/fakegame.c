@@ -42,6 +42,10 @@
  *                   expects every one read exactly, each context's function reached (M5g)
  *         glfallback  the same, with wglGetProcAddress answering nothing: through the export
  *         glbug     the same, without the workaround (a loader built without it): expects misreads
+ *         oddopt    before the loader's thread looks, its headers say the optional header is 65535 bytes
+ *         oddcode   ... say the code section (the first) has no size
+ *         nobind    ... have no section called ".bind"
+ *                   (each with vanilla: the loader must refuse this exe; game_main puts the headers back)
  * Exit code: number of failed expectations. */
 #include "../loader/win.h"
 #include "../loader/rl.h"
@@ -506,6 +510,86 @@ static void check_savefix(const char *line)
     Sleep(5600);    /* long enough for the loader's thread to write its counts to the log */
 }
 
+/* ---- An exe that is not the Steam build (oddopt, oddcode, nobind). The loader's thread checks the
+ * game's headers in memory (rl_game_headers in native/loader/imports.c). So a TLS callback, which
+ * Windows calls while the process starts, before the loader's thread may run (a thread waits for
+ * the start to finish), changes one field of the stand-in's own headers, and game_main puts them
+ * back once the loader has looked. The loader's DllEntry usually runs before this callback and sets
+ * the gate on the good headers; the thread then refuses and releases it. Either order works.
+ * Windows reads these headers again while they are changed: at every thread start and end (this
+ * exe has a TLS directory), through e_lfanew, the PE signature, the optional header's magic, its
+ * number of directories and the TLS directory. None of the three changes touches those, and a new
+ * mode must not either. Without one of the three words the callback does nothing. */
+static u8 headers_saved[0x400];
+static int headers_changed;
+
+__declspec(noinline) static void break_headers(const char *line)
+{
+    volatile u8 *page = (volatile u8 *)0x00400000;
+    u32 pe, section, i;
+    DWORD old;
+    int opt = has(line, "oddopt"), code = has(line, "oddcode"), bind = has(line, "nobind");
+    if (!opt && !code && !bind) {
+        return;
+    }
+    pe = read((const u8 *)page + 0x3C);
+    if (pe > 0x200) {
+        return;     /* headers_changed stays 0: game_main says so */
+    }
+    section = pe + 24 + ((u32)page[pe + 20] | ((u32)page[pe + 21] << 8));
+    if (section + 5 * 40 > sizeof headers_saved || !VirtualProtect((void *)page, 4096, PAGE_READWRITE, &old)) {
+        return;     /* headers_changed stays 0: game_main says so */
+    }
+    rl_copy(headers_saved, (const u8 *)page, sizeof headers_saved);
+    if (opt) {
+        page[pe + 20] = 0xFF;                   /* SizeOfOptionalHeader: the section table would lie past the page */
+        page[pe + 21] = 0xFF;
+    }
+    if (code) {
+        page[section + 8] = 0;                  /* the first section's VirtualSize */
+        page[section + 9] = 0;
+        page[section + 10] = 0;
+        page[section + 11] = 0;
+    }
+    for (i = 0; bind && i < 5; i++) {
+        if (page[section + i * 40 + 1] == 'b' && page[section + i * 40 + 2] == 'i') {
+            page[section + i * 40 + 1] = 'x';   /* ".bind" becomes ".xind" */
+        }
+    }
+    VirtualProtect((void *)page, 4096, old, &old);
+    headers_changed = 1;
+}
+
+static void mend_headers(void)
+{
+    DWORD old;
+    if (headers_changed && VirtualProtect((void *)0x00400000, 4096, PAGE_READWRITE, &old)) {
+        rl_copy((u8 *)0x00400000, headers_saved, sizeof headers_saved);
+        VirtualProtect((void *)0x00400000, 4096, old, &old);
+        headers_changed = 2;
+    }
+}
+
+/* In ".bind", as Steam's wrapper: GetCommandLineA from the game's own code would be held by the
+ * start gate. */
+__declspec(code_seg(".bind")) static void WINAPI tls_callback(void *module, DWORD reason, void *reserved)
+{
+    (void)module;
+    (void)reserved;
+    if (reason == DLL_PROCESS_ATTACH) {
+        break_headers(GetCommandLineA());
+    }
+}
+
+/* The TLS directory Windows reads (IMAGE_TLS_DIRECTORY32; lld-link finds it by the name _tls_used).
+ * No thread-local data: an empty template, so the stand-in keeps its five sections. */
+typedef void (WINAPI *tls_fn)(void *, DWORD, void *);
+static const tls_fn tls_callbacks[2] = { tls_callback, 0 };
+static u32 tls_template, tls_index;
+const struct { const void *start, *end; u32 *index; const tls_fn *callbacks; u32 zero_fill, characteristics; } _tls_used = {
+    &tls_template, &tls_template, &tls_index, tls_callbacks, 0, 0
+};
+
 typedef u32 (__cdecl *fn1)(u32);
 typedef u32 (__cdecl *fn2)(u32, u32);
 
@@ -558,6 +642,10 @@ __declspec(noinline) static void game_main(void)
         screen_h = 1440;
     }
     Sleep(corrupt ? 11500 : 1500);
+    if (has(line, "oddopt") || has(line, "oddcode") || has(line, "nobind")) {
+        mend_headers();     /* the loader has looked long ago (it refuses within milliseconds) */
+        expect("the headers were changed before the loader looked, and put back", (u32)headers_changed, 2);
+    }
     say(wide ? "fakegame: expecting the configured size to be accepted\r\n" : "fakegame: expecting the size check untouched\r\n");
     expect(wide ? "the size check accepts the configured size" : "the size check rejects a wide size", ((fn2)0x005F0C60)(screen_w, screen_h), wide ? 1u : 0u);
     expect(wide ? "the size check no longer accepts 800x600" : "the size check accepts 800x600", ((fn2)0x005F0C60)(800, 600), wide ? 0u : 1u);

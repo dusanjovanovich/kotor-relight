@@ -13,6 +13,40 @@
 static u32 log_length;
 static int log_failed;
 
+#ifdef RELIGHT_TEST_PIN
+/* The test loaders only (eng/native.ps1 compiles this file twice; the shipped binkw32.dll is built
+ * without it, and native/LOADER.lock proves that): a file relight\test-log-fault next to the log
+ * makes every write after the log's first line count as failed, although it still reaches the
+ * file, as on a disk that fills up just then. eng/loader-run.ps1 uses it to see the loader's
+ * second question to log_broken, after the "applying" line (CR-LOW 2, M11). The fault file is
+ * asked about once, when the first line is complete, with a path of its own: path_buffer may be
+ * in use by the caller. */
+static int log_fault;       /* 0: not asked yet; 1: no fault file; 2: every write from here on fails */
+static WCHAR log_fault_path[PATH_MAX_CHARS + 32];
+
+static int log_fault_file(void)
+{
+    static const char name[] = "relight\\test-log-fault";
+    HANDLE file;
+    u32 i, n = 0;
+    if (game_dir_len == 0 || game_dir_len + sizeof name > PATH_MAX_CHARS + 32) {
+        return 0;
+    }
+    for (i = 0; i < game_dir_len; i++) {
+        log_fault_path[n++] = game_dir[i];
+    }
+    for (i = 0; i < sizeof name; i++) {
+        log_fault_path[n++] = (WCHAR)(u8)name[i];   /* the ending zero included */
+    }
+    file = CreateFileW(log_fault_path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (file == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    CloseHandle(file);
+    return 1;
+}
+#endif
+
 void log_text(const char *text)
 {
     DWORD done;
@@ -27,6 +61,13 @@ void log_text(const char *text)
     if (!WriteFile(log_file, text, len, &done, 0) || done != len) {
         log_failed = 1;     /* a full disk, a handle gone bad: see log_broken */
     }
+#ifdef RELIGHT_TEST_PIN
+    if (log_fault == 2) {
+        log_failed = 1;
+    } else if (log_fault == 0 && len != 0 && text[len - 1] == '\n') {
+        log_fault = log_fault_file() ? 2 : 1;      /* the first line is complete */
+    }
+#endif
     log_length += len;
 }
 
