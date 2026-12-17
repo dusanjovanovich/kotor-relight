@@ -34,6 +34,48 @@ foreach ($work in 'C:\RelightTest', 'D:\Tests\Relight', 'C:\Users\Jane\Desktop\R
     Expect ((Test-WorkFolder -Work $work -Source $game -HomeFolder $home_) -eq '') "the work folder '$work' was refused: $(Test-WorkFolder -Work $work -Source $game -HomeFolder $home_)"
 }
 
+# H-C46 (junction): a folder reached through a junction (mklink /J) is compared where it really is: as typed, each case
+# below looks unrelated to the game folder. Windows only (a junction is Windows' own); elsewhere Resolve-Links keeps a
+# path as given. Written on the Mac on 2026-12-16; first run in CI's Windows lane on 2026-12-17.
+# Under artifacts/, not %TEMP%: CI's TEMP is spelled with a short name (RUNNER~1), which Test-WorkFolder refuses.
+$junctionCase = 'skipped (Windows only)'
+if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+    $scratch = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot ('../artifacts/first-test-junction-' + [Guid]::NewGuid().ToString('N'))))
+    $junction = Join-Path $scratch 'j'
+    try {
+        $steamapps = Join-Path $scratch 'real\steamapps'
+        $realGame = Join-Path $steamapps 'common\swkotor'
+        New-Item -ItemType Directory -Path $realGame -Force | Out-Null
+        New-Item -ItemType Junction -Path $junction -Target $steamapps | Out-Null
+        Expect ((Get-Item -LiteralPath $junction -Force).LinkType -eq 'Junction') "New-Item made no junction at $junction"
+        $linkedGame = Join-Path $junction 'common\swkotor'
+        Expect ((Resolve-Links "$linkedGame\RelightTest") -eq "$realGame\RelightTest") "Resolve-Links gave '$(Resolve-Links "$linkedGame\RelightTest")' for a folder under the junction"
+        Expect ((Resolve-Links $realGame) -eq $realGame) "Resolve-Links changed a path without a link: '$(Resolve-Links $realGame)'"
+        $cases = @(
+            @("$linkedGame\RelightTest", $realGame, $home_, 'inside the game folder'),
+            @((Join-Path $junction 'common'), $realGame, $home_, 'holds the game folder'),
+            @($junction, $realGame, $home_, 'holds the game folder'),
+            @("$realGame\RelightTest", $linkedGame, $home_, 'inside the game folder'),
+            @((Join-Path $junction 'common'), (Join-Path $scratch 'another\swkotor'), $realGame, 'home folder')
+        )
+        foreach ($case in $cases) {
+            Expect ((Test-WorkFolder -Work $case[0] -Source $case[1] -HomeFolder $case[2]) -eq '') "as typed, '$($case[0])' was already refused: the case is not about the junction"
+            $said = Test-WorkFolderOnDisk -Work $case[0] -Source $case[1] -HomeFolder $case[2]
+            Expect ($said -match [regex]::Escape($case[3]) -and $said -match 'junction') "through the junction, the work folder '$($case[0])' with the game folder '$($case[1])' gave: '$said'"
+        }
+        $elsewhere = Join-Path $scratch 'elsewhere\RelightTest'
+        Expect ((Test-WorkFolderOnDisk -Work $elsewhere -Source $linkedGame -HomeFolder $home_) -eq '') "a work folder outside the game, with the game through a junction, was refused: $(Test-WorkFolderOnDisk -Work $elsewhere -Source $linkedGame -HomeFolder $home_)"
+        $junctionCase = 'run'
+    } finally {
+        if (Test-Path -LiteralPath $junction) { [IO.Directory]::Delete($junction, $false) }   # the link only, never its target's files
+        Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    }
+} else {
+    Expect ((Resolve-Links 'C:\Users\Jane\RelightTest') -eq 'C:\Users\Jane\RelightTest') 'Resolve-Links changed a path off Windows'
+    Expect ((Test-WorkFolderOnDisk -Work 'C:\RelightTest' -Source $game -HomeFolder $home_) -eq '') 'off Windows, Test-WorkFolderOnDisk refused what Test-WorkFolder accepts'
+    Expect ((Test-WorkFolderOnDisk -Work "$game\RelightTest" -Source $game -HomeFolder $home_) -match 'inside the game folder') 'Test-WorkFolderOnDisk did not refuse a work folder inside the game as typed'
+}
+
 # H-C18: only a folder the script made itself (its marker inside) or an empty one is used.
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-first-test-test-' + [Guid]::NewGuid().ToString('N'))
 try {
@@ -141,4 +183,4 @@ if ($bad.Count -gt 0) {
     $bad | ForEach-Object { Write-Output "FAIL $_" }
     throw "first-test.ps1: $($bad.Count) case(s) failed"
 }
-Write-Output 'first-test checks: ok'
+Write-Output "first-test checks: ok (the junction case: $junctionCase)"

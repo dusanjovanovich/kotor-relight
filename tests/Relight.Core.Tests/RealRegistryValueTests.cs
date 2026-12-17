@@ -8,7 +8,7 @@ namespace Relight.Core.Tests;
 /// <summary>
 /// docs/safety.md rule 1 with the real registry adapter: a per-user value of another kind than plain text (REG_SZ)
 /// reads as "there, of another kind", never as absent. Windows only, like <see cref="RealLinkTests"/>: skipped
-/// elsewhere. NOT RUN YET: written on the Mac on 2026-12-16; the first run is the Windows lane of the first public CI run.
+/// elsewhere. Written on the Mac on 2026-12-16; first run in CI's Windows lane on 2026-12-17.
 /// </summary>
 public sealed class RealRegistryValueTests
 {

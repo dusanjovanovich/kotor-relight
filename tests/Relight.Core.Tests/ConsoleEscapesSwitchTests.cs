@@ -4,7 +4,7 @@ namespace Relight.Core.Tests;
 
 /// <summary>
 /// M5c/X5: the Windows console adapter's decisions about escape codes, against a pretend console. The calls that reach
-/// a real console run on Windows only (<see cref="RealConsoleEscapesTests"/>, not run yet).
+/// a real console run on Windows only (<see cref="RealConsoleEscapesTests"/>, first run in CI on 2026-12-17).
 /// </summary>
 public class ConsoleEscapesSwitchTests
 {
