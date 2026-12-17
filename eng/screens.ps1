@@ -23,6 +23,21 @@ $env:SCENE = 'clean'
 $about = & $wrapper about 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0 -or $about -notmatch 'Relight') { throw "The wrapper does not run the driver (exit $LASTEXITCODE): $about" }
 
+# A published screenshot carries pixels only: no text, EXIF or time chunk that could hold a name, a path or a date.
+function Get-MetadataChunks([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $found = @()
+    $at = 8
+    while ($at + 8 -le $bytes.Length) {
+        $length = ([int]$bytes[$at] -shl 24) -bor ([int]$bytes[$at + 1] -shl 16) -bor ([int]$bytes[$at + 2] -shl 8) -bor [int]$bytes[$at + 3]
+        $type = [Text.Encoding]::ASCII.GetString($bytes, $at + 4, 4)
+        if ($type -in 'tEXt', 'zTXt', 'iTXt', 'tIME', 'eXIf') { $found += $type }
+        if ($type -eq 'IEND' -or $length -lt 0) { break }
+        $at += 12 + $length
+    }
+    return $found
+}
+
 $failed = $false
 foreach ($tape in Get-ChildItem docs/screens -Filter *.tape) {
     $text = Join-Path $RepoRoot "artifacts/screens/$($tape.BaseName).txt"
@@ -34,6 +49,9 @@ foreach ($tape in Get-ChildItem docs/screens -Filter *.tape) {
     $wrong = $shown -match 'command not found|No such file or directory|not recognized'
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $png) -or -not $shown -or $wrong) {
         Write-Output "  FAIL $($tape.Name)$(if ($wrong) { ': the terminal shows a shell error, not the tool' } elseif (-not $shown) { ': no text output to check' })"
+        $failed = $true
+    } elseif (($chunks = @(Get-MetadataChunks $png)).Count -gt 0) {
+        Write-Output "  FAIL $($tape.BaseName).png: metadata chunks $($chunks -join ', ')"
         $failed = $true
     } else { Write-Output "  ok   $($tape.BaseName).png" }
 }
