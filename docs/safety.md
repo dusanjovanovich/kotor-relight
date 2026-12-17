@@ -10,13 +10,13 @@ else:
 - The loader of 1.0.0 (version 10) ran there with the last candidate, 1.0.0-rc.11 (2026-12-15), which is the code
   of 1.0.0.
 - With 1.1.0-rc.1 (2026-12-16) the save fix ran there too, first in observe mode and then on. The interface scaler
-  ran there once and failed. Loader 12, the loader of 1.1.0, removes it (rule 8a).
+  ran there once and failed. Loader 12, the loader of 1.1.0, removed it (rule 8a).
 - Loader 12 ran there with the candidate 1.1.0-rc.2 (2026-12-17): install, widescreen and the HUD at two sizes,
   the save fix observing, the crash guard, uninstall. One start stayed black once, and the crash guard kept
   Relight's changes out of the next one ([known issues](known-issues.md#movies-are-black-with-widescreen)).
 
 What was seen on that PC, and what is still open, is in [testing.md](testing.md) and in
-[the known limits](known-issues.md#known-limits-of-100). What no test has run yet is listed under
+[the known limits](known-issues.md#known-limits-of-110). What no test has run yet is listed under
 [Not yet verified](testing.md#not-yet-verified). What the design itself does not do is listed as
 [design limits](known-issues.md#design-limits).
 
@@ -27,7 +27,7 @@ What was seen on that PC, and what is still open, is in [testing.md](testing.md)
 | The game is damaged | A patch written over the wrong bytes; a half-finished install | Refuse on unknown state; journal; all-or-nothing |
 | The damage cannot be undone | Original files overwritten without a copy | Backups outside the game folder; `restore` replays the journal backwards |
 | The user's Windows is affected | A machine-wide setting changed; admin rights used | Per-user only; no administrator rights, ever |
-| The tool is mistaken for malware | Packed exe, DLL injection, network calls | A plain unpacked exe, source in the open, no network, checksums for every release (and build provenance from the first release made in public), a loader that is built reproducibly and carries version information. A scanner may still flag the loader by its shape, although none flagged the loader of 1.0.0: [what they say, and what to do](security.md#what-antivirus-scanners-say-about-relight) |
+| The tool is mistaken for malware | Packed exe, DLL injection, network calls | A plain unpacked exe, source in the open, no network, checksums for every release (and build provenance from the first release made in public), a loader that is built reproducibly and carries version information. A scanner may still flag the loader by its shape, although none flagged the loader of 1.0.0 and one flagged that of the candidate 1.1.0-rc.1: [what they say, and what to do](security.md#what-antivirus-scanners-say-about-relight) |
 | A bug report gives a person away | A log with the user's name in a folder path, posted in public | `relight report` replaces user, home folder and PC names; the tool never sends anything |
 | The tool *is* a supply-chain risk | A dependency or bundled binary is swapped | Locked dependencies, pinned fingerprints, builds from tagged source in public |
 | Saves are lost | A crash loop after a bad patch corrupts a save | Saves are backed up before the first install; crash-loop guard |
@@ -758,7 +758,7 @@ of KotOR Patch Manager's runtime (2026-12-12).
 
 A release is an unpacked, uncompressed, untrimmed single exe with a version resource, icon and manifest; a loader
 whose fingerprint is locked; SHA-256 checksums (`SHA256SUMS.txt`); the licence texts of everything inside; and a
-software bill of materials. From the first release after the repository became public, it also has build
+software bill of materials. From 1.1.0, the first release after the repository became public, it also has build
 provenance. 1.0.0 was built while the repository was private and has checksums only. Version 1 is unsigned
 ([ADR 0015](adr/0015-signing.md)).
 

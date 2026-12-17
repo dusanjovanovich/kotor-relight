@@ -1,4 +1,4 @@
-# Relight 1.0.0 with Intel graphics: set up, check, troubleshoot, undo
+# Relight 1.1.0 with Intel graphics: set up, check, troubleshoot, undo
 
 {sub} For Star Wars: Knights of the Old Republic (Steam) on Windows 10 or 11. About 30 minutes. This page
 works offline and loads nothing from the internet. Tick boxes are remembered in this browser.
@@ -47,12 +47,16 @@ These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the 
 10). We checked it on that PC on 2026-12-15, at 2560x1440 and 1920x1200: a fight, saving and loading, with
 `verify` and `doctor` green.
 
+Relight 1.1.0 has loader version 12. We checked it on that PC on 2026-12-17 with the test build 1.1.0-rc.2, at two
+sizes: install, a fight, saving and loading, the save fix observing, the crash guard, uninstall. Every part passed.
+Once, the first start after the install stayed black ([known issues](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/known-issues.md#movies-are-black-with-widescreen)).
+
 > [!WARN]
 > **Not yet tried by us:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next
-> to Relight. A test build of the coming 1.1.0 also ran on the Intel Arc PC on 2026-12-16: all seven sizes, the
-> experimental save fix in the real game, and a start of `swkotor.exe` without Steam. The loader 1.1.0 will ship
-> ran there on 2026-12-17 (the test build 1.1.0-rc.2). If your Intel graphics are not Arc, this guide still applies, but
-> your PC is the first of its kind: section 5 says what to watch, and a report from you is how it gets tested.
+> to Relight. A test build of 1.1.0 also ran on the Intel Arc PC on 2026-12-16: all seven sizes, the
+> experimental save fix in the real game, and a start of `swkotor.exe` without Steam. If your Intel graphics are
+> not Arc, this guide still applies, but your PC is the first of its kind: section 5 says what to watch, and a
+> report from you is how it gets tested.
 
 **You need:** Windows 10 or 11 (64-bit); the game installed from Steam, started once and then closed; a normal
 terminal, not one opened as administrator. Relight supports the Steam version only.
@@ -61,14 +65,14 @@ terminal, not one opened as administrator. Relight supports the Steam version on
 
 The files are on the project's Releases page:
 [https://github.com/dusanjovanovich/kotor-relight/releases](https://github.com/dusanjovanovich/kotor-relight/releases).
-Download `relight-1.0.0-win-x64.zip` (the tool: `relight.exe`, the licences and these guides in `guides/`) and
+Download `relight-1.1.0-win-x64.zip` (the tool: `relight.exe`, the licences and these guides in `guides/`) and
 `SHA256SUMS.txt`.
 
 | # | Do | What you should see |
 |---|---|---|
-| 1.1 | Put the two files in a folder that stays, for example `Documents\relight` (not Downloads: you need `relight.exe` again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run: ``Get-FileHash .\relight-1.0.0-win-x64.zip -Algorithm SHA256`` | The long number equals the line for that file in `SHA256SUMS.txt` (open it with Notepad; capital or small letters do not matter). If it differs: download again, and do not run it. |
-| 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.0.0-win-x64`. |
-| 1.3 | Open the folder `relight-1.0.0-win-x64`, open a terminal in it as in 1.1, and run: ``.\relight --version`` | A version that starts with `1.0.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
+| 1.1 | Put the two files in a folder that stays, for example `Documents\relight` (not Downloads: you need `relight.exe` again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run: ``Get-FileHash .\relight-1.1.0-win-x64.zip -Algorithm SHA256`` | The long number equals the line for that file in `SHA256SUMS.txt` (open it with Notepad; capital or small letters do not matter). If it differs: download again, and do not run it. |
+| 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.1.0-win-x64`. |
+| 1.3 | Open the folder `relight-1.1.0-win-x64`, open a terminal in it as in 1.1, and run: ``.\relight --version`` | A version that starts with `1.1.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
 
 > [!NOTE]
 > **Antivirus scanners.** The loader is the file `binkw32.dll` that `install` puts into the game folder. It is a
@@ -77,8 +81,10 @@ Download `relight-1.0.0-win-x64.zip` (the tool: `relight.exe`, the licences and 
 > On VirusTotal, on 2026-12-15, no engine flagged the files of the last test build, 1.0.0-rc.11 (the code of
 > 1.0.0, with the same loader): `relight.exe` 0 of 67, the loader 0 of 69. Three engines' machine-learning models
 > flagged the loader of an earlier test build (version 9). Loader version 10 added version information and
-> hardening and was not flagged; which change made the difference is not known. A verdict can change with a
-> scanner's next update.
+> hardening and was not flagged; which change made the difference is not known. The loader of the test build
+> 1.1.0-rc.1 was flagged by 1 of 69 (2026-12-16), and the loader of 1.1.0 (version 12) by 0 of 69 (2026-12-17).
+> `relight.exe` and the zip that GitHub builds for a release are scanned before the release is published, and
+> their numbers are in the release notes on GitHub. A verdict can change with a scanner's next update.
 > If a scanner removes or blocks the file, the game does not start. Section 6 says how to bring it back, and what
 > to tell us (the product and the exact label). Our self-test kit for developers is not part of a release;
 > scanners flag its stand-in game by heuristics. The numbers, the reason and how to check the file yourself:
@@ -228,11 +234,11 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 
 The loader writes one log for each start of the game: `relight\relight.log` in the game folder
 (`.\relight status` shows the folder). The next start replaces it. `verify` reads it for you; this table is for
-reading it yourself. Relight 1.0.0 has loader version 10.
+reading it yourself. Relight 1.1.0 has loader version 12.
 
 | Line | Meaning |
 |---|---|
-| `relight-loader 10 strikes=0 ui=on` | Loader version 10. No failed start is counted. The HUD pinning is allowed (`ui=off`: the crash guard keeps it off). |
+| `relight-loader 12 strikes=0 ui=on` | Loader version 12. No failed start is counted. The HUD pinning is allowed (`ui=off`: the crash guard keeps it off). |
 | `applying t=N` | From here Relight changes things. A start that dies after this line counts as a failed start. N is milliseconds since the game's process started. |
 | `k1dc loaded` | The graphics fix is loaded. |
 | `k1dc nul guard in` | The workaround for Intel's driver is in. |
@@ -252,8 +258,8 @@ reading it yourself. Relight 1.0.0 has loader version 10.
 | `hud skipped: ...` | The crash guard keeps the HUD pinning off until `relight install`. |
 | `hud not pinned: ...` | Relight left the HUD as the game laid it out, and why. |
 
-You will also see `savefix off` and `done` (the end of the start-up part). 1.0.0 also writes `ui off`, about
-interface scaling, which Relight does not have. The graphics fix writes its own log, `logs\K1DriverCompat.log` in
+You will also see `savefix off` and `done` (the end of the start-up part). Relight 1.0.0 also wrote `ui off`
+there, about interface scaling, which Relight does not have. The graphics fix writes its own log, `logs\K1DriverCompat.log` in
 the game folder.
 
 ## 8. Report a bug {#report nav="8 Report a bug"}
@@ -326,10 +332,10 @@ Each shows its plan and asks first. Your saves in the game folder are never touc
 If it works well: keep it installed, and keep the folder with `relight.exe`. It is what repairs Relight
 (`.\relight install`, for example after Steam checked the game's files) and what removes it.
 
-{foot} Relight 1.0.0 ·
+{foot} Relight 1.1.0 ·
 [https://github.com/dusanjovanovich/kotor-relight](https://github.com/dusanjovanovich/kotor-relight) · This
 guide is part of the release zip (folder `guides`) and of the repository (`docs/guides`).
 
 {md} ---
 
-{md} Relight 1.0.0. Project: https://github.com/dusanjovanovich/kotor-relight
+{md} Relight 1.1.0. Project: https://github.com/dusanjovanovich/kotor-relight

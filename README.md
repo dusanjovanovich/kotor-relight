@@ -18,7 +18,7 @@ administrator rights and no internet connection, and one command puts everything
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Latest release: 1.0.0** (2026-12-15). So far it has been tried on one real PC, a laptop with Intel Arc
+> **Latest release: 1.1.0.** So far it has been tried on one real PC, a laptop with Intel Arc
 > graphics and Windows 11, and not yet on AMD or NVIDIA graphics ([what is tested](#what-is-tested)). On any other
 > PC, run `relight doctor` first. If something looks wrong, `relight uninstall` undoes everything.
 
@@ -99,10 +99,10 @@ Arc graphics and Windows 11, with the Steam game.
 
 On that PC, 1.0.0 and its test builds installed, played (fights, dialogue, saving and loading, an old Steam Cloud
 save) and uninstalled cleanly, with the crash guards, the graphics fix and widescreen at four sizes. A test build
-of the coming 1.1.0 added all seven sizes, the save fix and a start without Steam (2026-12-16). The loader 1.1.0
-will ship has passed all 54 stand-in scenarios in CI, and a check on the same PC (2026-12-17): install,
-widescreen and the HUD at two sizes, the save fix observing, the crash guard, uninstall. One start there stayed
-black once ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)).
+of 1.1.0 added all seven sizes, the save fix and a start without Steam (2026-12-16). The loader of 1.1.0
+(version 12) passed all 54 stand-in scenarios in CI, and a check on the same PC with the test build 1.1.0-rc.2
+(2026-12-17): install, widescreen and the HUD at two sizes, the save fix observing, the crash guard, uninstall.
+One start there stayed black once ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)).
 
 Not tried yet: AMD and NVIDIA graphics, other Intel chips, Windows 10, and other mods next to Relight. The full
 record, date by date, is in [docs/testing.md](docs/testing.md#first-run-on-a-real-pc); what no test has covered
@@ -195,8 +195,8 @@ file by file: [how it works, chapter 9](docs/how-it-works/09-what-relight-change
 
 ## Known limits
 
-The complete list for 1.0.0, with what to do about each, is in
-[docs/known-issues.md](docs/known-issues.md#known-limits-of-100). In short:
+The complete list for 1.1.0, with what to do about each, is in
+[docs/known-issues.md](docs/known-issues.md#known-limits-of-110). In short:
 
 - Tried on one PC only (Intel Arc graphics, Windows 11). Not yet tried on AMD or NVIDIA graphics.
 - Seven widescreen sizes only, and only those your screen offers. All seven ran on the tested PC with a 1.1.0
@@ -224,8 +224,11 @@ scanner that judges a file by its shape may question it. Check the download's ha
 ([how](#verify-a-download)). For SmartScreen, choose "More info", then "Run anyway". Where Smart App Control blocks
 Relight, it cannot be used on that PC. Relight never asks you to switch protection off or to add an exclusion.
 
-On VirusTotal (2026-12-15), no engine flagged the last test build of 1.0.0, which has the same code and loader. A scanner's verdict can change with its next
-update, so the files of each release are scanned again before they are published. You can check the loader
+On VirusTotal (2026-12-15), no engine flagged the last test build of 1.0.0, which has the same code and loader as
+1.0.0. One engine flagged the loader of the test build 1.1.0-rc.1 (2026-12-16). The loader of 1.1.0
+(version 12) was flagged by none, 0 of 69 (2026-12-17). `relight.exe` and the zip that GitHub builds for a release
+are scanned before the release is published, and their numbers are in the release notes on GitHub. A scanner's
+verdict can change with its next update. You can check the loader
 yourself: its SHA-256 is in `native/LOADER.lock` and printed by `relight about`, and it must equal that of the
 `binkw32.dll` in your game folder.
 
@@ -334,9 +337,9 @@ Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
 ```
 
 Version 1.0.0 has checksums only. It was built while the repository was private, and GitHub makes no
-build-provenance attestations for a private repository. They come with the first release made after the
-repository became public. From that release on, GitHub's command-line tool can check that a zip was built by this
-repository's release workflow from a tagged commit:
+build-provenance attestations for a private repository. 1.1.0 is the first release made after the repository
+became public, and the first with an attestation. From 1.1.0 on, GitHub's command-line tool can check that a zip
+was built by this repository's release workflow from a tagged commit:
 
 ```
 gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight

@@ -3,7 +3,7 @@
 These are problems you may meet with Relight installed, and what to do about each. Most belong to the game itself
 and happen without Relight too. The last group is Relight's own limits.
 
-This page covers version 1.0.0, and what changes in 1.1.0 (not released yet). Relight has been tried on one real
+This page covers version 1.1.0, the latest release. Relight has been tried on one real
 PC: a laptop with Intel Arc graphics, Windows 11 and the Steam game, with the candidates 1.0.0-rc.8 to
 1.0.0-rc.11, 1.1.0-rc.1 and 1.1.0-rc.2 (December 2026). The candidate rc.11 is the code of 1.0.0; rc.2 has the
 loader of 1.1.0 (version 12). Nothing has been tried on AMD or NVIDIA graphics.
@@ -13,7 +13,7 @@ So most of this list comes from the game's history, from
 from the issues reported to KMRP (a much larger mod that Relight's research builds on), and from how Relight is
 built. Where an item was not tried with Relight, it says so.
 
-The page starts with [the known limits of 1.0.0](#known-limits-of-100) in one list. Then come
+The page starts with [the known limits of 1.1.0](#known-limits-of-110) in one list. Then come
 [what the PC tests found](#what-the-pc-tests-found):
 [the HUD in the top-left corner at widescreen](#the-hud-sits-in-the-top-left-corner-at-widescreen), which Relight
 now pins to the screen's edges, and
@@ -26,9 +26,9 @@ After that, the game's own problems, by kind: [saving](#saving), [movies](#movie
 [what antivirus programs say about the loader](#antivirus-programs-and-smart-app-control)). Last come
 [Relight's own limits](#relights-own-limits) in detail, and the eight [design limits](#design-limits).
 
-## Known limits of 1.0.0
+## Known limits of 1.1.0
 
-What version 1.0.0 does not do, and what has not been tried. Nothing here is hidden elsewhere: the sections further
+What version 1.1.0 does not do, and what has not been tried. Nothing here is hidden elsewhere: the sections further
 down only say more about the same points.
 
 ### What was tried, and what was not
@@ -69,14 +69,14 @@ down only say more about the same points.
 - **Every open point in one table**, with how it will be verified:
   [Not yet verified](testing.md#not-yet-verified).
 
-### What 1.0.0 does not do
+### What 1.1.0 does not do
 
 - **Only the Steam version, and only its English 1.03 executable.** Relight knows that exe by its fingerprint and
   refuses any other: the GOG and disc versions, an exe of another language or version, KOTOR II. Relight's own
   texts are in English.
 - **Menus and text stay small at high resolutions.** The game draws its interface at its original pixel size, and
   Relight does not enlarge it. Interface scaling was retired for 1.0, failed as an experiment in 1.1.0-rc.1, and
-  is removed in 1.1.0 ([below](#interface-scaling-is-removed-110)). On a 4K screen, play at 1920x1080: the screen
+  was removed in 1.1.0 ([below](#interface-scaling-is-removed-110)). On a 4K screen, play at 1920x1080: the screen
   shows it at exactly twice the size. 2560x1440 is a middle way
   ([below](#the-interface-is-small-at-3840x2160)).
 - **The HUD pinning knows the game's own HUD layouts only.** It moves the controls of a layout whose name starts
@@ -107,15 +107,16 @@ down only say more about the same points.
 - **An antivirus program may flag the loader.** On VirusTotal (2026-12-15) no engine flagged the files of the last
   candidate, 1.0.0-rc.11, which has the code and the loader of 1.0.0: `relight.exe` 0 of 67, the loader 0 of 69.
   Three engines flagged the loader of an earlier candidate, and a verdict can change: the loader of the 1.1.0
-  candidate (2026-12-16) was flagged by 1 of 69 (Cynet, without a family name). If an antivirus program removes
-  `binkw32.dll`, the game does not start until the file is back
+  candidate (2026-12-16) was flagged by 1 of 69 (Cynet, without a family name). The loader of 1.1.0 (version 12)
+  was flagged by 0 of 69 (2026-12-17); `relight.exe` and the zip of the release are scanned before it is published,
+  with their numbers in the release notes on GitHub. If an antivirus program removes `binkw32.dll`, the game does not start until the file is back
   ([below](#antivirus-programs-and-smart-app-control)).
 - **Eight limits of the design itself**, decided and left as they are for 1.0: [Design limits](#design-limits).
 - **The graphics fix is a third party's work.** It is Synchro's K1 Modern Driver Compatibility 2.0.1, shipped
   unmodified. Relight did not write or review its inside. The loader loads the file only when its SHA-256 is the
   one compiled into the loader, and reports what the fix logs.
-- **No build attestation for 1.0.0.** 1.0.0 was built while the repository was private, and GitHub's build
-  attestations come with the first release after it became public. A release without one is checked by its
+- **No build attestation for 1.0.0.** 1.0.0 was built while the repository was private; 1.1.0, the first release
+  after it became public, is the first with a build attestation. A release without one is checked by its
   SHA-256 in `SHA256SUMS.txt` ([README](../README.md#verify-a-download)).
 
 ## What the PC tests found

@@ -10,11 +10,21 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
-Work towards 1.1.0 (not released). Built, and checked by unit tests on a simulated PC and on made-up memory. The
-candidate 1.1.0-rc.1 (loader 11) ran on one real PC (Intel Arc laptop, 2026-12-16;
-[testing](docs/testing.md#what-was-tested-where-for-110)): the save fix (observe, then on), the self-test kit and
-the rest of the walk behaved as written, and its interface scaling experiment failed. 1.1.0 removes that
-experiment; its loader 12 ran in the stand-in game in CI (2026-12-17) and waits for a check in the real game.
+## [1.1.0] - 2026-12-17
+
+Interface scaling is gone for good, and there are fixes for less common set-ups: a game folder reached by two
+names, an old console without colours, compatibility settings stored in an unusual way. 1.1.0 is the first release
+made since the repository became public, and the first with a build attestation. Built, and checked by unit tests
+on a simulated PC and on made-up memory. Its loader, version 12, is loader 11 of the test build 1.1.0-rc.1 without
+the interface scaler and with one more check. It passed all 54 stand-in scenarios in CI on 2026-12-17, and the same
+day a check on one real PC (an Intel Arc laptop, Windows 11) with the test build 1.1.0-rc.2
+([testing](docs/testing.md#the-pc-check-of-loader-12)): install, widescreen and the HUD at two sizes, a fight,
+saving and loading, the save fix observing, the crash guard and a start without Steam, uninstall. Every part
+passed. Once, the first start after the install stayed black, and the crash guard ran the next start without
+Relight's changes, as designed ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)). The longer
+walk on that PC was of 1.1.0-rc.1 (2026-12-16; [testing](docs/testing.md#what-was-tested-where-for-110)): the save
+fix (observe, then on), all seven widescreen sizes, a start without Steam, the self-test kit and the rest of the walk
+behaved as written, and its interface scaling experiment failed. Not yet tried on AMD or NVIDIA graphics.
 
 ### Removed
 
@@ -28,21 +38,21 @@ experiment; its loader 12 ran in the stand-in game in CI (2026-12-17) and waits 
 
 ### Changed
 
-- **`--json` is `schemaVersion` 2** (breaking): `relight.interfaceScale` is removed, and `relight.lastRun.interface`
-  keeps only `switchedOff` and `problem` ([json.md](docs/json.md#schema-version-2-110)).
-- **Loader version 12** (50,176 bytes, the same 19 imports): no interface scaler, no observe of the interface, no
-  font, row or line-breaker groups; it ignores `ui=`, `uifonts=` and `uirows=` in `relight.cfg`. The HUD pinning
-  and every one of its log lines are as before. It also stops, with nothing applied, when its log stops taking
+- **`--json` is `schemaVersion` 2** (breaking, for scripts that read it): `relight.interfaceScale` is removed, and
+  `relight.lastRun.interface` keeps only `switchedOff` and `problem` ([json.md](docs/json.md#schema-version-2-110)).
+- **Loader version 12**, the `binkw32.dll` Relight puts into the game folder (50,176 bytes, the same 19 imports):
+  no interface scaler, no observe of the interface, no font, row or line-breaker groups; it ignores `ui=`,
+  `uifonts=` and `uirows=` in `relight.cfg`. The HUD pinning and every one of its log lines are as before. It also stops, with nothing applied, when its log stops taking
   lines at the `applying` line (a full disk), so the next start's crash guard is never blind to a start that
   changed the game.
 - An earlier version's interface settings in `relight.cfg` (the `ui` line of 1.0.0-rc.8; `ui`, `uifonts` and
-  `uirows` of 1.1.0-rc.1) are a note in `status`, worded by the loader in place, never damage; a plain `install`
+  `uirows` of 1.1.0-rc.1) show as a note in `status`, not as damage: loader 12 ignores them. A plain `install`
   takes them out, puts in loader 12 and resets the crash guard. A log of loader 11 is still read: a start that died
   with its scaler in still counts, and `verify`'s advice names `relight install`.
 - The self-test kit (for developers) has five tests again; `eng/loader-run.ps1` has 54 scenarios, two of them
   rewritten to prove the update from 1.1.0-rc.1, and six for refusal paths no scenario had reached: the log that
   breaks after `applying`, import pages that cannot be put back, and four reasons for "not the Steam game". The
-  six need a fault only a test build or the stand-in can make, and wait for January's CI.
+  six need a fault only a test build or the stand-in can make. All 54 passed in CI on 2026-12-17.
 - The HUD pinning moves a HUD whole or puts it back: when a control changes while the HUD is being moved, or the
   game's function misbehaves, the controls already moved are put back, and the log says why and at which control
   it stopped.
@@ -61,7 +71,7 @@ experiment; its loader 12 ran in the stand-in game in CI (2026-12-17) and waits 
   longer appears in two libraries (which made `install` refuse), and it has one record in Relight's data, found
   through either name. A record an earlier version made under one of the names is found through that same name:
   give the same `--game-dir` as then. Two records for one folder are refused with advice, not one picked. Checked by
-  unit tests on a simulated PC; the test with a real junction runs on Windows only and has not run yet.
+  unit tests on a simulated PC; the test with a real junction ran in CI on Windows (2026-12-17).
 - On a Windows console, Relight now switches escape codes on itself before it writes colour, and puts the console's
   mode back when it ends. A console that cannot switch them on (the legacy console, "Use legacy console") gets plain
   text instead of raw escape codes. Checked by unit tests on a simulated PC; the Windows adapter's test ran in CI on
@@ -1036,5 +1046,6 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Finds the Steam game, identifies its exe by fingerprint, recognises other mods, reads settings.
 - Eight health checks with advice.
 
-[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.1.0
 [1.0.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0

@@ -208,8 +208,9 @@ the same day in the real game on the one test PC. What is left, in this order:
 1. ~~**A check of loader 12 on a real PC**~~ Done on 2026-12-17, with the candidate 1.1.0-rc.2:
    [the PC check of loader 12](testing.md#the-pc-check-of-loader-12). Every section passed; one start stayed black
    once ([known issues](known-issues.md#movies-are-black-with-widescreen)).
-2. **Merge the release pull request** (`release/1.1.0`: the CHANGELOG's 1.1.0 section and the pages that name the release) once `ci passed` is
-   green, right before the tag.
+2. **Merge the release pull request** (`release/1.1.0`: the CHANGELOG's 1.1.0 section and the pages that name the
+   release) once `ci passed` is green, right before the tag, with no placeholder for the release day left
+   ([the checklist](#a-patch-release-and-every-release-after-the-first)): the workflow refuses the tag otherwise.
 3. **Tag `v1.1.0`**, as in [A patch release](#a-patch-release-and-every-release-after-the-first):
    - [ ] **Attestations.** The `publish` job (the approval and the two attest steps) has never run; only
          `publish-private` has. Either [rehearse](#rehearsing-a-release) with a release-candidate tag first, or
@@ -249,6 +250,15 @@ Two ways to try the release workflow before the real tag. Both start from `main`
       add the link line `[X.Y.Z]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/vX.Y.Z`. The
       release workflow refuses a tag without its section. Bump the patch number for fixes, the minor number for
       new features.
+- [ ] **The version in the user-facing pages:** `README.md` (the latest release), `SUPPORT.md`, `ARCHITECTURE.md`
+      (State), the known-limits heading in `docs/known-issues.md` and every link to its anchor, the status lines of
+      the other docs, and the three guides (the titles and the tick-box key in `eng/guides.ps1`, the text in
+      `docs/guides/src/*.md`, then `pwsh eng/guides.ps1`). Nothing checks them: when 1.1.0 was prepared, every
+      guide still named 1.0.0.
+- [ ] **Placeholders for the release day.** A release pull request may be prepared ahead. What only the day can
+      fill in is marked with an HTML comment that starts with `RELEASE-DAY:` (for example a scan result), and
+      the CHANGELOG date ends in `-XX` until then. The release workflow lists
+      every one left and refuses the tag (step "No placeholder left for the release day").
 - [ ] **Pull request** into `main`: push the branch (`git push -u origin fix/<what>`), open it as a **draft**
       (`gh pr create --draft`), run `pwsh eng/verify.ps1` locally, then mark it ready (`gh pr ready`). CI runs
       on the ready pull request, and it is squash-merged once `ci passed` is green.
