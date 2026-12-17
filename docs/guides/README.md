@@ -38,6 +38,7 @@ Display, Graphics, add `swkotor.exe`, and pick "High performance" for the second
 |---|---|
 | Intel Arc | **Yes, on one real PC**: a laptop, Intel driver 32.0.101.8991, Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. No crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned; saving and loading (also an old Steam Cloud save); combat; dialogue; `verify` and `doctor` green; our five self-tests (a developer tool, not part of a release) pass. These tests used the test builds up to 1.0.0-rc.11 |
 | The code of 1.0.0 (loader version 10; the test build 1.0.0-rc.11) | **Yes, on that PC** (2026-12-15), at 2560x1440 and 1920x1200: uninstall, install, a fight, saving and loading; `verify` and `doctor` green; a report made |
+| The loader of the coming 1.1.0 (loader version 12; the test build 1.1.0-rc.2) | **Yes, on that PC** (2026-12-17): install, widescreen and the HUD at two sizes, a fight, saving and loading, the save fix observing, the crash guard, uninstall. The first start after the install stayed black once ([known issues](../known-issues.md#movies-are-black-with-widescreen)) |
 | Older Intel graphics (not Arc) | Not yet |
 | AMD Radeon | Not yet |
 | NVIDIA GeForce | Not yet |

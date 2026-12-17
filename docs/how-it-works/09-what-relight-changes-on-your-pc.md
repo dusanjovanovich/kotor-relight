@@ -26,7 +26,12 @@ real processes on a real disk. On the one real Windows PC:
   on, with saving and loading as usual. Interface scaling failed, and 1.1.0 removes it
   ([ADR 0020](../adr/0020-interface-scaling-removed.md)).
 
-Loader 12 of 1.1.0 ran in the stand-in game in CI on 2026-12-17. It has not run on a real PC yet.
+- In the eighth (version 1.1.0-rc.2, 2026-12-17) loader 12, the loader of 1.1.0, ran: a fresh install,
+  widescreen and the HUD at two sizes, a fight, saving and loading, the crash guard, uninstall. The first start
+  after the install stayed black once
+  ([known issues](../known-issues.md#movies-are-black-with-widescreen)).
+
+Loader 12 of 1.1.0 also ran in the stand-in game in CI on 2026-12-17. It has run on one real PC only.
 
 ## The commands
 

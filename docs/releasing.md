@@ -203,11 +203,14 @@ pull request back into a draft (`gh pr ready --undo`) while working on it.
 ## Next: 1.1.0, the first attested release
 
 1.1.0 is not released. Its code is on `main` with loader 12, which ran in CI's stand-in game on 2026-12-17 and
-has not run in the real game yet. What is left, in this order:
+the same day in the real game on the one test PC. What is left, in this order:
 
-1. **A check of loader 12 on a real PC**, about 30 minutes, with the zip `pwsh eng/pack.ps1` builds:
-   [the PC check of loader 12](testing.md#the-pc-check-of-loader-12).
-2. **Tag `v1.1.0`**, as in [A patch release](#a-patch-release-and-every-release-after-the-first):
+1. ~~**A check of loader 12 on a real PC**~~ Done on 2026-12-17, with the candidate 1.1.0-rc.2:
+   [the PC check of loader 12](testing.md#the-pc-check-of-loader-12). Every section passed; one start stayed black
+   once ([known issues](known-issues.md#movies-are-black-with-widescreen)).
+2. **Merge the release pull request** (`release/1.1.0`: the CHANGELOG's 1.1.0 section and the pages that name the release) once `ci passed` is
+   green, right before the tag.
+3. **Tag `v1.1.0`**, as in [A patch release](#a-patch-release-and-every-release-after-the-first):
    - [ ] **Attestations.** The `publish` job (the approval and the two attest steps) has never run; only
          `publish-private` has. Either [rehearse](#rehearsing-a-release) with a release-candidate tag first, or
          accept that this release is its first run, as a draft that can be deleted.
@@ -219,7 +222,7 @@ has not run in the real game yet. What is left, in this order:
    - [ ] **Harden-Runner to block mode.** Read the Harden-Runner report of the release run (or of a dry run),
          then switch the build job to block mode through a pull request, as described above.
    - [ ] Optional: remove GitHub's default labels that `.github/labels.yml` does not use.
-3. **After the release:** the notes to the credited authors, with the public link
+4. **After the release:** the notes to the credited authors, with the public link
    ([credits](credits-and-licences.md#telling-the-credited-authors)). Then a player's test on AMD graphics,
    from the public release and the [AMD guide](guides/amd.md).
 

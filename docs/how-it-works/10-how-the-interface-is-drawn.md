@@ -201,7 +201,8 @@ two hooks (hooks the old scaler used too):
 
 Since loader 11 (1.1.0-rc.1), steps 5 and 6 are meant to be all or nothing. This is built and checked by unit
 tests on made-up memory. The HUD moved whole with loader 11 on the real PC (1.1.0-rc.1, 2026-12-16). The
-putting back has not been seen on a real PC, and loader 12 has not yet run on one.
+putting back has not been seen on a real PC. Loader 12 pinned the HUD on the same PC (1.1.0-rc.2, 2026-12-17:
+`HUD pinned to 2560x1440 (67 element(s) ...)`).
 
 Each control is looked at again just before it is moved, because the game's own code ran for the controls
 before it. If one has changed, or the game's function does not behave as documented, or the panel can no
@@ -313,7 +314,7 @@ files has not been tried.
 | The function refuses anything unexpected and never acts twice | Our unit tests, against made-up memory laid out as the notes describe | Yes, against made-up memory only |
 | With `--ui-scale auto` the text was enlarged everywhere and only the 640x480 menus with it; the 800x600 main menu and small popups (the load game's Yes/No question) lost their button labels; text that no longer fits is not drawn | The report zips and notes of the third PC test (version 1.0.0-rc.8), kept outside this repository | Seen on the real PC (2026-12-14) |
 | The scaler of 1.1.0-rc.1 stopped at the first panel (`tooltip6x4`, `screen=0x0`), set the fonts back, and clicks then landed beside the buttons | The report zips and PowerShell transcript of the walk of 1.1.0-rc.1, kept outside this repository | Seen on the real PC (2026-12-16). Why the clicks were off is our reading of the code, not confirmed |
-| Loader 12 ignores `ui=`, `uifonts=` and `uirows=` in `relight.cfg`, and its crash guard still reads `applying ui` from an older loader's log | Relight source: `native/loader/cfg.c`, `native/loader/guard.c`; host tests in `native/tests/host_tests.c` (`test_cfg_old_ui_keys`, the guard tests); the contract cases with old interface lines in `tests/contract/cfg`; stand-in scenarios in `eng/loader-run.ps1` (an rc.1 `relight.cfg`, a loader 11 log) | Checked by unit tests on the build machine. The stand-in scenarios passed in CI on Windows (2026-12-17); loader 12 has not yet run on a real PC |
+| Loader 12 ignores `ui=`, `uifonts=` and `uirows=` in `relight.cfg`, and its crash guard still reads `applying ui` from an older loader's log | Relight source: `native/loader/cfg.c`, `native/loader/guard.c`; host tests in `native/tests/host_tests.c` (`test_cfg_old_ui_keys`, the guard tests); the contract cases with old interface lines in `tests/contract/cfg`; stand-in scenarios in `eng/loader-run.ps1` (an rc.1 `relight.cfg`, a loader 11 log) | Checked by unit tests on the build machine. The stand-in scenarios passed in CI on Windows (2026-12-17); loader 12 ran on one real PC (2026-12-17), after 1.1.0-rc.1 had been uninstalled; old interface lines in `relight.cfg` were not part of that check |
 | KMRP tried the same global font doubling and abandoned it | KMRP's notes and history | No - from upstream docs |
 | The HUD layout is picked by width; any width but 1024, 1280 and 1600 gets `mipc28x6` (800x600) | KMRP's notes on `CSWGuiMainInterface` (`0x0068C100`) | Seen on the real PC (2026-12-14): the HUD in the top-left corner at 1920x1080 and 3840x2160 |
 | The first pinning rule (1.0.0-rc.9): left/top of the centre stays, right/bottom moves by the difference, sizes unchanged | reone's `PositionRelativeToCenter`; the report zips and photos of the PC test of 1.0.0-rc.9, kept outside this repository | Seen on the real PC (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440: 67 controls moved; the combat queue's icon alone at the right edge |

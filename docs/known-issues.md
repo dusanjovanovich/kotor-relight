@@ -5,8 +5,8 @@ and happen without Relight too. The last group is Relight's own limits.
 
 This page covers version 1.0.0, and what changes in 1.1.0 (not released yet). Relight has been tried on one real
 PC: a laptop with Intel Arc graphics, Windows 11 and the Steam game, with the candidates 1.0.0-rc.8 to
-1.0.0-rc.11 and 1.1.0-rc.1 (December 2026). The candidate rc.11 is the code of 1.0.0. The loader of 1.1.0
-(version 12) has not been tried on a PC yet, and nothing has been tried on AMD or NVIDIA graphics.
+1.0.0-rc.11, 1.1.0-rc.1 and 1.1.0-rc.2 (December 2026). The candidate rc.11 is the code of 1.0.0; rc.2 has the
+loader of 1.1.0 (version 12). Nothing has been tried on AMD or NVIDIA graphics.
 
 So most of this list comes from the game's history, from
 [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic),
@@ -51,16 +51,17 @@ down only say more about the same points.
   for that: the first, short process is not counted as a crash. Starting the game from Steam or with
   `.\relight run` is still the advice.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
-- **The loader of 1.1.0 (version 12) has not run in the real game yet.** It is loader 11, which ran on the PC with
-  1.1.0-rc.1, without the interface scaler and with one more check. Unit tests check it on the build machine, and
-  it ran in the stand-in game in CI on 2026-12-17 (54 scenarios). Its first run in the real game will be the PC
-  check of loader 12 ([testing.md](testing.md#what-was-tested-where-for-110)).
+- **The loader of 1.1.0 (version 12) has run in the real game on one PC only.** It is loader 11, which ran on the
+  PC with 1.1.0-rc.1, without the interface scaler and with one more check. Unit tests check it on the build
+  machine, it ran in the stand-in game in CI on 2026-12-17 (54 scenarios), and the same day it passed the PC check
+  of loader 12 on the one test PC (Intel Arc, Windows 11), as 1.1.0-rc.2. One start there stayed black
+  ([below](#movies-are-black-with-widescreen); [testing.md](testing.md#what-was-tested-where-for-110)).
 - **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game, on
   Windows only. It first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690),
   with all 41 scenarios of that time passing; all 50 passed with loader 11 on 2026-12-16, and all 54 with loader
   12 on 2026-12-17 (run 50048396346). That is a stand-in game, not the real one. The self-test kit uses the same
   stand-in programs. It passed on the PC with 1.0.0-rc.9 (five tests) and with 1.1.0-rc.1 (six tests by then,
-  2026-12-16); loader 12's kit has not run on a PC yet. The kit is a developer tool and not part of a release
+  2026-12-16), and with loader 12 (five tests, 2026-12-17). The kit is a developer tool and not part of a release
   ([testing.md](testing.md#the-stand-in-game)).
 - **The code of 1.0.0 ran on that PC in one short check.** That was the candidate 1.0.0-rc.11 (loader version 10,
   2026-12-15): uninstall, install, a fight, saving and loading at 2560x1440 and 1920x1200, with `verify` and
@@ -260,7 +261,13 @@ With a widescreen size, some players see the movies black, often with their soun
 screen to 640x480 for every movie and back afterwards, and that switch is where it goes wrong. It is reported
 without Relight too (PCGamingWiki; KMRP
 [issue 48](https://github.com/RayesDiyab/KMRP-KOTOR-Modern-Restoration-Patch/issues/48), black movies with sound
-on an AMD card). Not tried with Relight. What players report helps:
+on an AMD card). With Relight it was seen once, on the test PC with Intel Arc graphics, at 2560x1440 on a
+3840x2160 desktop (1.1.0-rc.2, 2026-12-17): on the first start after a fresh install the movies and music played
+but the screen stayed black, and the game was ended. The crash guard counted that start and ran the next one
+without Relight's changes, as it should. After uninstall and a new install, every start at the same settings was
+normal. The loader's log of that start was not kept, so the cause is not proven; it looks like the game's own
+black screen around the switch for movies ([below](#the-movie-fullscreen-bug)). If it happens to you, run
+`relight report` before you start the game again: the next start writes over the log. What players report helps:
 
 - Alt-Tab out of the game and back once while the movie is black.
 - On a laptop with two graphics chips, run the game on the dedicated one (Windows Settings > System > Display >

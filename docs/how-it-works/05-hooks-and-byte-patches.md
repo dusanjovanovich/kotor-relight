@@ -26,7 +26,8 @@ What the real PC showed:
   sizes.
 - The save fix was first applied in the real game with 1.1.0-rc.1 (2026-12-16, one PC). It gave back 25
   buffers over three sessions.
-- Loader 12 ran in the stand-in game in CI on 2026-12-17. It has not run on a real PC yet.
+- Loader 12 ran in the stand-in game in CI on 2026-12-17, and the same day in the real game on the one test PC
+  (1.1.0-rc.2): the graphics fix reported `hooks installed=28/28`, widescreen and the HUD pinning went in.
 
 For 1.0.0 we also compared all 33 patch sites with the real game's code as the crash dumps hold it. Every one
 holds exactly the bytes Relight expects; loader 12 patches 8 of them.

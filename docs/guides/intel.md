@@ -45,7 +45,8 @@ These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the 
 
 > **Not yet tried by us:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next
 > to Relight. A test build of the coming 1.1.0 also ran on the Intel Arc PC on 2026-12-16: all seven sizes, the
-> experimental save fix in the real game, and a start of `swkotor.exe` without Steam. If your Intel graphics are not Arc, this guide still applies, but
+> experimental save fix in the real game, and a start of `swkotor.exe` without Steam. The loader 1.1.0 will ship
+> ran there on 2026-12-17 (the test build 1.1.0-rc.2). If your Intel graphics are not Arc, this guide still applies, but
 > your PC is the first of its kind: section 5 says what to watch, and a report from you is how it gets tested.
 
 **You need:** Windows 10 or 11 (64-bit); the game installed from Steam, started once and then closed; a normal

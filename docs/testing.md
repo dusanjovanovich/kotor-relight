@@ -27,8 +27,8 @@ by hand on a Windows machine. It first ran on GitHub's Windows machine in CI on 
 and 49611853690), all 41 scenarios passing. That was the stand-in game, not the real game.
 
 The self-test kit runs the same stand-in programs in five tests. (1.1.0-rc.1 had a sixth, the interface
-scaler, removed with loader 12.) It passed on the real PC with 1.0.0-rc.9 (five PASS) and 1.1.0-rc.1 (six
-PASS). Loader 12's kit has not run on a PC yet. The kit is a developer tool and not part of a release
+scaler, removed with loader 12.) It passed on the real PC with 1.0.0-rc.9 (five PASS), 1.1.0-rc.1 (six
+PASS) and 1.1.0-rc.2, loader 12 (five PASS, 2026-12-17). The kit is a developer tool and not part of a release
 ([below](#the-stand-in-game)).
 
 Running the stand-in game on the Mac under Wine was tried early on and dropped: Homebrew's Wine packages fail
@@ -177,9 +177,9 @@ gates still build and check it on every run.
   (since 1.0.0-rc.9); test 5, `run-selftest-gl.cmd`, is the workaround for Intel's driver (new in 1.0.0-rc.8).
   (1.1.0-rc.1 had a sixth, the interface scaler, removed with loader 12.) It touches nothing outside its own folder. An antivirus program on that
   PC may flag the stand-in files.
-- What it has shown: on the one real PC, five PASS with 1.0.0-rc.9 and all six with 1.1.0-rc.1 (2026-12-16, 282
-  checks). Loader 12's five have not run on a PC yet ([the PC check of loader 12](#the-pc-check-of-loader-12)). The five tests are a small part of
-  what the 54 scenarios cover.
+- What it has shown: on the one real PC, five PASS with 1.0.0-rc.9, all six with 1.1.0-rc.1 (2026-12-16, 282
+  checks), and five PASS with loader 12 in 1.1.0-rc.2 (2026-12-17, [the PC check of loader 12](#the-pc-check-of-loader-12)).
+  The five tests are a small part of what the 54 scenarios cover.
 
 ## Snapshots
 
@@ -236,9 +236,9 @@ Those are tested by hand on Windows ([the walk below](#first-run-on-a-real-pc)).
 ## What was tested where for 1.1.0
 
 1.1.0 is not released. Its code is loader 12 and the tool without interface scaling, both made on 2026-12-16.
-The last candidate a real PC saw is 1.1.0-rc.1 (loader 11), which still had the scaler. So what the real PC
-showed is for rc.1. What changed since ran in CI's stand-in game on 2026-12-17, and waits for
-[the PC check of loader 12](#the-pc-check-of-loader-12) in the real game.
+It ran in CI's stand-in game on 2026-12-17, and the same day in the real game on the one test PC, as the
+candidate 1.1.0-rc.2 ([the PC check of loader 12](#the-pc-check-of-loader-12)). The longer walk of the real PC
+before it was of 1.1.0-rc.1 (loader 11), which still had the scaler.
 
 | Where | What ran | When | What it shows |
 |---|---|---|---|
@@ -246,7 +246,8 @@ showed is for rc.1. What changed since ran in CI's stand-in game on 2026-12-17, 
 | CI, GitHub's Windows and Linux machines | The Windows gate with `eng/loader-run.ps1` (all 50 scenarios of loader 11, runs 49845606506 and 49852551613), Microsoft's compiler (`msvc-compiles`), the release run of v1.0.0 | Last green on 2026-12-16 | The stand-in game, not the real one. The changes of 2026-12-16 that made loader 12 did not run in CI until the next row: the Actions minutes ran out on 2026-12-16, and the repository became public (free standard runners) on 2026-12-17 ([releasing](releasing.md#before-the-repository-was-public-2026-12-15-to-2026-12-17)) |
 | CI, GitHub's Windows machine, once the repository was public | `eng/loader-run.ps1` with loader 12: 48 scenarios on `main` (run 50046920980) and all 54 of this change (run 50048396346); the Windows-only tests (`RealLinkTests`, `RealConsoleEscapesTests`, `RealRegistryValueTests`, `WindowsAdapterTests`, `WindowsConsoleTests`); Microsoft's compiler | 2026-12-17 | Loader 12 in the stand-in game, every refusal scenario included (the log breaking after `applying`); not the real game |
 | The development Mac only | `pwsh eng/verify.ps1`: the unit and command-line tests, 120 end-to-end tests on a simulated PC, the loader's host tests with the address and undefined-behaviour checkers, seven fuzz targets, the contract cases (both readers to the same digest), the cross-built loader 12 equal to `native/LOADER.lock` | 2026-12-16 | Checked by unit tests on a simulated PC; the loader's portable parts on the build machine |
-| **Not yet** | Loader 12 in the real game | | [The PC check of loader 12](#the-pc-check-of-loader-12) |
+| The same real PC (`doctor` names its graphics "Intel(R) Arc(TM) 140V GPU (8GB)"; the desktop at 3840x2160 60 Hz) | [The PC check of loader 12](#the-pc-check-of-loader-12) with 1.1.0-rc.2 (loader 12, the loader 1.1.0 ships): the self-test kit (five PASS), a fresh install, widescreen and the HUD at two sizes with a fight and save and load, the save fix observing, the crash guard, plain output in the legacy console, `doctor` in an administrator terminal, `report`, `uninstall` | 2026-12-17 | Loader 12 behaved as written, on one PC. One start after the fresh install stayed black ([known issues](known-issues.md#movies-are-black-with-widescreen)) |
+| **Not yet** | The guides' optional crash-dump steps; `first-test.ps1` under Windows PowerShell 5.1; whether Windows' Administrator protection changes what `doctor` sees; AMD, NVIDIA, Windows 10, other mods | | [Not yet verified](#not-yet-verified) |
 
 ### The PC check of loader 12
 
@@ -265,6 +266,33 @@ the first green public CI run (2026-12-17). Each step is a shortened step of [th
 | 8 | The guides' crash-dump steps, in an elevated terminal, and `.\relight doctor` there | The steps as the guide says; `doctor` says "Not run as administrator" `[FAIL]` with advice. Note whether Windows' Administrator protection is on (still an open question) |
 | 9 | `.\relight uninstall` | "Relight is removed. The game is as it was before." |
 
+**Done on 2026-12-17.** The maintainer walked it on the same test PC as before (a laptop with Intel Arc graphics,
+`doctor` names it "Intel(R) Arc(TM) 140V GPU (8GB)", Windows 11, the Steam game, the desktop at 3840x2160 60 Hz),
+with the candidate 1.1.0-rc.2: loader 12, the loader 1.1.0 ships (SHA-256 `03140DFA...6541F58`). Every section
+passed, as reported by the maintainer:
+
+- the self-test kit: five PASS;
+- a fresh install (step 2), after 1.1.0-rc.1 had been uninstalled with its own exe;
+- widescreen and the HUD pinned at two sizes, with a fight and saving and loading. `verify` showed (photos):
+  "Graphics fix loaded; Intel driver workaround in: 134 program(s) handed over ...; widescreen 2560x1440 in place;
+  HUD pinned to 2560x1440 (67 element(s) ...)", the graphics fix reported "hooks installed=28/28", and "The install
+  is whole";
+- the save fix observing;
+- the crash guard: a start ended from Task Manager, then a start without Steam ran without the changes;
+- plain output in the legacy console;
+- `doctor` in an administrator terminal refused with "Not run as administrator";
+- `report`, and `uninstall`.
+
+One problem, once: on the very first start after the fresh install the movies and music played but the screen
+stayed black, and the game was ended. The crash guard counted that start as one that died and ran the next start
+without Relight's changes, as designed. After `uninstall` and a new `install` (which reset the guard) every start
+was normal at the same settings. The loader's log of that start was not kept (uninstall removes it, and the next
+start had written over it), so the cause is not proven. It matches the game's own black screen around the switch
+of screen mode for movies ([known issues](known-issues.md#movies-are-black-with-widescreen)).
+
+Not walked in this check: the guides' optional crash-dump steps (step 8 ran only `doctor`), and `first-test.ps1`
+under Windows PowerShell 5.1. Whether Administrator protection was on was not noted.
+
 ## Not yet verified
 
 What is verified so far:
@@ -272,9 +300,10 @@ What is verified so far:
 - On the build machine, by the gates: the unit tests, 120 end-to-end tests, seven fuzz targets and the contract
   cases.
 - In the real game, on one PC (a laptop with Intel Arc graphics, Windows 11, the Steam game): what
-  [the walk below](#first-run-on-a-real-pc) marks "Done", with the candidate named there.
+  [the walk below](#first-run-on-a-real-pc) marks "Done", with the candidate named there, and
+  [the PC check of loader 12](#the-pc-check-of-loader-12) (2026-12-17).
 
-Two groups of items have left this list since it began.
+Three groups of items have left this list since it began.
 
 On 2026-12-15 the 41 stand-in scenarios of `eng/loader-run.ps1` ran on GitHub's Windows machine in CI (runs
 49560710607 and 49611853690), all 41 passing. Among them are two of the loader's refusal paths that play cannot
@@ -292,16 +321,20 @@ In the same run the `msvc-compiles` job read the version resource of the loader 
 Windows reads it, and found it as `version.rc` says. The stand-in library's, which has none, was refused as it
 should be.
 
+On 2026-12-17 loader 12 ran in the real game for the first time, in
+[the PC check of loader 12](#the-pc-check-of-loader-12), and the legacy console's plain output and the refusal
+of `doctor` in an administrator terminal were seen there. That is one PC; the rows below that name other PCs stay
+open.
+
 Still open:
 
 | What | Why not yet | How it will be verified |
 |---|---|---|
-| Loader 12 in the real game | Built 2026-12-16, after the last PC walk. In the stand-in game on Windows it passed in CI on 2026-12-17 (above) | [The PC check of loader 12](#the-pc-check-of-loader-12) |
 | The loader's refusal path when a log's first line already fails | A scenario would need the log to fail before the loader has written anything; the other refusal paths that play cannot trigger (a log breaking after its first line, import pages that cannot be put back, the "not the Steam game" reasons) have stand-in scenarios that passed in CI on 2026-12-17 | Unit tests on the build machine (`log_broken` in `native/tests/host_log_tests.c`); a public limit |
 | Five rare paths on Windows that no test reaches: a patch across a page boundary; the putting back of the original bytes after a failed write; the "Steam still unwrapping" refusals; the failure branches of switching the HUD pinning on (`apply_interface`); a negative number in `log_signed` | Neither a stand-in scenario nor the host tests can set them up | Not planned; a public limit. Each is small and reviewed by hand |
 | In `first-test.ps1`: a Steam folder reached through a junction, on a real PC | `first-test-test.ps1` covers it with a real junction in CI (2026-12-17); nobody has set a PC up for it | A junction by hand on a PC |
-| `first-test.ps1` under Windows PowerShell 5.1 (the guides' `powershell` command) | CI and `eng/first-test-test.ps1` run it under PowerShell 7 (`pwsh`) only | The PC check of loader 12 runs it with `powershell` |
-| The crash-dump steps of the guides, and `relight doctor` in their elevated terminal | Nobody has walked them; whether Administrator protection changes what `doctor` sees is open | The PC check of loader 12, step 8 |
+| `first-test.ps1` under Windows PowerShell 5.1 (the guides' `powershell` command) | CI and `eng/first-test-test.ps1` run it under PowerShell 7 (`pwsh`) only; the PC check of loader 12 (2026-12-17) did not run it | A run with `powershell` on a PC |
+| The crash-dump steps of the guides | Nobody has walked them. `relight doctor` in an administrator terminal was seen on 2026-12-17 (the PC check of loader 12): it refused with "Not run as administrator". Whether Windows' Administrator protection changes what `doctor` sees is still open | A walk of the guide's optional steps on a PC |
 | AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)); an AMD test from the public release |
 | The save fix on other PCs and game builds | It ran on one PC (1.1.0-rc.1, 2026-12-16): observe over three saves, then on for three sessions, nothing refused. It can damage saves if it is wrong for a game build, so it stays experimental and off by default | Players who send an observe log ([below](#the-save-fix-observe-first)) |
 
@@ -322,15 +355,15 @@ finding.
 **Where the walk stands for 1.1.0.** It has been walked on one PC only: a laptop with Intel Arc graphics
 (Intel driver 32.0.101.8991), Windows 11, with a 1920x1200 panel, a 4K monitor and a 16:9 monitor. On 2026-12-16
 the maintainer walked the candidate 1.1.0-rc.1 (loader 11) through every feature and every size, and reported
-all of it fine except interface scaling `on` (below), which loader 12 removes. Loader 12 itself has not been
-walked: [the PC check of loader 12](#the-pc-check-of-loader-12) does that.
+all of it fine except interface scaling `on` (below), which loader 12 removes. Loader 12 itself had the shorter
+[PC check of loader 12](#the-pc-check-of-loader-12) on 2026-12-17, with 1.1.0-rc.2 (the last row).
 
 In the table, "Done" names the candidate a step was seen with. "Open" means nobody has done it, or no result is
 on record.
 
 | Part of the walk | State | With |
 |---|---|---|
-| Stage 0, the self-test (steps 5 and 6; optional, for developers) | Done: five PASS; then all six of 1.1.0-rc.1, 282 checks, none failed (loader 12's kit has five) | 1.0.0-rc.9 (2026-12-14); 1.1.0-rc.1 (2026-12-16) |
+| Stage 0, the self-test (steps 5 and 6; optional, for developers) | Done: five PASS; then all six of 1.1.0-rc.1, 282 checks, none failed; then loader 12's five, five PASS | 1.0.0-rc.9 (2026-12-14); 1.1.0-rc.1 (2026-12-16); 1.1.0-rc.2 (2026-12-17) |
 | Stage 1, install and restore on a copy (steps 7 to 10) | Done: install, verify and a byte-exact restore on the copy; `first-test.ps1` Prepare, Check and Finish all ok | 1.0.0-rc.5 (2026-12-13); 1.1.0-rc.1 (2026-12-16) |
 | Stage A, steps 11 to 18: install, the first start, the graphics fix, the crash guards, the workaround for Intel's driver | Done: no crash, the fix's lighting, 67 programs for each drawing context handed over terminated; `verify` and `doctor` fully green | 1.0.0-rc.8 and rc.9 (2026-12-14) |
 | Stage A, step 12a (the refusal of an elevated run), steps 20 and 21 (`enabled=0`; Steam's file check) | Done: the maintainer reported every feature as tested with 1.1.0-rc.1 (2026-12-16); no separate result for this step is in that day's report zips | 1.1.0-rc.1 |
@@ -348,13 +381,15 @@ on record.
 | Sending the results (steps 46 to 48) | Done: the report zips and notes of the tests are what these docs cite | 1.0.0-rc.8, rc.9 |
 | Taking it out again (steps 49 to 52) on the Steam install | Done: `relight uninstall` on the Steam install put the game's own `binkw32.dll` back, removed every file and setting it had added and the logs the game wrote, and kept the seven saves copies. Also with 1.0.0-rc.11 (next row) | 1.1.0-rc.1 (2026-12-16) |
 | A short check of the code of 1.0.0 (loader version 10), not the whole walk: `relight uninstall` and `relight status` on the Steam install, then install and play at 2560x1440 and 1920x1200 | Done: after uninstall, `status` named the video library as the game's own (the recognition by export table, names and ordinals: the first time on a real PC); a fight with the combat queue whole in the middle and the target arrows at the screen's edges; saving and loading; `verify` and `doctor` green; `report` made | 1.0.0-rc.11 (2026-12-15) |
+| [The PC check of loader 12](#the-pc-check-of-loader-12), not the whole walk: a fresh install, widescreen and the HUD at two sizes, the save fix observing, the crash guard, the legacy console, `doctor` elevated, `report`, `uninstall` | Done: every section passed (the maintainer's report). The first start after the fresh install stayed black and was counted by the crash guard; every start after a new install was normal ([known issues](known-issues.md#movies-are-black-with-widescreen)) | 1.1.0-rc.2 (2026-12-17) |
 
-Not walked at all: any PC with AMD or NVIDIA graphics, older Intel graphics, Windows 10, and loader 12.
+Not walked at all: any PC with AMD or NVIDIA graphics, older Intel graphics, and Windows 10.
 
-The newest candidate on the PC is 1.1.0-rc.1 (2026-12-16, loader version 11), walked in full by the maintainer.
-The report zips and the PowerShell transcript of that day are the record, and the maintainer's word for the
-steps they do not show. 1.1.0 has loader 12, which has not run on a PC yet. Before it, 1.0.0-rc.11
-(2026-12-15), the code of 1.0.0 (loader version 10), had the short check in the last row.
+The newest candidate on the PC is 1.1.0-rc.2 (2026-12-17, loader version 12, the loader 1.1.0 ships), in the
+shorter PC check of loader 12. The last walk in full was of 1.1.0-rc.1 (2026-12-16, loader version 11). The
+report zips and the PowerShell transcript of that day are its record, and the maintainer's word for the steps
+they do not show. Before it, 1.0.0-rc.11 (2026-12-15), the code of 1.0.0 (loader version 10), had a short check
+too.
 
 **The rule for the whole walk:** when a step does not show what the table says, stop. Run
 `.\relight report`, take a screenshot, and go to [Backing out completely](#backing-out-completely).
