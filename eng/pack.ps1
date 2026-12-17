@@ -179,7 +179,7 @@ Third-party parts and their licences: THIRD_PARTY_NOTICES.md and the licenses fo
         $self = Join-Path $kit 'kit'
         New-Item -ItemType Directory -Force $kit | Out-Null
         Copy-Item -Recurse native/build/selftest $self
-        Copy-Item native/testgame/run-all.cmd, native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-hud.cmd, native/testgame/run-selftest-ui.cmd, native/testgame/run-selftest-save.cmd, native/testgame/run-selftest-gl.cmd, native/testgame/SELFTEST-README.txt $self
+        Copy-Item native/testgame/run-all.cmd, native/testgame/run-selftest.cmd, native/testgame/run-selftest-wide.cmd, native/testgame/run-selftest-hud.cmd, native/testgame/run-selftest-save.cmd, native/testgame/run-selftest-gl.cmd, native/testgame/SELFTEST-README.txt $self
         Compress-Archive -Path (Join-Path $self '*') -DestinationPath (Join-Path $kit "relight-selftest-$version-win-x86.zip")
         Remove-Item -Recurse -Force $self
     }

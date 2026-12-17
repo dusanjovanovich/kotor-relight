@@ -1,6 +1,6 @@
 # 0014: The interface is enlarged per control, by a whole number, in a first wave built unseen
 
-Status: accepted (2026-12-13), amended by [0018](0018-pin-the-hud-retire-interface-scaling.md) (2026-12-14: the scaler is retired for 1.0 and kept dormant; the HUD is pinned instead)
+Status: accepted (2026-12-13), amended by [0018](0018-pin-the-hud-retire-interface-scaling.md) (2026-12-14: the scaler is retired for 1.0 and kept dormant; the HUD is pinned instead), superseded by [0020](0020-interface-scaling-removed.md) (2026-12-16: interface scaling removed; kept as history)
 
 ## Context
 

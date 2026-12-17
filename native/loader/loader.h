@@ -3,7 +3,7 @@
  *   log.c        the log and the paths
  *   gate.c       the start gate
  *   apply.c      applying a group of patches, all or nothing
- *   interface.c  the interface's surroundings: the HUD pinning and the scaler (ui.c holds their logic)
+ *   interface.c  the interface's surroundings: the HUD pinning (ui.c holds its logic)
  *   save.c       the save fix's surroundings (savefix.c holds its logic)
  *   k1dc.c       the graphics fix's surroundings: the workaround for Intel's driver (glwrap.c holds its logic)
  *   diag.c       the diagnostic variant only
@@ -18,7 +18,7 @@
 
 /* The loader's own version. It changes only when the loader's behaviour or log format does, so
  * that the DLL's fingerprint stays the same from one release of the tool to the next. */
-#define RELIGHT_LOADER_VERSION "11"
+#define RELIGHT_LOADER_VERSION "12"
 #define PATH_MAX_CHARS 600
 #define POLL_MS 5
 #define WAIT_LIMIT_MS 10000
@@ -66,7 +66,7 @@ extern volatile u32 gate_state;
 extern volatile u32 gate_reached_at;
 extern int guard_skip;      /* the crash guard says: apply nothing on this start */
 extern u32 guard_strikes;
-extern int guard_ui_off;    /* the crash guard says: leave the interface step off (the HUD pinning and the scaler) */
+extern int guard_ui_off;    /* the crash guard says: leave the interface step off (the HUD pinning) */
 
 /* Changes the gate from one state to another only if it is still in the first: one processor
  * instruction, so the game's thread and ours can never both win. */
@@ -109,7 +109,7 @@ void log_bad_sites(const struct rl_group *group);
 int apply_group(const struct rl_group *group, const struct rl_values *values);
 
 /* ---- interface.c */
-void apply_interface(void);   /* the HUD pinning (M5h), the scaler and observe (loader 11, docs/adr/0019) */
+void apply_interface(void);   /* the HUD pinning (M5h, docs/adr/0018) */
 void report_hud_unseen(void); /* at "healthy": no HUD layout loaded yet */
 void flush_notes(void);
 void say_applying_hud(void);  /* writes "applying hud t=<ms>" once the HUD has been changed (M6) */

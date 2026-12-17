@@ -9,20 +9,19 @@ Windows PC without the game. Do this before letting a new loader near the real g
 
 How to run it
 -------------
-Double-click run-all.cmd. It runs six tests and prints one line for each:
+Double-click run-all.cmd. It runs five tests and prints one line for each:
 
   1  crash guards and graphics fix ..... PASS
   2  widescreen and the start gate ..... PASS
   3  HUD pinned to the screen's edges .. PASS
   4  save fix .......................... PASS
   5  Intel driver workaround ........... PASS
-  6  interface scaler, experimental .... PASS
 
-Six times PASS: the loader does on your PC what it was designed to do, as far as a stand-in
+Five times PASS: the loader does on your PC what it was designed to do, as far as a stand-in
 game can show. Go on to the real game (docs/testing.md in the Relight source, or the user guide).
 
 Anything else: stop here. Keep result-1-basic.txt, result-2-widescreen.txt,
-result-3-hud.txt, result-4-savefix.txt, result-5-gl.txt and result-6-ui.txt from this folder; they say which
+result-3-hud.txt, result-4-savefix.txt and result-5-gl.txt from this folder; they say which
 step went wrong.
 
 Windows may ask first
@@ -44,14 +43,14 @@ What is in the folder (all built from Relight's own source, native/ in the repos
                         to the first zero byte, ignoring the length it is given
   relight\relight.cfg   the loader's settings
   swkotor.ini           a stand-in for the game's settings file (the size the tests ask for)
-  run-selftest*.cmd     the six tests one at a time, with their full output on screen
+  run-selftest*.cmd     the five tests one at a time, with their full output on screen
 
 What a pass looks like inside the result files
 ----------------------------------------------
 Each ends with "fakegame: PASS" and "fakegame exit code: 0", followed by the loader's log.
 
 Test 1, the log:
-  relight-loader 10 strikes=0 ui=on
+  relight-loader 12 strikes=0 ui=on
   applying t=...
   k1dc loaded
   k1dc nul guard in
@@ -66,8 +65,9 @@ Test 2 adds:
 Test 3 adds (the HUD pinned to the screen's edges, docs/adr/0018):
   hud hooks in
   hud applied
-  and after "done", when the stand-in loads its pretend HUD:
+  and after "done", when the stand-in loads a pretend inventory and its pretend HUD:
   applying hud t=...   (the moment the HUD is first changed)
+  layout 0x... inventory               (left as it is: it is not the HUD)
   layout 0x... mipc28x6
   hud control 700,10 -> 1820,10
   hud control 700,500 -> 1820,1100
@@ -75,19 +75,10 @@ Test 3 adds (the HUD pinned to the screen's edges, docs/adr/0018):
   hud stretch 3,129 -> 3,129 1914x933  (what reaches across is stretched)
   hud pinned mipc28x6 800x600 to 1920x1200: moved=3 kept=1 stretched=1
   hud held             (five seconds later: the stand-in is still running)
-  ("ui off" is in every log but test 6's: the interface scaler is off unless asked for.)
 
 Test 4 adds:
   savefix applied mode=on
   savefix freed=3 saves=1 hits=5 refused=2 disarmed=0
-
-Test 6 (the interface scaler at x2, experimental, docs/adr/0019) runs at 2560x1440 and adds:
-  applying ui
-  ui applied s=2
-  uirows applied 16/16, uiwrap applied, uifonts applied
-  panel 0x... inventory 0,0,640,480 controls=3 scaled
-  font fnt_d16x16b scaled
-  hud pinned mipc28x6 1600x1200 to 2560x1440: moved=3 kept=1 stretched=1
 
 Test 5 adds (the workaround for Intel's driver, docs/adr/0017):
   k1dc nul guard handed=2 calls=30 terminated=30 passed=0 nomem=0 missing=0 declined=0

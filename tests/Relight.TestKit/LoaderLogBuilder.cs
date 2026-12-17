@@ -5,8 +5,8 @@ namespace Relight.TestKit;
 
 /// <summary>
 /// Writes a loader log (relight\relight.log) the way the loader writes it: the lines of native/loader (loader.c,
-/// interface.c, k1dc.c, save.c, apply.c) in the loader's own order and wording, for loader 8 (1.0.0-rc.9),
-/// loader 9 and loader 10, and for the older loaders whose logs the tool still reads (<see cref="For"/>: 4 to 7).
+/// interface.c, k1dc.c, save.c, apply.c) in the loader's own order and wording, for loader 8 (1.0.0-rc.9) to
+/// loader 12, and for the older loaders whose logs the tool still reads (<see cref="For"/>: 4 to 7).
 /// The one place in the tests that writes a loader's lines: <see cref="LoaderLog"/> (the end-to-end tests'
 /// everyday starts) is built on it. A test says what happened on that start; the order, the line ends and the lines that are always there
 /// come from here, so a fixture cannot be a log the loader would never write (test review T1).
@@ -57,13 +57,24 @@ public sealed class LoaderLogBuilder
     /// <summary>The line loaders 8 to 10 wrote for a ui= line in relight.cfg; loader 11 reads ui= again (ADR 0019).</summary>
     private const string UiRetiredLine = "ui retired: ignored";
 
-    /// <summary>Lines older loaders wrote that are no longer in the loader's source ("uinames applied": loader 7 and older).</summary>
-    private static readonly string[] OlderLines = [ScalerSkipped, UiRetiredLine, "uinames applied", HudSkippedBefore11];
+    /// <summary>What <see cref="ScalerPanels"/> writes: a menu the scaler of loader 7 and older left alone, a font and a menu it enlarged.</summary>
+    private static readonly string[] ScalerPanelLines = ["layout 0x0A001000 mainmenu16x12", "panel 0x0A001000 0,0,800,600 controls=14 left: not 640x480", "font fnt_d16x16b scaled", "panel 0x0A002000 0,0,640,480 controls=37 scaled"];
+
+    /// <summary>
+    /// Lines older loaders wrote that are no longer in the loader's source ("uinames applied": loader 7 and older;
+    /// "ui off" and the interface scaler's lines: loader 11 and older, gone with loader 12).
+    /// </summary>
+    private static readonly string[] OlderLines =
+    [
+        ScalerSkipped, UiRetiredLine, "uinames applied", HudSkippedBefore11, "ui off",
+        "applying ui", "ui applied s=2", "ui applied s=4", "uiwrap applied", "uifonts applied", "uirows applied 16/16",
+        .. ScalerPanelLines,
+    ];
 
     /// <summary>The line loaders 8 to 10 wrote when the crash guard kept the HUD pinning off; loader 11 does not blame the HUD alone.</summary>
     private const string HudSkippedBefore11 = "hud skipped: the game did not survive a start with it; off until 'relight install' is run";
 
-    /// <summary>Loader 11's line for the same (one flag for the whole interface step).</summary>
+    /// <summary>Loader 11's line for the same (one flag for the whole interface step); loader 12 writes it word for word.</summary>
     public const string HudSkipped11 = "hud skipped: a start or session with the HUD or the interface changed did not end normally; off until 'relight install' is run";
 
     /// <summary>
@@ -360,7 +371,7 @@ public sealed class LoaderLogBuilder
             throw new InvalidOperationException("Panels are scaled only on a start with the interface scaler in.");
         }
 
-        session.AddRange(["layout 0x0A001000 mainmenu16x12", "panel 0x0A001000 0,0,800,600 controls=14 left: not 640x480", "font fnt_d16x16b scaled", "panel 0x0A002000 0,0,640,480 controls=37 scaled"]);
+        session.AddRange(ScalerPanelLines);
         return this;
     }
 
@@ -534,8 +545,9 @@ public sealed class LoaderLogBuilder
                 : uiOff ? [ScalerSkipped]
                 : ["applying ui", "ui applied s=" + scaler.ToString(CultureInfo.InvariantCulture), "uiwrap applied", "uifonts applied", "uirows applied 16/16", "uinames applied"]);
         }
-        else
+        else if (version < 12)
         {
+            // Loader 12 has no interface scaler and no line about it.
             lines.Add(uiRetired ? UiRetiredLine : "ui off");
         }
 

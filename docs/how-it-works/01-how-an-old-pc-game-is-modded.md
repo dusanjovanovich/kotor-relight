@@ -125,7 +125,7 @@ Relight is mainly kind 4, with a little of kind 1:
 
 - **Kind 4** for everything that needs new behaviour: the graphics fix for modern Intel and AMD chips
   and the memory-safety fixes (since 0.1.0), widescreen for the engine (since 0.2.0), an experimental
-  scaler for full-screen menus and their text (0.3.0, retired for 1.0 and kept dormant) and the HUD pinned
+  scaler for full-screen menus and their text (0.3.0, retired for 1.0, removed in 1.1.0) and the HUD pinned
   to the screen's edges (since 1.0.0-rc.9). In the second test on a real PC (2026-12-13)
   the loader ran in the game, but every start with Relight's changes applied crashed, with widescreen and
   without (the causes, found in the crash dumps, are in chapters 3 and 6). With the fixes of 1.0.0-rc.7 and

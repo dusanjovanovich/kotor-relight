@@ -117,7 +117,7 @@ public class ContractTests
         var generator = new MadeUpConfigs(0x52454C4947485431UL);
         var lines = new List<string>();
         int past = 0, marked = 0;
-        var counts = new int[10];
+        var counts = new int[7];
         for (var i = 0; i < 10000; i++)
         {
             var bytes = generator.Next();
@@ -129,12 +129,9 @@ public class ContractTests
             counts[1] += read.GraphicsFix ? 1 : 0;
             counts[2] += read.CrashFixes ? 1 : 0;
             counts[3] += read.Wide is null ? 0 : 1;
-            counts[4] += read.InterfaceScale != 0 ? 1 : 0;
-            counts[5] += read.Fonts ? 1 : 0;
-            counts[6] += read.Rows ? 1 : 0;
-            counts[7] += read.SaveFix == 1 ? 1 : 0;
-            counts[8] += read.SaveFix == 2 ? 1 : 0;
-            counts[9] += read.Hud ? 1 : 0;
+            counts[4] += read.SaveFix == 1 ? 1 : 0;
+            counts[5] += read.SaveFix == 2 ? 1 : 0;
+            counts[6] += read.Hud ? 1 : 0;
         }
 
         var artifacts = Path.Combine(RepoPaths.Root, "artifacts", "contract");
@@ -145,8 +142,8 @@ public class ContractTests
 
         // Enough files of every kind, or agreeing on them proves little (the same floors as the C side).
         Assert.True(past >= 500 && marked >= 500, $"past 4096: {past}, with a mark: {marked}");
-        Assert.True(counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500 && counts[9] >= 1000, string.Join(' ', counts));
-        Assert.True(counts[3] >= 200 && counts[4] >= 50 && counts[5] >= 20 && counts[6] >= 20, string.Join(' ', counts));
+        Assert.True(counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[4] >= 500 && counts[5] >= 500 && counts[6] >= 1000, string.Join(' ', counts));
+        Assert.True(counts[3] >= 200, string.Join(' ', counts));
         if (digest != expected)
         {
             var theirs = Path.Combine(artifacts, "random-c.txt");
@@ -266,7 +263,8 @@ public class ContractTests
                 }
                 else if (Pick(3) == 0)
                 {
-                    // A whole interface block as install writes it (loader 11): a factor needs its size and hud=1.
+                    // A whole interface block as 1.1.0-rc.1's install wrote it (loader 11). The ui lines are keys no
+                    // reader takes any more (loader 12): the size and hud=1 around them still count.
                     Emit(Pick(2) == 0 ? "width=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1" : "width=3840\r\nheight=2160\r\nhud=1\r\nui=3\r\nuifonts=1\r\nuirows=1");
                 }
 
@@ -293,21 +291,7 @@ public class ContractTests
                     Assert.True(read.Enabled);
                     Assert.Equal((graphics, crash, size), (read.GraphicsFix, read.CrashFixes, read.Wide));
                     Assert.Equal(size is not null && hud, read.Hud);  // no hud line without widescreen
-                    Assert.Equal(0, read.InterfaceScale);
                 }
-
-                // The scaler's settings are read as the contract says: the size's own factor, with the HUD pinned
-                // (loader 11, ADR 0019).
-                var scaled = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, ui: size?.InterfaceScale ?? 0, hud: true));
-                Assert.Equal(size?.InterfaceScale ?? 0, scaled.InterfaceScale);
-                Assert.Equal(size?.InterfaceScale > 0, scaled.Fonts && scaled.Rows);
-                Assert.True(scaled.Sound);
-                Assert.Empty(scaled.Ignored);
-
-                // Observing goes with every widescreen size, and is written only with one.
-                var observed = LoaderConfig.Parse(GameFiles.ConfigText(graphics, crash, size, ui: 1, hud: true));
-                Assert.Equal(size is null ? 0 : 1, observed.InterfaceScale);
-                Assert.True(observed.Sound);
             }
         }
     }

@@ -29,8 +29,8 @@ Every result is wrapped the same way:
 
 ```json
 {
-  "schemaVersion": 1,
-  "relightVersion": "1.0.0",
+  "schemaVersion": 2,
+  "relightVersion": "1.1.0",
   "command": "status",
   "result": { }
 }
@@ -38,7 +38,7 @@ Every result is wrapped the same way:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schemaVersion` | number | The version of this format. It is `1` |
+| `schemaVersion` | number | The version of this format. It is `2` since 1.1.0 (`1` up to 1.0.0 and in 1.1.0-rc.1; [below](#schema-version-2-110)) |
 | `relightVersion` | string | The tool's version |
 | `command` | string | `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` or `run` |
 | `result` | object | Depends on the command; see below |
@@ -49,6 +49,21 @@ Within one `schemaVersion`, fields may be added. Removing a field, renaming it o
 it means raises `schemaVersion`. A script should read the fields it knows and ignore the rest.
 New values may also be added to the string lists below; treat a value you do not know as
 "unknown", not as an error.
+
+### Schema version 2 (1.1.0)
+
+Interface scaling is removed from Relight ([ADR 0020](adr/0020-interface-scaling-removed.md)), so 1.1.0 raises
+`schemaVersion` from 1 to 2. This is a breaking change for a script that reads these fields:
+
+| Removed | Was |
+|---|---|
+| `relight.interfaceScale` | The interface factor `relight.cfg` set (0, 1 observe, 2 or 3) |
+| `relight.lastRun.interface.scale`, `fonts`, `rows` | The factor that went in; text and row heights scaled too |
+| `relight.lastRun.interface.panelsScaled`, `panelsLeft` | Panels enlarged and left at their size |
+| `relight.lastRun.interface.observing`, `panelsSeen`, `stopped` | Observe, panels written down, why the scaler stopped (new in 1.1.0-rc.1) |
+
+`relight.lastRun.interface` stays, with `switchedOff` and `problem` only. Everything else is as in schema 1,
+with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 
 ## `status`
 
@@ -114,7 +129,6 @@ New values may also be added to the string lists below; treat a value you do not
 | `lastRun` | object | What the loader reported the last time the game started, below |
 | `dataFolder` | string or null | Where the record and backups for this game are |
 | `wide` | string or null | The widescreen size this install was set up for, as `"1920x1200"`; `null` when off |
-| `interfaceScale` | number | The interface as `relight.cfg` sets it for the loader: 0 original size, 1 observed (nothing enlarged; the loader writes down each panel), 2 or 3 the factor (experimental). From 1.0.0-rc.9 to 1.0.0 the scaler was retired and this was always 0; 1 and 3 are new in 1.1.0 |
 | `hud` | boolean | The HUD pinning as set up in `relight.cfg` (`hud=1`); `false` when it is off or the file cannot be read. Install writes `hud=1` only with widescreen (the loader pins only then). Added in 1.0.0-rc.9 |
 | `saveFix` | number | The save fix as set up in `relight.cfg`: 0 off, 1 on, 2 observing |
 | `graphicsFix` | boolean | The graphics fix as set up in `relight.cfg` (`k1dc=1`); `false` when it is off or the file cannot be read. Added in M5f |
@@ -133,8 +147,8 @@ New values may also be added to the string lists below; treat a value you do not
 | `strikes` | number | Starts in a row that began applying and did not report a good end (the crash guard's count) |
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
-| `interface` | object or null | The interface at that start (the scaler or observe); `null` when the log says nothing about the interface. Loaders 8 to 10 never scaled it: for their logs only `switchedOff` can be `true` (the log's first line says `ui=off` after a start that died with the HUD pinning in: the crash guard's interface step) |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 11` in 1.1.0); 0 when unknown |
+| `interface` | object or null | The crash guard's interface step at that start, below; `null` when the log's first line does not say `ui=off` and the log has no older loader's interface problem. Since schema 2 it has two fields only |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0; 11 was 1.1.0-rc.1); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
 | `hud` | object or null | The HUD pinning at that start (loader 8 and later); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
@@ -180,23 +194,12 @@ New values may also be added to the string lists below; treat a value you do not
 | `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of the `hud pinned` line, loader 9 and later); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
 | `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong), or `a HUD layout was seen; the line that says what became of it was lost` (log version 10: a HUD did load, and the log does not say what became of it; `pinned` is `false` because it is not known, and nothing is known to be wrong. Added in 1.0.0) |
 
-`relight.lastRun.interface` (the interface scaler and observe of loader 11, experimental; the scaler of loader 7
-and older; loaders 8 to 10 never scaled):
+`relight.lastRun.interface` (schema 2; the interface scaler it once described is removed):
 
 | Field | Type | Meaning |
 |---|---|---|
-| `scale` | number | The factor that went in (`ui applied s=`): 2 or 3 (2 or 4 for loader 7 and older), or 0 if none did |
-| `fonts` | boolean | Text was scaled too (`uifonts applied`) |
-| `rows` | boolean | Row heights were scaled too (`uirows applied`) |
-| `switchedOff` | boolean | The crash guard has switched the interface off (`ui=off` in the log's first line) |
-| `panelsScaled` | number | Panels enlarged in that run (`panel ... scaled` lines) |
-| `panelsLeft` | object | Panels left at their original size: the reason as the name, how often as the value |
-| `problem` | string or null | The loader's own words when the interface did not go in (`ui not applied: ...` or `ui skipped: ...`) |
-| `observing` | boolean | The loader observed the panels (`ui observing`): nothing was enlarged. Added in 1.1.0 |
-| `panelsSeen` | number | Panels written down while observing (`ui seen <name>` lines; the `ui seen control` lines are not counted). Added in 1.1.0 |
-| `stopped` | string or null | Why the scaler stopped in that session, with the panel: the loader's words after `ui stopped: `; `null` if it did not. Added in 1.1.0 |
-
-In the JSON `observing`, `panelsSeen` and `stopped` come after `problem`.
+| `switchedOff` | boolean | The crash guard has switched the interface step off (`ui=off` in the log's first line): the HUD pinning, and in a log of loader 11 also its scaler or observe |
+| `problem` | string or null | An older loader's own words when its interface did not go in (`ui not applied: ...` or `ui skipped: ...`, loaders 11 and 7 and older); loader 12 writes no such line |
 
 `display`:
 
@@ -229,7 +232,7 @@ The ids of `doctor` (19), in today's order: `platform`, `not-elevated`, `this-co
 `game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
 `settings-file`, `game-path`, `virtualstore`, `screen`, `graphics-card`, `relight`, `last-run`
 (`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated`, `other-files` and `flawless-widescreen` in 1.0.0-rc.6,
-`graphics-card` in M5f; added checks, so `schemaVersion` stays `1`). `graphics-card` names the graphics adapters and
+`graphics-card` in M5f; added checks, which need no new `schemaVersion`). `graphics-card` names the graphics adapters and
 warns when the graphics fix is on with Intel Arc graphics and nothing else (Intel's current OpenGL driver crashed the
 game with it); since 1.0.0-rc.8 it is `Pass` there once the last start's log shows Relight's workaround for Intel's
 driver in and a good end. Since 1.0.0-rc.9, with the fix on by default on Intel Arc, the time before such a start
@@ -325,13 +328,13 @@ Each `bundled` entry:
 ## Errors
 
 When a command with `--json` cannot finish, stdout holds this object instead of a result. The
-same message and advice also go to stderr as text. It is an addition to schema version 1 (a
-command that fails used to print nothing on stdout), so `schemaVersion` stays `1`.
+same message and advice also go to stderr as text. It was an addition to schema version 1 (a
+command that fails used to print nothing on stdout); it is unchanged in schema version 2.
 
 ```json
 {
-  "schemaVersion": 1,
-  "relightVersion": "1.0.0",
+  "schemaVersion": 2,
+  "relightVersion": "1.1.0",
   "error": {
     "kind": "blocked",
     "exitCode": 1,

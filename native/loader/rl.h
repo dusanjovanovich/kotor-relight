@@ -50,22 +50,18 @@ void rl_sha256_final(struct rl_sha256 *s, u8 out[32]);
 
 /* ---- relight.cfg: "key=value" lines.
  * Switches are on only when the value is exactly 1. Numbers are plain digits, at most five.
- * Anything missing, unknown or malformed is off / zero. */
+ * Anything missing, unknown or malformed is off / zero. The interface scaler's keys of loader 11
+ * (ui, uifonts, uirows) are unknown since loader 12, which has no scaler. */
 struct rl_cfg {
     int enabled;    /* master switch */
     int k1dc;       /* load Synchro's graphics fix */
     int memfix;     /* apply the four crash guards */
     u32 width;      /* widescreen: the size the game should accept; 0 = off */
     u32 height;
-    u32 ui;         /* interface: 0 off, 1 observe, 2 or 3 the factor (only the size's own, with hud) */
-    int uifonts;    /* scale font measurements with the interface */
-    int uirows;     /* scale the row heights kept in the game's code */
     u32 savefix;    /* the save-buffer fix: 0 = off, 1 = free the buffer, 2 = only observe */
     int hud;        /* pin the game's HUD to the screen's edges (M5h, docs/adr/0018) */
 };
 
-/* The interface factor that goes with a screen size: 2 for 2560-wide, 3 for 3840x2160, else 0. */
-u32 rl_scale_for(u32 width, u32 height);
 void rl_cfg_parse(const char *text, u32 len, struct rl_cfg *out);
 /* The loader reads this much of relight.cfg and no more (the tool's LoaderConfig does the same). */
 #define RL_CFG_MAX 4096
@@ -87,12 +83,13 @@ int rl_size_allowed(u32 width, u32 height);
 #define RL_FIX_NONE 0
 #define RL_FIX_WIDTH 1  /* a 32-bit little-endian width written at an offset of the new bytes */
 #define RL_FIX_HEIGHT 2
-#define RL_FIX_SCALE 3  /* the 32-bit number already there, multiplied by the interface scale */
+/* 3 was RL_FIX_SCALE, the interface scaler's (loader 11). Any kind but these two builds nothing. */
 
-/* Which of our functions a call site calls. */
+/* Which of our functions a call site calls. The numbers stay as they were: 1 was the interface
+ * scaler's font call (loader 11), and no site of loader 12 uses it. */
 #define RL_HANDLER_PANEL 0  /* a panel has finished loading */
-#define RL_HANDLER_FONT 1   /* a texture's settings have been read */
-#define RL_HANDLER_NAME 2   /* a panel starts loading a layout (logging only) */
+#define RL_HANDLER_FONT 1   /* unused since loader 12 */
+#define RL_HANDLER_NAME 2   /* a panel starts loading a layout (the HUD's name) */
 #define RL_HANDLER_SAVE 3   /* the game has written one resource of a save (savefix.c) */
 #define RL_HANDLER_COUNT 4
 
@@ -130,18 +127,13 @@ struct rl_group {
 #define RL_GROUP_MAX 24         /* most sites in one group */
 extern const struct rl_group rl_memfix;
 extern const struct rl_group rl_wide;
-extern const struct rl_group rl_ui;         /* menus: centring numbers and the panel-loaded call */
-extern const struct rl_group rl_uifonts;    /* text: the font-settings call */
-extern const struct rl_group rl_uirows;     /* row heights and popup limits kept in the game's code */
-extern const struct rl_group rl_uinames;    /* which layout a panel loads (the HUD's name; logging) */
+extern const struct rl_group rl_uinames;    /* which layout a panel loads (the HUD's name) */
 extern const struct rl_group rl_hud;        /* the HUD pinning: the panel-loaded call (M5h) */
-extern const struct rl_group rl_uiwrap;     /* the text line-breaker cannot loop for ever (goes with enlarged text) */
 extern const struct rl_group rl_savefix;    /* the save-buffer call site (docs/adr/0016) */
 
 struct rl_values {
     u32 width;
     u32 height;
-    u32 scale;                          /* interface scale: 2 or 4; 0 = none */
     u32 handlers[RL_HANDLER_COUNT];     /* where our functions are in memory */
 };
 
@@ -190,8 +182,8 @@ u32 rl_image_size(const u8 *image, u32 len);
  * reported "exit" less than RL_QUICK_EXIT_MS after "applying" (both with their times, loader 6)
  * with "gate reached" in between (the game's own code ran; else a Steam relaunch).
  * Returns 1 when this start should apply nothing. ui_off is set when the interface step is to
- * stay off: a start that died after "applying hud" (the HUD pinning; "applying ui" for the
- * scaler) counts against that step alone, and so does a start whose log has
+ * stay off: a start that died after "applying hud" (the HUD pinning; "applying ui" in a log of
+ * loader 11 or older, the interface scaler's) counts against that step alone, and so does a start whose log has
  * "applying hud t=N" (loader 9) with no "hud held" after it, whatever else it says: the game
  * ended within five seconds of the HUD's first change (M6). */
 #define RL_QUICK_EXIT_MS 10000u
@@ -205,8 +197,8 @@ struct rl_guard_seen {
     int gate_since_applying;                    /* "gate reached" seen since the last "applying" line */
     int gate_at_exit;                           /* ... as it was at the last "exit t=N" line */
     int hud_watch;                              /* "applying hud t=N" seen (loader 9) and no "hud held" since */
-    int ui_session;                             /* "applying ui" seen (the scaler or observe, loader 11): the
-                                                   session is the interface's until its "exit" */
+    int ui_session;                             /* "applying ui" seen (the scaler or observe of loader 11; loader
+                                                   12 never writes it): the session is the interface's until its "exit" */
     u32 strikes;
     int ui_off;
     int first;          /* still in the first line */

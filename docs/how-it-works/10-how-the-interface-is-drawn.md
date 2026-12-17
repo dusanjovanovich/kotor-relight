@@ -1,16 +1,11 @@
 # 10. How the game draws its interface, and what Relight does with it
 
-*Status: version 1.0.0, and the change for 1.1.0 (not released; loader version 11). Two pieces of Relight are
-described here. The **interface scaler** (version 0.3.0, `--ui-scale`) was tried on the real PC in the third
-test (version 1.0.0-rc.8, an Intel Arc laptop, 2026-12-14): it enlarged the full-screen 640x480 menus, but its
-doubled text emptied the buttons of the screens it did not enlarge (seen on the real PC, 2026-12-14). It was
-**retired for 1.0** (refused from 1.0.0-rc.9 to 1.0.0; [ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md)).
-For 1.1.0 it comes back as an **experiment**, off by default, built on a census of every panel in the game's
-own interface files ([ADR 0019](../adr/0019-interface-scaling-from-a-census.md)). That scaler is built and
-checked by unit tests on made-up memory and in a stand-in game. Its first run in the real game (1.1.0-rc.1,
-2026-12-16) failed: it stopped at the first panel, and clicks then landed beside the buttons (the end of
-this chapter). The **HUD pinning** (1.0.0-rc.9, `--hud`)
-moves the in-game display to the screen's edges at its original size. It was seen on the real PC with
+*Status: version 1.0.0, and the change for 1.1.0 (not released; loader version 12). Relight does one thing
+with the game's interface: the **HUD pinning** (1.0.0-rc.9, `--hud`) moves the in-game display to the screen's
+edges at its original size. It has **no interface scaling**. An interface scaler was tried three times and
+removed for good on 2026-12-16 (loader 12; [ADR 0020](../adr/0020-interface-scaling-removed.md)); its story is
+the first half of this chapter, and [why Relight has no interface scaling](#why-relight-has-no-interface-scaling)
+sums it up. The HUD pinning It was seen on the real PC with
 1.0.0-rc.9 (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440, under that version's rule, which left one flaw
 (an empty circle in the combat queue). The rule 1.0.0 ships has three columns and is described below; it was
 seen on the same PC with 1.0.0-rc.10 (2026-12-15) at 2560x1440 and 1920x1200. How the
@@ -47,9 +42,8 @@ for drawing, four for working out which part the mouse is over.
 Up to 1.0.0-rc.8, with `--ui-scale auto`, Relight made everything in that drawing a whole number of times
 bigger: 2 on a 1920-wide screen (1920x1080, 1920x1200), 4 at 3840x2160. Whole numbers keep the game's own art
 crisp. At the other widescreen sizes (1600x900, 1680x1050, 2560x1440, 2560x1600) no whole number fits, so the
-scaler was not used. From 1.0.0-rc.9 to 1.0.0 none of this was applied. This section describes it as it was
-built; [the scaler of 1.1.0](#the-scaler-of-110-experimental-every-panel-from-a-census) below keeps its hooks and
-changes the rules.
+scaler was not used. From 1.0.0-rc.9 to 1.0.0 none of this was applied, and loader 12 has none of it. This
+section describes it as it was built; the HUD pinning below listens at the same place.
 
 ```
  1. The game loads a menu and fills in each part's rectangle from the file.
@@ -84,20 +78,21 @@ Steps 2 and 3 need the game to call a function of Relight's. That is done with a
 ```
 
 The game's own instructions run only after everything is back as it was, so the game cannot
-tell the difference, except that its panel is now bigger.
+tell the difference, except that its panel now looks different (bigger, for the old scaler; with its controls
+at the screen's edges, for the HUD pinning).
 
 ## The rules Relight's function keeps
 
-It runs inside the game, on the game's own thread, so it is written to be as careful as possible. The HUD
-pinning (below) keeps the same rules:
+It runs inside the game, on the game's own thread, so it is written to be as careful as possible. The old
+scaler kept these rules, and the HUD pinning (below) keeps them today:
 
 | Rule | Why |
 |---|---|
-| Look at everything first; change nothing unless all of it is as expected | A half-enlarged menu would be worse than a small one |
-| Only a panel that is exactly 640x480 (up to rc.8); from 1.1.0 only a panel whose name and rectangle are on the census list | That is what can be recognised with certainty |
-| Never the same panel or font twice | Twice would make it four times too big |
+| Look at everything first; change nothing unless all of it is as expected | A half-changed panel would be worse than one left alone |
+| Only a panel that can be recognised with certainty: for the old scaler one exactly 640x480, for the HUD pinning a HUD layout (`mipc...`) at the size the game was set up for | Anything else is left as the game made it |
+| Never the same panel twice | Twice would move or enlarge it a second time |
 | No files, no memory requests, no waiting | Any of them could stall or deadlock the game |
-| No decimal-number arithmetic | The game may be in the middle of its own; font numbers are doubled by changing one field of their binary form |
+| No decimal-number arithmetic | The game may be in the middle of its own (the old scaler doubled font numbers by changing one field of their binary form) |
 | Leave a note, do not write the log | Notes go to a fixed list in memory; Relight's own thread writes them to the log every few seconds |
 
 ## Which panels the rule reaches
@@ -107,7 +102,7 @@ The game's own files on the owner's PC (seen in the real game's files, 2026-12-1
 
 ```
    gui.bif: 84 panels
-   ├── 49 exactly 640x480 ........ the scaler can enlarge these
+   ├── 49 exactly 640x480 ........ the first scaler enlarged these
    ├── 16 popups, smaller ........ left alone by the exact-640x480 rule
    └── the rest, among them:
        HUD:        mipc*, mipc2*  one file per size, 8x6 .. 16x12 (800x600 .. 1600x1200)
@@ -153,105 +148,41 @@ tests). From 1.0.0-rc.9 to 1.0.0 (loaders 8 to 10):
   line (it took them out of an older install's `relight.cfg`);
 - the loader ignored a `ui=` line written by hand and logged `ui retired: ignored`;
 - on a 4K screen the advice was to play at 1920x1080, which the screen enlarges exactly twice
-  ([known issues](../known-issues.md#the-interface-is-small-at-3840x2160)). Without the experiment, it still is.
+  ([known issues](../known-issues.md#the-interface-is-small-at-3840x2160)). It still is.
 
-## The scaler of 1.1.0 (experimental): every panel from a census
+## Why Relight has no interface scaling
 
-The PC test showed the rule that matters: the fonts are shared by every panel, so **every panel that shows
-text must be enlarged by the same whole number, or its labels go blank**. A box and its font enlarged by the
-same whole number keep every fit. So the scaler of loader 11 starts from a list of every panel the game has.
+The scaler was tried three times. Each time the same thing stood in the way: **every panel of the game shares
+the same fonts, and the game keeps more state about a panel than the panel's own rectangle**, so panels and text
+could not be enlarged together, consistently, from outside the game.
 
-**The census.** `eng/gui-census.py` reads the game's own interface files (on the development machine; nothing
-of them is in this repository) and writes `native/loader/ui_census.h`: each panel's layout name, its kind and
-its rectangle. 86 panels: 45 full-screen 640x480 menus, 17 popups inside the 640x480 frame, 5 main menus
-(800x600), 11 HUD layouts, 6 tooltip panels, and 2 the scaler leaves alone (a full-screen fade and a panel
-with no controls).
+| When | What | What happened |
+|---|---|---|
+| M4, 0.3.0 to 1.0.0-rc.8 | The first scaler (`--ui-scale auto`): 640x480 menus and every font x2 | On the real PC (2026-12-14) the text of the screens it did not enlarge went blank (above) |
+| M5h, 1.0.0-rc.9 to 1.0.0 | Retired: refused, its code kept dormant | [ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md); the HUD pinning took its place |
+| M10, 1.1.0-rc.1 | Back as an experiment, off by default: every panel of the game listed in a census, all enlarged by one whole number, fonts last ([ADR 0019](../adr/0019-interface-scaling-from-a-census.md)) | On the real PC (2026-12-16) `observe` found the list right, but with `on` the scaler stopped at the very first panel (`tooltip6x4`, which the game builds before it knows the screen), and clicks then landed beside the buttons until `--ui-scale off`. By our reading of the code, the numbers it had written into the game's code at start (the centring and mouse mapping, the row heights) stayed enlarged after the stop, and cannot be written back while the game runs |
+| M11, 2026-12-16 | **Removed** | [ADR 0020](../adr/0020-interface-scaling-removed.md) |
 
-**The factor.** One whole number per screen size, so that the largest panels (the 800x600 main menu and HUD)
-fit:
+KMRP, the project Relight builds on, tried the same font doubling and gave interface scaling up too. A scaler
+that works has to lay out every panel for the screen and fit every string to its box (as the macOS
+`K1WidescreenPatch` of KotOR Patch Manager sets out to do): a large system inside someone else's code, not a fix. Relight keeps the parts that do work without it: the HUD pinning below,
+and on a 4K screen the advice to play at 1920x1080, which the screen enlarges exactly twice.
 
-| Screen | Factor (`ui=` in `relight.cfg`) |
-|---|---|
-| 2560x1440, 2560x1600 | 2 |
-| 3840x2160 | 3 |
-| 1600x900, 1680x1050, 1920x1080, 1920x1200 | none: `on` is refused |
+**What is left of it.** Loader 12 has no scaler, no census and no font, row or line-breaker code. Relight still
+reads what an earlier version may have left behind, so an update is safe:
 
-1920x1200 has no factor yet. Under one reading of how the game centres the main menu, the 800x600 main menu
-enlarged x2 (1600x1200) would be cut at the bottom. `observe` on a real PC is to settle it.
-
-**What happens to a panel**, with `relight install --ui-scale on`:
-
-```
- 1. The game starts loading a layout.                 <- Relight notes its name
- 2. The game calls "this panel has finished loading". <- Relight listens here
- 3. Is the name on the census list, with the census's rectangle? Is the game at the size it was set up for?
-    Does every control look the way the notes say?
-      on the list, and the census leaves it alone ... the panel stays as it is
-      on the list, everything as expected .......... every control and the panel x factor, all or none
-      anything else ................................ STOP for the rest of this game session
- 4. The HUD: x factor, then pinned to the screen's edges (the three-column rule below, on the larger layout).
- 5. The six numbers 640 / 480 in the game's code become 640 x factor / 480 x factor, so the game centres the
-    larger frame and the mouse lands on the right part.
-```
-
-**Stopping.** A panel that is not on the list, a panel whose rectangle is not the census's, or a HUD layout the
-census does not list stops the enlarging for the rest of that session. The fonts are set back to their own
-size at once, so no text is larger than its box (panels already enlarged keep their size, with text of the
-original size). The log says which panel and why:
-
-```
-ui stopped: its layout is not on the census list (panel somename 0,0,640,480 controls=12); fonts set back: 4
-```
-
-**Text goes in last.** The row heights of lists (`uirows`) and the cure for the game's line-breaker (`uiwrap`)
-go in first; the fonts only if the row heights did. Without them, enlarged text in a row of the original size is
-what goes blank, or sends the line-breaker into an endless loop.
-
-**Observe first.** `relight install --ui-scale observe` changes nothing. At any widescreen size it writes one
-line for each panel the game builds, with what the census says of it, so a PC session can check the list
-against the running game before `on`:
-
-```
-ui observing
-ui seen inventory 0x... 0,0,640,480 controls=21 flags=0x02 census=menu
-ui seen control 0x... 10,20,100,30 screen=2560x1440     (the panel's first control)
-```
-
-The crash guard has one interface step. The scaler's and observe's code runs on every panel for the whole
-session, so the loader writes `applying ui` before their hooks go in, and a session with that line that ends
-without `exit` (a crash at any time, even long after `healthy`, or the game ended from Task Manager) keeps the
-interface and the HUD pinning off (`ui=off` in the log's first line); so does a start that died within five
-seconds of the HUD's first change. A plain `relight install` resets the guard but leaves the interface off;
-`--ui-scale on` or `observe` tries it again.
-
-A few more stops, each with its `ui stopped:` reason: a panel loaded on another thread or inside one of our
-calls ("a panel loaded where the scaler could not see it"), and an enlarged HUD that would not fit the screen
-(the HUD is then pinned at its own size). After a stop, the numbers the scaler changed as its group went in
-stay enlarged for the rest of the session: they are written into the game's code once, before the game runs,
-and code is not written again while it runs.
-
-**What the real game showed** (1.1.0-rc.1, 2026-12-16, the owner's PC). Observe at 2560x1440 and 1920x1200 saw
-38 and 37 panels; the census knew every one but `computercamera`, which the game sizes to the screen. With `on`
-the scaler stopped at the very first panel, `tooltip6x4`: the game builds it before its interface manager knows
-the screen, and the first control reports `screen=0x0`, which the scaler read as "not at the configured size".
-The fonts went back and every panel kept its own size, but clicks landed beside the buttons. How, is not yet settled: by our reading of the code, the six numbers of `ui` (four of them map the mouse into
-a panel) and the 16 of `uirows` stayed enlarged after the stop, because a stop sets the fonts back and nothing
-else, and code is not written again while the game runs. That the panels did not look off-centre, although two
-of the six place them, is not explained yet.
-
-The stop was safe for files and saves, but it left the game unusable until `--ui-scale off`. 1.1.0 keeps this
-scaler and says in its plan that `on` does not work yet; the fix is planned for a later version. A next scaler has to keep those numbers where a
-stop can set them back ([ADR 0019](../adr/0019-interface-scaling-from-a-census.md), "Seen on the real PC").
-
-Still only the real game can show: whether popups and the main menu are placed as the rules assume, whether
-clicks land on the enlarged controls, whether list rows follow their template, mini-games and long play.
+- a `relight.cfg` of 1.0.0-rc.8 or 1.1.0-rc.1 may hold `ui=`, `uifonts=` or `uirows=` lines: loader 12 ignores
+  them like any key it does not know; `relight status` notes them; `relight install` takes them out;
+- the log of a loader 11 start may hold `applying ui`: the crash guard still reads it, so a start that died with
+  the old scaler in still counts as a start that died;
+- the first line of every log still ends in ` ui=on` or ` ui=off`: that is the HUD pinning's crash-guard mark.
 
 ## Pinning the HUD
 
 At widescreen the game loads its 800x600 HUD layout (`mipc28x6`) for every width other than 1024, 1280 and
 1600, with absolute positions, so the HUD sits in the top-left corner (chapter 7; seen on the real PC,
 2026-12-14). Since 1.0.0-rc.9 Relight moves its controls to the screen's edges, at their original size, with
-the scaler's two hooks:
+two hooks (hooks the old scaler used too):
 
 ```
  1. The game starts loading a layout.            <- Relight notes its name (hook at 0x0040A680)
@@ -266,7 +197,8 @@ the scaler's two hooks:
 ```
 
 From 1.1 (M10) steps 5 and 6 are meant to be all or nothing (built and checked by unit tests on made-up
-memory; not yet seen on a real PC). Each control is looked at again just before it is moved, because the game's
+memory; the HUD moved whole with loader 11 on the real PC, 1.1.0-rc.1, 2026-12-16; the putting back has not
+been seen on a real PC, and loader 12 has not yet run on one). Each control is looked at again just before it is moved, because the game's
 own code ran for the controls before it. If one has changed, or the game's function does not behave as
 documented, or the panel can no longer be written, the controls already moved are put back where they were,
 and the log says why and at which control it stopped (for example `hud not pinned: a control changed while
@@ -331,11 +263,8 @@ own layouts for 1024x768, 1280x960 and 1600x1200 have them. That was checked aga
 development machine. Everything else the game draws is left as it is: the menus stay centred and at their
 original size.
 
-With the scaler of 1.1.0 on (experimental; it did not get this far in its first real run), the HUD is first enlarged by the factor
-(an 800x600 layout becomes 1600x1200 at x2) and then pinned by this rule; the scaler needs the pinning.
-
 It is on whenever widescreen is (`hud=1` in `relight\relight.cfg`); `relight install --hud original` switches
-it off (`hud off in relight.cfg` in the log). The loader's log says what it did (since version 9; 1.0.0 has version 10):
+it off (`hud off in relight.cfg` in the log). The loader's log says what it did (since version 9; 1.0.0 has version 10, 1.1.0 version 12, with the same lines):
 
 ```
 hud hooks in                                (at start: the two hooks are about to go in)
@@ -372,13 +301,14 @@ files has not been tried.
 | Menus are 640x480 drawings centred by `x - (W - 640) / 2`, with 640/480 at six addresses | KMRP's reverse-engineering notes; the same six numbers are what the older High Resolution Menus patcher changes | No. The bytes are checked before they are changed; a mismatch means nothing is changed |
 | "Panel finished loading" is at `0x0040B8F0`; a part's rectangle is at +4, its "set rectangle" function is the second in its table | KMRP's notes and source | No. Relight checks what it can (the table lies in the game, the function in the game's code, the part belongs to the panel) and leaves the panel alone otherwise |
 | Text size depends only on five font measurements | KMRP's notes; the open reimplementations reone and xoreos read fonts the same way | No |
-| 86 panels in effect (84 in `gui.bif`, five replaced and two added by `patch.erf`), listed with name, kind and rectangle in `native/loader/ui_census.h` | `eng/gui-census.py`, run on the development machine on a copy of the game's interface files (2026-12-16); its own tests use made-up files | Read from the real game's files; the list has not yet been compared with the running game (`observe` does that) |
+| 86 panels in effect (84 in `gui.bif`, five replaced and two added by `patch.erf`) | The census of 1.1.0-rc.1, read from a copy of the game's interface files on the development machine (2026-12-16); removed with loader 12 | Read from the real game's files; `observe` on the real PC (2026-12-16) found every panel it saw on the list but `computercamera` |
 | 84 panels in `gui.bif`, 49 exactly 640x480, 16 smaller popups; HUD (`mipc*`, `mipc2*`) and main menu (`mainmenu*`, 800x600) one file per resolution; none widescreen | The owner's Steam game, read on the PC | Seen in the real game's files (2026-12-13) |
 | Fonts: TPC textures with TXI measurements in `TexturePacks/swpc_tex_gui.erf`, 18 of them, incl. `dialogfont32x32` | The owner's Steam game, read on the PC | Seen in the real game's files (2026-12-13) |
 | The wrapper restores everything before the game's instructions run | Our unit tests check the generated bytes one by one | Yes, as bytes. Not yet as a running program |
 | The function refuses anything unexpected and never acts twice | Our unit tests, against made-up memory laid out as the notes describe | Yes, against made-up memory only |
 | With `--ui-scale auto` the text was enlarged everywhere and only the 640x480 menus with it; the 800x600 main menu and small popups (the load game's Yes/No question) lost their button labels; text that no longer fits is not drawn | The owner's report zips and notes of the third PC test (version 1.0.0-rc.8), kept outside this repository | Seen on the real PC (2026-12-14) |
-| The scaler of 1.1.0: every listed panel x factor, all or none; a panel not on the list stops it and sets the fonts back; observe changes nothing | Relight source: `native/loader/ui.c` (`scale_panel`, `stop_scaling`, `observe_panel`), `native/loader/interface.c`; host tests in `native/tests/host_tests.c`; three stand-in scenarios in `eng/loader-run.ps1` and the self-test kit's sixth test | Checked by unit tests on made-up memory and in the stand-in game (CI, 2026-12-16). Observe seen on the real PC (2026-12-16); the scaler failed there (below) |
+| The scaler of 1.1.0-rc.1 stopped at the first panel (`tooltip6x4`, `screen=0x0`), set the fonts back, and clicks then landed beside the buttons | The owner's report zips and PowerShell transcript of the walk of 1.1.0-rc.1, kept outside this repository | Seen on the real PC (2026-12-16). Why the clicks were off is our reading of the code, not confirmed |
+| Loader 12 ignores `ui=`, `uifonts=` and `uirows=` in `relight.cfg`, and its crash guard still reads `applying ui` from an older loader's log | Relight source: `native/loader/cfg.c`, `native/loader/guard.c`; host tests in `native/tests/host_tests.c` (`test_cfg_old_ui_keys`, the guard tests); the contract cases with old interface lines in `tests/contract/cfg`; stand-in scenarios in `eng/loader-run.ps1` (an rc.1 `relight.cfg`, a loader 11 log) | Checked by unit tests on the build machine. The stand-in scenarios run on Windows only and wait for CI (January 2027); loader 12 has not yet run on a real PC |
 | KMRP tried the same global font doubling and abandoned it | KMRP's notes and history | No - from upstream docs |
 | The HUD layout is picked by width; any width but 1024, 1280 and 1600 gets `mipc28x6` (800x600) | KMRP's notes on `CSWGuiMainInterface` (`0x0068C100`) | Seen on the real PC (2026-12-14): the HUD in the top-left corner at 1920x1080 and 3840x2160 |
 | The first pinning rule (1.0.0-rc.9): left/top of the centre stays, right/bottom moves by the difference, sizes unchanged | reone's `PositionRelativeToCenter`; the owner's report zips and photos of the PC test of 1.0.0-rc.9, kept outside this repository | Seen on the real PC (2026-12-14) at 1920x1080, 1920x1200 and 2560x1440: 67 controls moved; the combat queue's icon alone at the right edge |

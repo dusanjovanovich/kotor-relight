@@ -201,14 +201,7 @@ internal static class StatusView
             });
             relight.AddRow(screen.Muted("HUD"), info.Wide is null ? "the game's own layout (no widescreen)" : !info.Hud ? "the game's own layout (top-left at widescreen)"
                 : info.LastRun.HudOffByGuard(state.GameRunning) ? "pinned to the screen edges in relight.cfg, but switched off by the crash guard until 'relight install' is run"
-                : info.InterfaceScale >= 2 ? $"enlarged x{info.InterfaceScale} with the interface, and pinned to the screen edges"
                 : "pinned to the screen edges");
-            if (info.InterfaceScale != 0)
-            {
-                relight.AddRow(screen.Muted("Interface"), info.LastRun.HudOffByGuard(state.GameRunning) ? $"{(info.InterfaceScale == 1 ? "observing" : $"enlarged x{info.InterfaceScale}")} in relight.cfg, but switched off by the crash guard until 'relight install --ui-scale {(info.InterfaceScale == 1 ? "observe" : "on")}' is run"
-                    : info.InterfaceScale == 1 ? "original size, observed (the log lists each panel the game builds)"
-                    : StatusView.Mark(screen, CheckStatus.Warn) + $" enlarged x{info.InterfaceScale} (experimental; does not work yet: clicks missed the buttons in its first real run; 'relight install --ui-scale off' puts it right)");
-            }
         }
 
         // Set apart from the row above and named: directly under "HUD" they read as if they were about the HUD.

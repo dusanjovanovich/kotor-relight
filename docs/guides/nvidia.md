@@ -30,7 +30,7 @@ the game's exe, and it never touches your saves (it only copies them to its own 
 install).
 
 One limit to know before you start: menus and text keep their size in pixels, so they look small at high
-resolutions. Interface scaling is not in 1.0. Section 2 says which size to choose.
+resolutions. Relight has no interface scaling. Section 2 says which size to choose.
 
 > **Untested by the project on NVIDIA graphics.** Nobody in the project has seen Relight run with an NVIDIA
 > GeForce card. Nothing is known against it, and every step can be undone, but your report is how it gets
@@ -243,8 +243,8 @@ for reading it yourself. Loader version 10 is the one in Relight 1.0.0.
 | `hud skipped: ...` | The crash guard keeps the HUD pinning off until `relight install`. |
 | `hud not pinned: ...` | Relight left the HUD as the game laid it out, and why. |
 
-You will also see `ui off` (interface scaling, which is not in 1.0), `savefix off` and `done` (the end of the
-start-up part). The graphics fix writes its own log, `logs\K1DriverCompat.log` in the game folder.
+You will also see `savefix off` and `done` (the end of the start-up part; with 1.0.0 also `ui off`, about
+interface scaling, which Relight does not have). The graphics fix writes its own log, `logs\K1DriverCompat.log` in the game folder.
 
 ## 8. Report a bug
 

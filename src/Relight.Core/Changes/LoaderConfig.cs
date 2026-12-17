@@ -14,18 +14,10 @@ namespace Relight.Core.Changes;
 /// <param name="GraphicsFix">Load the graphics fix.</param>
 /// <param name="CrashFixes">Apply the crash guards.</param>
 /// <param name="Wide">The widescreen size in effect, or null.</param>
-/// <param name="InterfaceScale">The interface as the loader will run it (ui=): 0 off, 1 observe (any widescreen size; enlarges
-/// nothing), 2 or 3 the factor (only the size's own, <see cref="ScreenSize.InterfaceScale"/>, and with hud=1). ADR 0019.</param>
 /// <param name="Ignored">What the file asks for and the loader will not do, in words.</param>
 /// <param name="Unknown">Lines that are not settings the loader knows.</param>
-public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixes, ScreenSize? Wide, int InterfaceScale, IReadOnlyList<string> Ignored, IReadOnlyList<string> Unknown)
+public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixes, ScreenSize? Wide, IReadOnlyList<string> Ignored, IReadOnlyList<string> Unknown)
 {
-    /// <summary>Text is enlarged with the interface (only ever with a factor in effect, 2 or 3).</summary>
-    public bool Fonts { get; init; }
-
-    /// <summary>Row heights are enlarged with the interface (only ever with a factor in effect, 2 or 3).</summary>
-    public bool Rows { get; init; }
-
     /// <summary>The save fix: 0 off, 1 frees the forgotten buffer, 2 only observes (docs/adr/0016).</summary>
     public int SaveFix { get; init; }
 
@@ -34,15 +26,24 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
 
     /// <summary>
     /// The settings the file gives a value for (a known key followed by '='), whatever the value. A setting it
-    /// does not mention takes the loader's default; `install` repairs only those (finding H-C5).
+    /// does not mention takes the loader's default; `install` repairs only those (finding H-C5). The legacy keys
+    /// (<see cref="LegacyKeys"/>) are listed here too, so that status and install can name them.
     /// </summary>
     public IReadOnlySet<string> Present { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>The effective values in the form the contract files use (tests/contract/cfg/*.expect); hud is last (loader 8).</summary>
-    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} ui={InterfaceScale} uifonts={(Fonts ? 1 : 0)} uirows={(Rows ? 1 : 0)} savefix={SaveFix} hud={(Hud ? 1 : 0)}");
+    public string Effective() => string.Create(CultureInfo.InvariantCulture, $"enabled={(Enabled ? 1 : 0)} k1dc={(GraphicsFix ? 1 : 0)} memfix={(CrashFixes ? 1 : 0)} width={Wide?.Width ?? 0} height={Wide?.Height ?? 0} savefix={SaveFix} hud={(Hud ? 1 : 0)}");
 
-    private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "uifonts", "uirows", "hud"];
-    private static readonly string[] Numbers = ["width", "height", "ui", "savefix"];
+    private static readonly string[] Switches = ["enabled", "k1dc", "memfix", "hud"];
+    private static readonly string[] Numbers = ["width", "height", "savefix"];
+
+    /// <summary>
+    /// The interface scaler's keys, written by 1.0.0-rc.8 and 1.1.0-rc.1 (ADR 0018, 0019; removed in 1.1.0, loader 12).
+    /// The loader ignores them; this reader knows them as an earlier version's (design review M11, finding 3): in
+    /// <see cref="Present"/>, never in <see cref="Unknown"/> or <see cref="Ignored"/>, and with no effect. The next
+    /// install leaves them out.
+    /// </summary>
+    public static readonly IReadOnlyList<string> LegacyKeys = ["ui", "uifonts", "uirows"];
 
     /// <summary>How much of the file the loader reads.</summary>
     public const int MaxBytes = 4096;
@@ -53,7 +54,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     /// <summary>What the loader will do, as the plan and status word it.</summary>
     public string Describe() =>
         !Enabled ? "switched off (enabled is not 1)"
-        : $"graphics fix {(GraphicsFix ? "on" : "off")}, crash fixes {(CrashFixes ? "on" : "off")}, widescreen {Wide?.ToString() ?? "off"}{(Wide is null ? string.Empty : Hud ? ", HUD pinned to the screen edges" : ", HUD original layout")}{InterfaceScale switch { 1 => ", interface observed", 2 or 3 => $", interface x{InterfaceScale} (experimental)", _ => string.Empty }}{SaveFix switch { 1 => ", save fix ON", 2 => ", save fix observing", _ => string.Empty }}";
+        : $"graphics fix {(GraphicsFix ? "on" : "off")}, crash fixes {(CrashFixes ? "on" : "off")}, widescreen {Wide?.ToString() ?? "off"}{(Wide is null ? string.Empty : Hud ? ", HUD pinned to the screen edges" : ", HUD original layout")}{SaveFix switch { 1 => ", save fix ON", 2 => ", save fix observing", _ => string.Empty }}";
 
     /// <summary>
     /// A line of the file as the user is shown it: printable ASCII only (anything else, an escape character
@@ -69,6 +70,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
     public static LoaderConfig Parse(string text)
     {
         var on = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var legacy = new HashSet<string>(StringComparer.Ordinal);
         var number = new Dictionary<string, int>(StringComparer.Ordinal);
         var unknown = new List<string>();
         // The loader reads the first 4096 bytes and no more (RL_CFG_MAX in native/loader/rl.h), a
@@ -100,7 +102,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             if (equals < 0)
             {
                 // The loader ignores a line without '='; so does this.
-                if (!Switches.Contains(line, StringComparer.Ordinal) && !Numbers.Contains(line, StringComparer.Ordinal))
+                if (!Switches.Contains(line, StringComparer.Ordinal) && !Numbers.Contains(line, StringComparer.Ordinal) && !LegacyKeys.Contains(line, StringComparer.Ordinal))
                 {
                     unknown.Add(Shown(line));
                 }
@@ -118,6 +120,10 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             {
                 // Up to five digits, as in the loader; anything else is no number.
                 number[key] = value.Length is > 0 and <= 5 && value.All(char.IsAsciiDigit) ? int.Parse(value, CultureInfo.InvariantCulture) : 0;
+            }
+            else if (LegacyKeys.Contains(key, StringComparer.Ordinal))
+            {
+                legacy.Add(key);   // an earlier version's: noted, with no effect, whatever the value
             }
             else
             {
@@ -140,26 +146,6 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             wide = null;
         }
 
-        // The interface (ADR 0019), as cfg.c reads it: 1 observes at any widescreen size; 2 or 3 only as the size's
-        // own factor and with the HUD pinned.
-        var asked = number.GetValueOrDefault("ui");
-        var fits = asked == 0
-            || (asked == 1 && wide is not null)
-            || (asked >= 2 && wide is not null && asked == wide.InterfaceScale && On("hud"));
-        if (!fits)
-        {
-            ignored.Add(wide is null ? $"ui={asked} needs a widescreen size: the interface keeps its original size"
-                : asked == wide.InterfaceScale ? $"ui={asked} needs hud=1 (the enlarged HUD is pinned to the screen's edges): the interface keeps its original size"
-                : wide.InterfaceScale == 0 ? $"ui={asked} does not go with {wide} (no interface factor fits that size; ui=1 observes): the interface keeps its original size"
-                : $"ui={asked} does not go with {wide} (that size takes ui={wide.InterfaceScale}): the interface keeps its original size");
-        }
-
-        var scale = fits ? asked : 0;
-        if (scale < 2 && (On("uifonts") || On("uirows")))
-        {
-            ignored.Add("uifonts and uirows do nothing without an interface factor (ui=2 or 3)");
-        }
-
         var saveFix = number.GetValueOrDefault("savefix");
         if (saveFix is not (0 or 1 or 2))
         {
@@ -167,7 +153,7 @@ public sealed record LoaderConfig(bool Enabled, bool GraphicsFix, bool CrashFixe
             saveFix = 0;
         }
 
-        var present = new HashSet<string>(on.Keys.Concat(number.Keys), StringComparer.Ordinal);
-        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, scale, ignored, unknown) { Fonts = scale >= 2 && On("uifonts"), Rows = scale >= 2 && On("uirows"), SaveFix = saveFix, Hud = On("hud"), Present = present };
+        var present = new HashSet<string>(on.Keys.Concat(number.Keys).Concat(legacy), StringComparer.Ordinal);
+        return new LoaderConfig(On("enabled"), On("k1dc"), On("memfix"), wide, ignored, unknown) { SaveFix = saveFix, Hud = On("hud"), Present = present };
     }
 }

@@ -15,8 +15,10 @@ var game = FakeGame.Create(scene switch
     "none" => new FakeGameOptions { NoSteam = true },
     _ => new FakeGameOptions(),
 });
-const string Log = "relight-loader 4 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=345 ms\r\nsavefix off\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\n\r\nexit\r\n";
-const string Observed = "relight-loader 5 strikes=0 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=345 ms\r\nsavefix applied mode=observe\r\nwide off\r\nui off\r\ndone\r\nhealthy\r\nsavefix observed saves=2 hits=42 distinct=42 repeats=0 changed=0 refused=0\r\n\r\nexit\r\n";
+// The pretend game's log is one of this version's loader (12), made by the test kit's builder, which holds every line
+// against the loader's own words.
+var Log = LoaderLogBuilder.For(12).Healthy().Exit(1_800_000).Text();
+var Observed = LoaderLogBuilder.For(12).SaveFix("observe").Healthy().SaveFixObserved(saves: 2, hits: 42, distinct: 42).Exit(1_800_000).Text();
 if (scene is "installed" or "reverted" or "observed")
 {
     game.Add("saves/000001 - Game1/savenfo.res", "a save");
@@ -50,7 +52,7 @@ var plain = args.Contains("--no-color");
 using var input = new StringReader("y\n");
 game.Environment.Variables["USERPROFILE"] = game.Files.Path.Combine(game.Root, "Users", "you");
 game.Files.Directory.CreateDirectory(game.Files.Path.Combine(game.Root, "Users", "you", "Desktop"));
-var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "1.0.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, game.Display, Width: 100, ForceColor: !plain,
+var host = new AppHost(output, error, game.Files, game.Registry, game.Processes, game.Environment, game.Profiles, TimeProvider.System, "1.1.0", OutIsTerminal: !plain, game.Payload, game.Lock, input, InIsTerminal: true, game.Display, Width: 100, ForceColor: !plain,
     Crashes: game.Crashes, Launcher: game.Launcher, Token: game.Token, Folders: game.Folders, Escapes: game.Escapes, Delay: (_, _) =>
     {
         game.OnWait?.Invoke();

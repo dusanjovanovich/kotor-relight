@@ -426,6 +426,25 @@ public sealed class Rig
         return Engine.Install(plan with { Journal = journal, Content = new Dictionary<string, byte[]>(plan.Content) { [GameFiles.Config] = bytes } });
     }
 
+    /// <summary>
+    /// An install as 1.1.0-rc.1 made it with '--resolution native --ui-scale on' at 2560x1440 or 2560x1600 (interface
+    /// scaling, removed in 1.1.0): the HUD pinned, then the scaler's ui=2, uifonts=1 and uirows=1 in relight.cfg,
+    /// recorded as Relight's own file. For the tests of an install over such an earlier one.
+    /// </summary>
+    public ChangeResult InstallAsRc1()
+    {
+        var plan = Planner.Plan(Inspector.Inspect(null), new InstallOptions(Resolution: ResolutionChoice.Native, Hud: HudChoice.Pinned), "1.1.0-rc.1");
+        var text = System.Text.Encoding.ASCII.GetString(plan.Content[GameFiles.Config]);
+        if (LoaderConfig.Parse(text).Wide?.Width != 2560 || !text.Contains("hud=1\r\n", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("1.1.0-rc.1 scaled the interface at 2560x1440 and 2560x1600 (x2) with the HUD pinned only.");
+        }
+
+        var bytes = System.Text.Encoding.ASCII.GetBytes(text.Replace("hud=1\r\n", "hud=1\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n", StringComparison.Ordinal));
+        var journal = plan.Journal! with { Ops = [.. plan.Journal!.Ops.Select(o => o.Kind == OpKind.File && o.Target == GameFiles.Config ? o with { After = GameFiles.Fingerprint(bytes) } : o)] };
+        return Engine.Install(plan with { Journal = journal, Content = new Dictionary<string, byte[]>(plan.Content) { [GameFiles.Config] = bytes } });
+    }
+
     /// <summary>Uninstalls from the journal.</summary>
     public ChangeResult Uninstall(bool restoreSettingsFile = false, string? gameDir = null) =>
         Engine.Remove(Journals.Read(Inspector.Inspect(gameDir).Location.Path!)!, restoreSettingsFile);

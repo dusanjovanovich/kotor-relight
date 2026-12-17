@@ -226,8 +226,9 @@ with the graphics fix on, Intel's OpenGL driver crashed inside it (chapter 6). F
 
 The crash dumps of those starts hold the game's code as it is in memory, unpacked. For 1.0.0 that code was read
 on the development machine at every place Relight can patch: all 33 hold exactly the bytes Relight expects
-(the crash guards' 4, widescreen's 1, the 10 of the HUD pinning and the dormant scaler's hooks and numbers, the
-dormant scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1). So the documented addresses and
+(the crash guards' 4, widescreen's 1, the 10 of the HUD pinning and the then dormant interface scaler's hooks
+and numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1; loader 12, without the
+scaler, patches 8 of them). So the documented addresses and
 original bytes are right for the Steam game. Nothing from the dumps is in this repository.
 
 ## How we know

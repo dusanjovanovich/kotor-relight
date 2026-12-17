@@ -1,8 +1,0 @@
-REFUSED
-  [FAIL] At 1920x1200 no whole-number enlargement fits: interface scaling is set for 2560x1440 and
-         2560x1600 (x2) and 3840x2160 (x3); 1920x1200 waits for what '--ui-scale observe' shows of
-         the main menu.
-
-Nothing was changed.
-
---- exit 3

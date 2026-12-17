@@ -157,8 +157,9 @@ As of version 1.0.0 every site Relight can patch is at level 2. The four crash-g
 second test on a real Windows PC (2026-12-13): the loader found their expected original bytes in the real,
 decrypted game (`memfix applied 4/4`). The others were compared on the development machine with the game's
 code as that PC's crash dumps hold it: all 33 sites hold exactly the bytes Relight expects (the crash guards'
-4, widescreen's 1, the 10 of the HUD pinning and the dormant scaler's hooks and numbers, the dormant scaler's
-16 rows, the line-breaker guard's 1 and the save fix's 1). The graphics fix's own check found its 28 sites as
+4, widescreen's 1, the 10 of the HUD pinning and the then dormant interface scaler's hooks and numbers, that
+scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1; loader 12, without the scaler, patches 8 of
+them). The graphics fix's own check found its 28 sites as
 it expects them.
 
 At level 3, seen working on named hardware (one laptop with Intel Arc graphics, Intel driver 32.0.101.8991,

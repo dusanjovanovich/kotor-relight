@@ -9,7 +9,6 @@
 #include "../loader/rl.h"
 #include "../loader/k1dc_pin.h"
 #include "../loader/ui.h"
-#include "../loader/ui_census.h"
 #include "../loader/savefix.h"
 #include "../loader/glwrap.h"
 
@@ -223,6 +222,68 @@ static void test_cfg_numbers(void)
     CHECK("cfg big numbers do not overflow into a valid size", c.width == 0);
     c = parse("enabled=1\nk1dc=1\nmemfix=1\n");
     CHECK("cfg without a size leaves wide off", c.enabled && c.width == 0 && c.height == 0);
+}
+
+/* Loader 12: the interface scaler is gone, and with it the ui, uifonts and uirows keys. A file
+ * from 1.1.0-rc.1 (ui=2 uifonts=1 uirows=1 with its size and hud=1) or from rc.8 (ui=4) is read
+ * exactly as the same file without those lines: every setting the same, nothing more taken. */
+static void test_cfg_old_ui_keys(void)
+{
+    static const char *const with[] = {
+        "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1\r\n",
+        "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=3840\r\nheight=2160\r\nhud=1\r\nui=3\r\nuifonts=1\r\nuirows=1\r\nsavefix=2\r\n",
+        "enabled=1\nwidth=1920\nheight=1200\nui=4\nuifonts=1\nuirows=1\n",
+        "ui=1\nenabled=1\nwidth=1600\nheight=900\nhud=1\nuifonts=1\n",
+    };
+    static const char *const without[] = {
+        "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n",
+        "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=3840\r\nheight=2160\r\nhud=1\r\nsavefix=2\r\n",
+        "enabled=1\nwidth=1920\nheight=1200\n",
+        "enabled=1\nwidth=1600\nheight=900\nhud=1\n",
+    };
+    u32 i;
+    for (i = 0; i < sizeof with / sizeof with[0]; i++) {
+        struct rl_cfg a, b;
+        memset(&a, 0xA5, sizeof a);     /* every byte, padding too, is the parser's to set */
+        memset(&b, 0xA5, sizeof b);
+        rl_cfg_parse(with[i], (u32)strlen(with[i]), &a);
+        rl_cfg_parse(without[i], (u32)strlen(without[i]), &b);
+        CHECK("cfg: old ui, uifonts and uirows lines change no setting (loader 12)", memcmp(&a, &b, sizeof a) == 0);
+    }
+    {
+        struct rl_cfg c = parse("enabled=1\nwidth=2560\nheight=1440\nhud=1\nui=2\nuifonts=1\nuirows=1\n");
+        CHECK("cfg: an rc.1 file keeps its size and the HUD pinning", c.enabled && c.width == 2560 && c.height == 1440 && c.hud && !c.k1dc && !c.memfix && c.savefix == 0);
+    }
+}
+
+/* A fix kind the loader does not know builds nothing (loader 12: RL_FIX_SCALE, kind 3, is gone;
+ * before, any kind but width wrote the height). Width and height still build. */
+static void test_fix_kinds(void)
+{
+    static const u8 four[4] = { 0x80, 0x02, 0x00, 0x00 };
+    struct rl_site site = { 0x0040AA65, RL_INPLACE, 4, 4, four, four, { { RL_FIX_WIDTH, 0 }, { 0, 0 } }, 0 };
+    const struct rl_group group = { "test", &site, 1 };
+    struct rl_patch patches[RL_GROUP_MAX];
+    struct rl_values v;
+    u8 kind;
+    memset(&v, 0, sizeof v);
+    v.width = 1920; v.height = 1080;
+    CHECK("a width fix builds", rl_build_group(&group, &v, 0, 0, 0, patches) == 0 && memcmp(patches[0].bytes, "\x80\x07\x00\x00", 4) == 0);
+    site.fix[0].kind = RL_FIX_HEIGHT;
+    CHECK("a height fix builds", rl_build_group(&group, &v, 0, 0, 0, patches) == 0 && memcmp(patches[0].bytes, "\x38\x04\x00\x00", 4) == 0);
+    for (kind = 3; kind != 0; kind++) {
+        site.fix[0].kind = kind;
+        memset(patches, 0x5A, sizeof patches);
+        if (rl_build_group(&group, &v, 0, 0, 0, patches) != RL_BUILD_FAILED) {
+            printf("  fix kind %u built\n", (unsigned)kind);
+            CHECK("a fix kind the loader does not know builds nothing", 0);
+            break;
+        }
+    }
+    site.fix[0].kind = RL_FIX_WIDTH;
+    site.fix[1].kind = 3;
+    site.fix[1].offset = 0;
+    CHECK("... also as the second fix of a site", rl_build_group(&group, &v, 0, 0, 0, patches) == RL_BUILD_FAILED);
 }
 
 /* A tiny program image as Windows would map it: headers, then an import table for two DLLs. */
@@ -541,12 +602,10 @@ static const u32 k1dc_sites[28][2] = {
 
 static void test_disjoint(void)
 {
-    /* rl_hud (the HUD pinning, active since 1.0.0-rc.9) shares its one site with rl_ui's panel
-     * call; the two are never applied together, so it is checked against the graphics fix's
-     * pages here and not against rl_ui (the test below says they are the same place). */
-    const struct rl_group *groups[9] = { &rl_memfix, &rl_wide, &rl_ui, &rl_uifonts, &rl_uirows, &rl_uinames, &rl_uiwrap, &rl_savefix, &rl_hud };
+    /* Every group the loader applies (loader 12: the interface scaler's four are gone). */
+    const struct rl_group *groups[5] = { &rl_memfix, &rl_wide, &rl_uinames, &rl_savefix, &rl_hud };
     u32 g, h, i, j;
-    for (g = 0; g < 9; g++) {
+    for (g = 0; g < 5; g++) {
         for (i = 0; i < groups[g]->count; i++) {
             const struct rl_site *a = &groups[g]->sites[i];
             u32 first = a->va >> 12;
@@ -556,10 +615,10 @@ static void test_disjoint(void)
                 u32 other_last = (k1dc_sites[j][0] + k1dc_sites[j][1] - 1) >> 12;
                 CHECK("no page shared with the graphics fix", last < other_first || first > other_last);
             }
-            for (h = 0; h < 8; h++) {
+            for (h = 0; h < 5; h++) {
                 for (j = 0; j < groups[h]->count; j++) {
                     const struct rl_site *b = &groups[h]->sites[j];
-                    if (a != b && !(g == 8 && h == 2 && j == 6)) {
+                    if (a != b) {
                         CHECK("our sites do not overlap each other", a->va + a->orig_len <= b->va || b->va + b->orig_len <= a->va);
                     }
                 }
@@ -571,16 +630,19 @@ static void test_disjoint(void)
 static void test_guard_ui(void)
 {
     u32 strikes = 0;
-    CHECK("died after applying ui: only the scaler goes off", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\nmemfix applied 4/4\r\napplying ui\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 1);
+    /* Loader 12 never writes "applying ui"; a log of loader 11 or older that has it is judged as before. */
+    CHECK("an old log, died after applying ui: only the interface step goes off", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\nmemfix applied 4/4\r\napplying ui\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 1);
     CHECK("ui=off on the first line keeps it off", guard("relight-loader 3 strikes=0 ui=off\r\napplying\r\nhealthy\r\n", &strikes) == 0 && ui_off_seen == 1);
-    CHECK("a good start with the scaler leaves it on (loader 3 wrote no exit)", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\napplying ui\r\nui applied s=2\r\nhealthy\r\n", &strikes) == 0 && ui_off_seen == 0);
-    CHECK("a good session with the scaler, closed normally, leaves it on", guard("relight-loader 11 strikes=0 ui=on\r\napplying t=16\r\napplying ui\r\nui applied s=2\r\nhealthy\r\nexit t=90000\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 0);
-    CHECK("healthy, then ended without exit with the scaler in: the interface goes off, no strike", guard("relight-loader 11 strikes=0 ui=on\r\napplying t=16\r\napplying ui\r\nui applied s=2\r\nhealthy\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 1);
-    CHECK("observing, ended without exit: the interface goes off too", guard("relight-loader 11 strikes=0 ui=on\r\napplying t=16\r\napplying ui\r\nui observing\r\nhealthy\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 1);
+    CHECK("an old log, a good start with the scaler leaves the step on (loader 3 wrote no exit)", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\napplying ui\r\nui applied s=2\r\nhealthy\r\n", &strikes) == 0 && ui_off_seen == 0);
+    CHECK("a loader 11 log, a good session with the scaler, closed normally, leaves the step on", guard("relight-loader 11 strikes=0 ui=on\r\napplying t=16\r\napplying ui\r\nui applied s=2\r\nhealthy\r\nexit t=90000\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 0);
+    CHECK("a loader 11 log, healthy, then ended without exit with the scaler in: the step goes off, no strike", guard("relight-loader 11 strikes=0 ui=on\r\napplying t=16\r\napplying ui\r\nui applied s=2\r\nhealthy\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 1);
+    CHECK("a loader 11 log, observing, ended without exit: the step goes off too", guard("relight-loader 11 strikes=0 ui=on\r\napplying t=16\r\napplying ui\r\nui observing\r\nhealthy\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 1);
     CHECK("the HUD alone, healthy, ended without exit: nothing held against it (its five-second watch held)", guard("relight-loader 11 strikes=0 ui=on\r\napplying t=16\r\nhud hooks in\r\nhud applied\r\nhealthy\r\napplying hud t=40000\r\nhud held\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 0);
-    CHECK("died before the scaler: an ordinary strike, scaler not blamed", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\n", &strikes) == 1 && strikes == 1 && ui_off_seen == 0);
+    CHECK("died before the interface step: an ordinary strike, the step not blamed", guard("relight-loader 3 strikes=0 ui=on\r\napplying\r\n", &strikes) == 1 && strikes == 1 && ui_off_seen == 0);
     CHECK("ui=off does not appear from text further down", guard("relight-loader 3 strikes=0 ui=on\r\nui=off\r\nhealthy\r\n", &strikes) == 0 && ui_off_seen == 0);
     CHECK("two earlier strikes still stay off", guard("relight-loader 3 strikes=2 ui=on\r\napplying\r\napplying ui\r\n", &strikes) == 1);
+    CHECK("a loader 12 log, died after the HUD was changed: only the interface step goes off", guard("relight-loader 12 strikes=0 ui=on\r\napplying t=16\r\ngate reached\r\nhud hooks in\r\nhud applied\r\ndone\r\napplying hud t=40000\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 1);
+    CHECK("a loader 12 log, healthy, ended without exit, the HUD held: nothing held against it", guard("relight-loader 12 strikes=0 ui=on\r\napplying t=16\r\nhud hooks in\r\nhud applied\r\nhealthy\r\napplying hud t=40000\r\nhud held\r\n", &strikes) == 0 && strikes == 0 && ui_off_seen == 0);
 }
 
 /* A pretend ReadFile over a log in memory, for the loader's own read loop (rl_guard_read in
@@ -634,8 +696,9 @@ static int read_lying(void *from, u8 *buffer, u32 room, u32 *got)
 
 static void test_guard_long_log(void)
 {
-    /* A healthy session with the scaler on writes far more than four thousand characters before
-     * "healthy". Read in pieces, as the loader does, it must still be seen as healthy. */
+    /* A healthy session with the scaler on (a log of an old loader: loader 12 has none) wrote far
+     * more than four thousand characters before "healthy". Read in pieces, as the loader does, it
+     * must still be seen as healthy. */
     static char log[60000];
     struct rl_guard_seen seen;
     u32 len = 0, strikes = 9, i;
@@ -656,7 +719,7 @@ static void test_guard_long_log(void)
 
     /* The same log without the last line: the game died with the scaler in. */
     len -= 9;
-    CHECK("the same log cut before healthy: the scaler goes off, nothing else", rl_guard(log, len, &strikes, &ui_off) == 0 && ui_off == 1 && strikes == 0);
+    CHECK("the same log cut before healthy: the interface step goes off, nothing else", rl_guard(log, len, &strikes, &ui_off) == 0 && ui_off == 1 && strikes == 0);
     CHECK("whole lines", rl_guard_whole_lines("ab\ncd", 5) == 3 && rl_guard_whole_lines("abcd", 4) == 0 && rl_guard_whole_lines("ab\n", 3) == 3);
 }
 
@@ -776,52 +839,21 @@ static void test_thunk(void)
     CHECK("the stack is put back after the difference was taken", t[16] == 0x8B && t[17] == 0xC6 && t[18] == 0x2B && t[20] == 0x8B && t[21] == 0xE6);
 }
 
-static void test_cfg_ui(void)
-{
-    struct rl_cfg c = parse("enabled=1\nwidth=2560\nheight=1440\nhud=1\nui=2\nuifonts=1\nuirows=1\n");
-    CHECK("cfg ui read", c.ui == 2 && c.uifonts && c.uirows);
-    c = parse("width=3840\nheight=2160\nhud=1\nui=3\n");
-    CHECK("cfg ui 3 at 4K, parts off unless asked", c.ui == 3 && !c.uifonts && !c.uirows);
-    c = parse("width=3840\nheight=2160\nui=3\nuifonts=1\n");
-    CHECK("cfg no factor without the HUD pinned", c.ui == 0 && !c.uifonts);
-    c = parse("width=2560\nheight=1600\nhud=1\nui=3\nuifonts=1\n");
-    CHECK("cfg a factor that does not go with the size is off, and so are its parts", c.ui == 0 && !c.uifonts);
-    c = parse("ui=2\nuifonts=1\nhud=1\n");
-    CHECK("cfg no factor without widescreen", c.ui == 0 && !c.uifonts);
-    c = parse("width=3840\nheight=2160\nhud=1\nui=4\n");
-    CHECK("cfg 4 is no longer a factor", c.ui == 0);
-    c = parse("width=2560\nheight=1440\nhud=1\nui=2x\nuifonts=1\n");
-    CHECK("cfg digits only for ui", c.ui == 0 && !c.uifonts);
-    c = parse("width=1600\nheight=900\nui=1\nuifonts=1\nuirows=1\n");
-    CHECK("cfg observe at any widescreen size, without the HUD, and it enlarges nothing", c.ui == 1 && !c.uifonts && !c.uirows);
-    c = parse("ui=1\n");
-    CHECK("cfg no observing without widescreen", c.ui == 0);
-    CHECK("factor for size", rl_scale_for(2560, 1440) == 2 && rl_scale_for(2560, 1600) == 2 && rl_scale_for(3840, 2160) == 3 && rl_scale_for(800, 600) == 0);
-    CHECK("the smaller sizes keep the original interface", rl_scale_for(1600, 900) == 0 && rl_scale_for(1680, 1050) == 0
-        && rl_scale_for(1920, 1080) == 0 && rl_scale_for(1920, 1200) == 0 && rl_scale_for(2560, 1080) == 0);
-}
-
 static void test_call_sites(void)
 {
     u8 buf[512];
     struct rl_patch patches[RL_GROUP_MAX];
     struct rl_values v;
     const u32 page = 0x03210000, panel_fn = 0x10001234;
-    u32 used;
-    const struct rl_site *site = &rl_ui.sites[6];
+    const struct rl_site *site = &rl_hud.sites[0];
     const u8 *w = buf;
 
     memset(&v, 0, sizeof v);
-    v.scale = 2;
     v.handlers[RL_HANDLER_PANEL] = panel_fn;
-    used = rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches);
-    CHECK("ui group builds: one wrapper of 16 + 7 + 5 bytes", used == 28);
-
-    /* The six centring numbers, times two. */
-    CHECK("640 -> 1280", memcmp(patches[0].bytes, "\x00\x05\x00\x00", 4) == 0 && patches[0].len == 4);
-    CHECK("480 -> 960", memcmp(patches[1].bytes, "\xC0\x03\x00\x00", 4) == 0);
-    CHECK("-640 -> -1280", memcmp(patches[2].bytes, "\x00\xFB\xFF\xFF", 4) == 0 && memcmp(patches[4].bytes, "\x00\xFB\xFF\xFF", 4) == 0);
-    CHECK("-480 -> -960", memcmp(patches[3].bytes, "\x40\xFC\xFF\xFF", 4) == 0 && memcmp(patches[5].bytes, "\x40\xFC\xFF\xFF", 4) == 0);
+    CHECK("the hud group is the panel-loaded call alone", rl_hud.count == 1 && site->va == 0x0040B8F0 && site->kind == RL_CALL
+        && site->handler == RL_HANDLER_PANEL && site->orig_len == 7 && memcmp(site->orig, "\x56\x8B\xF1\xF6\x46\x44\x02", 7) == 0);
+    memset(buf, 0xCC, sizeof buf);
+    CHECK("the hud group builds: one wrapper of 16 + 7 + 5 bytes", rl_build_group(&rl_hud, &v, buf, sizeof buf, page, patches) == 28);
 
     /* The wrapper, byte for byte. */
     {
@@ -835,54 +867,31 @@ static void test_call_sites(void)
         CHECK("the saved state is popped in the reverse order it was pushed", w[0] == 0x9C && w[1] == 0x60 && w[14] == 0x61 && w[15] == 0x9D);
         CHECK("the one argument is removed again", w[11] == 0x83 && w[12] == 0xC4 && w[13] == 0x04);
     }
-    CHECK("site jumps to the wrapper and pads with no-ops", patches[6].len == 7 && patches[6].bytes[0] == 0xE9
-        && rel32_target(patches[6].bytes, site->va) == page && patches[6].bytes[5] == 0x90 && patches[6].bytes[6] == 0x90);
+    CHECK("site jumps to the wrapper and pads with no-ops", patches[0].len == 7 && patches[0].bytes[0] == 0xE9
+        && rel32_target(patches[0].bytes, site->va) == page && patches[0].bytes[5] == 0x90 && patches[0].bytes[6] == 0x90);
 
-    v.scale = 3;
-    CHECK("builds at 3 (3840x2160, loader 11)", rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches) == 28);
-    CHECK("640 -> 1920, -480 -> -1440", memcmp(patches[0].bytes, "\x80\x07\x00\x00", 4) == 0 && memcmp(patches[3].bytes, "\x60\xFA\xFF\xFF", 4) == 0);
-    CHECK("uirows builds at 3: 56 -> 168", rl_build_group(&rl_uirows, &v, 0, 0, 0, patches) == 0 && memcmp(patches[0].bytes, "\xA8\x00\x00\x00", 4) == 0);
-
-    v.scale = 4;
-    CHECK("a scale other than 2 or 3 builds nothing (4 was rc.8's)", rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED
-        && rl_build_group(&rl_uirows, &v, 0, 0, 0, patches) == RL_BUILD_FAILED);
-
-    /* The HUD pinning's group (active since 1.0.0-rc.9): the same panel-loaded call alone, built
-     * with scale 1 as interface.c's apply_hud does. It has no number to scale, so the scale does
-     * not stop it (test review T5: this group was built by no test). */
-    v.scale = 1;
-    CHECK("the hud group is the panel-loaded call of the ui group, alone",
-        rl_hud.count == 1 && rl_hud.sites[0].va == site->va && rl_hud.sites[0].kind == site->kind && rl_hud.sites[0].handler == RL_HANDLER_PANEL
-        && rl_hud.sites[0].orig_len == site->orig_len && memcmp(rl_hud.sites[0].orig, site->orig, site->orig_len) == 0);
-    memset(buf, 0xCC, sizeof buf);
-    CHECK("the hud group builds at scale 1: one wrapper", rl_build_group(&rl_hud, &v, buf, sizeof buf, page, patches) == 28);
-    CHECK("... that calls our panel function and replays the site's bytes", buf[0] == 0x9C && buf[4] == 0xB8 && buf[5] == 0x34 && buf[6] == 0x12 && buf[8] == 0x10
-        && memcmp(buf + 16, site->orig, site->orig_len) == 0 && rel32_target(buf + 16 + site->orig_len, page + 16 + site->orig_len) == site->va + site->orig_len);
-    CHECK("... and the site jumps to it", patches[0].len == 7 && patches[0].bytes[0] == 0xE9 && rel32_target(patches[0].bytes, site->va) == page);
     v.handlers[RL_HANDLER_PANEL] = 0;
     CHECK("the hud group without a function to call builds nothing", rl_build_group(&rl_hud, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
     v.handlers[RL_HANDLER_PANEL] = panel_fn;
-    v.scale = 3;
-    v.scale = 2;
-    v.handlers[RL_HANDLER_PANEL] = 0;
-    CHECK("no function to call builds nothing", rl_build_group(&rl_ui, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
-    v.handlers[RL_HANDLER_PANEL] = panel_fn;
-    CHECK("too small a buffer builds nothing", rl_build_group(&rl_ui, &v, buf, 27, page, patches) == RL_BUILD_FAILED);
+    CHECK("too small a buffer builds nothing", rl_build_group(&rl_hud, &v, buf, 27, page, patches) == RL_BUILD_FAILED);
+    CHECK("no values build nothing", rl_build_group(&rl_hud, 0, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
 
-    /* Rows: sixteen plain numbers. */
-    CHECK("uirows builds without a buffer", rl_build_group(&rl_uirows, &v, 0, 0, 0, patches) == 0 && rl_uirows.count == 16);
-    CHECK("56 -> 112, 440 -> 880, 25 -> 50", memcmp(patches[0].bytes, "\x70\x00\x00\x00", 4) == 0 && memcmp(patches[9].bytes, "\x70\x03\x00\x00", 4) == 0
-        && memcmp(patches[15].bytes, "\x32\x00\x00\x00", 4) == 0);
-
-    /* The other two call sites replay bytes that read the stack and a segment register. */
-    v.handlers[RL_HANDLER_FONT] = 0x10002000;
+    /* The layout-name call replays bytes that read a segment register. */
     v.handlers[RL_HANDLER_NAME] = 0x10003000;
-    CHECK("uifonts wrapper", rl_build_group(&rl_uifonts, &v, buf, sizeof buf, page, patches) == 28 && memcmp(buf + 16, "\x8B\x8C\x24\x14\x20\x00\x00", 7) == 0);
+    CHECK("uinames is the layout-name call alone", rl_uinames.count == 1 && rl_uinames.sites[0].va == 0x0040A680 && rl_uinames.sites[0].kind == RL_CALL
+        && rl_uinames.sites[0].handler == RL_HANDLER_NAME);
     CHECK("uinames wrapper", rl_build_group(&rl_uinames, &v, buf, sizeof buf, page, patches) == 27 && memcmp(buf + 16, "\x64\xA1\x00\x00\x00\x00", 6) == 0
-        && patches[0].len == 6 && patches[0].bytes[5] == 0x90);
+        && buf[5] == 0x00 && buf[6] == 0x30 && buf[8] == 0x10 && patches[0].len == 6 && patches[0].bytes[5] == 0x90);
+    v.handlers[RL_HANDLER_NAME] = 0;
+    CHECK("uinames without a function to call builds nothing", rl_build_group(&rl_uinames, &v, buf, sizeof buf, page, patches) == RL_BUILD_FAILED);
+
+    /* The handler numbers are as loader 11 had them: 1 was the scaler's font call, and no site uses it now. */
+    CHECK("handler numbers unchanged", RL_HANDLER_PANEL == 0 && RL_HANDLER_FONT == 1 && RL_HANDLER_NAME == 2 && RL_HANDLER_SAVE == 3 && RL_HANDLER_COUNT == 4);
+    CHECK("no site of the loader calls handler 1", rl_hud.sites[0].handler != RL_HANDLER_FONT && rl_uinames.sites[0].handler != RL_HANDLER_FONT
+        && rl_savefix.sites[0].handler != RL_HANDLER_FONT);
 }
 
-/* ---- A pretend game memory for the scaler: 64 KB that stands for addresses from MEM_BASE up. */
+/* ---- A pretend game memory for the HUD pinning: 64 KB that stands for addresses from MEM_BASE up. */
 #define MEM_BASE 0x00700000u
 #define MEM_SIZE 0x10000u
 static _Alignas(4096) u8 mem[MEM_SIZE];
@@ -960,8 +969,6 @@ u32 rl_ui_thread(void)
 }
 static void w32(u32 a, u32 v) { memcpy(mem + (a - MEM_BASE), &v, 4); }
 static u32 r32(u32 a) { u32 v; memcpy(&v, mem + (a - MEM_BASE), 4); return v; }
-static void wf(u32 a, float f) { memcpy(mem + (a - MEM_BASE), &f, 4); }
-static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f; }
 
 #define PANEL 0x00701000u
 #define MANAGER 0x00702000u
@@ -969,8 +976,6 @@ static float rf(u32 a) { float f; memcpy(&f, mem + (a - MEM_BASE), 4); return f;
 #define VTABLE 0x00704000u      /* "data" of the image */
 #define SETEXTENT 0x00700100u   /* "code" of the image */
 #define CONTROL(i) (0x00705000u + (u32)(i) * 0x100)
-#define TEXTURE 0x00708000u
-#define FONT 0x00709000u
 
 static u32 unwritable_from, unwritable_to;
 static int misbehave_at = -1;
@@ -980,6 +985,7 @@ static int swap_table_at = -1;  /* at this call the game's function gives the NE
 static int orphan_at = -1;      /* at this call it gives the NEXT control another owner */
 static int hide_at = -1;        /* at this call it makes the NEXT control unreadable */
 static u32 grow_next;   /* the game's function changes the next control to this width (0: no) */
+static u32 grow_control = 1;    /* ... the control it changes (CONTROL(n)) */
 static int writable_asks_left = -1;     /* after this many more questions the panel can no longer be written (-1: never) */
 int rl_ui_writable(u32 address, u32 len)
 {
@@ -1018,7 +1024,7 @@ int rl_ui_set_extent(u32 function, u32 control, const int rect[4])
         unwritable_to = PANEL + 0x100;
     }
     if (grow_next != 0) {
-        w32(CONTROL(1) + 0x0C, grow_next);               /* ... and something else changes another control */
+        w32(CONTROL(grow_control) + 0x0C, grow_next);    /* ... and something else changes another control */
         grow_next = 0;
     }
     if (reenter) {
@@ -1045,6 +1051,7 @@ static void fake_panel(u32 controls)
     orphan_at = -1;
     hide_at = -1;
     grow_next = 0;
+    grow_control = 1;
     unwritable_from = unwritable_to = 0;
     w32(PANEL + 0x04, 0); w32(PANEL + 0x08, 0); w32(PANEL + 0x0C, 640); w32(PANEL + 0x10, 480);
     w32(PANEL + 0x18, MANAGER); w32(PANEL + 0x20, LIST); w32(PANEL + 0x24, controls);
@@ -1060,616 +1067,45 @@ static void fake_panel(u32 controls)
     }
 }
 
-static void start_ui(u32 scale, int fonts)
+/* The hooks started with the HUD pinning on, at 1920x1080 (the fixture's manager), the ring emptied. */
+static void start_ui(void)
 {
     struct rl_ui_config c;
     struct rl_note drain[RL_RING];
     memset(&c, 0, sizeof c);
-    c.scale = scale; c.width = 1920; c.height = 1080;
-    c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
-    c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
-    c.fonts = fonts;
-    rl_ui_start(&c);
-    (void)rl_ui_take(drain, RL_RING, 0);
-}
-
-static struct rl_note panel_event(void)
-{
-    struct rl_frame f;
-    struct rl_note n[4];
-    memset(&f, 0, sizeof f);
-    memset(n, 0, sizeof n);
-    f.ecx = PANEL;
-    rl_ui_panel_loaded(&f);
-    (void)rl_ui_take(n, 4, 0);
-    return n[0];
-}
-
-/* The layout starts loading under a name, as the game's StartLoadFromLayout tells it; the note
- * it leaves is taken, so that the next note is the panel's. The name lies outside the fixture's
- * structures (0xE000), and the call itself changes nothing. */
-static void start_layout(const char *name)
-{
-    struct { struct rl_frame f; u32 stack[2]; } s;
-    struct rl_note drain[8];
-    memset(&s, 0, sizeof s);
-    memset(mem + 0xE000, 0, 32);
-    memcpy(mem + 0xE000, name, strlen(name));
-    s.f.ecx = PANEL;
-    s.stack[1] = MEM_BASE + 0xE000;
-    rl_ui_layout_started(&s.f);
-    (void)rl_ui_take(drain, 8, 0);
-}
-
-static void popup_panel(void)
-{
-    fake_panel(3);
-    w32(PANEL + 0x04, 174); w32(PANEL + 0x08, 210); w32(PANEL + 0x0C, 290); w32(PANEL + 0x10, 87);
-    w32(CONTROL(0) + 0x04, 0xFFFFFFFCu); w32(CONTROL(0) + 0x08, 0xFFFFFFFAu); w32(CONTROL(0) + 0x0C, 298); w32(CONTROL(0) + 0x10, 99);
-}
-
-static int panel_is(int l, int t, int w, int h)
-{
-    return (int)r32(PANEL + 0x04) == l && (int)r32(PANEL + 0x08) == t && (int)r32(PANEL + 0x0C) == w && (int)r32(PANEL + 0x10) == h;
-}
-
-static int control_is(u32 i, int l, int t, int w, int h)
-{
-    return (int)r32(CONTROL(i) + 0x04) == l && (int)r32(CONTROL(i) + 0x08) == t && (int)r32(CONTROL(i) + 0x0C) == w && (int)r32(CONTROL(i) + 0x10) == h;
-}
-
-/* The interface scaler of loader 11 (docs/adr/0019): every panel of the census, by its layout's
- * name and rectangle, multiplied by s from the 640x480 frame's corner; the first panel it does not
- * know stops it for the run. */
-static void test_panels(void)
-{
-    struct rl_note n;
-    u8 before[MEM_SIZE];
-
-    fake_panel(3);
-    start_ui(2, 0);
-    start_layout("equip");
-    n = panel_event();
-    CHECK("a menu of the census is scaled and noted under its name", n.kind == RL_NOTE_SCALED && n.count == 3 && calls == 3 && strcmp(n.name, "equip") == 0);
-    CHECK("each control got its own function and a doubled rectangle", last_fn == SETEXTENT && last_control == CONTROL(2)
-        && last_rect[0] == 24 && last_rect[1] == 40 && last_rect[2] == 200 && last_rect[3] == 60);
-    CHECK("the panel is 1280x960 now", panel_is(0, 0, 1280, 960));
-    n = panel_event();
-    CHECK("the panel is looked at once per layout: a second call changes nothing, and stops nothing", n.kind == 0 && calls == 3);
-    start_layout("equip");
-    n = panel_event();
-    CHECK("loaded again without its own rectangle: the scaler stops, nothing more is changed",
-        n.kind == RL_NOTE_UI_STOPPED && n.why == RL_WHY_RECT && calls == 3 && panel_is(0, 0, 1280, 960));
-
-    fake_panel(3);
-    start_ui(3, 0);
-    start_layout("EQUIP");
-    n = panel_event();
-    CHECK("x3, and the name in any letter case", n.kind == RL_NOTE_SCALED && control_is(2, 36, 60, 300, 90) && panel_is(0, 0, 1920, 1440));
-
-    popup_panel();
-    start_ui(2, 0);
-    start_layout("confirm");
-    n = panel_event();
-    CHECK("a popup: the panel's place in the frame is doubled too", n.kind == RL_NOTE_SCALED && panel_is(348, 420, 580, 174));
-    CHECK("... and a control a little outside its panel is doubled like the rest", control_is(0, -8, -12, 596, 198) && control_is(1, 22, 40, 200, 60));
-
-    fake_panel(2);
-    w32(PANEL + 0x0C, 800); w32(PANEL + 0x10, 600);
-    start_ui(2, 0);
-    start_layout("mainmenu8x6");
-    n = panel_event();
-    CHECK("the 800x600 main menu becomes 1600x1200", n.kind == RL_NOTE_SCALED && panel_is(0, 0, 1600, 1200) && control_is(1, 22, 40, 200, 60));
-
-    fake_panel(1);
-    w32(PANEL + 0x0C, 1600); w32(PANEL + 0x10, 1200);
-    start_ui(2, 0);
-    start_layout("fade");
-    snapshot(before);
-    n = panel_event();
-    CHECK("a panel the census leaves alone is noted and left", n.kind == RL_NOTE_LEFT && n.why == RL_WHY_LEAVE && calls == 0 && same_as(before));
-    fake_panel(1);
-    start_layout("equip");
-    n = panel_event();
-    CHECK("... and the scaler goes on", n.kind == RL_NOTE_SCALED && calls == 1);
-
-    /* Every refusal stops the scaler for the run, and changes nothing. */
-    #define REFUSED(what, name, setup, reason) do { fake_panel(3); start_ui(2, 0); start_layout(name); setup; snapshot(before); n = panel_event(); \
-        CHECK(what, calls == 0 && same_as(before) && (reason == 0 ? n.kind == 0 : (n.kind == RL_NOTE_UI_STOPPED && n.why == reason))); \
-        if (reason != 0) { fake_panel(3); start_layout("equip"); n = panel_event(); CHECK(what " (and it stays stopped)", calls == 0 && n.kind == 0); } } while (0)
-    REFUSED("not just loaded: ignored without a note", "equip", mem[PANEL + 0x44 - MEM_BASE] = 0, 0);
-    REFUSED("an unreadable panel: ignored", "equip", set_unreadable(PANEL, PANEL + 4), 0);
-    REFUSED("a layout not on the census list", "nosuchpanel", (void)0, RL_WHY_UNLISTED);
-    REFUSED("a name that only begins like one on the list", "equipx", (void)0, RL_WHY_UNLISTED);
-    REFUSED("a name that is only the start of one on the list", "equi", (void)0, RL_WHY_UNLISTED);
-    REFUSED("a panel not at the census's rectangle", "equip", w32(PANEL + 0x04, 5), RL_WHY_RECT);
-    REFUSED("an 800x600 panel under a 640x480 name", "equip", (w32(PANEL + 0x0C, 800), w32(PANEL + 0x10, 600)), RL_WHY_RECT);
-    REFUSED("a HUD layout the HUD pinning did not take", "maininterface", (void)0, RL_WHY_KIND);
-    REFUSED("not at the configured size", "equip", (mem[MANAGER + 0x6C - MEM_BASE] = 0x00, mem[MANAGER + 0x6D - MEM_BASE] = 0x0F), RL_WHY_SCREEN);
-    REFUSED("too many controls", "equip", w32(PANEL + 0x24, 5000), RL_WHY_COUNT);
-    REFUSED("an unreadable list", "equip", set_unreadable(LIST, LIST + 4), RL_WHY_COUNT);
-    REFUSED("an unreadable manager", "equip", set_unreadable(MANAGER, MANAGER + 0x70), RL_WHY_MEMORY);
-    REFUSED("an unreadable control", "equip", set_unreadable(CONTROL(1), CONTROL(1) + 4), RL_WHY_MEMORY);
-    REFUSED("a control of another panel", "equip", w32(CONTROL(1) + 0x34, PANEL + 0x800), RL_WHY_CONTROL);
-    REFUSED("a function table outside the game", "equip", w32(CONTROL(2), 0x12345678), RL_WHY_CONTROL);
-    REFUSED("a function table inside code", "equip", w32(CONTROL(2), MEM_BASE + 0x200), RL_WHY_CONTROL);
-    REFUSED("a set-rectangle function outside code", "equip", w32(VTABLE + 4, MEM_BASE + 0x2000), RL_WHY_CONTROL);
-    REFUSED("a control too wide to multiply safely", "equip", w32(CONTROL(0) + 0x0C, 9000), RL_WHY_CONTROL);
-    REFUSED("a control too far left to multiply safely", "equip", w32(CONTROL(0) + 0x04, 0xFFFFDC00u), RL_WHY_CONTROL);
-    REFUSED("a negative size", "equip", w32(CONTROL(1) + 0x10, 0xFFFFFFF0u), RL_WHY_CONTROL);
-    REFUSED("a panel that cannot be written", "equip", (unwritable_from = PANEL, unwritable_to = PANEL + 0x40), RL_WHY_MEMORY);
-    #undef REFUSED
-
-    fake_panel(3);
-    start_ui(2, 0);
-    snapshot(before);
-    n = panel_event();
-    CHECK("a panel whose layout's name was not seen stops the scaler, unchanged", n.kind == RL_NOTE_UI_STOPPED && n.why == RL_WHY_UNLISTED
-        && n.name[0] == 0 && calls == 0 && same_as(before));
-
-    fake_panel(3);
-    start_ui(2, 0);
-    w32(LIST + 4, 0);
-    start_layout("equip");
-    n = panel_event();
-    CHECK("an empty slot in the list is skipped", n.kind == RL_NOTE_SCALED && n.count == 2 && calls == 2);
-
-    fake_panel(2);
-    start_ui(2, 0);
-    start_layout("equip");
-    reenter = 1;
-    n = panel_event();
-    CHECK("a call from inside the game's function is ignored", n.kind == RL_NOTE_SCALED && calls == 2 && r32(CONTROL(0) + 0x0C) == 200);
-
-    /* Between the two passes the game's code ran: a control whose numbers changed is never
-     * multiplied (finding H-N8), and since M10 the whole panel is put back: never half scaled. */
-    {
-        static const u32 absurd[] = { 0x40000100u, 0x7FFFFFFFu, 0x80000100u, 641u, 101u };
-        u32 k;
-        for (k = 0; k < sizeof absurd / sizeof absurd[0]; k++) {
-            fake_panel(3);
-            start_ui(2, 0);
-            start_layout("equip");
-            grow_next = absurd[k];
-            n = panel_event();
-            CHECK("a control changed meanwhile: the panel is put back, the changed control untouched, the scaler stopped",
-                n.kind == RL_NOTE_UI_STOPPED && n.why == RL_WHY_CHANGED && calls == 2 && r32(CONTROL(0) + 0x04) == 10 && r32(CONTROL(0) + 0x0C) == 100
-                && r32(CONTROL(1) + 0x0C) == absurd[k] && r32(CONTROL(2) + 0x0C) == 100 && panel_is(0, 0, 640, 480));
-        }
-    }
-
-    /* The game's function turns out not to be what the notes say: stop, and stay stopped. The
-     * control moved before it shares that function, so it is not called again to put it back. */
-    fake_panel(3);
-    start_ui(2, 0);
-    start_layout("equip");
-    misbehave_at = 1;
-    n = panel_event();
-    CHECK("a misbehaving function stops the scaler at once, never called again to put back",
-        n.kind == RL_NOTE_UI_STOPPED && n.why == RL_WHY_CALL_PART && calls == 2 && r32(CONTROL(0) + 0x0C) == 200 && panel_is(0, 0, 1280, 960));
-    fake_panel(3);
-    start_layout("equip");
-    n = panel_event();
-    CHECK("and it stays stopped for the rest of the run", calls == 0 && n.kind == 0);
-    /* The control moved before has a function of its own that behaved: it is put back through it. */
-    fake_panel(3);
-    w32(VTABLE + 0x40 + 4, SETEXTENT + 0x10);
-    w32(CONTROL(0), VTABLE + 0x40);
-    start_ui(2, 0);
-    start_layout("equip");
-    misbehave_at = 1;
-    n = panel_event();
-    CHECK("... a control with a function that behaved is put back through that function",
-        n.kind == RL_NOTE_UI_STOPPED && n.why == RL_WHY_CALL && calls == 3 && last_fn == SETEXTENT + 0x10 && r32(CONTROL(0) + 0x0C) == 100);
-
-    fake_panel(1);
-    start_ui(2, 0);
-    start_layout("equip");
-    (void)panel_event();
-    fake_panel(1);
-    thread_now = 8;
-    start_layout("equip");
-    n = panel_event();
-    CHECK("another thread is ignored", calls == 0 && n.kind == 0);
-    thread_now = 7;
-    fake_panel(1);
-    start_layout("equip");
-    n = panel_event();
-    CHECK("... and the panel it loaded stops the scaler at the owner's next call (it kept its size)", n.kind == RL_NOTE_UI_STOPPED && n.why == RL_WHY_MISSED && calls == 0);
-    CHECK("... which says so", strcmp(rl_ui_why(RL_WHY_MISSED, 0), "a panel loaded where the scaler could not see it") == 0
-        && strcmp(rl_ui_why(RL_WHY_HUD_FIT, 0), "the enlarged HUD is larger than the screen") == 0 && strcmp(rl_ui_why(RL_WHY_MISSED + 1, 0), "?") == 0);
-
-    fake_panel(1);
-    rl_ui_stop();
-    start_layout("equip");
-    n = panel_event();
-    CHECK("nothing happens before start or after stop", calls == 0 && n.kind == 0);
-    start_ui(4, 0);
-    start_layout("equip");
-    n = panel_event();
-    CHECK("nothing happens with a factor other than 2 or 3", calls == 0 && n.kind == 0);
-}
-
-/* The census list the scaler reads (generated by eng/gui-census.py): what ui.c relies on. */
-static void test_census(void)
-{
-    u32 i, k, bad = 0, hud = 0;
-    for (i = 0; i < RL_UI_CENSUS_COUNT; i++) {
-        const struct rl_ui_rule *r = &rl_ui_census[i];
-        for (k = 0; r->name[k] != 0; k++) {
-            bad += r->name[k] < 0x21 || r->name[k] > 0x7E || (r->name[k] >= 'A' && r->name[k] <= 'Z');
-        }
-        bad += k == 0 || k > 16 || r->kind < RL_UI_MENU || r->kind > RL_UI_LEAVE || r->width <= 0 || r->height <= 0 || r->width > 1600 || r->height > 1200;
-        hud += r->kind == RL_UI_HUD && r->name[0] == 'm' && r->name[1] == 'i' && r->name[2] == 'p' && r->name[3] == 'c';
-    }
-    CHECK("census: 86 panels, names of 1 to 16 lower-case characters, kinds and sizes in range", RL_UI_CENSUS_COUNT == 86 && bad == 0);
-    CHECK("census: the HUD layouts the pinning takes are on it", hud >= 8);
-}
-
-/* The HUD's fixture, further down (test_hud). */
-static void hud_world(int w, int h, u32 W, u32 H);
-static u32 hud_load(const char *name, struct rl_note *notes, u32 max);
-static const struct rl_note *hud_result(const struct rl_note *notes, u32 n);
-static int at_xy(u32 i, int x, int y);
-static int rect_is(u32 i, int l, int t, int w, int h);
-
-/* Observe (ui=1, loader 11): each panel is written to the log as the game has it, and nothing
- * changes. */
-static void start_observe(int hud)
-{
-    struct rl_ui_config c;
-    struct rl_note drain[RL_RING];
-    memset(&c, 0, sizeof c);
-    c.scale = 1; c.width = 1920; c.height = 1080; c.observe = 1; c.hud = hud;
+    c.width = 1920; c.height = 1080; c.hud = 1;
     c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
     c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
     rl_ui_start(&c);
     (void)rl_ui_take(drain, RL_RING, 0);
-}
-
-static u32 panel_notes(struct rl_note *n, u32 max)
-{
-    struct rl_frame f;
-    memset(&f, 0, sizeof f);
-    memset(n, 0, sizeof *n * max);
-    f.ecx = PANEL;
-    rl_ui_panel_loaded(&f);
-    return rl_ui_take(n, max, 0);
-}
-
-static void test_observe(void)
-{
-    struct rl_note n[8];
-    u8 before[MEM_SIZE];
-    u32 got;
-
-    popup_panel();
-    start_observe(0);
-    start_layout("confirm");
-    snapshot(before);
-    got = panel_notes(n, 8);
-    CHECK("observe: two notes, and nothing is changed", got == 2 && calls == 0 && same_as(before));
-    CHECK("observe: the panel as it is, its flags and the census's word", n[0].kind == RL_NOTE_SEEN && strcmp(n[0].name, "confirm") == 0
-        && n[0].object == PANEL && n[0].rect[0] == 174 && n[0].rect[1] == 210 && n[0].rect[2] == 290 && n[0].rect[3] == 87
-        && n[0].count == 3 && n[0].kept == 2 && n[0].more == RL_UI_POPUP);
-    CHECK("observe: its first control and the manager's screen size", n[1].kind == RL_NOTE_SEEN_CONTROL && n[1].object == CONTROL(0)
-        && n[1].rect[0] == -4 && n[1].rect[1] == -6 && n[1].rect[2] == 298 && n[1].rect[3] == 99 && n[1].count == 1920 && n[1].kept == 1080);
-    start_layout("confirm");
-    (void)panel_notes(n, 8);
-    start_layout("confirm");
-    got = panel_notes(n, 8);
-    CHECK("observe: a layout is told twice a run at most", got == 0);
-
-    fake_panel(2);
-    start_observe(0);
-    w32(PANEL + 0x04, 3);
-    start_layout("equip");
-    (void)panel_notes(n, 8);
-    CHECK("observe: a rectangle that is not the census's is said so", n[0].kind == RL_NOTE_SEEN && n[0].more == RL_UI_MENU + 16);
-    start_layout("nosuchpanel");
-    (void)panel_notes(n, 8);
-    CHECK("observe: a layout not on the list", n[0].kind == RL_NOTE_SEEN && n[0].more == 0 && strcmp(n[0].name, "nosuchpanel") == 0);
-    got = panel_notes(n, 8);
-    CHECK("observe: a panel whose layout's name was not seen is told without one", got == 2 && n[0].kind == RL_NOTE_SEEN && n[0].name[0] == 0);
-    w32(LIST, 0); w32(LIST + 4, 0);
-    start_layout("journal");
-    (void)panel_notes(n, 8);
-    CHECK("observe: no readable control: the control note says none", n[1].kind == RL_NOTE_SEEN_CONTROL && n[1].object == 0 && n[1].rect[2] == 0);
-
-    /* Observe and the HUD pinning together: the HUD is told as the game made it, then pinned. */
-    hud_world(800, 600, 1920, 1080);
-    start_observe(1);
-    {
-        struct rl_note all[16];
-        u32 k, seen = 0, pinned = 0;
-        got = hud_load("mipc28x6", all, 16);
-        for (k = 0; k < got; k++) {
-            seen += all[k].kind == RL_NOTE_SEEN && all[k].rect[2] == 800;
-            pinned += all[k].kind == RL_NOTE_HUD;
-        }
-        CHECK("observe with the HUD pinned: the HUD is told before it is pinned, and pinned", seen == 1 && pinned == 1 && at_xy(3, 1820, 980));
-    }
-}
-
-/* The scaler and the HUD (loader 11): enlarged by s, then pinned to the screen's edges. */
-static void test_scaled_hud(void)
-{
-    struct rl_note notes[16];
-    const struct rl_note *r;
-    struct rl_ui_config c;
-    struct rl_note drain[RL_RING];
-    u32 got, k, stopped = 0;
-
-    hud_world(800, 600, 2560, 1440);
-    memset(&c, 0, sizeof c);
-    c.scale = 2; c.width = 2560; c.height = 1440; c.hud = 1;
-    c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
-    c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
-    rl_ui_start(&c);
-    (void)rl_ui_take(drain, RL_RING, 0);
-    got = hud_load("mipc28x6", notes, 16);
-    r = hud_result(notes, got);
-    CHECK("x2 HUD: pinned, the layout said at its enlarged size", r != 0 && r->kind == RL_NOTE_HUD && r->rect[0] == 1600 && r->rect[1] == 1200
-        && r->rect[2] == 2560 && r->rect[3] == 1440);
-    CHECK("x2 HUD: a corner control doubled and kept", rect_is(0, 20, 20, 100, 80));
-    CHECK("x2 HUD: the bottom-right control doubled, then moved by the rest of the screen", rect_is(3, 2360, 1240, 100, 80));
-    CHECK("x2 HUD: the panel is the screen", r32(PANEL + 0x0C) == 2560 && r32(PANEL + 0x10) == 1440);
-    {
-        /* Loaded again (a second call for the same panel, flag still set): nothing changes, and
-         * the scaler goes on (native review M10: it stopped and set the fonts back). */
-        struct rl_frame f;
-        memset(&f, 0, sizeof f);
-        f.ecx = PANEL;
-        mem[PANEL + 0x44 - MEM_BASE] = 2;
-        rl_ui_panel_loaded(&f);
-        got = rl_ui_take(notes, 16, 0);
-        CHECK("x2 HUD: a second call changes nothing and does not stop the scaler", got == 0 && rect_is(3, 2360, 1240, 100, 80));
-    }
-
-    /* A listed 800x600 HUD at x3 on a 2160-line screen would be 2400x1800: wider than 3840 is
-     * fine, but at a 1600-line screen it does not fit. Made-up screen 2560x1600 at x3. */
-    hud_world(800, 600, 2560, 1600);
-    c.scale = 3; c.width = 2560; c.height = 1600;
-    rl_ui_start(&c);
-    (void)rl_ui_take(drain, RL_RING, 0);
-    got = hud_load("mipc28x6", notes, 16);
-    r = hud_result(notes, got);
-    stopped = 0;
-    for (k = 0; k < got; k++) {
-        stopped += notes[k].kind == RL_NOTE_UI_STOPPED && notes[k].why == RL_WHY_HUD_FIT;
-    }
-    CHECK("an enlarged HUD larger than the screen: the scaler stops", stopped == 1);
-    CHECK("... and the HUD is pinned at its own size", r != 0 && r->kind == RL_NOTE_HUD && r->rect[0] == 800 && r->rect[1] == 600 && rect_is(3, 2460, 1500, 50, 40));
-    c.scale = 2; c.width = 2560; c.height = 1440;
-
-    /* A HUD the census does not have (a mod's): the scaler stops, the HUD is pinned at its own size. */
-    hud_world(800, 600, 2560, 1440);
-    rl_ui_start(&c);
-    (void)rl_ui_take(drain, RL_RING, 0);
-    got = hud_load("mipcmod", notes, 16);
-    r = hud_result(notes, got);
-    stopped = 0;
-    for (k = 0; k < got; k++) {
-        stopped += notes[k].kind == RL_NOTE_UI_STOPPED && notes[k].why == RL_WHY_UNLISTED;
-    }
-    CHECK("a HUD not on the census list: the scaler stops first", stopped == 1);
-    CHECK("... and the HUD is pinned at its own size", r != 0 && r->kind == RL_NOTE_HUD && r->rect[0] == 800 && rect_is(3, 2460, 1340, 50, 40));
-}
-
-/* Fonts go back to their own size when the scaler stops. */
-static void test_fonts_set_back(void)
-{
-    struct rl_note n;
-    struct rl_frame f;
-    struct rl_note got[4];
-    fake_panel(3);
-    w32(TEXTURE + 0x38, FONT);
-    memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "fnt_d16x16b", 11);
-    wf(FONT + 0x04, 0.16f); wf(FONT + 0x08, 0.13f); wf(FONT + 0x0C, 2.56f); wf(FONT + 0x10, 0.0f); wf(FONT + 0x14, -0.01f);
-    start_ui(2, 1);
-    memset(&f, 0, sizeof f);
-    f.edi = TEXTURE;
-    rl_ui_font_loaded(&f);
-    (void)rl_ui_take(got, 4, 0);
-    CHECK("set back: the font was doubled first", rf(FONT + 0x04) == 0.32f);
-    start_layout("nosuchpanel");
-    n = panel_event();
-    CHECK("set back: the scaler stops and says how many fonts it set back", n.kind == RL_NOTE_UI_STOPPED && n.kept == 1);
-    CHECK("set back: the font has its own measurements again", rf(FONT + 0x04) == 0.16f && rf(FONT + 0x08) == 0.13f && rf(FONT + 0x0C) == 2.56f
-        && rf(FONT + 0x10) == 0.0f && rf(FONT + 0x14) == -0.01f);
-    rl_ui_font_loaded(&f);
-    CHECK("set back: and no font is enlarged after the stop", rl_ui_take(got, 4, 0) == 0 && rf(FONT + 0x04) == 0.16f);
-
-    fake_panel(3);
-    w32(TEXTURE + 0x38, FONT);
-    memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "fnt_d16x16b", 11);
-    wf(FONT + 0x04, 0.16f); wf(FONT + 0x0C, 2.56f);
-    start_ui(2, 1);
-    rl_ui_font_loaded(&f);
-    (void)rl_ui_take(got, 4, 0);
-    wf(FONT + 0x04, 0.5f);      /* the game has set it again since */
-    start_layout("nosuchpanel");
-    n = panel_event();
-    CHECK("set back: a font the game has changed since is left as the game has it", n.kind == RL_NOTE_UI_STOPPED && n.kept == 0
-        && rf(FONT + 0x04) == 0.5f && rf(FONT + 0x0C) == 5.12f);
-
-    /* The owner only ever loads fonts; a panel loads on another thread (native review M10): the
-     * owner's next font call stops the scaler and sets the fonts back, enlarging nothing more. */
-    fake_panel(3);
-    w32(TEXTURE + 0x38, FONT);
-    memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "fnt_d16x16b", 11);
-    wf(FONT + 0x04, 0.16f); wf(FONT + 0x08, 0.13f); wf(FONT + 0x0C, 2.56f); wf(FONT + 0x10, 0.0f); wf(FONT + 0x14, -0.01f);
-    start_ui(2, 1);
-    rl_ui_font_loaded(&f);
-    (void)rl_ui_take(got, 4, 0);
-    CHECK("fonts-only owner: the font was doubled", rf(FONT + 0x04) == 0.32f);
-    thread_now = 8;
-    start_layout("equip");
-    n = panel_event();
-    thread_now = 7;
-    CHECK("fonts-only owner: the panel on the other thread is ignored", n.kind == 0);
-    rl_ui_font_loaded(&f);
-    CHECK("fonts-only owner: the next font call stops the scaler and sets the font back", rl_ui_take(got, 4, 0) == 1 && got[0].kind == RL_NOTE_UI_STOPPED
-        && got[0].why == RL_WHY_MISSED && got[0].kept == 1 && rf(FONT + 0x04) == 0.16f);
-    rl_ui_font_loaded(&f);
-    CHECK("fonts-only owner: and nothing is enlarged after", rl_ui_take(got, 4, 0) == 0 && rf(FONT + 0x04) == 0.16f);
-}
-
-static struct rl_note font_event(void)
-{
-    struct rl_frame f;
-    struct rl_note n[4];
-    memset(&f, 0, sizeof f);
-    memset(n, 0, sizeof n);
-    f.edi = TEXTURE;
-    rl_ui_font_loaded(&f);
-    (void)rl_ui_take(n, 4, 0);
-    return n[0];
-}
-
-static void fake_font(const char *name, u32 name_offset)
-{
-    set_unreadable(0, 0);
-    memset(mem, 0, sizeof mem);
-    unwritable_from = unwritable_to = 0;
-    w32(TEXTURE + 0x38, FONT);
-    memcpy(mem + (TEXTURE + name_offset - MEM_BASE), name, strlen(name) > 16 ? 16 : strlen(name));
-    w32(FONT, 256);
-    wf(FONT + 0x04, 0.16f); wf(FONT + 0x08, 0.13f); wf(FONT + 0x0C, 2.56f); wf(FONT + 0x10, 0.0f); wf(FONT + 0x14, -0.01f);
-}
-
-static void test_fonts(void)
-{
-    struct rl_note n;
-    u8 before[MEM_SIZE];
-
-    fake_font("fnt_d16x16b", 0x98);
-    start_ui(2, 1);
-    n = font_event();
-    CHECK("a font is doubled exactly", n.kind == RL_NOTE_FONT && rf(FONT + 0x04) == 0.32f && rf(FONT + 0x08) == 0.26f && rf(FONT + 0x0C) == 5.12f);
-    CHECK("zero stays zero, a negative spacing keeps its sign", rf(FONT + 0x10) == 0.0f && rf(FONT + 0x14) == -0.02f);
-    CHECK("the name is noted", strcmp(n.name, "fnt_d16x16b") == 0);
-    CHECK("the character count is not touched", r32(FONT) == 256);
-    n = font_event();
-    CHECK("the same font is never scaled twice", n.kind == 0 && rf(FONT + 0x04) == 0.32f);
-
-    fake_font("DialogFont16x16", 0x78);
-    start_ui(3, 1);
-    n = font_event();
-    {
-        volatile float h = 0.16f, b = 0.13f, w = 2.56f, s = -0.01f;
-        CHECK("times three, name found at the other documented place, any letter case", n.kind == RL_NOTE_FONT
-            && rf(FONT + 0x04) == h * 3.0f && rf(FONT + 0x08) == b * 3.0f && rf(FONT + 0x0C) == w * 3.0f && rf(FONT + 0x14) == s * 3.0f && rf(FONT + 0x10) == 0.0f);
-    }
-    /* Times three without the floating-point unit: the same number the processor gives, rounded to
-     * the nearest, for many values, ties and the largest mantissa among them. */
-    {
-        static const u32 special[] = { 0x3F800000u, 0x3FFFFFFFu, 0x3FAAAAABu, 0x3F555555u, 0x3E4CCCCDu, 0xBC23D70Au, 0x3F7FFFFFu, 0x3FD55555u };
-        u32 k, wrong = 0, state = 12345;
-        for (k = 0; k < 4000; k++) {
-            u32 bits;
-            volatile float x, want;
-            if (k < sizeof special / sizeof special[0]) {
-                bits = special[k];
-            } else {
-                state = state * 1103515245u + 12345u;
-                bits = (state & 0x807FFFFFu) | ((100u + (state >> 8) % 41u) << 23);
-            }
-            fake_font("fnt_d16x16b", 0x98);
-            w32(FONT + 0x0C, bits);
-            start_ui(3, 1);
-            (void)font_event();
-            memcpy((void *)&x, &bits, 4);
-            want = x * 3.0f;
-            wrong += memcmp(mem + (FONT + 0x0C - MEM_BASE), (const void *)&want, 4) != 0;
-        }
-        CHECK("times three is the processor's own answer for 4000 values", wrong == 0);
-    }
-
-    #define UNTOUCHED(what, setup) do { fake_font("fnt_d16x16b", 0x98); start_ui(2, 1); setup; snapshot(before); n = font_event(); \
-        CHECK(what, n.kind == 0 && same_as(before)); } while (0)
-    UNTOUCHED("the credits fonts are left alone", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "fnt_creditsa\0", 13));
-    UNTOUCHED("a texture that is not a font", w32(TEXTURE + 0x38, 0));
-    UNTOUCHED("a name that is not a font's", memcpy(mem + (TEXTURE + 0x98 - MEM_BASE), "lbl_mapbg\0\0\0", 12));
-    UNTOUCHED("a name that is not text", (mem[TEXTURE + 0x98 - MEM_BASE] = 0x07, mem[TEXTURE + 0x99 - MEM_BASE] = 0xFF));
-    UNTOUCHED("unreadable measurements", set_unreadable(FONT, FONT + 4));
-    UNTOUCHED("measurements that cannot be written", (unwritable_from = FONT, unwritable_to = FONT + 0x18));
-    UNTOUCHED("a height of zero", wf(FONT + 0x04, 0.0f));
-    UNTOUCHED("a negative height", wf(FONT + 0x04, -0.16f));
-    UNTOUCHED("an absurdly large height", wf(FONT + 0x04, 500.0f));
-    UNTOUCHED("a measurement that is not a number", w32(FONT + 0x0C, 0x7FC00000u));
-    UNTOUCHED("a measurement that is infinite", w32(FONT + 0x10, 0x7F800000u));
-    UNTOUCHED("a measurement too small to double safely", w32(FONT + 0x14, 0x00000001u));
-    #undef UNTOUCHED
-
-    /* The game reads the same font's settings again (same place, original numbers): scaled again, once. */
-    fake_font("fnt_d16x16b", 0x98);
-    start_ui(2, 1);
-    (void)font_event();
-    wf(FONT + 0x04, 0.16f); wf(FONT + 0x08, 0.13f); wf(FONT + 0x0C, 2.56f); wf(FONT + 0x14, -0.01f);
-    n = font_event();
-    CHECK("a font whose settings were read again is scaled again, once", n.kind == RL_NOTE_FONT && rf(FONT + 0x04) == 0.32f);
-    n = font_event();
-    CHECK("and then left", n.kind == 0 && rf(FONT + 0x04) == 0.32f);
-
-    /* More fonts than can be remembered: the ones that do not fit are left alone, never scaled blind. */
-    {
-        u32 k, scaled = 0;
-        fake_font("fnt_d16x16b", 0x98);
-        start_ui(2, 1);
-        for (k = 0; k < 40; k++) {
-            u32 f2 = FONT + 0x100 + k * 0x20;
-            w32(TEXTURE + 0x38, f2);
-            wf(f2 + 0x04, 0.16f); wf(f2 + 0x0C, 2.56f);
-            n = font_event();
-            scaled += n.kind == RL_NOTE_FONT;
-            n = font_event();
-            scaled += n.kind == RL_NOTE_FONT;
-        }
-        CHECK("only as many fonts as can be remembered are scaled, each once", scaled == 32);
-    }
-
-    fake_font("fnt_d16x16b", 0x98);
-    start_ui(2, 0);
-    n = font_event();
-    CHECK("fonts are left alone when that part is switched off", n.kind == 0 && rf(FONT + 0x04) == 0.16f);
 }
 
 static void test_ring(void)
 {
     struct rl_note n[RL_RING + 8];
     u32 i, dropped = 0;
-    fake_panel(0);
-    start_ui(2, 0);
-    w32(PANEL + 0x0C, 1600); w32(PANEL + 0x10, 1200);
-    memcpy(mem + 0x9000, "fade", 5);
+    struct { struct rl_frame f; u32 stack[2]; } s;
+    struct rl_frame f;
+    fake_panel(0);      /* a HUD panel at 0,0 with no control: pinned at once */
+    start_ui();
+    memcpy(mem + 0x9000, "inventory", 10);
+    memset(&s, 0, sizeof s);
+    s.f.ecx = PANEL + 0x800;
+    s.stack[1] = MEM_BASE + 0x9000;
     for (i = 0; i < RL_RING + 20; i++) {
-        struct { struct rl_frame f; u32 stack[2]; } s;
-        struct rl_frame f;
-        memset(&s, 0, sizeof s);
-        s.f.ecx = PANEL;
-        s.stack[1] = MEM_BASE + 0x9000;
-        rl_ui_layout_started(&s.f);     /* a note of its own, and the panel's ("left alone") */
-        memset(&f, 0, sizeof f);
-        f.ecx = PANEL;
-        rl_ui_panel_loaded(&f);
+        rl_ui_layout_started(&s.f);     /* a layout note each */
     }
-    {
-        /* The last two slots are kept for a HUD result and the scaler's stop (M8/N-RING). */
-        struct { struct rl_frame f; u32 stack[2]; } s;
-        struct rl_frame f;
-        memset(&s, 0, sizeof s);
-        memcpy(mem + 0x9000, "nosuchpanel", 12);
-        s.f.ecx = PANEL;
-        s.stack[1] = MEM_BASE + 0x9000;
-        rl_ui_layout_started(&s.f);
-        memset(&f, 0, sizeof f);
-        f.ecx = PANEL;
-        rl_ui_panel_loaded(&f);
-    }
+    /* The last slot is kept for a HUD's result (M8/N-RING); loader 11 kept a second one for the
+     * interface scaler's stop. */
+    memcpy(mem + 0x9000, "mipc28x6", 9);
+    s.f.ecx = PANEL;
+    rl_ui_layout_started(&s.f);         /* its own layout note finds the ring full */
+    memset(&f, 0, sizeof f);
+    f.ecx = PANEL;
+    rl_ui_panel_loaded(&f);
     i = rl_ui_take(n, RL_RING + 8, &dropped);
-    CHECK("a full ring drops new panel notes and counts them, and keeps two slots", i == RL_RING - 1 && dropped >= 20);
-    CHECK("... one of which the scaler's stop took", n[i - 1].kind == RL_NOTE_UI_STOPPED && n[i - 1].why == RL_WHY_UNLISTED && n[i - 2].kind != RL_NOTE_UI_STOPPED);
+    CHECK("a full ring drops new layout notes and counts them, and keeps one slot", i == RL_RING && dropped == 22);
+    CHECK("... which the HUD's result took", n[i - 1].kind == RL_NOTE_HUD && n[i - 2].kind == RL_NOTE_LAYOUT && strcmp(n[i - 1].name, "mipc28x6") == 0);
     CHECK("an empty ring gives nothing", rl_ui_take(n, 8, 0) == 0);
 }
 
@@ -1678,7 +1114,7 @@ static void test_layout_names(void)
     struct { struct rl_frame f; u32 stack[2]; } s;
     struct rl_note n[2];
     fake_panel(0);
-    start_ui(2, 0);
+    start_ui();
     memset(&s, 0, sizeof s);
     memcpy(mem + 0x9000, "inventory", 10);
     s.f.ecx = PANEL;
@@ -1731,7 +1167,7 @@ static void test_ui_two_threads(void)
         return;
     }
     for (round = 1; round <= rounds; round++) {
-        start_ui(2, 0);     /* nobody owns the hooks; the ring is emptied */
+        start_ui();         /* nobody owns the hooks; the ring is emptied */
         race_inside[0] = race_inside[1] = 0;
         race_met = 0;
         race_round = round;
@@ -1749,45 +1185,6 @@ static void test_ui_two_threads(void)
     CHECK("two first callers at once: never both in", both == 0);
     CHECK("two first callers at once: always one in", none == 0);
     rl_ui_stop();
-}
-
-/* ---- The text line-breaker fix: one stub. Its inner jumps are checked by working out where they land. */
-static void test_uiwrap(void)
-{
-    u8 buf[128];
-    struct rl_patch patches[RL_GROUP_MAX];
-    const u32 page = 0x03100000;
-    const struct rl_site *site = &rl_uiwrap.sites[0];
-    const u8 *code = site->repl;
-    u32 used = rl_build_group(&rl_uiwrap, 0, buf, sizeof buf, page, patches);
-    u32 n;
-
-    CHECK("uiwrap is one site at the line-breaker's back-step", rl_uiwrap.count == 1 && site->va == 0x0045A5E0 && site->orig_len == 16 && site->kind == RL_STUB);
-    CHECK("uiwrap: stub and its jump back fit", used == (u32)site->repl_len + 5 && site->repl_len == 32);
-    CHECK("uiwrap: the stub is the new code", memcmp(buf, code, site->repl_len) == 0);
-    CHECK("uiwrap: then a jump back to just after the site (0x0045A5F0, where a line that progressed goes on)",
-        buf[32] == 0xE9 && rel32_target(buf + 32, page + 32) == 0x0045A5F0);
-    /* Finding H-N18: the original's first instruction loads EAX, which the code after the site
-     * may use; the stub runs it first, unchanged, on both ways out. */
-    CHECK("uiwrap: first the original's own mov eax,[esi+14], byte for byte", memcmp(code, site->orig, 3) == 0 && code[0] == 0x8B && code[1] == 0x46 && code[2] == 0x14);
-    CHECK("uiwrap: steps back, compares with the LINE's start, keeps the original's store", code[3] == 0x4B
-        && code[4] == 0x3B && code[5] == 0x5C && code[6] == 0x24 && code[7] == 0x18
-        && code[8] == 0x89 && code[9] == 0x4C && code[10] == 0x24 && code[11] == 0x10);
-    CHECK("uiwrap: 'progressed' jumps to the jump back", code[12] == 0x77 && 14 + code[13] == site->repl_len);
-    CHECK("uiwrap: otherwise back to the line's start", code[14] == 0x8B && code[15] == 0x5C && code[16] == 0x24 && code[17] == 0x18);
-    CHECK("uiwrap: the scan compares one byte with zero", code[18] == 0x80 && code[19] == 0x3B && code[20] == 0x00);
-    CHECK("uiwrap: 'found the end' skips the step and the loop jump", code[21] == 0x74 && 23 + code[22] == 26 && code[26] == 0x68);
-    CHECK("uiwrap: the loop goes back to the compare", code[23] == 0x43 && code[24] == 0xEB && 26 + (signed char)code[25] == 18);
-    CHECK("uiwrap: leaves through the game's own end-of-line code at 0x0045A785",
-        code[26] == 0x68 && code[27] == 0x85 && code[28] == 0xA7 && code[29] == 0x45 && code[30] == 0x00 && code[31] == 0xC3);
-    CHECK("uiwrap: the site becomes a jump to the stub and eleven no-ops", patches[0].len == 16 && patches[0].bytes[0] == 0xE9 && rel32_target(patches[0].bytes, site->va) == page);
-    for (n = 5; n < 16; n++) {
-        CHECK("uiwrap: no-op", patches[0].bytes[n] == 0x90);
-    }
-    {
-        static const u8 original[16] = { 0x8B, 0x46, 0x14, 0x4B, 0x3B, 0xD8, 0x89, 0x4C, 0x24, 0x10, 0x0F, 0x84, 0x44, 0x02, 0x00, 0x00 };
-        CHECK("uiwrap: the bytes it expects are the documented ones", memcmp(site->orig, original, 16) == 0);
-    }
 }
 
 /* ---- The save fix. A pretend heap inside the pretend memory; "free" is recorded, not done. */
@@ -2125,8 +1522,8 @@ static void test_cfg_contract(const char *folder)
         }
         expect[m] = 0;
         rl_cfg_parse(text, (u32)(n > RL_CFG_MAX ? RL_CFG_MAX : n), &c);   /* the loader reads no more */
-        snprintf(got, sizeof got, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u hud=%d",
-            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix, c.hud);
+        snprintf(got, sizeof got, "enabled=%d k1dc=%d memfix=%d width=%u height=%u savefix=%u hud=%d",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.savefix, c.hud);
         if (strcmp(got, expect) != 0) {
             printf("  FAIL contract case %s\n    expected %s\n    got      %s\n", names[i], expect, got);
             failures++;
@@ -2327,7 +1724,8 @@ static void gen_file(void)
                 emit_text("x");
             }
         } else if (pick(3) == 0) {
-            /* A whole interface block as install writes it (loader 11): a factor needs its size and hud=1. */
+            /* A whole interface block as 1.1.0-rc.1's install wrote it (loader 11). The ui lines are
+             * keys no reader takes any more (loader 12): the size and hud=1 around them still count. */
             emit_text(pick(2) == 0 ? "width=2560\r\nheight=1440\r\nhud=1\r\nui=2\r\nuifonts=1\r\nuirows=1" : "width=3840\r\nheight=2160\r\nhud=1\r\nui=3\r\nuifonts=1\r\nuirows=1");
         }
         end = pick(8);
@@ -2340,7 +1738,7 @@ static void test_cfg_digest(const char *folder)
     struct rl_sha256 sha;
     u8 digest[32];
     char hexed[65], expect[80] = { 0 }, path[1024], line[256];
-    u32 i, counts[10] = { 0 }, past = 0, marked = 0;
+    u32 i, counts[7] = { 0 }, past = 0, marked = 0;
     FILE *f, *mine, *theirs;
     size_t m;
 
@@ -2356,8 +1754,8 @@ static void test_cfg_digest(const char *folder)
         past += gen_len > RL_CFG_MAX;
         marked += gen_len >= 3 && gen_out[0] == 0xEF && gen_out[1] == 0xBB && gen_out[2] == 0xBF;
         rl_cfg_parse((const char *)gen_out, gen_len > RL_CFG_MAX ? RL_CFG_MAX : gen_len, &c);
-        snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u ui=%u uifonts=%d uirows=%d savefix=%u hud=%d",
-            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.ui, c.uifonts, c.uirows, c.savefix, c.hud);
+        snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u savefix=%u hud=%d",
+            c.enabled, c.k1dc, c.memfix, c.width, c.height, c.savefix, c.hud);
         if (i != 0) {
             rl_sha256_update(&sha, (const u8 *)"\n", 1);
         }
@@ -2366,7 +1764,7 @@ static void test_cfg_digest(const char *folder)
             fprintf(mine, "%s\n", line);
         }
         counts[0] += c.enabled != 0; counts[1] += c.k1dc != 0; counts[2] += c.memfix != 0; counts[3] += c.width != 0;
-        counts[4] += c.ui != 0; counts[5] += c.uifonts != 0; counts[6] += c.uirows != 0; counts[7] += c.savefix == 1; counts[8] += c.savefix == 2; counts[9] += c.hud != 0;
+        counts[4] += c.savefix == 1; counts[5] += c.savefix == 2; counts[6] += c.hud != 0;
     }
     if (mine != NULL) {
         fclose(mine);
@@ -2376,8 +1774,8 @@ static void test_cfg_digest(const char *folder)
 
     /* Enough files of every kind, or agreeing on them proves little. */
     CHECK("made-up files: some go past 4096 bytes, some start with a byte-order mark", past >= 500 && marked >= 500);
-    CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[7] >= 500 && counts[8] >= 500 && counts[9] >= 1000);
-    CHECK("made-up files: a size, a scale and its parts in some", counts[3] >= 200 && counts[4] >= 50 && counts[5] >= 20 && counts[6] >= 20);
+    CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[4] >= 500 && counts[5] >= 500 && counts[6] >= 1000);
+    CHECK("made-up files: a size in some", counts[3] >= 200);
 
     snprintf(path, sizeof path, "%s/random-digest.txt", folder);
     f = fopen(path, "rb");
@@ -3040,7 +2438,7 @@ static void hud_world(int w, int h, u32 W, u32 H)
         w32(CONTROL(i) + 0x0C, 50); w32(CONTROL(i) + 0x10, 40);
     }
     memset(&c, 0, sizeof c);
-    c.scale = 1; c.width = W; c.height = H; c.hud = 1;
+    c.width = W; c.height = H; c.hud = 1;
     c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
     c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
     rl_ui_start(&c);
@@ -3121,7 +2519,7 @@ static void hud_shape_world(u32 W, u32 H)
         }
     }
     memset(&c, 0, sizeof c);
-    c.scale = 1; c.width = W; c.height = H; c.hud = 1;
+    c.width = W; c.height = H; c.hud = 1;
     c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
     c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
     rl_ui_start(&c);
@@ -3331,7 +2729,19 @@ static void test_hud(void)
     r = hud_result(notes, n);
     CHECK("... a moved control that changed is not put back, and the reason says controls stay moved",
         r != 0 && r->why == RL_WHY_PART && r32(CONTROL(1) + 0x04) == 1820 && r32(CONTROL(1) + 0x0C) == 77 && at_xy(2, 10, 500) && at_xy(3, 700, 500));
-    CHECK("... in words of its own", strcmp(rl_ui_why(RL_WHY_PART, 1), "stopped part-way: some controls could not be put back and stay moved") == 0);
+    CHECK("... in words of its own", strcmp(rl_ui_why(RL_WHY_PART), "stopped part-way: some controls could not be put back and stay moved") == 0);
+
+    /* H-N8: during the call for an earlier control, the game changes a control not yet moved
+     * (control 3). It is not moved as pass 1 read it: every moved control is put back, the
+     * changed one keeps the game's change, and the panel keeps its size (native review of M11). */
+    hud_world(800, 600, 1920, 1080);
+    grow_control = 3;
+    grow_next = 77;         /* the first call (control 1) changes control 3's width */
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("a control changed before its turn: every moved control is put back, said so",
+        r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == RL_WHY_CHANGED && at_xy(1, 700, 10) && at_xy(2, 10, 500)
+        && rect_is(3, 700, 500, 77, 40) && r32(PANEL + 0x0C) == 800 && r32(PANEL + 0x10) == 600 && rl_ui_hud_touched() == 1);
 
     /* Putting back after a change, when a moved control has changed too: it stays, the reason says
      * so, the panel covers the screen, and the note says where it stopped (control 3 of the list,
@@ -3381,24 +2791,20 @@ static void test_hud(void)
     unwritable_from = unwritable_to = 0;
 
     /* The words for each reason (interface.c writes "hud not pinned: " and these). */
-    CHECK("why: the call case keeps its HUD wording", strcmp(rl_ui_why(RL_WHY_CALL, 1), "the set-rectangle function is not as documented; HUD pinning stopped") == 0);
-    CHECK("why: the scaler's call wording is its own", strcmp(rl_ui_why(RL_WHY_CALL, 0), "the set-rectangle function is not as documented; scaler stopped") == 0);
-    CHECK("why: memory", strcmp(rl_ui_why(RL_WHY_MEMORY, 1), "memory not readable or writable") == 0 && strcmp(rl_ui_why(RL_WHY_MEMORY, 0), "memory not readable or writable") == 0);
-    CHECK("why: the other HUD reasons as before", strcmp(rl_ui_why(RL_WHY_SCREEN, 1), "the game is not at the configured size") == 0
-        && strcmp(rl_ui_why(RL_WHY_COUNT, 1), "implausible number of controls") == 0 && strcmp(rl_ui_why(RL_WHY_CONTROL, 1), "a control is not as documented") == 0
-        && strcmp(rl_ui_why(RL_WHY_HUD_RECT, 1), "the HUD panel is not at 0,0 or has an implausible size") == 0 && strcmp(rl_ui_why(RL_WHY_NOT_640, 0), "not 640x480") == 0);
-    CHECK("why: put back after a change (M10)", strcmp(rl_ui_why(RL_WHY_CHANGED, 1), "a control changed while the panel was being moved; every control was put back") == 0
-        && strcmp(rl_ui_why(RL_WHY_CHANGED, 0), rl_ui_why(RL_WHY_CHANGED, 1)) == 0 && strcmp(rl_ui_why(RL_WHY_PART, 0), rl_ui_why(RL_WHY_PART, 1)) == 0);
+    CHECK("why: the call case", strcmp(rl_ui_why(RL_WHY_CALL), "the set-rectangle function is not as documented; HUD pinning stopped") == 0);
+    CHECK("why: memory", strcmp(rl_ui_why(RL_WHY_MEMORY), "memory not readable or writable") == 0);
+    CHECK("why: the other HUD reasons as before", strcmp(rl_ui_why(RL_WHY_SCREEN), "the game is not at the configured size") == 0
+        && strcmp(rl_ui_why(RL_WHY_COUNT), "implausible number of controls") == 0 && strcmp(rl_ui_why(RL_WHY_CONTROL), "a control is not as documented") == 0
+        && strcmp(rl_ui_why(RL_WHY_HUD_RECT), "the HUD panel is not at 0,0 or has an implausible size") == 0);
+    CHECK("why: put back after a change (M10)", strcmp(rl_ui_why(RL_WHY_CHANGED), "a control changed while the panel was being moved; every control was put back") == 0
+        && strcmp(rl_ui_why(RL_WHY_PART), "stopped part-way: some controls could not be put back and stay moved") == 0);
     CHECK("why: a misbehaving call with controls left moved names what stopped",
-        strcmp(rl_ui_why(RL_WHY_CALL_PART, 1), "the set-rectangle function is not as documented; HUD pinning stopped, some controls stay moved") == 0
-        && strcmp(rl_ui_why(RL_WHY_CALL_PART, 0), "the set-rectangle function is not as documented; scaler stopped, some controls stay moved") == 0);
-    CHECK("why: a code nobody knows is a question mark, never past the table", strcmp(rl_ui_why(11, 1), "?") == 0 && strcmp(rl_ui_why(255, 1), "?") == 0
-        && strcmp(rl_ui_why(7, 0), "?") == 0 && strcmp(rl_ui_why(18, 0), "?") == 0 && strcmp(rl_ui_why(255, 0), "?") == 0
-        && strcmp(rl_ui_why(15, 1), "?") == 0 && strcmp(rl_ui_why(0, 1), "") == 0);
-    CHECK("why: the scaler's reasons of loader 11", strcmp(rl_ui_why(RL_WHY_UNLISTED, 0), "its layout is not on the census list") == 0
-        && strcmp(rl_ui_why(RL_WHY_RECT, 0), "its rectangle is not the census's") == 0
-        && strcmp(rl_ui_why(RL_WHY_KIND, 0), "a HUD layout the HUD pinning did not take") == 0
-        && strcmp(rl_ui_why(RL_WHY_LEAVE, 0), "the census leaves it alone") == 0 && strcmp(rl_ui_why(RL_WHY_HUD, 0), "the HUD could not be pinned") == 0);
+        strcmp(rl_ui_why(RL_WHY_CALL_PART), "the set-rectangle function is not as documented; HUD pinning stopped, some controls stay moved") == 0);
+    CHECK("why: the numbers are loader 11's", RL_WHY_SCREEN == 2 && RL_WHY_COUNT == 3 && RL_WHY_CONTROL == 4 && RL_WHY_MEMORY == 5 && RL_WHY_CALL == 6
+        && RL_WHY_HUD_RECT == 7 && RL_WHY_PART == 8 && RL_WHY_CHANGED == 9 && RL_WHY_CALL_PART == 10);
+    CHECK("why: a code nobody knows is a question mark, never past the table (1 and 11 to 17 were the scaler's)",
+        strcmp(rl_ui_why(1), "?") == 0 && strcmp(rl_ui_why(11), "?") == 0 && strcmp(rl_ui_why(17), "?") == 0 && strcmp(rl_ui_why(255), "?") == 0
+        && strcmp(rl_ui_why(0), "") == 0);
 
     /* M6/L6: what the loader says at "healthy" about a HUD it has no result line for. Its two
      * numbers: HUD result lines written to the log, HUD result notes taken from the ring. */
@@ -3427,7 +2833,7 @@ static void test_hud(void)
         /* The ring is full of other notes when the HUD loads (a loading screen: 256 layouts within
          * the five seconds between two flushes): the HUD is pinned, and its result note still
          * finds the slot kept for it (M8/N-RING). A second result finds that slot used and is
-         * dropped, and that is said; the last slot stays for the scaler's stop. */
+         * dropped, and that is said. */
         struct { struct rl_frame f; u32 stack[2]; } s;
         struct rl_frame f;
         u32 k, dropped = 0;
@@ -3458,7 +2864,7 @@ static void test_hud(void)
         CHECK("... once its kept slot is used, a result is lost: not 'no HUD layout seen' but a lost line", rl_ui_hud_report(0, 0) == RL_HUD_SAY_LOST);
         CHECK("... once a later HUD line is in the log there is nothing to say", rl_ui_hud_report(1, 1) == RL_HUD_SAY_NOTHING);
         n = rl_ui_take(notes, RL_RING, &dropped);
-        CHECK("... the ring holds the panel notes and one result, and the drops were counted", n == RL_RING - 1 && notes[RL_RING - 2].kind == RL_NOTE_HUD
+        CHECK("... the ring holds the layout notes and one result, and the drops were counted", n == RL_RING && notes[RL_RING - 1].kind == RL_NOTE_HUD
             && dropped != 0);
     }
     hud_world(800, 600, 1920, 1080);
@@ -3533,7 +2939,7 @@ static void test_hud(void)
         struct rl_ui_config c;
         hud_world(800, 600, 1920, 1080);
         memset(&c, 0, sizeof c);
-        c.scale = 2; c.width = 1920; c.height = 1080; c.hud = 0;
+        c.width = 1920; c.height = 1080; c.hud = 0;
         c.image_start = MEM_BASE; c.image_end = MEM_BASE + MEM_SIZE;
         c.code_start = MEM_BASE; c.code_end = MEM_BASE + 0x1000;
         rl_ui_start(&c);
@@ -3542,16 +2948,123 @@ static void test_hud(void)
     }
 }
 
+/* Every way the HUD pinning refuses a HUD panel: nothing changes, and (but for a panel that has
+ * not just loaded, which is no HUD load) a result note says why. Since loader 12 the HUD is the
+ * only user of the move engine, so its refusals are tested here one by one, as the scaler's were. */
+static void hud_layout(const char *name)
+{
+    struct { struct rl_frame f; u32 stack[2]; } s;
+    memset(&s, 0, sizeof s);
+    memset(mem + 0x9000, 0, 32);
+    memcpy(mem + 0x9000, name, strlen(name));
+    s.f.ecx = PANEL;
+    s.stack[1] = MEM_BASE + 0x9000;
+    rl_ui_layout_started(&s.f);
+}
+
+static u32 hud_loaded(struct rl_note *notes, u32 max)
+{
+    struct rl_frame f;
+    memset(&f, 0, sizeof f);
+    f.ecx = PANEL;
+    rl_ui_panel_loaded(&f);
+    return rl_ui_take(notes, max, 0);
+}
+
+static void test_hud_refusals(void)
+{
+    static u8 before[MEM_SIZE];
+    struct rl_note notes[RL_RING];
+    const struct rl_note *r;
+    u32 n;
+
+    #define HUD_REFUSED(what, setup, reason) do { hud_world(800, 600, 1920, 1080); hud_layout("mipc28x6"); (void)rl_ui_take(notes, RL_RING, 0); \
+        setup; snapshot(before); n = hud_loaded(notes, RL_RING); r = hud_result(notes, n); \
+        CHECK(what, calls == 0 && same_as(before) && rl_ui_hud_touched() == 0 \
+            && (reason == 0 ? n == 0 : (r != 0 && r->kind == RL_NOTE_HUD_LEFT && r->why == reason && strcmp(r->name, "mipc28x6") == 0))); \
+        set_unreadable(0, 0); unwritable_from = unwritable_to = 0; } while (0)
+    HUD_REFUSED("not just loaded: ignored without a note", mem[PANEL + 0x44 - MEM_BASE] = 0, 0);
+    HUD_REFUSED("an unreadable panel: ignored", set_unreadable(PANEL, PANEL + 4), 0);
+    HUD_REFUSED("a HUD panel too large to be a HUD", w32(PANEL + 0x0C, 4097), RL_WHY_HUD_RECT);
+    HUD_REFUSED("a HUD panel with no height", w32(PANEL + 0x10, 0), RL_WHY_HUD_RECT);
+    HUD_REFUSED("a HUD panel not at the top", w32(PANEL + 0x08, 1), RL_WHY_HUD_RECT);
+    HUD_REFUSED("too many controls", w32(PANEL + 0x24, 5000), RL_WHY_COUNT);
+    HUD_REFUSED("an unreadable list", set_unreadable(LIST, LIST + 4), RL_WHY_COUNT);
+    HUD_REFUSED("an unreadable manager", set_unreadable(MANAGER, MANAGER + 0x70), RL_WHY_MEMORY);
+    HUD_REFUSED("an unreadable control", set_unreadable(CONTROL(1), CONTROL(1) + 4), RL_WHY_MEMORY);
+    HUD_REFUSED("a control of another panel", w32(CONTROL(1) + 0x34, PANEL + 0x800), RL_WHY_CONTROL);
+    HUD_REFUSED("a function table outside the game", w32(CONTROL(2), 0x12345678), RL_WHY_CONTROL);
+    HUD_REFUSED("a function table inside code", w32(CONTROL(2), MEM_BASE + 0x200), RL_WHY_CONTROL);
+    HUD_REFUSED("an unreadable function table", (w32(CONTROL(2), MEM_BASE + 0xB000), set_unreadable(MEM_BASE + 0xB000, MEM_BASE + 0xB008)), RL_WHY_CONTROL);
+    HUD_REFUSED("a set-rectangle function outside code", w32(VTABLE + 4, MEM_BASE + 0x2000), RL_WHY_CONTROL);
+    HUD_REFUSED("a control too wide to move safely", w32(CONTROL(0) + 0x0C, 9000), RL_WHY_CONTROL);
+    HUD_REFUSED("a control too far left to move safely", w32(CONTROL(0) + 0x04, 0xFFFFDC00u), RL_WHY_CONTROL);
+    HUD_REFUSED("a negative size", w32(CONTROL(1) + 0x10, 0xFFFFFFF0u), RL_WHY_CONTROL);
+    HUD_REFUSED("a panel that cannot be written", (unwritable_from = PANEL, unwritable_to = PANEL + 0x40), RL_WHY_MEMORY);
+    HUD_REFUSED("the screen's height is not the configured one", mem[MANAGER + 0x6E - MEM_BASE] = 0, RL_WHY_SCREEN);
+    #undef HUD_REFUSED
+
+    /* A layout whose name is not a HUD's, and a panel whose layout's name was not seen: left alone, no note. */
+    hud_world(800, 600, 1920, 1080);
+    hud_layout("mainmenu8x6");
+    (void)rl_ui_take(notes, RL_RING, 0);
+    snapshot(before);
+    n = hud_loaded(notes, RL_RING);
+    CHECK("a panel of another layout is left alone, without a note", n == 0 && calls == 0 && same_as(before));
+    hud_world(800, 600, 1920, 1080);
+    snapshot(before);
+    n = hud_loaded(notes, RL_RING);
+    CHECK("a panel whose layout's name was not seen is left alone, without a note", n == 0 && calls == 0 && same_as(before));
+    hud_world(800, 600, 1920, 1080);
+    hud_layout("mip");
+    n = hud_loaded(notes, RL_RING);
+    CHECK("a name shorter than mipc is no HUD's", hud_result(notes, n) == 0 && calls == 0);
+
+    /* An empty slot in the control list is skipped. */
+    hud_world(800, 600, 1920, 1080);
+    w32(LIST + 4, 0);
+    n = hud_load("mipc28x6", notes, RL_RING);
+    r = hud_result(notes, n);
+    CHECK("an empty slot in the list is skipped", r != 0 && r->kind == RL_NOTE_HUD && r->count == 4 && r->kept == 1 && calls == 4 && at_xy(3, 1820, 980));
+
+    /* A call from inside the game's function is ignored: the HUD is pinned once. */
+    hud_world(800, 600, 1920, 1080);
+    reenter = 1;
+    n = hud_load("mipc28x6", notes, RL_RING);
+    reenter = 0;
+    r = hud_result(notes, n);
+    CHECK("a call from inside the game's function is ignored", r != 0 && r->kind == RL_NOTE_HUD && calls == 5 && at_xy(1, 1820, 10));
+
+    /* Another thread is ignored: the first thread to call a hook owns them. */
+    hud_world(800, 600, 1920, 1080);
+    hud_layout("mipc28x6");
+    (void)rl_ui_take(notes, RL_RING, 0);
+    thread_now = 8;
+    n = hud_loaded(notes, RL_RING);
+    thread_now = 7;
+    CHECK("another thread is ignored", n == 0 && calls == 0 && at_xy(1, 700, 10));
+    n = hud_loaded(notes, RL_RING);
+    CHECK("... and the owner's call still pins the HUD", hud_result(notes, n) != 0 && hud_result(notes, n)->kind == RL_NOTE_HUD && at_xy(1, 1820, 10));
+
+    /* Nothing happens after stop, nor with the HUD pinning off (the hooks are never ready). */
+    hud_world(800, 600, 1920, 1080);
+    rl_ui_stop();
+    n = hud_load("mipc28x6", notes, RL_RING);
+    CHECK("nothing happens after stop", n == 0 && calls == 0 && at_xy(1, 700, 10));
+}
+
 int main(int argc, char **argv)
 {
     test_sha256();
     test_cfg();
     test_cfg_numbers();
+    test_cfg_old_ui_keys();
     test_ini_size();
     test_stubs();
     test_page_protection();
     test_slot_write();
     test_wide();
+    test_fix_kinds();
     test_imports();
     test_imports_unreadable();
     test_game_headers();
@@ -3561,21 +3074,14 @@ int main(int argc, char **argv)
     test_guard_pieces();
     test_guard_read();
     test_thunk();
-    test_cfg_ui();
     test_call_sites();
-    test_census();
-    test_panels();
-    test_observe();
-    test_scaled_hud();
-    test_fonts_set_back();
-    test_fonts();
     test_ring();
     test_layout_names();
     test_ui_two_threads();
     test_hud();
     test_hud_shape();
+    test_hud_refusals();
     test_disjoint();
-    test_uiwrap();
     test_cdecl_thunk();
     test_savefix();
     test_save_callers();

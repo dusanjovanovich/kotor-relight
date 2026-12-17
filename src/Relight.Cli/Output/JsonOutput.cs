@@ -58,7 +58,7 @@ internal sealed partial class OutputJsonContext : JsonSerializerContext;
 /// <summary>Writes results as JSON on stdout.</summary>
 internal static class JsonOutput
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     public static void Write(TextWriter writer, string version, string command, GameState state) =>
         writer.WriteLine(JsonSerializer.Serialize(new JsonEnvelope<GameState>(SchemaVersion, version, command, state), OutputJsonContext.Default.JsonEnvelopeGameState));

@@ -7,7 +7,7 @@
 #            of the image unreadable (as the loader asks about the game's own) none of them is read;
 #            the game's headers never give a code section outside the image
 #   guard    the crash guard: the log read in pieces by the loader's own loop says what it says whole
-#   ui       the hooks on the game's thread (HUD pinning, the scaler and its observe mode, fonts, layout names) over a
+#   ui       the hooks on the game's thread (HUD pinning and layout names) over a
 #            pretend memory with a moving unreadable window: no access that was not asked about, no
 #            control with a negative size, every note's name ends in a zero byte
 #   glwrap   the Intel workaround's wrappers: the text's byte at [len] is never read, the driver gets
@@ -66,7 +66,7 @@ Seed 'guard' 'timed.log' ("`u{20}`u{8}relight-loader 6 strikes=1 ui=on`r`napplyi
 function SeedBytes { param([string]$Name, [string]$File, [byte[]]$Bytes) $dir = "$out/seeds/$Name"; New-Item -ItemType Directory -Force $dir | Out-Null; [IO.File]::WriteAllBytes("$dir/$File", $Bytes) }
 SeedBytes 'ui' 'hud.bin' ([byte[]](1, 3, 6, 0, 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 SeedBytes 'ui' 'hud-part.bin' ([byte[]](1, 3, 40, 0x82, 2, 0x31, 0x40, 0x10, 8, 0, 0, 0, 0, 1, 0, 0x10, 4, 1, 0, 2))
-SeedBytes 'ui' 'scaler.bin' ([byte[]](6, 2, 12, 0, 0, 0x30, 0, 0, 0, 0, 0, 0, 0, 3, 2, 3))
+SeedBytes 'ui' 'not-hud.bin' ([byte[]](3, 2, 12, 0, 0, 0x30, 0, 0, 0, 0, 0, 0, 0, 3, 2, 3))
 SeedBytes 'ui' 'ring-full.bin' ([byte[]](@(1, 3, 6, 0, 0, 0xF0, 0, 0, 0, 0, 0, 0) + @(0x81) * 15 + @(0)))
 SeedBytes 'glwrap' 'fragment.bin' ([byte[]](@(7, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('!!ARBfp1.0 MOV result.color, fragment.color; END')))
 SeedBytes 'glwrap' 'export-nested.bin' ([byte[]](@(22, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('!!ARBfp1.0 END')))

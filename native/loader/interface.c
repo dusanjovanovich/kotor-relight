@@ -1,8 +1,8 @@
-/* What the interface code (ui.c: the HUD pinning, and the scaler) needs from the running
- * game; switching it on; and writing its notes to the log. */
+/* What the interface code (ui.c: the HUD pinning) needs from the running game; switching it on;
+ * and writing its notes to the log. */
 #include "loader.h"
 
-/* ------------------------------------------------------------------ the interface scaler's surroundings
+/* ------------------------------------------------------------------ the HUD pinning's surroundings
  * (what native/loader/ui.c asks of its host; the unit tests have their own versions) */
 
 u8 *rl_ui_at(u32 address)
@@ -48,9 +48,9 @@ static int make_call_thunk(void)
     return 1;
 }
 
-/* Is the game's settings file asking for the size the scaler was set up for? If the player has
- * picked another size since, the scaler stays out: its centring numbers and font sizes would be
- * wrong for every menu. The file is read as the game reads it (rl_ini_size in cfg.c). */
+/* Is the game's settings file asking for the size widescreen was set up for? If the player has
+ * picked another size since, the HUD pinning stays out: the HUD's edges would be wrong. The file
+ * is read as the game reads it (rl_ini_size in cfg.c). */
 static int settings_match(void)
 {
     const WCHAR *path = path_to(L"swkotor.ini");
@@ -135,24 +135,6 @@ static void log_signed(int value)
     }
 }
 
-/* "l,t,w,h", each may be negative. */
-static void log_rect(const int rect[4])
-{
-    log_signed(rect[0]); log_text(","); log_signed(rect[1]); log_text(",");
-    log_signed(rect[2]); log_text(","); log_signed(rect[3]);
-}
-
-/* What the census says of a panel observe saw (RL_NOTE_SEEN's "more"). */
-static void log_census(u32 word)
-{
-    static const char *const kinds[] = { "not listed", "menu", "popup", "main menu", "hud", "tooltip", "left alone" };
-    u32 kind = word & 15;
-    log_text(kind < sizeof kinds / sizeof kinds[0] ? kinds[kind] : "?");
-    if ((word & 16) != 0) {
-        log_text(" (rectangle differs)");
-    }
-}
-
 void flush_notes(void)
 {
     static struct rl_note notes[32];
@@ -171,11 +153,6 @@ void flush_notes(void)
                     continue;
                 }
                 hud_lines++;
-            } else if (note->kind == RL_NOTE_UI_STOPPED) {
-                /* Once a run at most, and what 'relight verify' reads: written while there is room. */
-                if (!log_has_room()) {
-                    continue;
-                }
             } else if (written >= 3000 || !log_has_room()) {
                 if (written < 3001) {
                     written = 3001;
@@ -183,48 +160,10 @@ void flush_notes(void)
                 }
                 continue;
             }
-            if (note->kind != RL_NOTE_HUD && note->kind != RL_NOTE_HUD_LEFT && note->kind != RL_NOTE_UI_STOPPED) {
+            if (note->kind != RL_NOTE_HUD && note->kind != RL_NOTE_HUD_LEFT) {
                 written++;
             }
-            if (note->kind == RL_NOTE_UI_STOPPED) {
-                log_text("ui stopped: ");      /* the tool reads this start of the line */
-                log_text(rl_ui_why(note->why, 0));
-                log_text(" (panel ");
-                log_text(note->name[0] != 0 ? note->name : "?");
-                log_text(" ");
-                log_rect(note->rect);
-                log_text(" controls=");
-                log_number(note->count);
-                log_text("); fonts set back: ");
-                log_number(note->kept);
-                log_text("\r\n");
-            } else if (note->kind == RL_NOTE_SEEN) {
-                log_text("ui seen ");
-                log_text(note->name[0] != 0 ? note->name : "?");
-                log_text(" 0x");
-                log_hex(note->object, 8);
-                log_text(" ");
-                log_rect(note->rect);
-                log_text(" controls=");
-                log_number(note->count);
-                log_text(" flags=0x");
-                log_hex(note->kept, 2);
-                log_text(" census=");
-                log_census(note->more);
-                log_text("\r\n");
-            } else if (note->kind == RL_NOTE_SEEN_CONTROL) {
-                log_text("ui seen control 0x");
-                log_hex(note->object, 8);
-                log_text(" ");
-                log_rect(note->rect);
-                log_text(" screen=");
-                log_size(note->count, note->kept);
-                log_text("\r\n");
-            } else if (note->kind == RL_NOTE_FONT) {
-                log_text("font ");
-                log_text(note->name);
-                log_text(" scaled\r\n");
-            } else if (note->kind == RL_NOTE_HUD) {
+            if (note->kind == RL_NOTE_HUD) {
                 log_text("hud pinned ");
                 log_text(note->name);
                 log_text(" ");
@@ -250,7 +189,7 @@ void flush_notes(void)
                 log_text("\r\n");
             } else if (note->kind == RL_NOTE_HUD_LEFT) {
                 log_text("hud not pinned: ");      /* the tool reads this start of the line */
-                log_text(rl_ui_why(note->why, 1));
+                log_text(rl_ui_why(note->why));
                 if (note->kept != 0) {
                     /* Where a HUD that was being moved stopped (loader 11, M10): a PC log names it. */
                     log_text(" (at control ");
@@ -266,22 +205,6 @@ void flush_notes(void)
                 log_text(" ");
                 log_text(note->name);
                 log_text("\r\n");
-            } else {
-                log_text("panel 0x");
-                log_hex(note->object, 8);
-                log_text(" ");
-                log_text(note->name[0] != 0 ? note->name : "?");
-                log_text(" ");
-                log_rect(note->rect);
-                log_text(" controls=");
-                log_number(note->count);
-                if (note->kind == RL_NOTE_SCALED) {
-                    log_text(" scaled\r\n");
-                } else {
-                    log_text(" left: ");
-                    log_text(rl_ui_why(note->why, 0));
-                    log_text("\r\n");
-                }
             }
         }
     }
@@ -296,146 +219,60 @@ void flush_notes(void)
     }
 }
 
-/* The interface (loader 11): the HUD pinning (M5h, docs/adr/0018), the scaler (ui=2 or 3, docs/adr/0019)
- * and observe (ui=1) share one set of hooks: the layout-name call and the panel-loaded call. The scaler
- * also needs the six centring numbers (its group "ui" holds them with the panel-loaded call), and then,
- * all-or-nothing each, the row heights, the line-breaker's cure and, last, the fonts. Only ever reached
- * when the start gate was reached and widescreen went in, i.e. while the game's thread is held. */
-static void say_not(int hud, int ui, const char *why)
-{
-    if (hud) {
-        log_text("hud not pinned: ");
-        log_text(why);
-    }
-    if (ui) {
-        log_text("ui not applied: ");
-        log_text(why);
-    }
-}
-
+/* The HUD pinning (M5h, docs/adr/0018): the layout-name call and the panel-loaded call. Only ever
+ * reached when the start gate was reached and widescreen went in, i.e. while the game's thread is
+ * held. Loader 11 also had the interface scaler and its observe mode here (docs/adr/0019); they
+ * were removed with loader 12. */
 void apply_interface(void)
 {
     struct rl_values values;
     struct rl_ui_config ui;
-    int scaler = config.ui == 2 || config.ui == 3;
-    int observe = config.ui == 1;
-    int rows = 0;
-    u32 i;
 
     values.width = config.width;
     values.height = config.height;
-    values.scale = scaler ? config.ui : 1;
     values.handlers[RL_HANDLER_SAVE] = 0;       /* not this group's; never left as the stack had it (C review F-4) */
+    values.handlers[RL_HANDLER_FONT] = 0;       /* no site of loader 12 calls it */
     values.handlers[RL_HANDLER_PANEL] = (u32)rl_ui_panel_loaded;
-    values.handlers[RL_HANDLER_FONT] = (u32)rl_ui_font_loaded;
     values.handlers[RL_HANDLER_NAME] = (u32)rl_ui_layout_started;
-    ui.scale = scaler ? config.ui : 1;
     ui.width = config.width;
     ui.height = config.height;
     ui.image_start = GAME_BASE;
     ui.image_end = GAME_BASE + GAME_SIZE_OF_IMAGE;
     ui.code_start = code_start;
     ui.code_end = code_end;
-    ui.fonts = scaler && config.uifonts;
     ui.hud = config.hud;
-    ui.observe = observe;
 
-    /* If the player has picked another size since, the centring numbers, the font sizes and the
-     * HUD's edges would be wrong for every screen. */
+    /* If the player has picked another size since, the HUD's edges would be wrong. */
     if (!settings_match()) {
-        if (config.hud) {
-            log_text("hud not pinned: swkotor.ini does not ask for ");
-            log_size(config.width, config.height);
-            log_text("\r\n");
-        }
-        if (config.ui != 0) {
-            log_text("ui not applied: swkotor.ini does not ask for ");
-            log_size(config.width, config.height);
-            log_text("\r\n");
-        }
+        log_text("hud not pinned: swkotor.ini does not ask for ");
+        log_size(config.width, config.height);
+        log_text("\r\n");
         return;
     }
     if (!make_call_thunk()) {
-        say_not(config.hud, config.ui != 0, "no memory\r\n");
+        log_text("hud not pinned: no memory\r\n");
         return;
     }
     /* Not "applying hud" yet: nothing of the game changes until the HUD loads, which comes much
      * later (in a game, after the main menu). The crash guard must not blame the HUD for a death
      * before that (M5h C# review), so "applying hud" is written when the HUD is first pinned
-     * (say_applying_hud). The scaler changes the game's centring numbers as its group goes in:
-     * from "applying ui" on, a death is the interface's (guard.c). Observe changes nothing, but its
-     * hooks run on every panel, so it writes "applying ui" too. */
-    if (config.hud) {
-        log_text("hud hooks in\r\n");
-    }
-    if (scaler || observe) {
-        /* From here a death is the interface's (guard.c), for the whole session: observe's hooks
-         * are code of ours the game calls too, though they change nothing. */
-        log_text("applying ui\r\n");
-    }
+     * (say_applying_hud). */
+    log_text("hud hooks in\r\n");
     /* Our functions must be ready before the first site points at them; if a group does not go
      * in, they are switched off again. No hook can run in between: the game is held. */
     rl_ui_start(&ui);
-    /* The names first: a panel is known by its layout's name when it has loaded. */
+    /* The names first: the HUD is known by its layout's name when it has loaded. */
     if (!apply_group(&rl_uinames, &values)) {
         rl_ui_stop();
-        say_not(config.hud, config.ui != 0, "the layout-name call did not go in\r\n");
+        log_text("hud not pinned: the layout-name call did not go in\r\n");
         return;
     }
-    if (!apply_group(scaler ? &rl_ui : &rl_hud, &values)) {
+    if (!apply_group(&rl_hud, &values)) {
         rl_ui_stop();   /* the names call stays in, harmless: its function does nothing once stopped */
-        /* apply_group has said which place; these are the lines 'relight status' and 'verify' read. */
-        say_not(config.hud, config.ui != 0, "the panel-loaded call did not go in\r\n");
+        /* apply_group has said which place; this is the line 'relight status' and 'verify' read. */
+        log_text("hud not pinned: the panel-loaded call did not go in\r\n");
         return;
     }
-    if (config.hud) {
-        hud_applied = 1;
-        log_text("hud applied\r\n");
-    }
-    if (observe) {
-        log_text("ui observing\r\n");
-    }
-    if (!scaler) {
-        return;
-    }
-    log_text("ui applied s=");
-    log_number(config.ui);
-    log_text("\r\n");
-
-    if (!config.uirows) {
-        log_text("uirows off\r\n");
-    } else {
-        /* What stands just before each number, for tightening these checks later. */
-        for (i = 0; i < rl_uirows.count; i++) {
-            u32 va = rl_uirows.sites[i].va;
-            if (readable(va - 8, 12)) {
-                log_text("uirows context 0x");
-                log_hex(va, 8);
-                log_text(": ");
-                log_bytes((const u8 *)(va - 8), 12);
-                log_text("\r\n");
-            }
-        }
-        if (apply_group(&rl_uirows, &values)) {
-            log_text("uirows applied 16/16\r\n");
-            rows = 1;
-        }
-    }
-    /* The fonts last, and only when everything before them went in: larger text in a box or a row
-     * that kept its size is what goes blank (the rc.8 test), and what sends the game's line-breaker
-     * into an endless loop (patches.c, "uiwrap"): the cure goes in first; without it, no cause. */
-    if (!config.uifonts) {
-        log_text("uifonts off\r\n");
-    } else if (!config.uirows) {
-        log_text("uifonts not applied: uirows is off\r\n");     /* larger text in rows of their own height: the rc.8 blank rows */
-    } else if (!rows) {
-        log_text("uifonts not applied: the row heights did not go in\r\n");
-    } else if (!apply_group(&rl_uiwrap, 0)) {
-        log_text("uifonts not applied: the line-breaker fix did not go in\r\n");
-    } else {
-        log_text("uiwrap applied\r\n");
-        if (apply_group(&rl_uifonts, &values)) {
-            log_text("uifonts applied\r\n");
-        }
-    }
+    hud_applied = 1;
+    log_text("hud applied\r\n");
 }

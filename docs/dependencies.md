@@ -28,7 +28,7 @@ What a player runs: `relight.exe` (self-contained, one file) and the loader `bin
 | Microsoft.Extensions.DependencyInjection (+ Abstractions) | 10.0.16 | Microsoft | wiring in `RelightApp` (ADR 0002) | |
 | Microsoft.Extensions.Logging.Abstractions | 10.0.16 | Microsoft | `ILogger`, written by `FileLog` | |
 | System.Diagnostics.EventLog | 10.0.16 | Microsoft | reads Windows' crash records (`WindowsCrashLog`) | Windows adapter only |
-| The loader, `binkw32.dll` | loader 11 | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
+| The loader, `binkw32.dll` | loader 12 | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
 | K1 Modern Driver Compatibility (`third_party/k1dc`) | 2.0.1 | Synchro, on Codeberg (one person) | the graphics fix the loader loads | MPL-2.0; the .asi's SHA-256 and size are in `MANIFEST.json` and match the release zip |
 | KotOR Patch Manager patch bytes (`third_party/kpm-patches`) | upstream `760e9239` | LaneDibello, on GitHub (one person) | the grass and texture memory fixes in `native/loader/patches.c` | MIT; byte-identical to upstream |
 
@@ -62,7 +62,7 @@ Installed (all that is): see [contributing.md](contributing.md#setup) for the co
 | LLVM + lld 23.1.7 | Homebrew `llvm`, `lld` | LLVM publishes no macOS build, so it cannot be a pinned download; Apple's clang has no libFuzzer |
 | GitHub CLI | Homebrew `gh` | pull requests; Homebrew's bottle check uses it |
 | .NET SDK | Homebrew cask `dotnet-sdk@10` | the exact version in `global.json` |
-| git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` and `eng/gui-census.py` (standard library only) |
+| git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` (standard library only) |
 | vhs | Homebrew, for a screenshot session only | `eng/screens.ps1`; brings ffmpeg and its codec libraries, so it is uninstalled after |
 
 Fetched by `eng/tools.ps1` (pinned, SHA-256 checked, into `artifacts/tools/`):

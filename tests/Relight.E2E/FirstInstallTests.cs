@@ -58,7 +58,6 @@ public sealed class FirstInstallTests : IDisposable
         Assert.True(relight.GetProperty("graphicsFix").GetBoolean());
         Assert.False(relight.GetProperty("hud").GetBoolean()); // no widescreen, so nothing to pin
         Assert.Equal(JsonValueKind.Null, relight.GetProperty("wide").ValueKind);
-        Assert.Equal(0, relight.GetProperty("interfaceScale").GetInt32());
         Assert.Equal(0, relight.GetProperty("saveFix").GetInt32());
         Assert.Empty(relight.GetProperty("problems").EnumerateArray());
         Assert.False(relight.GetProperty("lastRun").GetProperty("found").GetBoolean());
@@ -264,11 +263,11 @@ public sealed class FirstInstallTests : IDisposable
 
         var status = await pc.Run("status", "--json");
         Assert.Equal(["schemaVersion", "relightVersion", "command", "result"], status.Root.EnumerateObject().Select(p => p.Name));
-        Assert.Equal(1, status.Root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(2, status.Root.GetProperty("schemaVersion").GetInt32());   // 2 since interface scaling was removed (M11)
         Assert.Equal("status", status.Root.GetProperty("command").GetString());
         string[] top = ["gameName", "location", "exe", "relightInstalled", "components", "iniExists", "settings", "compatibilityFlags", "compatibilityFlagsOfOtherKind", "gameRunning", "simulated", "elevated", "bink", "relight", "display"];
         Assert.Equal(top.Order(StringComparer.Ordinal), status.Result.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
-        string[] relight = ["status", "summary", "problems", "lastRun", "dataFolder", "wide", "interfaceScale", "hud", "saveFix", "graphicsFix", "notes"];
+        string[] relight = ["status", "summary", "problems", "lastRun", "dataFolder", "wide", "hud", "saveFix", "graphicsFix", "notes"];
         Assert.Equal(relight.Order(StringComparer.Ordinal), status.Result.GetProperty("relight").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         string[] lastRun = ["found", "fixLoaded", "guardsApplied", "fixHooks", "fixAccepted", "lines", "strikes", "wide", "gateReached", "interface", "version", "saveFix", "nulGuard", "hud"];
         var run = status.Result.GetProperty("relight").GetProperty("lastRun");

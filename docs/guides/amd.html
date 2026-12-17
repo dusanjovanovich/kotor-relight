@@ -81,7 +81,7 @@
 <li><b>Exact undo.</b> <code>relight uninstall</code> and <code>relight restore</code> put back everything Relight changed.</li>
 </ul>
 <p>There is no installer. Relight needs no administrator rights and never uses the network. It does not change the game's exe, and it never touches your saves (it only copies them to its own data folder before the first install).</p>
-<p>One limit to know before you start: menus and text keep their size in pixels, so they look small at high resolutions. Interface scaling is not in 1.0. Section 2 says which size to choose.</p>
+<p>One limit to know before you start: menus and text keep their size in pixels, so they look small at high resolutions. Relight has no interface scaling. Section 2 says which size to choose.</p>
 <div class="warn"><b>Untested by the project on AMD graphics.</b> Nobody in the project has seen Relight run with an AMD Radeon card. Nothing is known against it, and every step can be undone, but your report is how it gets tested (section 8), also when everything works.</div>
 <div class="note"><b>Tested by the project on one real PC:</b> a laptop with Intel Arc graphics (Intel driver 32.0.101.8991), Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. Seen there: no crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned by its rule with three columns (the combat queue stays at the bottom centre, target arrows reach the screen's edges); saving and loading, also an old Steam Cloud save; combat; dialogue. <code>verify</code> and <code>doctor</code> were green, and the project's own five self-tests (a developer tool, not part of a release) passed on that PC.</div>
 <p>These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the code of 1.0.0 (loader version 10). It was checked on that PC on 2026-12-15, at 2560x1440 and 1920x1200: a fight, saving and loading, with <code>verify</code> and <code>doctor</code> green.</p>
@@ -212,7 +212,7 @@
 <tr><td><code>hud skipped: ...</code></td><td>The crash guard keeps the HUD pinning off until <code>relight install</code>.</td></tr>
 <tr><td><code>hud not pinned: ...</code></td><td>Relight left the HUD as the game laid it out, and why.</td></tr>
 </tbody></table>
-<p>You will also see <code>ui off</code> (interface scaling, which is not in 1.0), <code>savefix off</code> and <code>done</code> (the end of the start-up part). The graphics fix writes its own log, <code>logs\K1DriverCompat.log</code> in the game folder.</p>
+<p>You will also see <code>savefix off</code> and <code>done</code> (the end of the start-up part; with 1.0.0 also <code>ui off</code>, about interface scaling, which Relight does not have). The graphics fix writes its own log, <code>logs\K1DriverCompat.log</code> in the game folder.</p>
 
 <h2 id="report"><span class="num">8</span>Report a bug</h2>
 <p>Relight is a free tool made in spare time. A clear report usually gets an answer, and on AMD graphics it is also how Relight gets tested.</p>

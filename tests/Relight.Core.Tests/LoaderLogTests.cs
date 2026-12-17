@@ -141,14 +141,6 @@ public class LoaderLogTests
     }
 
     [Fact]
-    public void The_panel_count_says_when_the_log_stopped_listing_panels()
-    {
-        var check = AfterScaled("relight-loader 5 strikes=0 ui=on\r\napplying\r\nk1dc loaded\r\nmemfix applied 4/4 waited=3 ms\r\nwide applied 1920x1200\r\napplying ui\r\nui applied s=2\r\nuifonts applied\r\npanel 0x1 0,0,640,480 controls=3 scaled\r\nnotes: limit reached, no more panel lines in this log\r\ndone\r\nhealthy\r\nexit\r\n");
-
-        Assert.Contains("interface x2 with text: 1 panel(s) enlarged, 0 left at original size (the log stopped listing panels at its size limit, so there were more)", check.Detail, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void A_long_log_keeps_its_first_line_and_its_end()
     {
         var log = new StringBuilder("relight-loader 4 strikes=1 ui=on\r\nk1dc loaded\r\napplying\r\nmemfix applied 4/4 waited=3 ms\r\nsavefix applied mode=observe\r\nhealthy\r\n");

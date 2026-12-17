@@ -27,7 +27,7 @@
  * close after the first ten seconds or before the game's code reached the gate (verify still
  * reports such a crash from Windows' record).
  *
- * The interface step (the HUD pinning and the scaler) has its own, stricter rule: see
+ * The interface step (the HUD pinning; up to loader 11 also the interface scaler) has its own, stricter rule: see
  * rl_guard_decide. For the HUD pinning it reaches past the first half minute, because the HUD
  * loads when a game is loaded, usually later than that: loader 9 writes "applying hud t=<ms>" the
  * moment it first changes the HUD and "hud held" five seconds later; the first without the second
@@ -36,10 +36,12 @@
  * and a game the player closes in those five seconds counts too ('relight install' resets it). Loader 8 wrote "applying hud" without a time,
  * together with its notes; that form keeps the old meaning only. The scaler and observe (loader 11,
  * "applying ui") reach the whole session: one that ended without "exit" keeps the step off. A crash
- * that the game's C runtime turns into an orderly close writes "exit" and is not caught so. */
+ * that the game's C runtime turns into an orderly close writes "exit" and is not caught so. Loader
+ * 12 has no scaler and never writes "applying ui"; the line is still read, so that the log a loader
+ * 11 left behind is judged as before when loader 12 starts after it. */
 #include "rl.h"
 
-/* A log can be long (the interface scaler writes a line per panel), so it is read in pieces,
+/* A log can be long (loader 11's interface scaler wrote a line per panel), so it is read in pieces,
  * and a piece may end anywhere: in the middle of a line, even in the middle of a word, when
  * ReadFile returns less than was asked or a line is longer than the buffer (finding H-N20, found
  * by fuzzing). So the log is looked at one character at a time, and what matters is kept here as
@@ -128,7 +130,8 @@ static void line_ended(struct rl_guard_seen *seen)
     u32 at = 0;
     int applying_line = line_is(seen, "applying");
     seen->applying |= applying_line;
-    /* The interface step: the scaler ("applying ui") or the HUD pinning ("applying hud", M5h). */
+    /* The interface step: the HUD pinning ("applying hud", M5h), or in a log of loader 11 or
+     * older the interface scaler ("applying ui"). */
     seen->applying_ui |= line_is(seen, "applying ui") || line_is(seen, "applying hud");
     seen->ui_session |= line_is(seen, "applying ui");
     seen->healthy |= line_is(seen, "healthy");
@@ -287,7 +290,7 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
     ended = all.healthy || all.exit || all.exit_timed;
     died = died_in(&all);
 
-    /* The interface step (the scaler, or since M5h the HUD pinning) is the newest and
+    /* The interface step (the HUD pinning since M5h; the scaler up to loader 11) is the newest and
      * riskiest part, so it is judged on its own and more strictly: one start that dies after
      * "applying ui" or "applying hud" switches that step off, and it
      * stays off ("ui=off" on the first line carries that forward) until `relight install`
@@ -300,7 +303,7 @@ int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off)
         *ui_off = 1;
     }
     if (all.ui_session && all.applying_timed && !all.exit && !all.exit_timed) {
-        /* The scaler or observe (loader 11) is code of ours the game calls on every panel it
+        /* The scaler or observe (loader 11 only) was code of ours the game called on every panel it
          * builds, for the whole session, long after "healthy": a session with it that ended
          * without its "exit" (a crash, or the game ended from Task Manager) keeps the interface
          * step off, even after "healthy". Nothing else is held against the start. Only a log

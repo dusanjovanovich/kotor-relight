@@ -3,8 +3,10 @@
 Problems a player may meet with Relight installed. Most belong to the game itself and are there
 without Relight too; the last group is Relight's own limits. Each says what to do.
 
-Status: version 1.0.0. Relight has been tried on one real PC: a laptop with Intel Arc graphics, Windows 11 and
-the Steam game, with the candidates 1.0.0-rc.8 to 1.0.0-rc.11 (December 2026). The last candidate is the code of 1.0.0.
+Status: version 1.0.0, and what changes in 1.1.0 (not released). Relight has been tried on one real PC: a laptop
+with Intel Arc graphics, Windows 11 and the Steam game, with the candidates 1.0.0-rc.8 to 1.0.0-rc.11 and
+1.1.0-rc.1 (December 2026). The candidate rc.11 is the code of 1.0.0. The loader of 1.1.0 (version 12) has not
+been tried on a PC yet.
 It has not been tried on AMD or NVIDIA graphics. So most of this list comes from the game's history, from
 [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic),
 from the issues reported to KMRP (a much larger mod that Relight's research builds on) and from
@@ -47,9 +49,13 @@ further down only say more about the same points.
   built for that (the first, short process is not counted as a crash). Starting the game from Steam or with
   `.\relight run` stays the advice.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
+- **The loader of 1.1.0 (version 12) has not run on a PC yet.** It is loader 11, which ran on the PC with
+  1.1.0-rc.1, without the interface scaler and with one more check; it is checked by unit tests on the build
+  machine. Its first runs are January's CI and the owner's PC check
+  ([testing.md](testing.md#what-was-tested-where-for-110)).
 - **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
-  in 50 scenarios, on Windows only; they first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 of that time passing, and all 50 with loader 11 on 2026-12-16. That is a stand-in game, not the real one. The self-test kit, which uses the same stand-in programs in six tests,
-  passed on the PC with 1.0.0-rc.9 (five tests then) and with 1.1.0-rc.1 (all six, 2026-12-16). The kit is a developer tool and not part of a release
+  on Windows only; it first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 scenarios of that time passing, and all 50 with loader 11 on 2026-12-16. Loader 12's 48 wait for CI in January 2027. That is a stand-in game, not the real one. The self-test kit, which uses the same stand-in programs in five tests,
+  passed on the PC with 1.0.0-rc.9 (five tests) and with 1.1.0-rc.1 (six then, 2026-12-16); loader 12's kit has not run on a PC yet. The kit is a developer tool and not part of a release
   ([testing.md](testing.md#the-stand-in-game)).
 - **The code of 1.0.0 ran on that PC in one short check.** It is the candidate 1.0.0-rc.11 (loader version 10,
   2026-12-15): uninstall, install, a fight, saving and loading at 2560x1440 and 1920x1200, with `verify` and
@@ -63,11 +69,10 @@ further down only say more about the same points.
   and refuses any other: the GOG and disc versions, an exe of another language or version, KOTOR II. Relight's
   own texts are in English.
 - **Menus and text stay small at high resolutions.** The game draws its interface at its original pixel size,
-  and Relight 1.0.0 does not enlarge it: interface scaling (`--ui-scale`) was retired for 1.0. On a 4K screen,
-  play at 1920x1080: the screen shows it at exactly twice the size. 2560x1440 is a middle way
-  ([below](#the-interface-is-small-at-3840x2160)). 1.1.0 (not released) brings scaling back as an experiment.
-  Its first run in the real game failed (1.1.0-rc.1, 2026-12-16): it is a work in progress, and `--ui-scale on`
-  is not to be used with 1.1.0 ([below](#interface-scaling-is-experimental-110)).
+  and Relight does not enlarge it: interface scaling was retired for 1.0, failed as an experiment in 1.1.0-rc.1,
+  and is removed in 1.1.0 ([below](#interface-scaling-is-removed-110)). On a 4K screen, play at 1920x1080: the
+  screen shows it at exactly twice the size. 2560x1440 is a middle way
+  ([below](#the-interface-is-small-at-3840x2160)).
 - **The HUD pinning knows the game's own HUD layouts only.** It moves the controls of a layout whose name
   starts with `mipc`, by a rule made for the game's own layout files. A mod that replaces those files (`.gui`
   files in `Override`) has not been tried and may end up placed wrongly; `.\relight doctor` names such files
@@ -542,8 +547,8 @@ tried on a PC. Only the owner's test PCs can have such an install: no version be
 
 Seen on the real PC (2026-12-14): at 3840x2160 the menus, the HUD and the text are tiny, and at 1920x1080
 they are small. That is expected:
-the game draws its interface at its original pixel sizes, whatever the size of the screen, and Relight 1.0.0
-does not enlarge it. 1.1.0 (not released) has an experiment that does ([below](#interface-scaling-is-experimental-110)).
+the game draws its interface at its original pixel sizes, whatever the size of the screen, and Relight does not
+enlarge it ([below](#interface-scaling-is-removed-110)).
 
 What helps on a 4K screen: play at 1920x1080, `.\relight install --resolution 1920x1080`. The screen shows
 1920x1080 at exactly twice the size, so the interface looks as it does on a 1080p screen. For a sharp
@@ -553,49 +558,27 @@ A middle way is 2560x1440: more detail in the scene than at 1080p, and an interf
 the size it has at 3840x2160, but a third smaller than at 1080p. 1440 does not divide 2160 evenly, so the
 screen blends neighbouring pixels and the picture is slightly soft.
 
-### Interface scaling is experimental (1.1.0)
+### Interface scaling is removed (1.1.0)
 
 <a id="interface-scaling-is-retired-for-10"></a>
+<a id="interface-scaling-is-experimental-110"></a>
 
-**History.** Up to 1.0.0-rc.8, `relight install --ui-scale auto` enlarged the interface by a whole number. It
-doubled the text everywhere, but enlarged only the full-screen 640x480 menus. Seen on the real PC (2026-12-14):
-the 800x600 main menu and small popups, such as the Yes/No question when loading a game, lost their button
-labels. The doubled text no longer fitted its box, and the game draws no text that does not fit. From
-1.0.0-rc.9 to 1.0.0 the option was refused and a `ui=` line ignored
-([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)).
+Relight does not enlarge the game's menus and text. It was tried three times
+([how-it-works, chapter 10](how-it-works/10-how-the-interface-is-drawn.md#why-relight-has-no-interface-scaling)):
 
-**What 1.1.0 does** (not released; experimental, off unless asked for;
-[ADR 0019](adr/0019-interface-scaling-from-a-census.md)). Relight carries a list of every panel in the game's own
-interface files (86). With `--ui-scale on`, every panel on that list is enlarged by one whole number with its
-controls and its text: x2 at 2560x1440 and 2560x1600, x3 at 3840x2160. The HUD is enlarged and then pinned to the
-screen's edges. A panel that is not on the list, or not where the list says, stops the enlarging for the rest of
-that game session and sets the text back to its own size, so text is never larger than its box; `verify` names
-the panel. `on` is refused on a first install, without the HUD pinned, at other sizes, and with `.gui` files in
-the game's `Override` folder.
+- **Up to 1.0.0-rc.8** `--ui-scale auto` doubled the text everywhere but enlarged only the 640x480 menus. Seen on
+  the real PC (2026-12-14): the 800x600 main menu and small popups, such as the Yes/No question when loading a
+  game, lost their button labels, because the game draws no text that does not fit its box. Retired for 1.0
+  ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)).
+- **1.1.0-rc.1** brought it back as an experiment: every panel of the game enlarged by one whole number
+  ([ADR 0019](adr/0019-interface-scaling-from-a-census.md)). Seen on the real PC (2026-12-16): it stopped at the
+  very first panel, and clicks then landed beside the buttons, because numbers it had changed in the game's code
+  at start could not be put back while the game ran. Nothing on disk and no save was harmed.
+- **1.1.0 removes it** ([ADR 0020](adr/0020-interface-scaling-removed.md)): `--ui-scale` is an unknown option
+  (exit code 2). If you tried 1.1.0-rc.1's scaling, a plain `.\relight install` takes its settings out of
+  `relight.cfg`, puts in a loader without it, and puts the HUD pinning back if it is set up.
 
-**The first run in the real game failed (1.1.0-rc.1, 2026-12-16; seen on the real PC).** At 2560x1440 the
-scaler stopped at the very first panel the game builds, a tooltip, because the game had not yet told its
-interface the screen size (it reports 0x0 for that one panel). Stopping set the text back, so everything looked
-as without scaling, but clicks landed beside the buttons: the owner could not click through the menu to load a
-game. Likely cause, from the code and not yet confirmed: the numbers by which the game centres its menus and maps
-the mouse into them, and the heights of list rows, are changed in the game's code at start, and a stop does not
-put them back. **Do not use `--ui-scale on` with 1.1.0** (the code of 1.1.0-rc.1; the tool still takes it and its plan says it
-does not work yet). A fix is planned for a later version; `--ui-scale observe` helps it. If you did: `.\relight install --ui-scale off`,
-then start the game again. The failure changes nothing on disk and touches no save.
-
-**What observe showed** (same PC, 2560x1440 and 1920x1200). Relight's list knew every panel the game built in a
-short session (main menu, options, load and save, dialogue, store, computer, the menus in play, a fight) and its
-place, except `computercamera`, which the game sizes to the screen when it builds it. Not yet seen: mini-games,
-long play. 1920x1200 still has no factor.
-
-**Observe first.** `.\relight install --ui-scale observe` changes nothing you can see: the loader writes down each
-panel the game builds and what the list says of it. Play a little, quit, run `.\relight report` and send it.
-
-**Switching it off.** `.\relight install --ui-scale off`. If a session with the scaling (or observing) in
-crashes at any moment, or is ended from Task Manager, the crash guard switches the interface and the HUD pinning
-off by itself; a plain `relight install` resets the guard and leaves the interface off, and
-`relight install --ui-scale on` tries it again. On a 4K
-screen without the experiment, 1920x1080 stays the advice ([above](#the-interface-is-small-at-3840x2160)).
+On a 4K screen, 1920x1080 stays the advice ([above](#the-interface-is-small-at-3840x2160)).
 
 ### Two monitors and black screens
 
@@ -613,7 +596,9 @@ in practice.
    while the game waits at its first step (the start gate). On a start where that moment is missed, widescreen
    is left out. The four crash guards, and the save fix if you switched it on, are still written, into code the
    game may already be running. Relight checks the original bytes first, but a crash at that moment cannot be
-   ruled out. The loader's log then says `gate missed`, and `relight verify` reports widescreen as "too late".
+   ruled out: a thread of the game may be running the very instruction a guard replaces, and whichever order the
+   bytes of the jump are written in (the jump byte or its distance first), such a thread can meet a half-written
+   instruction. The loader's log then says `gate missed`, and `relight verify` reports widescreen as "too late".
 2. **The graphics fix is loaded before the start gate answers.** The loader checks the fix's fingerprint and
    loads it first. Only afterwards does it learn whether the gate was reached. So the fix is in the game also
    on a start where the gate is missed. `relight install --graphics-fix off` takes the fix out.
@@ -628,10 +613,12 @@ in practice.
    until the game's exe is identified as the Steam build. After that it believes what the exe's own headers say
    about where its code lies. An exe made to pass the check and to lie in its headers is outside what Relight
    defends against. For you this means: use Steam's own exe.
-6. **Three things rely on nobody else writing into the game folder.** The fingerprint check pins the graphics
+6. **Four things rely on nobody else writing into the game folder.** The fingerprint check pins the graphics
    fix's file, not its path. The loader's log is created through a name that follows links. The loader passes
-   the video functions on to `relight_bink.dll` by its name. A program that can write into your game folder
-   could misuse each of these, but such a program could already replace the loader or the game's files.
+   the video functions on to `relight_bink.dll` by its name. The crash guard reads the last start's log whole,
+   by design (every line of it can matter), so a log made huge on purpose slows that one start. A program that
+   can write into your game folder could misuse each of these, but such a program could already replace the
+   loader or the game's files.
 7. **`hud held` means that the game's process was alive, not that the game answered.** Five seconds after the
    HUD is first changed, the loader writes `hud held` if the process still runs. A game that hangs with a
    frozen picture also counts as "held". If the game freezes with the HUD pinned, use
