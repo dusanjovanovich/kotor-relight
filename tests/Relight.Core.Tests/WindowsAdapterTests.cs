@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 using Relight.Core.Doctor;
+using Relight.Core.Ports;
 using Relight.Infrastructure;
 using Relight.Infrastructure.Windows;
 using Relight.TestKit;
@@ -132,13 +133,15 @@ public sealed class WindowsAdapterTests : IDisposable
 
     [Fact]
     [SupportedOSPlatform("windows")]
-    public void The_per_user_value_is_written_as_a_plain_string_and_a_list_value_there_reads_as_none()
+    public void The_per_user_value_is_written_as_a_plain_string_and_a_value_of_another_kind_there_reads_as_one()
     {
         // Proves (M6/WIN, the registry adapter in HKCU): WriteString writes REG_SZ, the kind Windows' own compatibility
-        // flags value (AppCompatFlags\Layers) has, and reads it back; DeleteValue removes it and a second delete is no
-        // fault. A list value (REG_MULTI_SZ) under HKCU is not a string to ReadString: it reads as null, no exception and
-        // no joined list (what the adapter does today; the change engine then sees no value there). Under a key of the
-        // test's own, deleted at the end. Not run yet (January 2027, CI's Windows lane).
+        // flags value (AppCompatFlags\Layers) has, and ReadString and ReadValue read it back; DeleteValue removes it and
+        // a second delete is no fault. A list (REG_MULTI_SZ), a number (REG_DWORD) or a string with variables
+        // (REG_EXPAND_SZ) under HKCU is not plain text: ReadValue reports it as another kind, present but not understood,
+        // so the install planner refuses and undo leaves it alone (CompatibilityFlagsKindTests, docs/safety.md rule 1);
+        // ReadString gives null, no exception and no joined list. Under a key of the test's own, deleted at the end. Not
+        // run yet (January 2027, CI's Windows lane).
         OnWindows();
         var keyPath = @"Software\Relight-tests-" + Guid.NewGuid().ToString("N");
         var registry = new WindowsRegistryStore();
@@ -151,19 +154,32 @@ public sealed class WindowsAdapterTests : IDisposable
             }
 
             Assert.Equal("~ HIGHDPIAWARE", registry.ReadString(keyPath, @"C:\Games\swkotor\swkotor.exe"));
+            Assert.Equal(RegistryValue.Of("~ HIGHDPIAWARE"), registry.ReadValue(keyPath, @"C:\Games\swkotor\swkotor.exe"));
 
             using (var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: true)!)
             {
                 key.SetValue("list", new[] { "~", "HIGHDPIAWARE" }, RegistryValueKind.MultiString);
+                key.SetValue("number", 1, RegistryValueKind.DWord);
+                key.SetValue("expand", "~ %RELIGHT_NO_SUCH_VARIABLE%", RegistryValueKind.ExpandString);
+            }
+
+            foreach (var name in new[] { "list", "number", "expand" })
+            {
+                var value = registry.ReadValue(keyPath, name);
+                Assert.Equal(RegistryValue.OtherKind, value);
+                Assert.True(value.IsOtherKind, name + " did not read as another kind");
             }
 
             Assert.Null(registry.ReadString(keyPath, "list"));
+            Assert.Null(registry.ReadString(keyPath, "number"));
 
             registry.DeleteValue(keyPath, @"C:\Games\swkotor\swkotor.exe");
             Assert.Null(registry.ReadString(keyPath, @"C:\Games\swkotor\swkotor.exe"));
+            Assert.Equal(RegistryValue.Absent, registry.ReadValue(keyPath, @"C:\Games\swkotor\swkotor.exe"));
             registry.DeleteValue(keyPath, @"C:\Games\swkotor\swkotor.exe");
             registry.DeleteValue(keyPath + @"\no such key", "x");
             Assert.Null(registry.ReadString(keyPath + @"\no such key", "x"));
+            Assert.Equal(RegistryValue.Absent, registry.ReadValue(keyPath + @"\no such key", "x"));
         }
         finally
         {
