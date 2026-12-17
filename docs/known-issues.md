@@ -108,8 +108,7 @@ down only say more about the same points.
   candidate, 1.0.0-rc.11, which has the code and the loader of 1.0.0: `relight.exe` 0 of 67, the loader 0 of 69.
   Three engines flagged the loader of an earlier candidate, and a verdict can change: the loader of the 1.1.0
   candidate (2026-12-16) was flagged by 1 of 69 (Cynet, without a family name). The loader of 1.1.0 (version 12)
-  was flagged by 0 of 69 (2026-12-17); `relight.exe` and the zip of the release are scanned before it is published,
-  with their numbers in the release notes on GitHub. If an antivirus program removes `binkw32.dll`, the game does not start until the file is back
+  was flagged by 0 of 69 (2026-12-17), and so were `relight.exe` and the zip of 1.1.0: no engine flagged them. If an antivirus program removes `binkw32.dll`, the game does not start until the file is back
   ([below](#antivirus-programs-and-smart-app-control)).
 - **Eight limits of the design itself**, decided and left as they are for 1.0: [Design limits](#design-limits).
 - **The graphics fix is a third party's work.** It is Synchro's K1 Modern Driver Compatibility 2.0.1, shipped

@@ -83,8 +83,7 @@ Download `relight-1.1.0-win-x64.zip` (the tool: `relight.exe`, the licences and 
 > flagged the loader of an earlier test build (version 9). Loader version 10 added version information and
 > hardening and was not flagged; which change made the difference is not known. The loader of the test build
 > 1.1.0-rc.1 was flagged by 1 of 69 (2026-12-16), and the loader of 1.1.0 (version 12) by 0 of 69 (2026-12-17).
-> `relight.exe` and the zip that GitHub builds for a release are scanned before the release is published, and
-> their numbers are in the release notes on GitHub. A verdict can change with a scanner's next update.
+> No engine flagged the `relight.exe` and the zip of 1.1.0 either (2026-12-17). Each release's numbers are in its notes on GitHub. A verdict can change with a scanner's next update.
 > If a scanner removes or blocks the file, the game does not start. Section 6 says how to bring it back, and what
 > to tell us (the product and the exact label). Our self-test kit for developers is not part of a release;
 > scanners flag its stand-in game by heuristics. The numbers, the reason and how to check the file yourself:

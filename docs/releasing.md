@@ -1,10 +1,10 @@
 # Releasing
 
 This page says what a Relight release is, how one is made and checked, and how anyone can check a
-download. Relight 1.0.0 was released on 2026-12-15. The repository
-(`https://github.com/dusanjovanovich/kotor-relight`) has been public since 2026-12-17; what was different before
-that is in the [history](#history) at the end. What is left before 1.1.0 is in
-[Next: 1.1.0, the first attested release](#next-110-the-first-attested-release).
+download. Relight 1.0.0 was released on 2026-12-15, and 1.1.0, the first release with attestations, on
+2026-12-17. The repository (`https://github.com/dusanjovanovich/kotor-relight`) has been public since 2026-12-17;
+what was different before that, and how each release went, is in the [history](#history) at the end. What is
+still open is in [After 1.1.0](#after-110).
 
 GitHub is the source of truth. `main` moves only through pull requests. A release is made only by the
 release workflow on GitHub, never from a developer's machine: `eng/pack.ps1` builds the same files locally
@@ -200,32 +200,16 @@ A pull request is marked ready only after `pwsh eng/verify.ps1` passed locally, 
 repeated. Each push to a ready pull request runs CI again. Push the fixes for a review in one go, or turn the
 pull request back into a draft (`gh pr ready --undo`) while working on it.
 
-## Next: 1.1.0, the first attested release
+## After 1.1.0
 
-1.1.0 is not released. Its code is on `main` with loader 12, which ran in CI's stand-in game on 2026-12-17 and
-the same day in the real game on the one test PC. What is left, in this order:
+1.1.0 was released on 2026-12-17 ([history](#110-the-first-attested-release-2026-12-17)). Still open:
 
-1. ~~**A check of loader 12 on a real PC**~~ Done on 2026-12-17, with the candidate 1.1.0-rc.2:
-   [the PC check of loader 12](testing.md#the-pc-check-of-loader-12). Every section passed; one start stayed black
-   once ([known issues](known-issues.md#movies-are-black-with-widescreen)).
-2. **Merge the release pull request** (`release/1.1.0`: the CHANGELOG's 1.1.0 section and the pages that name the
-   release) once `ci passed` is green, right before the tag, with no placeholder for the release day left
-   ([the checklist](#a-patch-release-and-every-release-after-the-first)): the workflow refuses the tag otherwise.
-3. **Tag `v1.1.0`**, as in [A patch release](#a-patch-release-and-every-release-after-the-first):
-   - [ ] **Attestations.** The `publish` job (the approval and the two attest steps) has never run; only
-         `publish-private` has. Either [rehearse](#rehearsing-a-release) with a release-candidate tag first, or
-         accept that this release is its first run, as a draft that can be deleted.
-   - [ ] Before the draft is published, scan the files GitHub built on VirusTotal (see
-         [Checking a draft before publishing](#checking-a-draft-before-publishing)), and check that the loader
-         in the zip is the locked one (`native/LOADER.lock`, loader 12).
-   - [ ] Put the `gh attestation verify` lines in the release notes. The user guide and the 1.0.0 notes say
-         that releases made since the repository became public have an attestation.
-   - [ ] **Harden-Runner to block mode.** Read the Harden-Runner report of the release run (or of a dry run),
-         then switch the build job to block mode through a pull request, as described above.
-   - [ ] Optional: remove GitHub's default labels that `.github/labels.yml` does not use.
-4. **After the release:** the notes to the credited authors, with the public link
-   ([credits](credits-and-licences.md#telling-the-credited-authors)). Then a player's test on AMD graphics,
-   from the public release and the [AMD guide](guides/amd.md).
+- [ ] **Harden-Runner to block mode.** Read the Harden-Runner report of the 1.1.0 release run, then switch the
+      build job to block mode through a pull request, as described above.
+- [ ] The notes to the credited authors, with the public link
+      ([credits](credits-and-licences.md#telling-the-credited-authors)). Then a player's test on AMD graphics,
+      from the public release and the [AMD guide](guides/amd.md).
+- [ ] Optional: remove GitHub's default labels that `.github/labels.yml` does not use.
 
 ## Rehearsing a release
 
@@ -451,3 +435,18 @@ The first public CI runs were green the same day. The Windows job ran `eng/loade
 scenarios on `main`, and all 54 on pull request #12, with the Windows-only tests. CodeQL and dependency review
 ran on the pull requests. `pwsh eng/setup-repo.ps1 -Apply` ended with "Done: every setting": the rulesets
 `main` and `version tags` are active, and the `release` environment requires approval for `v*` tags.
+
+### 1.1.0, the first attested release (2026-12-17)
+
+- The PC check of loader 12 passed on the test PC with the candidate 1.1.0-rc.2
+  ([testing](testing.md#the-pc-check-of-loader-12)).
+- The release pull request (#11) merged on green CI. The maintainer tagged `v1.1.0` on its merge commit
+  (`699993f`) and approved the `release` environment. The run built the files, found no placeholder for the release
+  day, checked that the exe carries the locked loader, attested the build and the SBOM, and made the draft.
+- The draft held exactly the three files. `SHA256SUMS.txt` checked, and both `gh attestation verify` lines passed:
+  built by `release.yml` at `refs/tags/v1.1.0` from `699993f`. On VirusTotal no engine flagged `relight.exe`,
+  the zip or the loader ([security](security.md#what-antivirus-scanners-say-about-relight)).
+- Published the same day. A download without signing in checked against `SHA256SUMS.txt`.
+- GitHub answered both the edit of the draft's notes and the publishing with "HTTP 500", yet both had been
+  applied. After a server error, read the release's state (`gh api repos/dusanjovanovich/kotor-relight/releases`)
+  before trying again.

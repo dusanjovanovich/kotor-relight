@@ -240,15 +240,15 @@ The one label on loader 11 is again a model's score, like those on version 9; wh
 installed loader ran through the whole test walk on the tested PC.
 
 The loader of 1.1.0 is version 12 (SHA-256 `03140dfa…`, the value in `native/LOADER.lock`; 50,176 bytes, without
-the interface scaler). On 2026-12-17 the maintainer uploaded it to VirusTotal:
+the interface scaler). On 2026-12-17 the maintainer uploaded it to VirusTotal, and then the exe and the zip of the release:
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
 | `binkw32.dll`, the loader of 1.1.0 (version 12, SHA-256 `03140DFA84BFF1B7A12956D5632D728FECEFC800213586B1D33424D6D6541F58`, the value in `native/LOADER.lock`) | 0 of 69 | None |
+| `relight.exe` of 1.1.0, as GitHub built it for the release (SHA-256 `C56CF629CB111CAE22B9FAB9FFF94D84E3224CEE21F58E084E683F147F90F5B6`) | None | None |
+| `relight-1.1.0-win-x64.zip`, the release download (SHA-256 `B433433E16B3FF08EFA3590E81DBE66E22BE52D3F1F3FC2C666E5027EA3A82D0`) | None | None |
 
-It is the same file that 1.1.0 ships and that ran in the PC check of loader 12. `relight.exe` and the zip that
-GitHub builds for the release are scanned before the release is published; their numbers are in the release notes
-on GitHub.
+It is the same file that 1.1.0 ships and that ran in the PC check of loader 12. The exe and the zip were scanned on the same day, from the draft release, before it was published; the release notes say the same.
 
 **The history.** Files of earlier candidates, scanned on the same day:
 

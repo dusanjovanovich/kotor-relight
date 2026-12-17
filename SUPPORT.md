@@ -33,9 +33,7 @@ On VirusTotal, on 2026-12-15, no engine flagged the files of the last test build
 1.0.0 with the same loader: `relight.exe` 0 of 67, the loader 0 of 69. The loader of an earlier test build was
 flagged by three engines' machine-learning models. Loader version 10 added version information and hardening and
 was not flagged; which change made the difference is not known. The loader of the test build 1.1.0-rc.1 was
-flagged by one engine (2026-12-16); the loader of 1.1.0 (version 12) by none, 0 of 69 (2026-12-17). `relight.exe`
-and the zip that GitHub builds for a release are scanned before the release is published, and their numbers are in
-the release notes on GitHub. A scanner's verdict can change with its next update. The numbers, the reason and a way to check the file yourself are in
+flagged by one engine (2026-12-16); the loader of 1.1.0 (version 12) by none, 0 of 69 (2026-12-17). No engine flagged the `relight.exe` and the zip of 1.1.0 either (2026-12-17). Each release's numbers are in its notes on GitHub. A scanner's verdict can change with its next update. The numbers, the reason and a way to check the file yourself are in
 [docs/security.md](docs/security.md#what-antivirus-scanners-say-about-relight). The self-test kit for developers is
 not part of a release; scanners flag its stand-in game by heuristics (16 of 69 engines).
 
