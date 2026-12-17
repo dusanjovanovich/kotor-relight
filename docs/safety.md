@@ -196,7 +196,10 @@ old compatibility modes such as `WINXPSP3` or `640X480` taken off, each recorded
 uninstall), and Relight's data folder. A mode set for all users (HKLM) is only warned about. That
 value is changed only while it is plain text (REG_SZ), as Windows writes it: one of another kind (a
 list, a number) is a state Relight does not understand (rule 1), so `install` refuses with advice,
-`doctor` and `verify` warn, and `uninstall` neither deletes nor rewrites it and says so
+`doctor` warns (and `verify`, when a recorded change names that value), and `uninstall` neither
+deletes nor rewrites it and says so. Each recorded change is judged by the value it names (the exe's
+path in the record, which under a junction can be another name of the folder), so the plan leaves
+out exactly the changes uninstall leaves alone
 (`IRegistryStore.ReadValue`; `CompatibilityFlagsKindTests`; the Windows adapter's half,
 `RealRegistryValueTests`, has not run yet).
 (*Enforced by:* `CompatibilityModeTests`, the `OldCompatibilityModes` scenarios of
