@@ -204,6 +204,13 @@ run is `tests/Relight.Screens`: the shipped drawing code pointed at a fake PC, s
 a healthy game without needing one. Look at each PNG before committing. Screenshots are for
 people; regressions are caught by the text snapshots, not by comparing pixels.
 
+Each window is sized to its text with `Set Columns` and `Set Rows`: the tool draws at 100 columns and its longest
+lines (paths in the data folder) need about 116, so the command screens are 117 columns wide; the start screen is
+80 columns with a larger font. Rows are the lines the screen uses plus one blank line under the last prompt, so a
+change in what the tool prints can need a new `Rows` value: a screenshot must start at its command line. The window
+sits in a 24-pixel margin of `#161b22`, the grey GitHub's dark theme uses for its own boxes; VHS cannot make a
+margin transparent. `eng/screens.ps1` fails a PNG that carries a text, EXIF or time chunk.
+
 ## Coverage
 
 `verify` measures line coverage of the shipped assemblies' hand-written code and fails below 88%. Code the

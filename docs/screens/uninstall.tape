@@ -3,9 +3,12 @@ Output docs/screens/uninstall.gif
 Output artifacts/screens/uninstall.txt
 Set Shell bash
 Set FontSize 18
-Set Width 1320
-Set Height 872
+Set Columns 117
+Set Rows 36
 Set Padding 24
+Set Margin 24
+Set MarginFill "#161b22"
+Set BorderRadius 10
 Set WindowBar Colorful
 Set Theme { "name": "Relight", "black": "#0b0f17", "red": "#e5484d", "green": "#60a5fa", "yellow": "#f2c14e", "blue": "#4fa8f5", "magenta": "#b392f0", "cyan": "#4fc3f7", "white": "#d7dce5", "brightBlack": "#8a8f98", "brightRed": "#e5484d", "brightGreen": "#60a5fa", "brightYellow": "#f2c14e", "brightBlue": "#4fa8f5", "brightMagenta": "#b392f0", "brightCyan": "#4fc3f7", "brightWhite": "#ffffff", "background": "#0b0f17", "foreground": "#d7dce5", "selection": "#1f2a3d", "cursor": "#4fa8f5" }
 Hide

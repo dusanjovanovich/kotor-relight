@@ -29,9 +29,10 @@ pwsh eng/install-hooks.ps1                   # the pre-push guard
 - Python: macOS's own `python3` runs `eng/make-icon.py` (standard library only).
 - Homebrew checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`). Put
   `export HOMEBREW_VERIFY_ATTESTATIONS=1` in `~/.zprofile` after `gh auth login`.
-- Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then
-  `brew uninstall vhs && brew autoremove` (vhs brings ffmpeg and its codec libraries). Without vhs that step
-  says "SKIPPED" and passes.
+- Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then `brew uninstall vhs ffmpeg`. vhs
+  brings ffmpeg and its codec libraries; `brew autoremove --dry-run` lists what is left over, but it lists every
+  library nothing needs any more, not only these, so remove by name what vhs brought. Without vhs that step says
+  "SKIPPED" and passes.
 - A Release build (`dotnet build -c Release`, which is what `eng/pack.ps1` publishes) stops when the loader is
   not in `artifacts/payload/`. Run `pwsh eng/native.ps1` first.
 
