@@ -7,8 +7,8 @@ namespace Relight.Core.Tests;
 
 /// <summary>
 /// M5f: on Intel Arc graphics, Intel's current OpenGL driver crashes inside the graphics fix's shader programs a few
-/// seconds after start (the owner's crash dumps), so the fix was off by default there. M5g: loader 7 hands Intel's
-/// driver NUL-terminated shader text (the nul guard). M5h: that worked on the owner's Arc PC (the rc.8 test), so
+/// seconds after start (the maintainer's crash dumps), so the fix was off by default there. M5g: loader 7 hands Intel's
+/// driver NUL-terminated shader text (the nul guard). M5h: that worked on the maintainer's Arc PC (the rc.8 test), so
 /// '--graphics-fix auto' is on everywhere, Arc included; a plain install keeps a k1dc=0 that is set up, and says that
 /// auto now switches it on. Doctor passes, with a mild note until a start shows the guard at work, and warns only when
 /// the guard was not in or a start died.

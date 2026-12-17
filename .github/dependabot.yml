@@ -1,4 +1,4 @@
-# Monthly update proposals (the owner's choice, 2026-12-15). Minor and patch updates of one kind
+# Monthly update proposals (the maintainer's choice, 2026-12-15). Minor and patch updates of one kind
 # arrive as one pull request; a major update arrives on its own. Each proposal runs CI like any other
 # pull request (docs/releasing.md, "CI minutes").
 #

@@ -4,7 +4,7 @@
 #   build    read-only, on Windows: the tag checks, the full gate (gitleaks over the whole history
 #            included), the zips, a software bill of materials, the release notes. It uploads them
 #            as one workflow artifact and can write nothing to the repository.
-#   publish  small, on Linux, after build, waiting for the owner's approval in the "release"
+#   publish  small, on Linux, after build, waiting for the maintainer's approval in the "release"
 #            environment: a signed statement of where each file was built (build provenance) for
 #            every file, the bill of materials attested to the zips, then a DRAFT release. It runs
 #            no code from the repository. It never publishes: a person reviews the draft.

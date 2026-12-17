@@ -5,7 +5,7 @@ Status: accepted (2026-12-12). Refines 0007.
 ## Context
 
 ADR 0007 planned clang on macOS and Microsoft's compiler for releases. With a real loader that
-would mean the owner tests one binary and users get another.
+would mean the maintainer tests one binary and users get another.
 
 ## Decision
 

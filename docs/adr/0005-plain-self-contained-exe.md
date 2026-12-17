@@ -4,7 +4,7 @@ Status: accepted (2026-12-12)
 
 ## Context
 
-The owner wants a no-install tool and as few antivirus false positives as possible. There is no authoritative ranking of .NET publish modes by false-positive rate, but trimmed, compressed and self-extracting single-file programs, and unsigned ahead-of-time compiled ones, have documented detections.
+The maintainer wants a no-install tool and as few antivirus false positives as possible. There is no authoritative ranking of .NET publish modes by false-positive rate, but trimmed, compressed and self-extracting single-file programs, and unsigned ahead-of-time compiled ones, have documented detections.
 
 ## Decision
 

@@ -79,7 +79,7 @@ the right edge, and the same for top and bottom. No size changes.
 - The HUD's constructor keeps some positions of its own after loading (portrait places, the minimap, the
   action description). Pinning before it goes on should keep them consistent; if the PC shows a control
   jumping back, the log names it, and KMRP's documented offsets are the next step.
-- 1.0 has no interface scaling. A later interface milestone would need, at least: a layout rule per panel
+- 1.0 has no interface scaling. A later attempt at the interface would need, at least: a layout rule per panel
   (full-screen menus, the 800x600 main menu, popups, tooltips, dialogue), text that fits its box (per string,
   not one global font size), popups that fit their text, and the word-wrap and list-row fixes. References:
   KotOR Patch Manager's macOS `K1WidescreenPatch` (MIT, usable with credit) and KMRP (GPL-3.0, Relight's own
@@ -134,9 +134,8 @@ combat queue was whole in the middle, and the target arrows were at the screen's
 
 ## Amendment (1.1): the HUD is moved whole or put back
 
-Decided in the M10 plan the owner approved on 2026-12-16 (track B4, "the HUD pinning's skip and
-widen-anyway become all-or-nothing"); built and checked by unit tests on made-up memory, not yet run on a real
-PC.
+Decided on 2026-12-16 ("the HUD pinning's skip and widen-anyway become all-or-nothing"); built and checked by
+unit tests on made-up memory, not yet run on a real PC.
 
 **Before.** The second pass skipped a control that had changed since the first look and moved the rest; when
 the game's function misbehaved, the controls moved so far stayed moved and the panel got the screen's size.
@@ -153,4 +152,4 @@ way. The log names the reason and the control it stopped at (`hud not pinned: ..
 **Risk, from the native review.** 1.0 moved a control from wherever it stood in the second pass. If one of
 the game's set-rectangle functions moves another control, 1.0 still pinned the HUD; 1.1 puts it back and says
 so. Nothing seen on the PC points to that (the HUD was whole at three sizes in rc.9 to rc.11), but no log of
-those starts was kept to prove it. The owner's 1.1.0 PC walk reads the `hud pinned` line.
+those starts was kept to prove it. The 1.1.0 walk on the PC reads the `hud pinned` line.

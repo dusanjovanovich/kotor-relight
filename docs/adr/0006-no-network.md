@@ -12,4 +12,4 @@ No downloads, update checks, telemetry or crash uploads. Bundled third-party bin
 
 ## Consequences
 
-Enforced by a banned-API list applied to every shipped project and by an architecture test on assembly references. Users update by downloading a new zip. If a network feature is ever wanted it needs a new ADR and the owner's decision.
+Enforced by a banned-API list applied to every shipped project and by an architecture test on assembly references. Users update by downloading a new zip. If a network feature is ever wanted it needs a new ADR and the maintainer's decision.

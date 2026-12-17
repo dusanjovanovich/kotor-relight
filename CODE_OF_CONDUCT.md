@@ -35,10 +35,10 @@ someone speaks for the project in public.
 
 ## Reporting
 
-Tell the repository owner, privately, through GitHub:
+Tell the maintainer, privately, through GitHub:
 
 - on the offending comment, issue or discussion, choose "..." and then "Report content"; or
-- write to the owner through the contact options on their GitHub profile.
+- write to the maintainer through the contact options on their GitHub profile.
 
 The project has no email address. Do not use the security-report form for this; it is for
 faults in the software. A report is looked at promptly and fairly, and the name of the person
@@ -46,7 +46,7 @@ who reported is kept private.
 
 ## What happens after a report
 
-The owner decides, depending on how serious it is and whether it has happened before:
+The maintainer decides, depending on how serious it is and whether it has happened before:
 
 | Step | When | What happens |
 |---|---|---|
@@ -55,7 +55,7 @@ The owner decides, depending on how serious it is and whether it has happened be
 | 3. Temporary ban | A serious breach, or continued bad behaviour | No taking part in the project, in public or in private, for a stated time |
 | 4. Permanent ban | A pattern of breaches, harassment, or aggression towards a person or a group | No taking part in the project again |
 
-The owner may remove, edit or reject comments, commits, code, issues and other contributions
+The maintainer may remove, edit or reject comments, commits, code, issues and other contributions
 that break this code, and says why when it is fitting.
 
 ## Source

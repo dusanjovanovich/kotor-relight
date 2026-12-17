@@ -13,7 +13,7 @@ for its rebuilt, full-size interface. With the game's own menus the engine needs
 size check knows five 4:3 sizes, and the first it tests is 800x600. Its centring code then
 places the game's own menus in the middle by itself. KMRP's centring patches would switch that off.
 
-**When to patch, and whether to pause the game's threads while doing it.** The owner asked that
+**When to patch, and whether to pause the game's threads while doing it.** The maintainer asked that
 pausing be looked at again. The size check must be changed before the game reads its settings,
 which happens just after Steam unwraps the code. The 0.1.0 loader polls and patches at about that
 moment; nobody has measured which comes first. And pausing was left out of 0.1.0 as the one step
@@ -55,7 +55,7 @@ that could hang the game. What the research found:
   skips the next start; two in a row stay off until `relight install` removes the log.
 - **The save-leak fix stays out.** Upstream published no analysis of who owns the buffer. A
   separate diagnostic build (`native/diag`, never inside `relight.exe`) can collect the code
-  needed to judge it on the owner's PC.
+  needed to judge it on the maintainer's PC.
 
 ## Consequences
 

@@ -4,12 +4,14 @@ The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); th
 the big choices are in [docs/adr](docs/adr/README.md).
 
 State: version 1.0.0. Everything on this page is built. The tool is checked by unit tests on a
-simulated PC, the native code by unit tests on made-up memory. Both have run on one real PC (a
-laptop with Intel Arc graphics, Windows 11) and on no other; what was seen there is in
+simulated PC, and the native code by unit tests on made-up memory. Both have run on one real PC, a
+laptop with Intel Arc graphics and Windows 11, and on no other. What was seen there is in
 [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
-The loader of 1.0.0 (version 10) ran in the real game there with the candidate 1.0.0-rc.11 (2026-12-15), which
-is the code of 1.0.0. `main` holds the change for 1.1.0 (not released): loader 12, without interface scaling. The
-last candidate the PC saw is 1.1.0-rc.1 (loader 11, 2026-12-16); loader 12 has not yet run on a real PC or in CI.
+
+The loader of 1.0.0 (version 10) ran in the real game there with 1.0.0-rc.11 (2026-12-15), the
+candidate that became 1.0.0. `main` holds the change for 1.1.0, which is not released: loader 12,
+without interface scaling. The last candidate that PC saw is 1.1.0-rc.1 (loader 11, 2026-12-16).
+Loader 12 ran in CI's stand-in game on 2026-12-17 and has not yet run on a real PC.
 
 ## What it is
 
@@ -19,9 +21,10 @@ Two things that ship together:
    installs, verifies and removes the mod.
 2. **Native code** (C, 32-bit) that runs inside the game and applies the fixes in memory: one
    small loader, `native/loader`, built as `binkw32.dll` (about 50 KB). It forwards the game's
-   video calls, loads the pinned graphics fix (with a workaround for Intel's OpenGL driver), and applies the crash guards, widescreen, the
-   HUD pinning and the experimental save fix. It has no interface scaler: one was tried, failed in the real
-   game, and is removed in loader 12 ([ADR 0020](docs/adr/0020-interface-scaling-removed.md)).
+   video calls, loads the pinned graphics fix (with a workaround for Intel's OpenGL driver), and
+   applies the crash guards, widescreen, the HUD pinning and the experimental save fix. It has no
+   interface scaler: one was tried, failed in the real game, and is removed in loader 12
+   ([ADR 0020](docs/adr/0020-interface-scaling-removed.md)).
 
 The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
 
@@ -158,8 +161,8 @@ in the commit message.
 
 | Thing | Where | How |
 |---|---|---|
-| A new command | a builder in `src/Relight.Cli/Commands.cs`, added in `RelightApp.cs`, + a view in `Terminal/` | `add-command` skill |
-| A new health check | `src/Relight.Core/Doctor/Checks.cs`, registered in `RelightApp.BuildServices` | `add-check` skill |
+| A new command | a builder in `src/Relight.Cli/Commands.cs`, added in `RelightApp.cs`, + a view in `Terminal/` | test first |
+| A new health check | `src/Relight.Core/Doctor/Checks.cs`, registered in `RelightApp.BuildServices` | a warning or failure carries advice (a test checks) |
 | A new exe build or mod signature | `src/Relight.Core/Profiles/kotor1-steam.json` | data only; add a test |
 | A new engine patch | a site in a group in `native/loader/patches.c`, with a unit test of its bytes | all-or-nothing per group |
 | Code the game should call | a call site in `patches.c` and a function in its own portable file (`ui.c`, `savefix.c`), with unit tests of every refusal against made-up memory | ADR 0014, ADR 0016 |
@@ -170,7 +173,7 @@ in the commit message.
 | Something a bug report should contain | `src/Relight.Core/Reports/ReportBuilder.cs` | everything goes through `Redactor` |
 | Code that runs inside the game | `native/loader` (portable logic in its own file, with a unit test) | |
 | A file we ship but did not write | `third_party/<name>/` with a manifest | ADR 0011 |
-| A decision that is expensive to undo | `docs/adr/NNNN-title.md` | `write-adr` skill |
+| A decision that is expensive to undo | `docs/adr/NNNN-title.md` | from `docs/adr/template.md` |
 
 ## Testing in one paragraph
 
@@ -180,11 +183,14 @@ written to a temp folder, and whole install-to-purge lifecycles as real processe
 (through `tests/Relight.E2E.Host`). Output is pinned by text snapshots. Changes are tested by
 crashing the engine at every step and demanding a byte-identical PC after undo, and by a seeded
 test of install-then-restore over 300 random PCs. The tool and the loader read the same contract
-files for `relight.cfg`. The loader's logic is
-unit-tested on the build machine and the built DLL is inspected; running it needs Windows. It has
-run in the real game and in the self-test kit's stand-in game on one PC (the kit is a developer tool, not part
-of a release); the larger stand-in suite (`eng/loader-run.ps1`, 54 scenarios with loader 12) runs in CI on GitHub's Windows machine (first on 2026-12-15; all 50 of loader 11 passed on 2026-12-16; all 54 of loader 12 passed on 2026-12-17; the stand-in game only). Seven fuzz
-targets run in the full gate. See [docs/testing.md](docs/testing.md).
+files for `relight.cfg`.
+
+The loader's logic is unit-tested on the build machine, and the built DLL is inspected; running it
+needs Windows. It has run in the real game and in the self-test kit's stand-in game on one PC (the
+kit is a developer tool, not part of a release). The larger stand-in suite, `eng/loader-run.ps1`,
+runs in CI on GitHub's Windows machine, in the stand-in game only. It first ran there on
+2026-12-15; all 50 scenarios of loader 11 passed on 2026-12-16, and all 54 of loader 12 on
+2026-12-17. Seven fuzz targets run in the full gate. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true
 

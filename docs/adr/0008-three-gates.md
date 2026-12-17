@@ -4,7 +4,7 @@ Status: accepted (2026-12-12)
 
 ## Context
 
-The owner's other repository uses three gate tiers run locally. Relight will also have CI, but not until it is published, and the gates must mean the same thing in both places.
+The maintainer's other repository uses three gate tiers run locally. Relight will also have CI, but not until it is published, and the gates must mean the same thing in both places.
 
 ## Decision
 

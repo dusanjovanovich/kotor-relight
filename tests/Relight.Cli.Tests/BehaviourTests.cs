@@ -526,7 +526,7 @@ public class BehaviourTests
     }
 
     [Fact]
-    public async Task Status_json_carries_what_the_owner_is_asked_to_send_back()
+    public async Task Status_json_carries_what_a_tester_is_asked_to_send_back()
     {
         var game = FakeGame.Create();
         await CliRunner.Run(game, ["install", "--resolution", "native", "--yes"]);

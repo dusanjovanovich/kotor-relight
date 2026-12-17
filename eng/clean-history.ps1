@@ -19,7 +19,7 @@
 #
 # What the checks of the clean clone are (each failure is a FAIL line; any FAIL means exit code 1):
 #   - no commit of any branch or tag holds a path of the list (this script's list and, if it has one,
-#     the list at -Ref of the clean clone, which is what the publishing kit reads), matched by git
+#     the list at -Ref of the clean clone, which is what the publishing step reads), matched by git
 #     itself as ":(glob)<line>" pathspecs, both in every commit's tree and in `git log --all`
 #   - every author and committer address, and every annotated tag's tagger address, is -Email
 #     (and every name is -Name, when given). Trailers such as "Co-Authored-By: ... <noreply@anthropic.com>"
@@ -29,7 +29,7 @@
 #     home folder or host name (read at run time, never written down) or a key-like string
 #   - gitleaks finds nothing in the history (the pinned copy from `pwsh eng/tools.ps1 -Name gitleaks`
 #     in artifacts/tools, else gitleaks on PATH; when there is none the run says SKIPPED and is not a
-#     pass, since the publishing kit requires it)
+#     pass, since the publishing step requires it)
 #   - every tag survived the rewrite and points at a commit; release tags vX.Y.Z are on main
 #   - the files at -Ref are byte for byte what they were before the rewrite (the same git tree), unless
 #     -Ref itself still tracked an internal path: the rewrite changes history, never today's code
@@ -193,7 +193,7 @@ try {
     $commits = Get-Commits
     $tagsAfter = @(WorkGit tag --list)
 
-    # the list at -Ref too: the kit reads that one, and a list shortened by mistake here is caught
+    # the list at -Ref too: the publishing step reads that one, and a list shortened by mistake here is caught
     $refList = & git -C $work show "${Ref}:$listName" 2>$null
     if ($LASTEXITCODE -eq 0) {
         $refPaths = Read-PathList $refList "$listName at $Ref"
@@ -202,7 +202,7 @@ try {
         $checkSpecs = @(($paths + $extra) | ForEach-Object { ":(glob)$_" })
     } else {
         $checkSpecs = $specs
-        Fail "no $listName at ${Ref}: the publishing kit reads it there and refuses a history without it"
+        Fail "no $listName at ${Ref}: the publishing step reads it there and refuses a history without it"
     }
 
     $hits = [Collections.Generic.List[string]]::new()
@@ -238,7 +238,7 @@ try {
     if ($otherAddresses.Count -gt 0) { Fail 'other addresses in commit or tag messages' $otherAddresses }
     else { Pass "no private address in any message ($trailers Co-Authored-By trailer line(s) kept as message text)" }
 
-    # this machine's names, read now and never written down; and the key-like strings the kit looks for
+    # this machine's names, read now and never written down; and the key-like strings the publishing step looks for
     $needles = [Collections.Generic.List[string]]::new()
     $hostNames = @([Environment]::MachineName, [Environment]::UserName, $env:USER, $env:USERNAME, $HOME, $env:USERPROFILE)
     if ($IsMacOS) { $hostNames += @(scutil --get ComputerName 2>$null) + @(scutil --get LocalHostName 2>$null) }
@@ -272,7 +272,7 @@ try {
     if (Test-Path -LiteralPath $pinned) { $gitleaks = Get-ChildItem -LiteralPath $pinned -Recurse -File -Filter $exe | Select-Object -First 1 -ExpandProperty FullName }
     if (-not $gitleaks) { $gitleaks = Get-Command gitleaks -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source }
     if (-not $gitleaks) {
-        Skip 'gitleaks is not installed (pwsh eng/tools.ps1 -Name gitleaks); the publishing kit requires it'
+        Skip 'gitleaks is not installed (pwsh eng/tools.ps1 -Name gitleaks); the publishing step requires it'
     } else {
         $report = & $gitleaks git $work --log-opts='--all' --redact --no-banner --exit-code 1 2>&1 | Out-String
         if ($LASTEXITCODE -ne 0) { Fail 'gitleaks found something (shown redacted)' @($report -split "`n" | Where-Object { $_ -match '\S' }) }
@@ -285,7 +285,7 @@ try {
             & git -C $work merge-base --is-ancestor "refs/tags/$_^{commit}" main 2>$null; $LASTEXITCODE -ne 0 })
     if ($lostTags.Count -gt 0) { Fail 'tags lost in the rewrite' $lostTags }
     if ($badTags.Count -gt 0) { Fail 'tags that do not point at a commit' $badTags }
-    if ($offMain.Count -gt 0) { Fail 'release tags that are not on main (the kit refuses them)' $offMain }
+    if ($offMain.Count -gt 0) { Fail 'release tags that are not on main (the publishing step refuses them)' $offMain }
     if ($lostTags.Count + $badTags.Count + $offMain.Count -eq 0) { Pass "all $($tagsAfter.Count) tags kept, each on a commit; release tags on main" }
     foreach ($tag in $tagsAfter) {
         $subject = WorkGit log -1 --format='%s' "refs/tags/$tag^{commit}"
@@ -351,10 +351,10 @@ try {
     Write-Host '    1. back up the repository folder; put the clean clone in its place, moving the internal'
     Write-Host '       folders and files (the list above; now untracked) across from the old folder; then'
     Write-Host '       pwsh eng/install-hooks.ps1 in it (the clone already commits with the address given here)'
-    Write-Host '    2. make sure no local tag vX.Y.Z exists yet (the kit pushes main and every such tag: a release'
+    Write-Host '    2. make sure no local tag vX.Y.Z exists yet (the first push sends main and every such tag: a release'
     Write-Host '       tag must reach GitHub only after the repository is set up, step 4)'
-    Write-Host '    3. with the publishing kit: ./verify.sh --local relight, ./publish.sh --dry-run relight,'
-    Write-Host '       ./publish.sh relight, ./verify.sh relight'
+    Write-Host '    3. publish the cleaned clone: a dry run first (it must list main and no release tag), then'
+    Write-Host '       the push, then check what reached GitHub'
     Write-Host '    4. pwsh eng/setup-repo.ps1 [-Visibility private], read the dry run, then the same with -Apply'
     Write-Host '       (docs/releasing.md); only then tag the release and push the tag'
     $passed = $failures.Count -eq 0 -and $skipped.Count -eq 0

@@ -66,10 +66,10 @@ Step 'no stray snapshots' {
     $received = Get-ChildItem -Recurse -Filter '*.received.txt' tests
     if ($received) { throw "Unreviewed snapshot output: $($received.Name -join ', ')" }
 }
-# The AI set-up (.claude/ and its hook tests) is local only: a public clone has neither, and says so.
+# The local editor set-up (.claude/ and its hook tests) is not in a public clone: there the step says so.
 Step 'hook tests' {
     if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.claude/hooks')) -or -not (Test-Path -LiteralPath "$PSScriptRoot/hooks-test.ps1")) {
-        Write-Output 'SKIPPED: no .claude/hooks or eng/hooks-test.ps1 here (the AI set-up is local only, not in a public clone)'
+        Write-Output 'SKIPPED: no .claude/hooks or eng/hooks-test.ps1 here (the local editor set-up is not in a public clone)'
         return
     }
     & "$PSScriptRoot/hooks-test.ps1" -Full

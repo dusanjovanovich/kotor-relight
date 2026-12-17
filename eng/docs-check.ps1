@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
 # Checks the documentation: every relative link points at a file that exists; every script in eng/
-# the docs name exists, and every skill and agent when the local AI set-up (.claude/) is there; and
+# the docs name exists, and every skill and agent when the local editor set-up (.claude/) is there; and
 # every how-it-works chapter has a diagram and a "How we know" section.
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
@@ -19,7 +19,7 @@ foreach ($file in $files) {
         if ($target -match '^(https?:|mailto:|#)') { continue }
         $path = Join-Path $file.DirectoryName ($target -replace '#.*$', '')
         if (-not (Test-Path $path)) { $problems += "$($file.FullName.Substring($RepoRoot.Length + 1)): broken link $target" }
-        # A link into a gitignored file (internal/, AGENTS.md, ...) works here and is broken in every public clone.
+        # A link into a gitignored file (a local note, ...) works here and is broken in every public clone.
         else {
             git check-ignore -q --no-index -- $path 2>$null
             if ($LASTEXITCODE -eq 0) { $problems += "$($file.FullName.Substring($RepoRoot.Length + 1)): links to $target, which is local only (gitignored)" }
@@ -29,9 +29,9 @@ foreach ($file in $files) {
 # Names that must exist: scripts in eng/, and skills and agents in .claude/. The changelog describes
 # the past and may name what no longer exists.
 $past = '[\\/]CHANGELOG\.md$'
-# The AI set-up (.claude/) is local only: a public clone has none, and then skill and agent names are not
-# checked. Names that are not this repository's but may be written about: Claude Code's own agents and
-# the third-party skills the local AI notes recommend.
+# The local editor set-up (.claude/) is not in a public clone: there skill and agent names are not
+# checked. Names that are not this repository's but may be written about: the editor's built-in agents
+# and third-party skills.
 $aiSetup = Test-Path -LiteralPath (Join-Path $RepoRoot '.claude') -PathType Container
 $skills = @(Get-ChildItem .claude/skills -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) + @(
     'improve', 'c-review', 'differential-review', 'dotnet', 'dotnet-test', 'dotnet-msbuild', 'csharp-lsp', 'clangd-lsp',

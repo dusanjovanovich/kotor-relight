@@ -5,7 +5,7 @@ Status: accepted (2026-12-13), amended by [0018](0018-pin-the-hud-retire-interfa
 ## Context
 
 Since version 0.2.0 the game runs at the screen's size with its own interface at original pixel size: small.
-The owner decided (2026-12-13) to build the interface work without a diagnostic step on the PC
+The maintainer decided (2026-12-13) to build the interface work without a diagnostic step on the PC
 first, to scale each control when a menu loads, to use whole numbers (2 at 1920x1080 and
 1920x1200, 4 at 3840x2160), and to use KMRP's HD Original fonts.
 
@@ -44,7 +44,7 @@ own functions.
   notes say. If it did not, the scaler stops for the rest of the run and says so in the log.
 - **The scaler stays out when the game is not set to the configured size.** The loader reads
   `swkotor.ini` before applying it: its centring numbers and font sizes would be wrong for every
-  menu at another size. (Changing the size inside a running game is not covered: open question 17.)
+  menu at another size. (Changing the size inside a running game is not covered.)
 - **Memory is checked for writing before it is written**, not only for reading.
 - **The crash guard judges the scaler on its own, and more strictly:** a start that dies after
   `applying ui` switches only the scaler off, until `relight install`.
@@ -63,7 +63,7 @@ Held back from the approved plan, with reasons:
   set would put roughly 200 MB into the game's `Override` folder. And none of it can be looked at
   in the game here. With whole-number scaling the game's own fonts are enlarged pixel for pixel:
   right size, blocky. Sharp fonts belong in the second wave, once the scaling itself is proven.
-- **Everything not documented** (open question 17).
+- **Everything not documented.**
 
 The handlers are unit-tested against made-up memory laid out as the notes describe. Whether the
 notes are right about the game is only known on the PC. A wrong offset can crash the game in a

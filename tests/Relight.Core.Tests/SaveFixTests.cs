@@ -71,7 +71,7 @@ public class SaveFixTests
     [MemberData(nameof(CutOffObserveRun))]
     public void Switching_it_on_needs_an_observe_run_over_two_saves_that_saw_nothing_wrong(string? rest, string? flags, string missing)
     {
-        // The owner's rule (M5c): on only after observe showed two or more saves, nothing handed out again,
+        // The maintainer's rule (M5c): on only after observe showed two or more saves, nothing handed out again,
         // nothing changed, and no Fault Tolerant Heap on the exe. The refusal names what is missing.
         var game = WithSaves();
         var rig = game.Rig();

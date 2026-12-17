@@ -2230,7 +2230,7 @@ static void test_glwrap_e2e(void)
         rl_find_import(image, size, "kernel32.dll", "GetProcAddress") == ASI_GETPROC_SLOT);
 
     /* Without the workaround: every program reaches the driver with leftover bytes after it. This
-     * is the crash of the owner's PC, and it must stay visible here. */
+     * is the crash of the maintainer's PC, and it must stay visible here. */
     fake_world_reset();
     fake_slots[ASI_GETPROC_SLOT / 4] = (rl_uptr)fake_getproc;
     f = asi_lookup_progstr();
@@ -2603,7 +2603,7 @@ static void test_hud_shape(void)
     }
     CHECK("each stretched control is noted", stretch_notes == 3);
 
-    /* The owner's screen: 2560x1440 (extra 1760 across, 840 down). */
+    /* The maintainer's screen: 2560x1440 (extra 1760 across, 840 down). */
     hud_shape_world(2560, 1440);
     n = hud_load("mipc28x6", notes, RL_RING);
     CHECK("the combat queue stays together in the middle: frame, icon, slots and both buttons move by the same 880",
@@ -3084,7 +3084,7 @@ static void test_hud_refusals(void)
     thread_now = 7;
     CHECK("another thread is ignored", n == 0 && calls == 0 && at_xy(1, 700, 10));
     n = hud_loaded(notes, RL_RING);
-    CHECK("... and the owner's call still pins the HUD", hud_result(notes, n) != 0 && hud_result(notes, n)->kind == RL_NOTE_HUD && at_xy(1, 1820, 10));
+    CHECK("... and the owner thread's call still pins the HUD", hud_result(notes, n) != 0 && hud_result(notes, n)->kind == RL_NOTE_HUD && at_xy(1, 1820, 10));
 
     /* Nothing happens after stop, nor with the HUD pinning off (the hooks are never ready). */
     hud_world(800, 600, 1920, 1080);

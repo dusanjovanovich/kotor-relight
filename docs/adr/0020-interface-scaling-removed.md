@@ -1,6 +1,6 @@
 # 0020: Interface scaling is removed
 
-Status: accepted (2026-12-16, M11). Supersedes [0019](0019-interface-scaling-from-a-census.md), and the parts of
+Status: accepted (2026-12-16). Supersedes [0019](0019-interface-scaling-from-a-census.md), and the parts of
 [0014](0014-interface-first-wave.md) and [0018](0018-pin-the-hud-retire-interface-scaling.md) that kept the scaler
 dormant. 0018's HUD pinning stays as decided there. Built in loader 12 and the tool of 1.1.0; checked by unit
 tests on a simulated PC and host tests on the build machine; loader 12 has not yet run on a real PC.
@@ -11,9 +11,9 @@ Relight tried to enlarge the game's interface three times:
 
 | When | What | Seen on the real PC |
 |---|---|---|
-| M4, 0.3.0 to 1.0.0-rc.8 | The 640x480 menus and every font x2 (0014) | 2026-12-14: the text of every screen it did not enlarge went blank |
-| M5h, 1.0.0-rc.9 to 1.0.0 | Retired, its code kept dormant (0018) | |
-| M10, 1.1.0-rc.1 | Every panel of a census at one whole number, fonts last; off by default (0019) | 2026-12-16: `observe` found the census right, but `on` stopped at the very first panel, and clicks then landed beside the buttons until `--ui-scale off` |
+| 0.3.0 to 1.0.0-rc.8 | The 640x480 menus and every font x2 (0014) | 2026-12-14: the text of every screen it did not enlarge went blank |
+| 1.0.0-rc.9 to 1.0.0 | Retired, its code kept dormant (0018) | |
+| 1.1.0-rc.1 | Every panel of a census at one whole number, fonts last; off by default (0019) | 2026-12-16: `observe` found the census right, but `on` stopped at the very first panel, and clicks then landed beside the buttons until `--ui-scale off` |
 
 Each attempt met the same thing: every panel shares the game's fonts, and the game keeps state about a panel and
 the mouse beyond the panel's own rectangle (the frame's centring, the mouse's mapping, the list rows), some of it
@@ -28,12 +28,12 @@ and refused.
 
 ## Decision
 
-The owner, 2026-12-16: interface scaling is dropped for good, and every trace goes, without breaking an update.
+Decided on 2026-12-16: interface scaling is dropped for good, and every trace goes, without breaking an update.
 
 - **Loader 12** has no scaler, no `observe` of the interface, no census, and no font, row or line-breaker groups
   (`ui`, `uifonts`, `uirows`, `uiwrap`). It ignores `ui=`, `uifonts=` and `uirows=` in `relight.cfg` like any key it
   does not know. The HUD pinning keeps its two hooks, its three-column rule, the move-whole-or-put-back engine and
-  every log line word for word. (The owner's rule of 2026-12-14, "a retired feature is kept dormant and tested",
+  every log line word for word. (The project's rule of 2026-12-14, "a retired feature is kept dormant and tested",
   is overruled for the scaler; it still holds for the diagnostic build in `native/diag`.)
 - **The tool** has no `--ui-scale`: it is an unknown option (exit 2), whatever its value. `relight status` has no
   Interface row. `eng/gui-census.py` and `native/loader/ui_census.h` are deleted.

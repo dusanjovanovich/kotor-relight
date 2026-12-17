@@ -116,7 +116,7 @@ public static partial class RelightApp
         services.AddSingleton<ChangeEngine>();
         services.AddSingleton<Verifier>();
 
-        // Doctor checks run in this order. Add new ones here (see the add-check skill).
+        // Doctor checks run in this order. Add new ones here (docs/internals.md says how).
         services.AddSingleton<IDoctorCheck, PlatformCheck>();
         services.AddSingleton<IDoctorCheck, ElevationCheck>();
         services.AddSingleton<IDoctorCheck, ThisCopyCheck>();

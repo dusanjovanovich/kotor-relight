@@ -1,26 +1,32 @@
 # 9. What Relight changes on your PC
 
-Status: written 2026-12-12, updated with each version; status brought up to date for version 1.0.0. `install`,
-`verify`, `uninstall` and `restore` are tested against a fake game on the development Mac, in memory and on a
-real disk folder, including a crash at every step, and as real processes on a real disk. In the second test on a
-real Windows PC (version 1.0.0-rc.5) install, verify and a byte-exact restore were proven on a copy of the Steam
-game, and the loader ran inside the game for the first time. But every start with Relight's changes applied
-crashed, with widescreen and without. The crash dumps showed two causes: Relight's crash guards written while
-Steam was still unpacking the code (chapter 3), and Intel's OpenGL driver crashing inside the graphics fix
-(chapter 6). Fixes for both are in 1.0.0-rc.7, and 1.0.0-rc.8 adds a workaround for the driver crash's cause. In
-the third test (version 1.0.0-rc.8, 2026-12-14) no start crashed (seen on the real PC, 2026-12-14;
-[known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)). Since 1.0.0-rc.9
-the graphics fix is on by default on Intel Arc too, the HUD is pinned with widescreen (`--hud`), and the interface
-scaler (`--ui-scale`) is retired (and removed in 1.1.0). In the fourth test (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at
-three sizes and `verify` and `doctor` were fully green. In the fifth (version 1.0.0-rc.10, 2026-12-15) the
-three-column HUD rule was seen. In the sixth (version 1.0.0-rc.11, the code of 1.0.0, 2026-12-15) loader version
-10 ran: a fight, saving and loading. In the seventh (version 1.1.0-rc.1, 2026-12-16) the save fix ran there
-for the first time, observe and then on, with saving and loading as usual; interface scaling failed, and
-1.1.0 removes it ([ADR 0020](../adr/0020-interface-scaling-removed.md)). Loader 12 of 1.1.0 has not run on a PC
-yet.
-
 A mod should be able to say exactly what it puts on your computer and how to take it away again. This
 chapter is that list.
+
+How far it has been tested: `install`, `verify`, `uninstall` and `restore` are tested against a fake game on
+the development Mac. They run in memory and on a real disk folder, including a crash at every step, and as
+real processes on a real disk. On the one real Windows PC:
+
+- In the second test (version 1.0.0-rc.5) install, verify and a byte-exact restore were proven on a copy of
+  the Steam game, and the loader ran inside the game for the first time. But every start with Relight's
+  changes applied crashed, with widescreen and without. The crash dumps showed two causes: Relight's crash
+  guards were written while Steam was still unpacking the code (chapter 3), and Intel's OpenGL driver crashed
+  inside the graphics fix (chapter 6). Fixes for both are in 1.0.0-rc.7, and 1.0.0-rc.8 adds a workaround
+  for the driver crash's cause.
+- In the third test (version 1.0.0-rc.8, 2026-12-14) no start crashed
+  ([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
+- Since 1.0.0-rc.9 the graphics fix is on by default on Intel Arc too, the HUD is pinned with widescreen
+  (`--hud`), and the interface scaler (`--ui-scale`) is retired (and removed in 1.1.0). In the fourth test
+  (version 1.0.0-rc.9, 2026-12-14) the HUD was pinned at three sizes, and `verify` and `doctor` were fully
+  green.
+- In the fifth (version 1.0.0-rc.10, 2026-12-15) the three-column HUD rule was seen.
+- In the sixth (version 1.0.0-rc.11, the code of 1.0.0, 2026-12-15) loader version 10 ran: a fight, saving
+  and loading.
+- In the seventh (version 1.1.0-rc.1, 2026-12-16) the save fix ran there for the first time, observe and then
+  on, with saving and loading as usual. Interface scaling failed, and 1.1.0 removes it
+  ([ADR 0020](../adr/0020-interface-scaling-removed.md)).
+
+Loader 12 of 1.1.0 ran in the stand-in game in CI on 2026-12-17. It has not run on a real PC yet.
 
 ## The commands
 
@@ -421,7 +427,7 @@ in its first half minute counts as a strike (the next start runs without Relight
 | Only one pinned file is ever loaded | The loader fingerprints the graphics fix at every game start and loads it only if it is the pinned one | Since 0.1.0, built; the loader loaded the pinned file in the real game in every PC test since the second |
 | Every patch group all or none | Every site of a group (crash guards; widescreen) is checked first; one mismatch and no site of that group is written; the log says why (chapter 5) | Since 0.1.0 (per group since 0.2.0), built; in the PC tests the crash guards' group was checked and went in whole (`memfix applied 4/4`). All 33 sites of all groups hold their expected bytes in the real game's code (checked for 1.0.0 against the crash dumps) |
 | Widescreen in time or not at all | The size check is changed at the start gate, before the game reads its settings. If the gate is missed, it is left alone and the log says "too late" (chapter 3) | Since 0.2.0, built; the start gate was reached in the second PC test, and the widescreen starts with the graphics fix on crashed 3-4 s in, inside Intel's OpenGL driver (chapter 6); with it off a start at 1920x1200 ran. Since then widescreen was in time at 1920x1080, 1920x1200, 2560x1440 and 3840x2160 (seen on the real PC, 2026-12-14) |
-| Only seven sizes can ever be written | The loader has its own list; a size in `relight.cfg` that is not on it is ignored | Since 0.2.0 (seven since 1.0.0-rc.7), unit-tested; four of the seven seen in the game |
+| Only seven sizes can ever be written | The loader has its own list; a size in `relight.cfg` that is not on it is ignored | Since 0.2.0 (seven since 1.0.0-rc.7), unit-tested; all seven seen in the game with a 1.1.0 test build (2026-12-16) |
 | Never write code Steam is still unpacking | The loader patches the game's code at the start gate, set on every start that changes anything, and only on executable pages; each page gets its own protection back (chapter 3) | Since 1.0.0-rc.7, unit-tested and built; seen on the real PC (2026-12-14, version 1.0.0-rc.8): no crash at start |
 | A size the screen cannot show is refused | `install --resolution` checks the screen's modes and writes a refresh rate it offers | Since 0.2.0, tested on a fake game |
 | Kill switch | `enabled=0` in `relight\relight.cfg` turns everything off without uninstalling; `k1dc=0`, `memfix=0`, `hud=0` and `savefix=0` switch one part off. The tool reads the file exactly as the loader does (shared contract cases), so such an edit is not "damage". (Do not edit `width=` / `height=` by hand: use `--resolution`, which also sets the game's own settings) | Since 0.1.0, built; no result of `enabled=0` in the real game is on record. Reading it the same way: since 1.0.0-rc.2, unit-tested on both sides |
@@ -438,8 +444,9 @@ game (chapter 4). `relight doctor` says so; `relight install`, `relight uninstal
 Since 1.0.0-rc.9, an install with widescreen adds one line to `relight\relight.cfg`, `hud=1`, and nothing
 else on disk. The HUD is moved to the screen's edges in memory each time the game starts
 ([chapter 10](10-how-the-interface-is-drawn.md)). `relight install --hud original` takes the line out;
-`hud=0` by hand has the same effect for the next start. Seen on the real PC (2026-12-14, version 1.0.0-rc.9) at
-1920x1080, 1920x1200 and 2560x1440; the rule of 1.0.0, with three columns, is in chapter 10.
+`hud=0` by hand has the same effect for the next start. The pinning was seen on the real PC (2026-12-14,
+version 1.0.0-rc.9) at 1920x1080, 1920x1200 and 2560x1440. The rule of 1.0.0, with three columns, is in
+chapter 10.
 
 The interface scaler wrote `ui=` lines (1.0.0-rc.8: `ui=2` or `ui=4`; 1.1.0-rc.1: `ui=1` to `3`, with
 `uifonts=1` and `uirows=1`). It is removed ([ADR 0020](../adr/0020-interface-scaling-removed.md)): the loader

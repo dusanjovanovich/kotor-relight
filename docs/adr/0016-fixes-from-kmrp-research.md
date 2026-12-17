@@ -4,12 +4,12 @@ Status: accepted (2026-12-13)
 
 ## Context
 
-Before the first test on a real PC the owner asked two things. Does Relight have the save-game
+Before the first test on a real PC the maintainer asked two things. Does Relight have the save-game
 crash they had read about for KMRP? And which of KMRP's smaller fixes, the ones apart from its
 menu and controller work, are worth recreating?
 
 What was found (KMRP's 159 issues, its changelog, hook table and audit notes were read; Reddit
-could not be read anonymously, so the post the owner remembers is unconfirmed):
+could not be read anonymously, so the post the maintainer remembers is unconfirmed):
 
 - No published report of KMRP crashing or freezing while saving.
 - The original game leaks one buffer for every resource it writes into a save
@@ -24,7 +24,7 @@ could not be read anonymously, so the post the owner remembers is unconfirmed):
   and its Mac notes say the Mac game must **not** get the fix because it already frees the buffer.
   If the Windows game ever frees it too, the fix frees it twice, while a save is being written.
 
-The owner decided: build our own save fix, off by default, with a plain warning that it can
+The maintainer decided: build our own save fix, off by default, with a plain warning that it can
 damage saved games, including an older save that is being overwritten; and try three more fixes
 (a crash when opening the inventory, the mouse leaving the game on a second monitor, input lost
 after the startup movies), each only if it is documented, small and needs nothing new.
@@ -96,12 +96,12 @@ game does free can look the same as one it forgets. `verify` therefore words a c
 "no free was seen", with a note that this is not proof (since 1.0.0-rc.3); a loader signal that would
 show a buffer still in use was left for after the first test on a real PC.
 
-What decides whether **on** is ever recommended: the observe log from the owner's PC. Any
+What decides whether **on** is ever recommended: the observe log from the maintainer's PC. Any
 pointer seen again, any snapshot that changed, or any use of ESI in the 160 bytes after the
 site means the fix frees something still in use, and it is taken out. Until that log has been
 read, nothing in the documentation presents **on** as safe.
 
-Read on 2026-12-16 (1.1.0-rc.1, the owner's Intel Arc laptop): `saves=3 hits=13 distinct=13 repeats=0
+Read on 2026-12-16 (1.1.0-rc.1, the maintainer's Intel Arc laptop): `saves=3 hits=13 distinct=13 repeats=0
 changed=0 refused=0`, then three sessions with **on** (`freed=13`, `8`, `4`; `refused=0 disarmed=0`), saving and
 loading as usual. That is one PC and one game build; **on** stays off by default and experimental, behind its
 order (observe first) and its warning.
@@ -113,7 +113,7 @@ and no `exit` line, and a Windows crash record with code `c0000374` (heap corrup
 ## Consequences
 
 - The loader's log format changes: loader version 4, and `native/LOADER.lock` is updated on purpose.
-- Two of the three extra fixes the owner chose are not built. This is reported, with the reason.
+- Two of the three extra fixes the maintainer chose are not built. This is reported, with the reason.
 - The handler of the save fix is the first of ours that calls into the game's memory routines.
   It is recorded as the one exception to "no memory work in handlers" (docs/safety.md).
 - Credits: the save fix and the wrap fix are ideas documented by KotOR Patch Manager and KMRP;

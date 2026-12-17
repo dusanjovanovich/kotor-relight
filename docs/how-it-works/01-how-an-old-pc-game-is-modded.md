@@ -1,16 +1,15 @@
 # 1. How an old PC game is modded
 
-Status: written 2026-12-12, brought up to date for version 1.0.0. Describes how this kind of modding works in
-general. Relight's own parts are built, and have been tried on one real PC. In the second test on a real Windows
-PC (version 1.0.0-rc.5) Relight's loader ran inside the game, but every start with its changes applied crashed.
-The crash dumps showed two causes, one Relight's own (chapter 3) and one in Intel's graphics driver (chapter 6);
-fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8, and in the third test (version 1.0.0-rc.8, 2026-12-14) no start
-crashed (seen on the real PC, 2026-12-14;
-[known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
-
 Star Wars: Knights of the Old Republic (KOTOR) came out for Windows in 2003. Nobody outside the original
 studio has its source code. Every mod for it works by changing what the finished program reads or does. This
 chapter explains the parts of the game and the four ways the community changes them.
+
+It describes this kind of modding in general. Relight's own parts are built and have been tried on one real
+PC. In the second test there (version 1.0.0-rc.5) Relight's loader ran inside the game, but every start with
+its changes applied crashed. The crash dumps showed two causes: one was Relight's own (chapter 3), the other
+was in Intel's graphics driver (chapter 6). Fixes for both are in 1.0.0-rc.7 and 1.0.0-rc.8. In the third test
+(version 1.0.0-rc.8, 2026-12-14) no start crashed
+([known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
 ## Two worlds: files on disk and the running process
 
@@ -126,11 +125,11 @@ Relight is mainly kind 4, with a little of kind 1:
 - **Kind 4** for everything that needs new behaviour: the graphics fix for modern Intel and AMD chips
   and the memory-safety fixes (since 0.1.0), widescreen for the engine (since 0.2.0), an experimental
   scaler for full-screen menus and their text (0.3.0, retired for 1.0, removed in 1.1.0) and the HUD pinned
-  to the screen's edges (since 1.0.0-rc.9). In the second test on a real PC (2026-12-13)
-  the loader ran in the game, but every start with Relight's changes applied crashed, with widescreen and
-  without (the causes, found in the crash dumps, are in chapters 3 and 6). With the fixes of 1.0.0-rc.7 and
-  1.0.0-rc.8, the third test (2026-12-14) ran without a crash, and the fourth (1.0.0-rc.9, the same day)
-  showed the HUD pinned at three sizes.
+  to the screen's edges (since 1.0.0-rc.9). In the second test on a real PC (2026-12-13) the loader ran in
+  the game, but every start with Relight's changes applied crashed, with widescreen and without. The crash
+  dumps showed the causes (chapters 3 and 6). With the fixes of 1.0.0-rc.7 and 1.0.0-rc.8, the third test
+  (2026-12-14) ran without a crash. The fourth (1.0.0-rc.9, the same day) showed the HUD pinned at three
+  sizes.
 - **Kind 1** for the few settings that go with them, such as the screen size in `swkotor.ini`.
 - **No kind 3.** Relight will never write to `swkotor.exe` on disk.
 - **Kind 2 is avoided where possible.** The upstream project KMRP showed that menus can be laid out at run
@@ -158,11 +157,11 @@ change running code without breaking it (chapter 5), and on Steam it must do so 
 | Fact | Source | Checked by us? |
 |------|--------|----------------|
 | The game's exe is `swkotor.exe`; it loads `binkw32.dll` for video | KMRP: `docs/kpm-edition.md` (section 1a), `src/kpm-runtime/README.md` | No - from upstream docs |
-| Settings are in `swkotor.ini` beside the exe, with keys such as `Width`, `Height`, `Grass` | Research archive (Part 1, finding 12; from community sources); KMRP: `reverse-engineering/resolution-switch.md` | No - from upstream docs |
+| Settings are in `swkotor.ini` beside the exe, with keys such as `Width`, `Height`, `Grass` | Our research notes (from community sources); KMRP: `reverse-engineering/resolution-switch.md` | No - from upstream docs |
 | The game has 85 `.gui` menu layout files | KMRP: `docs/live-adaptive-layout.md` (coverage inventory) | No - from upstream docs |
 | The unmodified exe accepts only five 4:3 sizes and falls back to 800x600 | KMRP: `reverse-engineering/resolution-switch.md` (section 9) | No - from upstream docs |
 | A file in `Override` replaces the same-named game file | KMRP: `docs/live-adaptive-layout.md` (opening section) | No - from upstream docs |
-| UniWS and High Resolution Menus patch the exe on disk | Research archive (finding F2; WSGF, DeadlyStream file 1159) | No - from upstream docs |
+| UniWS and High Resolution Menus patch the exe on disk | Our research notes (WSGF; DeadlyStream file 1159) | No - from upstream docs |
 | The Steam exe refuses to start when changed on disk | KMRP: `docs/kpm-edition.md` (section 8) | No - from upstream docs |
 | KMRP moved from on-disk patching to in-memory patching on 2026-09-28/29 | KMRP: `reverse-engineering/exe-patching.md` (note of 2026-10-08), `CHANGELOG.md` | No - from upstream docs |
 | Relight never writes the exe and uses in-memory patches | Relight source: `native/loader/` (chapters 4 and 5) | Built; the loader ran in the real game in every PC test since the second, and its changes worked there from the third on (seen on the real PC, 2026-12-14) |

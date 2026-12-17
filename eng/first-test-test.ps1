@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-# Tests for the parts of eng/first-test.ps1 that can run anywhere (the script itself runs on the owner's
+# Tests for the parts of eng/first-test.ps1 that can run anywhere (the script itself runs on the tester's
 # Windows PC, against a copy of the game). Dot-sourcing it with -Stage None defines its functions and runs
 # nothing else.
 #   pwsh -NoProfile -File eng/first-test-test.ps1     a step of eng/check.ps1
