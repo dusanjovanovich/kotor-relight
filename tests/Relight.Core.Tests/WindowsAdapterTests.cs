@@ -56,7 +56,7 @@ public sealed class WindowsAdapterTests : IDisposable
         File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
         var processes = new WindowsProcessInspector();
         Assert.False(processes.IsRunning(FlawlessWidescreenCheck.ProcessName), "a FlawlessWidescreen process was already running on this machine");
-        var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true };
+        var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in new[] { "/d", "/q", "/k" })
         {
             start.ArgumentList.Add(argument);
@@ -86,7 +86,12 @@ public sealed class WindowsAdapterTests : IDisposable
             Assert.NotNull(end);
             Assert.True(end.When >= watched.Started, $"ended {end.When:O} before it started {watched.Started:O}");
             Assert.Equal(unchecked((uint)program.ExitCode), end.ExitCode);
-            Assert.False(processes.IsRunning(FlawlessWidescreenCheck.ProcessName));
+
+            // Windows can still list a process for a moment after it ended, while handles to it are open (this test
+            // holds two). Seen once in CI on 2026-12-17; the list is read again until the entry is gone.
+            Assert.True(
+                SpinWait.SpinUntil(() => !processes.IsRunning(FlawlessWidescreenCheck.ProcessName), TimeSpan.FromSeconds(10)),
+                "the process list still showed FlawlessWidescreen ten seconds after it ended");
         }
         finally
         {

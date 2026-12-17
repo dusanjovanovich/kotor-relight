@@ -26,3 +26,8 @@ updates:
     directory: /
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
+    # The SDK stays on .NET 10, the long-term release global.json pins: patch updates only. A new major
+    # (such as a .NET 11 preview) is a decision of its own, not a monthly update.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
