@@ -13,9 +13,9 @@ not yet run on Windows, this page does not claim it has.
 The loader of 1.0.0 (version 10) ran in the real game on that PC with the candidate 1.0.0-rc.11 (2026-12-15); the
 earlier tests used versions 5 to 9.
 
-The repository is first published private and made public later. While it is private there are no
-build attestations (1.0.0 has checksums only; attestations come with the first release after it is
-public), and CodeQL, the OpenSSF Scorecard and dependency review do not run. The repository settings
+The repository was published private on 2026-12-15 and made public in January 2027. While it was private
+there were no build attestations (1.0.0 has checksums only; attestations come with the first release after
+the switch), and CodeQL, the OpenSSF Scorecard and dependency review did not run. The repository settings
 below (rulesets, immutable releases, the approval step) are set up by `eng/setup-repo.ps1`.
 
 ## Principles
@@ -64,7 +64,7 @@ below (rulesets, immutable releases, the approval step) are set up by `eng/setup
 
 | Threat | What Relight does |
 |---|---|
-| A tampered download | Checksums and a bill of materials for every release file; build-provenance attestations from the first release after the repository is public ([How to check a download](#how-to-check-a-download)) |
+| A tampered download | Checksums and a bill of materials for every release file; build-provenance attestations from the first release after the repository became public ([How to check a download](#how-to-check-a-download)) |
 | A tampered or swapped graphics fix | Its SHA-256 is checked when the tool reads its own payload, and again by the loader each time the game starts, with the file held open so it cannot be swapped between the check and the load |
 | Another mod's DLL in the game folder | A `binkw32.dll` that is not the game's own (another mod's proxy) is recognised and left alone; Relight does not install over it and does not remove it |
 | A swapped game exe | Fingerprinted at the first look, and again right before `relight run` starts it |
@@ -192,7 +192,7 @@ both. It is the weaker check.
 
 The stronger check is GitHub's build-provenance attestation, a signed statement of which
 repository, workflow and commit built the file. Version 1.0.0 has none (see Status, above); it comes
-with the first release after the repository is public. From then on, with the GitHub command-line
+with the first release after the repository became public (January 2027). From then on, with the GitHub command-line
 tool (`gh`):
 
 ```
@@ -332,7 +332,7 @@ other program's runtime is used. The other side: Windows Update does not patch t
 inside it. A security fix in .NET reaches users only through a new Relight release.
 
 The release policy: the SDK is pinned (`global.json`) and Dependabot proposes .NET updates
-monthly once the repository is public (while it is private only security updates arrive). When a .NET security update concerns something Relight uses (reading files, JSON, text,
+monthly (from 2026-12-15 until the repository was made public in January 2027, only security updates arrived). When a .NET security update concerns something Relight uses (reading files, JSON, text,
 the console), a patch release is made with the fixed runtime, on a best-effort basis by a solo
 maintainer. Relight has no network code and runs only for the length of one command, which keeps
 most .NET advisories out of its reach. The loader inside the game is plain C and does not use
@@ -488,11 +488,11 @@ Closed in the last round before 1.0.0, in the tool:
   step if that trust is ever in doubt.
 - **Checks on every change.** Every pull request that is ready for review: gitleaks reads the whole history for
   secrets (a change to docs only runs the docs and workflow checks); actionlint and
-  zizmor check the workflows; a dependency audit fails on any known-vulnerable package. Once the
-  repository is public: CodeQL scans the C# and the C, dependency review runs on pull requests, and
-  the OpenSSF Scorecard rates the repository's habits.
-- **Dependabot** proposes updates monthly (version updates are paused while the repository is private; security
-  updates still arrive) and waits seven days after an upstream release, so a
+  zizmor check the workflows; a dependency audit fails on any known-vulnerable package. Since the
+  repository became public (January 2027): CodeQL scans the C# and the C, dependency review runs on pull
+  requests, and the OpenSSF Scorecard rates the repository's habits.
+- **Dependabot** proposes updates monthly (version updates were paused while the repository was private, until
+  January 2027; security updates arrived all along) and waits seven days after an upstream release, so a
   hijacked release has time to be noticed and pulled.
 - **Least-privilege workflows.** No permissions at the top of any workflow, each job gets only
   what it needs; no `pull_request_target`, no `workflow_run`, no secrets; fork pull requests need
@@ -501,21 +501,21 @@ Closed in the last round before 1.0.0, in the tool:
   compiler version. `eng/pack.ps1` builds the loader afresh and packs nothing if it differs, and
   checks the exe carries it byte for byte.
 - **Releases.** Built by GitHub's machines from a tagged commit on `main`, in a job with a
-  read-only token. Once the repository is public, a second job, which runs no repository code, waits for the
+  read-only token. A second job, which runs no repository code, waits for the
   owner's approval, checks the release files (the tool zip, the bill of materials, `SHA256SUMS.txt`) against their
   checksums, makes build-provenance attestations for every file and attests the bill of materials to
-  the zip (once the repository is public), then creates a **draft**. Nothing is public
+  the zip, then creates a **draft**. Nothing is public
   until the owner has reviewed the draft and pressed Publish. Published releases cannot be changed (immutable
-  releases are on), and once the repository is public a ruleset keeps version tags from being moved or
-  deleted: a mistake is fixed by the next version. While it is private, a job without the approval step
-  makes the draft (1.0.0 was made that way).
+  releases are on), and a ruleset keeps version tags from being moved or
+  deleted: a mistake is fixed by the next version. While the repository was private (until January 2027), a job
+  without the approval step and the attestations made the draft (1.0.0 was made that way).
   The steps are in [releasing.md](releasing.md).
 - **The pre-push guard.** `eng/hooks/pre-push`, turned on per clone with
   `pwsh eng/install-hooks.ps1`, refuses a push to `main` (changes go through pull requests), a tag pushed from an AI agent's session, a
   secret gitleaks finds in what is pushed, a path on the internal list, an address that is not a GitHub
   noreply one, or a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N` (tests: `eng/pre-push-test.ps1`, in `check`).
-  It is local, so a contributor can skip it. Once the repository is public, GitHub's rulesets are the
-  server-side guard for `main` and the version tags; while it is private there is none.
+  It is local, so a contributor can skip it. GitHub's rulesets are the server-side guard for `main` and the
+  version tags (since the repository became public in January 2027; while it was private there was none).
 - **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file
   would publish internal notes, a personal email address, the build machine's user or host name,
   or text metadata inside an image.

@@ -11,14 +11,17 @@
 # template and the labels. README, CHANGELOG, CREDITS and the notices are not docs here: the zip
 # carries them, the release reads the changelog and a test reads CREDITS.md. A docs-only change runs
 # the two Linux jobs only (docs, workflows).
-# From the jobs' times on 2026-12-15 (runs 49560710607 and 49611853690), a code change costs about 30
-# to 40 of the shared monthly minutes (Windows minutes count twice) and a docs-only change about 4.
+# From the jobs' times on 2026-12-15 (runs 49560710607 and 49611853690), the Windows job of a code
+# change runs about 12 to 18 minutes and a docs-only change a few minutes. Standard runners cost no
+# Actions minutes in a public repository.
 #
-# The macOS job runs on a ready pull request once the repository is public, and while it is private
-# only by hand with "macos" ticked: a macOS minute counts ten times. Harden-Runner (audit mode) runs
-# only in a public repository; its free tier is for public repositories.
+# The jobs decide at run time from github.event.repository.private: in a public repository the macOS
+# job runs on a ready pull request and Harden-Runner (audit mode) starts every job; in a private one,
+# as this repository was until January 2027, the macOS job runs only by hand with "macos" ticked (a
+# macOS minute counts ten times there) and Harden-Runner is skipped (its free tier is for public
+# repositories).
 #
-# The main ruleset, once GitHub allows it (docs/releasing.md), requires one check only, "ci passed"
+# The main ruleset (docs/releasing.md, applied since January 2027) requires one check only, "ci passed"
 # (eng/setup-repo.ps1). It needs every other job, so a job can be added or renamed here without
 # touching the ruleset.
 #

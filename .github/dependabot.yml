@@ -1,11 +1,9 @@
-# Monthly update proposals (the owner's choice, 2026-12-15: CI minutes are shared by every private
-# repository). Minor and patch updates of one kind arrive as one pull request; a major update arrives
-# on its own. Each proposal runs CI like any other pull request: about 30 to 40 minutes of the monthly
-# allowance (docs/releasing.md, "CI minutes").
+# Monthly update proposals (the owner's choice, 2026-12-15). Minor and patch updates of one kind
+# arrive as one pull request; a major update arrives on its own. Each proposal runs CI like any other
+# pull request (docs/releasing.md, "CI minutes").
 #
-# While the repository is private, version updates are paused ("open-pull-requests-limit: 0" on
-# each entry). Security updates still arrive. When the repository is made public, remove the three
-# "open-pull-requests-limit" lines (docs/releasing.md, "While the repository is private").
+# Version updates were paused ("open-pull-requests-limit: 0" on each entry) from 2026-12-15 until the
+# repository was made public in January 2027; security updates arrived all along.
 # Each waits 7 days after a release: more than the 3 days eng/supply-chain.ps1 (package age)
 # requires, and the week zizmor asks for, so a hijacked release has time to be noticed and pulled.
 version: 2
@@ -13,7 +11,6 @@ updates:
   - package-ecosystem: nuget
     directory: /
     schedule: { interval: monthly }
-    open-pull-requests-limit: 0
     cooldown: { default-days: 7 }
     groups:
       nuget-minor-and-patch:
@@ -21,7 +18,6 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
-    open-pull-requests-limit: 0
     cooldown: { default-days: 7 }
     groups:
       actions-minor-and-patch:
@@ -29,5 +25,4 @@ updates:
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule: { interval: monthly }
-    open-pull-requests-limit: 0
     cooldown: { default-days: 7 }

@@ -4,10 +4,8 @@
 the Intel/AMD graphics fix, fully reversible.**
 
 [![Licence: GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE)
-<!-- Switched on when the repository is public (a private repository's badges do not show). No ci badge: CI runs on
-pull requests, not on main, so it would show an old run.
 [![Release](https://img.shields.io/github/v/release/dusanjovanovich/kotor-relight?include_prereleases)](https://github.com/dusanjovanovich/kotor-relight/releases)
--->
+<!-- No ci badge: CI runs on pull requests, not on main, so it would show an old run. -->
 
 Relight is a small, portable command-line tool that makes the Steam version of *Star Wars: Knights
 of the Old Republic* (2003) run properly on a modern Windows PC. It installs Synchro's graphics fix

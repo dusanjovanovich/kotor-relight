@@ -9,10 +9,11 @@
 #            every file, the bill of materials attested to the zips, then a DRAFT release. It runs
 #            no code from the repository. It never publishes: a person reviews the draft.
 #
-# While the repository is private (docs/releasing.md, "While the repository is private") the
-# publish job is replaced by publish-private: the same checks and the same DRAFT release, without
-# the attestations and without the "release" environment, because a private repository on
-# GitHub's free plan has neither. The first release after the repository is public is attested.
+# In a private repository the publish job is replaced by publish-private: the same checks and the
+# same DRAFT release, without the attestations and without the "release" environment, because a
+# private repository on GitHub's free plan has neither. That is how releases ran until the
+# repository was made public in January 2027 (docs/releasing.md, "Before the repository was
+# public"); the jobs still choose at run time. The first release after the switch is attested.
 #
 # Run by hand (Actions > release > Run workflow) it is a dry run: build only, from any branch or
 # tag; no publish job runs, nothing is attested and no release is made. The zips are kept for
@@ -63,8 +64,9 @@ jobs:
       TAG: ${{ github.ref_name }}
       PRIVATE: ${{ github.event.repository.private }}
     steps:
-      # Audit mode for now: Harden-Runner is skipped while the repository is private, so no run has
-      # recorded the endpoints this build needs. After the first green run once public, switch this job to
+      # Audit mode for now: Harden-Runner was skipped while the repository was private (until January
+      # 2027), so no release run before then recorded the endpoints this build needs. After the first
+      # green run in the public repository, switch this job to
       # `egress-policy: block` with an `allowed-endpoints:` list taken from that run's report.
       - name: Harden the runner (audit only)
         if: ${{ !github.event.repository.private }}
