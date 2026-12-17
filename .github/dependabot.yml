@@ -3,7 +3,7 @@
 # pull request (docs/releasing.md, "CI minutes").
 #
 # Version updates were paused ("open-pull-requests-limit: 0" on each entry) from 2026-12-15 until the
-# repository was made public in January 2027; security updates arrived all along.
+# repository was made public on 2026-12-17; security updates arrived all along.
 # Each waits 7 days after a release: more than the 3 days eng/supply-chain.ps1 (package age)
 # requires, and the week zizmor asks for, so a hijacked release has time to be noticed and pulled.
 version: 2

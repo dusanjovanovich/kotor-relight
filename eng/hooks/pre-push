@@ -11,14 +11,14 @@
 #   - is a tag other than a release tag vX.Y.Z or a release-candidate tag vX.Y.Z-rc.N (X and N from 1; the
 #     release rehearsal in docs/releasing.md pushes one, and release.yml makes it a pre-release);
 #   - is the branch main: main moves only through a pull request the owner merges on GitHub
-#     (GitHub's main ruleset guards it on the server too, since the repository became public in
-#     January 2027; while it was private, GitHub's free plan could not, and this guard alone did);
+#     (GitHub's main ruleset guards it on the server too, since the repository became public on
+#     2026-12-17; while it was private, GitHub's free plan could not, and this guard alone did);
 #   - is any tag while CLAUDECODE is set: a coding agent's session never tags. The owner pushes a
 #     release tag from their own terminal (docs/releasing.md);
 #   - holds a secret gitleaks finds in the commits it sends (the pinned copy in artifacts/tools, else
 #     gitleaks on PATH). Without gitleaks the push is refused: it stood in for the push protection a
 #     private repository on GitHub's free plan does not have (the repository was private until
-#     January 2027), and stays as the check before anything leaves the machine.
+#     2026-12-17), and stays as the check before anything leaves the machine.
 # Deleting a remote ref sends nothing and passes (the rulesets on GitHub guard main and the tags).
 # A ref whose remote object is not here (not fetched yet) is refused: fetch first.
 # Plain POSIX sh and git only, so it runs in Git for Windows' sh as well.

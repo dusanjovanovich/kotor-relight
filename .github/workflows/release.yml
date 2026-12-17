@@ -12,8 +12,8 @@
 # In a private repository the publish job is replaced by publish-private: the same checks and the
 # same DRAFT release, without the attestations and without the "release" environment, because a
 # private repository on GitHub's free plan has neither. That is how releases ran until the
-# repository was made public in January 2027 (docs/releasing.md, "Before the repository was
-# public"); the jobs still choose at run time. The first release after the switch is attested.
+# repository was made public on 2026-12-17 (docs/releasing.md, "Before the repository was
+# public"); the jobs still choose at run time. A release made since then is attested; 1.0.0 is not.
 #
 # Run by hand (Actions > release > Run workflow) it is a dry run: build only, from any branch or
 # tag; no publish job runs, nothing is attested and no release is made. The zips are kept for
@@ -64,8 +64,8 @@ jobs:
       TAG: ${{ github.ref_name }}
       PRIVATE: ${{ github.event.repository.private }}
     steps:
-      # Audit mode for now: Harden-Runner was skipped while the repository was private (until January
-      # 2027), so no release run before then recorded the endpoints this build needs. After the first
+      # Audit mode for now: Harden-Runner was skipped while the repository was private (until
+      # 2026-12-17), so no release run before then recorded the endpoints this build needs. After the first
       # green run in the public repository, switch this job to
       # `egress-policy: block` with an `allowed-endpoints:` list taken from that run's report.
       - name: Harden the runner (audit only)

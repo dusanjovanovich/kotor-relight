@@ -85,7 +85,7 @@ candidate.
 | 1.0.0-rc.10 | The HUD rule with three columns and stretching; the crash guard's HUD lines in time; loader log version 9 | the version of the fifth PC test (2026-12-15): the combat queue whole, in the middle, at 2560x1440 and 1920x1200 |
 | 1.0.0 | Loader version 10: version information in the DLL and ten hardening items; three more fuzz targets; a release of three files, without the self-test kit; the guides built from one source each | the first published version; its code is that of 1.0.0-rc.11, the version of the sixth PC test (2026-12-15): a fight, saving and loading at 2560x1440 and 1920x1200, `verify` and `doctor` green |
 | 1.1.0-rc.1 | Loader 11: interface scaling back as an experiment (ADR 0019), the HUD moved whole or put back | the seventh PC test (2026-12-16): the save fix observe then on, everything else as written; interface scaling failed |
-| 1.1.0 (not released) | Loader 12: interface scaling removed ([ADR 0020](../adr/0020-interface-scaling-removed.md)); `--json` schema 2; a game folder reached by two names is one game; plain output on a console without escape codes; compatibility settings of another registry kind refused | not yet run on a PC or in CI (January 2027) |
+| 1.1.0 (not released) | Loader 12: interface scaling removed ([ADR 0020](../adr/0020-interface-scaling-removed.md)); `--json` schema 2; a game folder reached by two names is one game; plain output on a console without escape codes; compatibility settings of another registry kind refused | not yet run on a PC or in CI; waits for the first public CI run and the owner's PC check of loader 12 |
 
 Enlarged menus and text, sharp fonts, full-size movies and other sizes are not in version 1.
 

@@ -1,5 +1,5 @@
 # Code scanning (CodeQL), dependency review on pull requests, and the OpenSSF Scorecard.
-# Its jobs did not run while the repository was private (2026-12-15 to January 2027, see below).
+# Its jobs did not run while the repository was private (2026-12-15 to 2026-12-17, see below).
 #
 # Rules the Scorecard job must keep, or its results are refused when published
 # (https://github.com/ossf/scorecard-action#workflow-restrictions): no "env" or "defaults" at
@@ -11,8 +11,8 @@
 #
 # In a private repository no job here runs: code scanning, dependency review and the Scorecard are
 # for public repositories on GitHub's free plan (docs/releasing.md, "Before the repository was
-# public"). They started by themselves with the first push after the switch to public in January
-# 2027; the jobs still decide at run time.
+# public"). They start by themselves on every push and pull request since the switch to public on
+# 2026-12-17; the jobs still decide at run time.
 # The "visibility" job decides for CodeQL and dependency review: a scheduled run's event has no
 # repository in it, so "github.event.repository.private" is empty there and cannot tell a private
 # repository apart. The Scorecard runs on pushes only and reads the event.

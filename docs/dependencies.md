@@ -81,12 +81,12 @@ Fetched by `eng/tools.ps1` (pinned, SHA-256 checked, into `artifacts/tools/`):
 | actions/checkout | v7.0.1 | GitHub | every job |
 | actions/setup-dotnet | v6.1.0 | GitHub | ci, release |
 | actions/upload-artifact, download-artifact | v7.0.2, v8.0.2 | GitHub | upload: ci, release, security; download: release |
-| actions/attest-build-provenance, attest-sbom | v4.2.2, v4.1.0 | GitHub | release (once public) |
-| actions/dependency-review-action | v5.0.1 | GitHub | security (once public) |
-| github/codeql-action (init, analyze, upload-sarif) | v4.39.7 | GitHub | security (once public) |
-| step-security/harden-runner | v2.24.0 | StepSecurity | every job once public (skipped while private), audit mode; block mode after the flip |
+| actions/attest-build-provenance, attest-sbom | v4.2.2, v4.1.0 | GitHub | release (public repository only) |
+| actions/dependency-review-action | v5.0.1 | GitHub | security (public repository only) |
+| github/codeql-action (init, analyze, upload-sarif) | v4.39.7 | GitHub | security (public repository only) |
+| step-security/harden-runner | v2.24.0 | StepSecurity | every job since the switch to public on 2026-12-17 (skipped while private), audit mode; block mode after the first green release run |
 | anchore/sbom-action | v0.24.4 | Anchore | release: the SPDX SBOM |
-| ossf/scorecard-action | v2.6.0 | OpenSSF | security (once public) |
+| ossf/scorecard-action | v2.6.0 | OpenSSF | security (public repository only) |
 
 Runners: `ubuntu-24.04`, `windows-2025`, `macos-26` (by version label; GitHub publishes no digest for them).
 

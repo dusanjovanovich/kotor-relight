@@ -5,7 +5,7 @@ namespace Relight.Core.Tests;
 
 /// <summary>
 /// The console's escape codes (M5c/X5) with the real Windows adapter. Windows only, like <see cref="RealLinkTests"/>:
-/// skipped elsewhere. NOT RUN YET: written on the Mac on 2026-12-16; the first run is CI's Windows lane in January 2027.
+/// skipped elsewhere. NOT RUN YET: written on the Mac on 2026-12-16; the first run is the Windows lane of the first public CI run.
 /// A test run's output goes to a pipe, not to a console, which is the case proven here: no escape codes, nothing to put
 /// back. A real console (escape codes switched on, then the mode put back) is not checked by any test yet.
 /// </summary>
