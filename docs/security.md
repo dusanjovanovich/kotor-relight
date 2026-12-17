@@ -15,8 +15,8 @@ earlier tests used versions 5 to 9.
 
 The repository was published private on 2026-12-15 and made public on 2026-12-17. While it was private
 there were no build attestations (1.0.0 has checksums only; attestations come with the next release, 1.1.0,
-not yet made), and CodeQL, the OpenSSF Scorecard and dependency review did not run. Their first runs since the switch
-are not recorded here yet. The repository settings
+not yet made), and CodeQL, the OpenSSF Scorecard and dependency review did not run. They first ran on 2026-12-17, all
+green ([what they found](#code-scanning-alerts)). The repository settings
 below (rulesets, immutable releases, the approval step) are set up by `eng/setup-repo.ps1`.
 
 ## Principles
@@ -520,3 +520,21 @@ Closed in the last round before 1.0.0, in the tool:
 - **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file
   would publish internal notes, a personal email address, the build machine's user or host name,
   or text metadata inside an image.
+
+### Code scanning alerts
+
+The first scans (2026-12-17) raised one CodeQL alert and seven Scorecard ones.
+
+- **CodeQL, `cpp/overflowing-snprintf`** in a host test (`native/tests/host_tests.c`): a test log was built with
+  `len += snprintf(...)`, which would move past the buffer if a write were ever cut. It could not be at those
+  sizes; the test now appends through a helper that fails the test instead. Fixed.
+- **Scorecard** rates habits, not code. These stay as they are, on purpose:
+
+| Check | Why it stays |
+|---|---|
+| Maintained | The repository is new; the check counts 90 days of activity |
+| Code review | One maintainer: pull requests are merged after CI, without a second person's approval |
+| Branch protection | `main` and the version tags are protected by rulesets (`eng/setup-repo.ps1`: pull requests only, CI green, no force push or deletion); Scorecard also asks for an approving review, which one maintainer cannot give |
+| Binary artifacts | `third_party/k1dc/k1-modern-driver-compatibility.asi` is Synchro's graphics fix, shipped unmodified and pinned by its SHA-256 (`docs/credits-and-licences.md`) |
+| SAST, CI tests | They count the recent merges; the ones of December 2026 were merged on local checks while CI could not run. CodeQL and CI run on every pull request now |
+| CII best practices | The OpenSSF badge has not been applied for |

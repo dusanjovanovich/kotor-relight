@@ -1,6 +1,7 @@
 /* Unit tests for the loader's portable parts, compiled and run on the build machine by
  * eng/native.ps1. The Windows-only part (loader.c) is not included here. */
 #include <dirent.h>
+#include <stdarg.h>
 #include <pthread.h>
 #include <sys/stat.h>
 #include <stdio.h>
@@ -694,6 +695,25 @@ static int read_lying(void *from, u8 *buffer, u32 room, u32 *got)
     return 1;
 }
 
+/* Appends to a test log and counts only what fits: a cut write fails the test instead of moving the
+ * end past the buffer (CodeQL cpp/overflowing-snprintf). */
+__attribute__((format(printf, 4, 5)))
+static void append_log(char *buf, u32 cap, u32 *len, const char *fmt, ...)
+{
+    va_list args;
+    int n;
+    if (*len >= cap) {
+        CHECK("the test log fits its buffer", 0);
+        return;
+    }
+    va_start(args, fmt);
+    n = vsnprintf(buf + *len, cap - *len, fmt, args);
+    va_end(args);
+    CHECK("the test log fits its buffer", n >= 0 && (u32)n < cap - *len);
+    if (n > 0)
+        *len += (u32)n < cap - *len ? (u32)n : cap - *len - 1;
+}
+
 static void test_guard_long_log(void)
 {
     /* A healthy session with the scaler on (a log of an old loader: loader 12 has none) wrote far
@@ -704,12 +724,12 @@ static void test_guard_long_log(void)
     u32 len = 0, strikes = 9, i;
     int ui_off = 1;
     char piece[512];
-    len += (u32)snprintf(log + len, sizeof log - len, "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\napplying ui\r\nui applied s=2\r\n");
+    append_log(log, sizeof log, &len, "relight-loader 3 strikes=0 ui=on\r\nk1dc loaded\r\ngate reached\r\napplying\r\napplying ui\r\nui applied s=2\r\n");
     for (i = 0; i < 400; i++) {
-        len += (u32)snprintf(log + len, sizeof log - len, "layout 0x%08X inventory\r\npanel 0x%08X 0,0,640,480 controls=37 scaled\r\n", i, i);
+        append_log(log, sizeof log, &len, "layout 0x%08X inventory\r\npanel 0x%08X 0,0,640,480 controls=37 scaled\r\n", i, i);
     }
     CHECK("the test log is long", len > 20000);
-    len += (u32)snprintf(log + len, sizeof log - len, "healthy\r\n");
+    append_log(log, sizeof log, &len, "healthy\r\n");
 
     {
         struct log_reader from = { log, len, 0, 512, 0, 0, 0 };
