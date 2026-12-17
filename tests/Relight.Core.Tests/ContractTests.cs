@@ -116,13 +116,14 @@ public class ContractTests
         var folder = Path.Combine(RepoPaths.Root, "tests", "contract", "cfg");
         var generator = new MadeUpConfigs(0x52454C4947485431UL);
         var lines = new List<string>();
-        int past = 0, marked = 0;
+        int past = 0, marked = 0, legacy = 0;
         var counts = new int[7];
         for (var i = 0; i < 10000; i++)
         {
             var bytes = generator.Next();
             past += bytes.Length > LoaderConfig.MaxBytes ? 1 : 0;
             marked += bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 1 : 0;
+            legacy += HasLegacyLine(bytes) ? 1 : 0;
             var read = LoaderConfig.Parse(System.Text.Encoding.Latin1.GetString(bytes));
             lines.Add(read.Effective());
             counts[0] += read.Enabled ? 1 : 0;
@@ -144,6 +145,9 @@ public class ContractTests
         Assert.True(past >= 500 && marked >= 500, $"past 4096: {past}, with a mark: {marked}");
         Assert.True(counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[4] >= 500 && counts[5] >= 500 && counts[6] >= 1000, string.Join(' ', counts));
         Assert.True(counts[3] >= 200, string.Join(' ', counts));
+        // The keys of the removed scaler (ui, uifonts, uirows) keep turning up, so both readers go on proving they ignore
+        // them alike. Counted, not generated: a change to the generator would change the digest (the C side counts alike).
+        Assert.True(legacy >= 3000, $"files with a ui, uifonts or uirows line: {legacy}");
         if (digest != expected)
         {
             var theirs = Path.Combine(artifacts, "random-c.txt");
@@ -151,6 +155,10 @@ public class ContractTests
             Assert.Fail($"The made-up files read to {digest}; random-digest.txt says {expected}." + (first.pair.First is null ? string.Empty : $" First file read differently: number {first.index}: C {first.pair.First}, C# {first.pair.Second}"));
         }
     }
+
+    /// <summary>True when a made-up file has a line that starts with a key of the removed scaler: has_legacy_line in host_tests.c.</summary>
+    private static bool HasLegacyLine(byte[] bytes) =>
+        System.Text.Encoding.Latin1.GetString(bytes).Split('\n').Any(l => l.StartsWith("ui=", StringComparison.Ordinal) || l.StartsWith("uifonts=", StringComparison.Ordinal) || l.StartsWith("uirows=", StringComparison.Ordinal));
 
     /// <summary>The generator of test_cfg_digest (host_tests.c), pick for pick: SplitMix64, then "% n".</summary>
     private sealed class MadeUpConfigs(ulong seed)

@@ -235,12 +235,13 @@ public class OlderScalerTests
             rig.Engine.Checkpoint = name => { if (seen++ == crashAt) { throw new SimulatedCrash(name); } };
             Assert.Throws<SimulatedCrash>(() => rig.Install());
 
+            // At every crash point an outcome: cut off before the record says installed, unknown counts as still left
+            // (a warning); past it, the loader and relight.cfg are this version's, and the session is said, not held
+            // against the folder.
             var state = game.Rig().Inspector.Inspect(null);
-            if (state.Relight.Status != RelightStatus.Installed)
-            {
-                interrupted++;
-                Assert.Equal(CheckStatus.Warn, LastRun.Check(state).Status);
-            }
+            var installed = state.Relight.Status == RelightStatus.Installed;
+            interrupted += installed ? 0 : 1;
+            Assert.True((installed ? CheckStatus.Pass : CheckStatus.Warn) == LastRun.Check(state).Status, $"crash point {crashAt}, {state.Relight.Status}");
         }
 
         Assert.True(interrupted > 0);
@@ -276,6 +277,35 @@ public class OlderScalerTests
 
         Assert.Equal(CheckStatus.Warn, check.Status);
         Assert.Equal(ScaledSessionAdvice, check.Advice);
+    }
+
+    [Fact]
+    public void Loader_11_still_in_place_with_a_clean_settings_file_keeps_a_scaled_session_a_warning()
+    {
+        // The settings file holds no interface keys any more (taken out by hand), but loader 11 is still the one in the
+        // folder: it is the loader that changed the game's code, so the session stays a worry (StateReader: earlierLoader).
+        var game = Rc1();
+        game.Played(Scaled11 + "\r\nexit t=95000\r\n");
+        game.Add("relight/relight.cfg", Qhd);
+        var state = game.Rig().Inspector.Inspect(null);
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+
+        var check = LastRun.Check(state);
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("the interface scaling of 1.1.0-rc.1 was on in that session: on the one real PC it was tried on, clicks then landed beside the buttons", check.Detail, StringComparison.Ordinal);
+        Assert.Equal(ScaledSessionAdvice, check.Advice);
+    }
+
+    [Fact]
+    public void A_scaled_session_in_a_log_whose_first_line_cannot_be_read_and_with_no_stopped_line_is_an_earlier_versions()
+    {
+        // "ui applied s=" alone, with no version, may be a loader 7 log: only "ui stopped:" marks loader 11 there.
+        var check = Verify("relight-loader x strikes=0 ui=on" + Scaled11[Scaled11.IndexOf("\r\n", StringComparison.Ordinal)..] + "\r\nexit t=95000\r\n");
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.Contains("the interface scaling or observing of an earlier version was on (this version of Relight has none; 'relight install' takes its settings out of relight\\relight.cfg)", check.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.1.0-rc.1", check.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -402,14 +432,20 @@ public class OlderScalerTests
         }
     }
 
+    /// <summary>What verify says of a start after loader 11's guard kept the interface off: with the HUD, never as the scaler of loaders 7 and older.</summary>
+    private const string Guarded11 = "Graphics fix loaded; Intel driver workaround in: the fix had not compiled its programs yet; crash guards applied; widescreen 2560x1440 in place; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game; HUD not pinned: a start or session with the HUD or the interface changed did not end normally; off until 'relight install' is run (Relight's crash guard left the HUD pinning off; 'relight install' switches it back on, 'relight install --hud original' keeps the game's own layout).";
+
+    /// <summary>The same start with a first line whose version cannot be read: loader 11's HUD words are not read then.</summary>
+    private const string Guarded = "Graphics fix loaded; crash guards applied; widescreen 2560x1440 in place; the fix reports: hooks installed=28/28 waited=0.345, accepted by the game.";
+
     /// <summary>Loader 11's line when its crash guard kept the interface step off (657a593^:native/loader/loader.c:442).</summary>
     private const string UiSkipped11 = "ui skipped: a start or session with the interface changed did not end normally; off until 'relight install --ui-scale on' or 'observe' is run";
 
     [Theory]
-    [InlineData("relight-loader 11 strikes=0 ui=off", true)]
-    [InlineData("relight-loader x strikes=0 ui=off", true)]   // a first line whose version cannot be read: not taken for an older loader's
-    [InlineData("relight-loader x strikes=0 ui=on", false)]   // a made-up log: the line without the guard's mark
-    public void A_start_after_loader_11s_guard_kept_the_interface_off_never_names_the_removed_option(string header, bool guardMark)
+    [InlineData("relight-loader 11 strikes=0 ui=off", true, Guarded11)]
+    [InlineData("relight-loader x strikes=0 ui=off", true, Guarded)]   // a first line whose version cannot be read: not taken for an older loader's
+    [InlineData("relight-loader x strikes=0 ui=on", false, Guarded)]   // a made-up log: the line without the guard's mark
+    public void A_start_after_loader_11s_guard_kept_the_interface_off_never_names_the_removed_option(string header, bool guardMark, string detail)
     {
         var game = Rc1();
         var rig = game.Rig();
@@ -420,6 +456,8 @@ public class OlderScalerTests
 
         var check = LastRun.Check(state);
 
+        // The whole text: loader 11's mark is said with the HUD, never as the scaler of loaders 7 and older (Verifier: < 8).
+        Assert.Equal(detail, check.Detail);
         Assert.DoesNotContain("--ui-scale", check.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("--ui-scale", check.Advice ?? string.Empty, StringComparison.Ordinal);
         var plan = rig.Planner.Plan(state, new InstallOptions(), "t");
