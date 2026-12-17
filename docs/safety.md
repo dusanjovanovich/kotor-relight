@@ -193,7 +193,8 @@ next to it.
 No administrator rights (`asInvoker` manifest). Only three places are ever written: the game
 folder, the user's own registry hive (one compatibility value: the word `HIGHDPIAWARE` added, and
 old compatibility modes such as `WINXPSP3` or `640X480` taken off, each recorded and put back by
-uninstall), and Relight's data folder. A mode set for all users (HKLM) is only warned about. That
+uninstall, also after a reinstall under another name of the game folder, which keeps the earlier
+changes at the value they were made in), and Relight's data folder. A mode set for all users (HKLM) is only warned about. That
 value is changed only while it is plain text (REG_SZ), as Windows writes it: one of another kind (a
 list, a number) is a state Relight does not understand (rule 1), so `install` refuses with advice,
 `doctor` warns (and `verify`, when a recorded change names that value), and `uninstall` neither
