@@ -255,12 +255,14 @@ public class CompatibilityFlagsKindTests
         Assert.Equal(Advice + Elsewhere(recorded), settings.Advice);
     }
 
-    [Fact]
-    public void Under_two_names_install_refuses_when_a_step_it_carries_over_names_a_value_of_another_kind()
+    [Theory]
+    [InlineData(null)]           // the high-DPI word alone, kept at the value it was added to (safety review M11)
+    [InlineData("~ WINXPSP3")]   // and a mode taken off
+    public void Under_two_names_install_refuses_when_a_step_it_carries_over_names_a_value_of_another_kind(string? before)
     {
-        // The mode taken off at the earlier install is carried over, under the name it was recorded by: that value is of
+        // The steps of the earlier install are carried over, under the name they were recorded by: that value is of
         // another kind now, and the engine would stop there. The plan says so first.
-        var (game, rig, recorded) = InstalledThroughSecondName("~ WINXPSP3", "other", "as installed");
+        var (game, rig, recorded) = InstalledThroughSecondName(before, "other", "as installed");
         var pristine = game.Snapshot();
 
         var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");

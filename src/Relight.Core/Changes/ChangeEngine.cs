@@ -1014,7 +1014,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             return null;
         }
 
-        var ours = journal.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved).Select(o => o.Key!).ToList();
+        // Relight's only at the value it took the mode from: a record can hold steps at two names of the folder (H-C36),
+        // two values, and a mode taken off the other one is the player's choice here (safety review M11).
+        var ours = journal.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved && string.Equals(o.Target, op.Target, StringComparison.OrdinalIgnoreCase)).Select(o => o.Key!).ToList();
         return (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .FirstOrDefault(w => GameFiles.IsWindowsVersionMode(w) && !ours.Contains(w, StringComparer.OrdinalIgnoreCase));
     }

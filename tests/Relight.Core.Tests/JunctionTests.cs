@@ -198,4 +198,125 @@ public class JunctionTests
         Assert.NotEqual(shared, rig.Journals.FolderFor(junction));
         Assert.Equal(shared, rig.Journals.FolderFor(game.GameFolder));
     }
+    [Theory]
+    [InlineData(null)]            // only the high-DPI word was added
+    [InlineData("~ WINXPSP3")]    // a mode was taken off too
+    public void A_reinstall_under_the_final_name_keeps_the_compatibility_changes_made_through_the_junction_and_uninstall_puts_both_values_back(string? before)
+    {
+        // Safety review M11, finding 1: Windows keeps the compatibility flags per path, so the junction's name (A) and the
+        // final name (B) are two values. Relight installed through A; a reinstall under B must not drop A's changes
+        // from the record, or uninstall could never put A back.
+        var (game, rig, a, b) = InstalledThroughJunction(before);
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Empty(plan.Refusals);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal("~ HIGHDPIAWARE", game.Registry.ReadString(GameFiles.LayersKey, b));   // B gets its own, recorded change
+        var result = rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal(before, game.Registry.ReadString(GameFiles.LayersKey, a));   // the mode back on the value it was taken from, the word gone
+        Assert.Null(game.Registry.ReadString(GameFiles.LayersKey, b));            // B as it was: never set
+        Assert.Equal(before is null ? [] : [GameFiles.LayersKey + "|" + a + "=" + before], Layers(game));   // nothing else written anywhere
+    }
+
+    [Fact]
+    public void A_reinstall_under_the_final_name_drops_a_junction_change_the_player_undid_and_leaves_that_value_alone()
+    {
+        // Judged at the value it names: the player took Relight's word off A's value and chose another setting. Nothing of
+        // Relight's is left there, so nothing is kept for it, and neither the reinstall nor uninstall writes to A again.
+        var (game, rig, a, b) = InstalledThroughJunction(null);
+        game.Registry.Set(GameFiles.LayersKey, a, "~ RUNASADMIN");
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.DoesNotContain(plan.Journal!.Ops, o => o.Target == a);
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        var result = rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal([GameFiles.LayersKey + "|" + a + "=~ RUNASADMIN"], Layers(game));
+        Assert.Null(game.Registry.ReadString(GameFiles.LayersKey, b));
+    }
+
+    [Fact]
+    public void Uninstall_judges_a_windows_version_chosen_since_at_the_value_it_was_chosen_in()
+    {
+        // Safety review M11 (finding 1 of the second read): a mode Relight took off B is Relight's at B only. WIN7RTM taken
+        // off B, then chosen by the player for A: at A it is the player's choice, so WINXPSP3 is not put back beside it
+        // (two Windows versions at once contradict each other; safety L1).
+        var (game, rig, a, b) = InstalledThroughJunction("~ WINXPSP3");
+        game.Registry.Set(GameFiles.LayersKey, b, "~ WIN7RTM");
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        Assert.Equal("~ HIGHDPIAWARE", game.Registry.ReadString(GameFiles.LayersKey, b));
+        game.Registry.Set(GameFiles.LayersKey, a, "~ HIGHDPIAWARE WIN7RTM");
+
+        var result = rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal("~ WIN7RTM", game.Registry.ReadString(GameFiles.LayersKey, a));
+        Assert.Equal("~ WIN7RTM", game.Registry.ReadString(GameFiles.LayersKey, b));   // B's own mode back where it was taken from
+        Assert.Single(result.Done, d => d == "Left the compatibility mode WINXPSP3 off: WIN7RTM was chosen for the game since install, and two Windows versions at once contradict each other");
+    }
+
+    [Fact]
+    public void A_reinstall_under_the_final_name_keeps_a_junction_mode_still_off_when_the_player_took_the_word_off_there()
+    {
+        // The two steps at A are judged one by one: the high-DPI word the player took off A is dropped, the mode still off
+        // A is kept, so uninstall puts the mode back on A and adds nothing.
+        var (game, rig, a, _) = InstalledThroughJunction("~ WINXPSP3");
+        game.Registry.Set(GameFiles.LayersKey, a, "~ RUNASADMIN");
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Equal([OpKind.RegistryTokenRemoved], plan.Journal!.Ops.Where(o => o.Target == a).Select(o => o.Kind));
+        Assert.Equal(ChangeOutcome.Done, rig.Engine.Install(plan).Outcome);
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+
+        Assert.Equal(["RUNASADMIN", "WINXPSP3", "~"], game.Registry.ReadString(GameFiles.LayersKey, a)!.Split(' ').Order(StringComparer.Ordinal));
+        Assert.Equal([GameFiles.LayersKey + "|" + a + "=" + game.Registry.ReadString(GameFiles.LayersKey, a)], Layers(game));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("~ WINXPSP3")]
+    public void A_record_with_changes_at_both_names_reinstalls_with_nothing_more_to_do_there_and_uninstalls_both(string? before)
+    {
+        // After the reinstall under the final name the record holds steps at both values; one more install keeps them all,
+        // each already done, and uninstall still puts both values back.
+        var (game, rig, a, b) = InstalledThroughJunction(before);
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        var recorded = rig.Journals.Read(game.GameFolder)!.Ops.Where(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved).ToList();
+        Assert.Contains(recorded, o => o.Target == a);
+        Assert.Contains(recorded, o => o.Target == b);
+
+        var plan = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.True(plan.NothingToDo);
+        Assert.Equal(recorded, plan.Journal!.Ops.Where(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved));
+        Assert.Equal(ChangeOutcome.Done, rig.Uninstall().Outcome);
+
+        Assert.Equal(before is null ? [] : [GameFiles.LayersKey + "|" + a + "=" + before], Layers(game));
+    }
+
+    /// <summary>
+    /// An install made through the junction (name A) as Windows would see it: the record names A's exe, A's value holds
+    /// what the install wrote, and the final name's value (B) was never set. Simulated by moving the record's steps and
+    /// the value, as the in-memory disk holds no links.
+    /// </summary>
+    private static (FakeGame Game, Rig Rig, string A, string B) InstalledThroughJunction(string? before)
+    {
+        var game = FakeGame.Create(new FakeGameOptions { CompatibilityFlags = before });
+        var junction = game.Files.Path.Combine(game.Root, "Games", "swkotor");
+        game.Folders.Links[junction] = game.GameFolder;
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        var a = game.Files.Path.Combine(junction, "swkotor.exe");
+        var b = game.InGame("swkotor.exe");
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        rig.Journals.Write(journal with { Ops = [.. journal.Ops.Select(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved ? o with { Target = a } : o)] });
+        game.Registry.Set(GameFiles.LayersKey, a, game.Registry.ReadString(GameFiles.LayersKey, b)!);
+        game.Registry.DeleteValue(GameFiles.LayersKey, b);
+        return (game, rig, a, b);
+    }
+
+    private static IEnumerable<string> Layers(FakeGame game) =>
+        game.Registry.All.Where(v => v.Key.StartsWith(GameFiles.LayersKey + "|", StringComparison.OrdinalIgnoreCase)).Select(v => v.Key + "=" + v.Value);
 }
