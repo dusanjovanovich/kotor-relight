@@ -147,17 +147,19 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             }
 
             var settingsElsewhere = op.Kind == OpKind.IniKey && (whole || options.RestoreSettingsFile);
-            var flagsUnknown = op.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && state.CompatibilityFlagsOfOtherKind;
+            var flagsUnknown = engine.LeavesFlagsAlone(journal!, op);
             if (!settingsElsewhere && !flagsUnknown && ChangeEngine.Undoable(op))
             {
                 steps.Add(new PlanStep(ChangeEngine.DescribeUndo(op), false));
             }
         }
 
-        if (state.CompatibilityFlagsOfOtherKind && journal?.Ops.Any(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved) == true)
+        var leftAlone = journal is null ? [] : journal.Ops.Where(o => engine.LeavesFlagsAlone(journal, o)).Select(o => o.Target).ToList();
+        if (leftAlone.Count > 0)
         {
             // Rule 1: a value Relight cannot read is never deleted or rewritten, so what install changed in it stays.
-            notes.Add($"{GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName)} Uninstall leaves that value as it is, with what install changed in it. {GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName)}");
+            // Judged per change from the value it names, as undo judges it (H-C36: not the exe's current path).
+            notes.Add($"{GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName)} Uninstall leaves that value as it is, with what install changed in it. {GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName)}{GameFiles.FlagsNamedElsewhere(leftAlone, files.Path.Combine(game, profiles.Profile.ExeName))}");
         }
 
         if (journal is not null)

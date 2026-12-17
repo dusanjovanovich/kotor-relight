@@ -190,17 +190,25 @@ public sealed class CompatibilityModeCheck(Ports.IRegistryStore registry, Ports.
     {
         static List<string> Modes(string? flags) => CompatibilityLayers.Tokens(flags, GameFiles.IsCompatibilityMode);
 
-        if (state.CompatibilityFlagsOfOtherKind)
-        {
-            // Rule 1: not read as "none". Install refuses until the value is plain text again or gone.
-            return new CheckResult(Id, Title, CheckStatus.Warn, GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName) + " 'relight install' refuses until they are.", GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName));
-        }
-
         // "Change settings for all users" in the same dialog writes to the machine-wide key.
         var forAll = Modes(CompatibilityLayers.ForAllUsers(registry, profiles, state));
+        const string ForAllAdvice = "Turn it off: right-click swkotor.exe > Properties > Compatibility > Change settings for all users (this needs an administrator; Relight never changes machine-wide settings). Old-Windows, 640x480 and reduced-colour modes cause black screens with modern fixes.";
+        var forAllText = "Set on the exe for all users of this PC: " + string.Join(", ", forAll) + ".";
+        if (state.CompatibilityFlagsOfOtherKind)
+        {
+            // Rule 1: not read as "none". Install refuses until the value is plain text again or gone. A mode for all
+            // users is still said beside it: the per-user value says nothing about the machine-wide one.
+            return new CheckResult(
+                Id,
+                Title,
+                CheckStatus.Warn,
+                GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName) + " 'relight install' refuses until they are." + (forAll.Count == 0 ? string.Empty : " " + forAllText),
+                GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName) + (forAll.Count == 0 ? string.Empty : " For the mode set for all users: " + ForAllAdvice));
+        }
+
         if (forAll.Count > 0)
         {
-            return new CheckResult(Id, Title, CheckStatus.Warn, "Set on the exe for all users of this PC: " + string.Join(", ", forAll) + ".", "Turn it off: right-click swkotor.exe > Properties > Compatibility > Change settings for all users (this needs an administrator; Relight never changes machine-wide settings). Old-Windows, 640x480 and reduced-colour modes cause black screens with modern fixes.");
+            return new CheckResult(Id, Title, CheckStatus.Warn, forAllText, ForAllAdvice);
         }
 
         var modes = Modes(state.CompatibilityFlags);

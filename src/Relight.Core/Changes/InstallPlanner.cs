@@ -311,6 +311,14 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var kept = new HashSet<JournalOp>(ReferenceEqualityComparer.Instance);
         var retired = AddSettings(state, game, existing, wide, ops, text, notes, kept);
         AddCompatibilityFlag(state, game, existing, ops, text, notes);
+        var carriedOtherKind = state.CompatibilityFlagsOfOtherKind ? [] : ops.Where(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && registry.ReadValue(GameFiles.LayersKey, o.Target).IsOtherKind).Select(o => o.Target).ToList();
+        if (carriedOtherKind.Count > 0)
+        {
+            // A change carried over from the earlier install names the exe as it was recorded (H-C36: another name of the
+            // folder); its value is of another kind. The engine would stop there (rule 1): the plan refuses first, alike.
+            refusals.Add($"{GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName)} Relight changes them at install, so it changes nothing. {GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName)}{GameFiles.FlagsNamedElsewhere(carriedOtherKind, reader.InGame(game, profiles.Profile.ExeName))}");
+        }
+
         var earlierProxy = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Proxy);
         ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original, loader.Sha256, Prior: PriorOf(earlierProxy, state.Bink.Sha256, loader.Sha256)));
         text.Add($"Replace {GameFiles.Proxy} with Relight's loader (last, in one step)");
