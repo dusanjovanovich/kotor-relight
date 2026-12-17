@@ -37,10 +37,10 @@ Step 'format' { Invoke-FormatCheck }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
 Step 'core tests' -Tests { dotnet test --project tests/Relight.Core.Tests --no-build }
 Step 'cli tests' -Tests { dotnet test --project tests/Relight.Cli.Tests --no-build }
-# The AI set-up (.claude/ and its hook tests) is local only: a public clone has neither, and says so.
+# The local editor set-up (.claude/ and its hook tests) is not in a public clone: there the step says so.
 Step 'hook tests' {
     if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.claude/hooks')) -or -not (Test-Path -LiteralPath "$PSScriptRoot/hooks-test.ps1")) {
-        Write-Output 'SKIPPED: no .claude/hooks or eng/hooks-test.ps1 here (the AI set-up is local only, not in a public clone)'
+        Write-Output 'SKIPPED: no .claude/hooks or eng/hooks-test.ps1 here (the local editor set-up is not in a public clone)'
         return
     }
     & "$PSScriptRoot/hooks-test.ps1"

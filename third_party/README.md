@@ -1,7 +1,8 @@
 # third_party
 
 Files Relight ships or copies from that were not written here. Nothing in this folder is edited:
-the protect hook blocks it, and a test compares each pinned file with its manifest.
+a test compares each pinned file with its manifest, and `eng/native.ps1` checks the bundled driver
+against it on every loader build.
 
 | Folder | What | Licence | Used how |
 |---|---|---|---|

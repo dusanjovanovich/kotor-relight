@@ -12,7 +12,7 @@
  * "exit" after it means the game died early with Relight's changes in. That is a strike. So is an
  * "exit" less than ten seconds after "applying" (both with their times) with "gate reached" in
  * between: the game's 2004 C runtime turns a crash into an orderly close, and nobody quits the
- * game before its opening logos are over (M5f: the owner's PC crashed 1 and 3-4 seconds in, and
+ * game before its opening logos are over (M5f: the maintainer's PC crashed 1 and 3-4 seconds in, and
  * each start ended in "exit"). "gate reached" proves the game's own code ran (the gate is set on
  * every start that changes anything); without it a quick exit is Steam's wrapper handing the
  * start on to Steam, or a DRM message closed at once, and no strike (M5f native review: else two

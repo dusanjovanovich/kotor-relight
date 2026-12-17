@@ -3,7 +3,7 @@
 # local git config. Today that is one hook, eng/hooks/pre-push (M5e audit M4): it refuses a push
 # that would send a path on the internal list (eng/internal-paths.txt), an address that is not a
 # GitHub noreply one, a tag that is not a release tag vX.Y.Z or vX.Y.Z-rc.N, the branch main, any tag
-# from a coding agent's session, or a secret gitleaks finds (gitleaks is required). Run it once per
+# from an automated tool's shell (CLAUDECODE set), or a secret gitleaks finds (gitleaks is required). Run it once per
 # clone, before the first push. It changes nothing else; `git config --unset core.hooksPath` turns it off again.
 #   pwsh eng/install-hooks.ps1
 #   pwsh eng/pre-push-test.ps1     the hook's tests (temporary repositories; nothing kept)

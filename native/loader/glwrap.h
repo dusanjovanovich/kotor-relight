@@ -4,7 +4,7 @@
  * len, string), giving the length and no zero byte at the end, which the OpenGL specification
  * allows. Intel's 32-bit driver ignores the length and reads to the first zero byte, so it reads
  * past the program into whatever follows, fails to compile, and crashes in its error handling
- * (the owner's crash dumps, M5f).
+ * (the maintainer's crash dumps, M5f).
  *
  * So, right after loading the graphics fix, the loader points the fix's own import of
  * GetProcAddress at rl_glwrap_get_proc. Every name is answered by the real GetProcAddress as

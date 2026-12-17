@@ -11,7 +11,7 @@
  * CERFFile::WriteResource (0x005DDBC0..0x005DDF30) when it saves? To judge, one has to read
  * that function, the two "free" routines, and the code around every place that calls it. The
  * code only exists unwrapped in the running game, so this build writes those few pieces, as
- * text, to relight\diag-saveleak.txt in the game folder, for the owner to send back. */
+ * text, to relight\diag-saveleak.txt in the game folder, for the tester to send back. */
 static HANDLE diag_file = INVALID_HANDLE_VALUE;
 
 static void diag_text(const char *text)

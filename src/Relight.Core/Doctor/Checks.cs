@@ -417,7 +417,7 @@ public sealed class ScreenCheck : IDoctorCheck
 /// <summary>
 /// Is the graphics fix safe on this graphics card? On Intel Arc graphics, Intel's current OpenGL driver read past the
 /// graphics fix's shader programs and crashed a few seconds after start (M5f; docs/known-issues.md). Since loader 7
-/// (1.0.0-rc.8, M5g) Relight hands the driver NUL-terminated copies (the nul guard), which worked on the owner's Arc PC
+/// (1.0.0-rc.8, M5g) Relight hands the driver NUL-terminated copies (the nul guard), which worked on the maintainer's Arc PC
 /// (rc.8 test), so since 1.0.0-rc.9 the fix is on by default there too. With the fix on: a pass once the last start
 /// shows the guard at work (in, programs handed over terminated, none passed on unterminated, a good end); a pass with
 /// a mild note before that; a warning only when the guard was not in or a start died. Shared by doctor and verify

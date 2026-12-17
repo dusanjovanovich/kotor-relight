@@ -17,7 +17,7 @@ New-Item -ItemType Directory -Path $scratch | Out-Null
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'empty.gitconfig'
 Set-Content -LiteralPath $env:GIT_CONFIG_GLOBAL -Value ''
 $env:GIT_CONFIG_NOSYSTEM = '1'
-$env:CLAUDECODE = $null # this may run inside a coding agent's session; the cases below set it themselves
+$env:CLAUDECODE = $null # this may run inside an automated tool's shell; the cases below set it themselves
 
 # The real gitleaks, if there is one, for one case; every other case uses a stand-in on PATH that
 # reports a secret when a commit holds the marker below, so the cases run the same on every machine.
@@ -185,17 +185,17 @@ try {
     $code, $said = Push $w 'HEAD:refs/heads/main'
     Expect ($code -ne 0 -and $said -match 'pull request') "a push of HEAD to main was not refused: $said"
 
-    # A coding agent's session never pushes a tag; the owner's terminal may push a release tag.
+    # With CLAUDECODE set (an automated tool's shell) no tag is pushed; a normal terminal may push a release tag.
     $w = New-Case 'agent-tag'
     git -C $w tag v1.4.0
     $env:CLAUDECODE = '1'
     try { $code, $said = Push $w 'refs/tags/v1.4.0' } finally { $env:CLAUDECODE = $null }
-    Expect ($code -ne 0 -and $said -match 'agent' -and -not (RemoteHas $w 'refs/tags/v1.4.0')) "a tag push from an agent's session was not refused: $said"
+    Expect ($code -ne 0 -and $said -match 'CLAUDECODE' -and -not (RemoteHas $w 'refs/tags/v1.4.0')) "a tag push with CLAUDECODE set was not refused: $said"
     $code, $said = Push $w 'refs/tags/v1.4.0'
-    Expect ($code -eq 0 -and (RemoteHas $w 'refs/tags/v1.4.0')) "the owner's release tag v1.4.0 was refused: $said"
+    Expect ($code -eq 0 -and (RemoteHas $w 'refs/tags/v1.4.0')) "a release tag v1.4.0 from a normal terminal was refused: $said"
     $env:CLAUDECODE = '1'
     try { $code, $said = Push $w 'HEAD:refs/heads/agent-work' } finally { $env:CLAUDECODE = $null }
-    Expect ($code -eq 0) "an agent's push of its own branch was refused: $said"
+    Expect ($code -eq 0) "a branch push with CLAUDECODE set was refused: $said"
 
     # A secret in the commits to push (the stand-in gitleaks), and no gitleaks at all.
     $w = New-Case 'secret'

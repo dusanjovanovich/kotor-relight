@@ -1,5 +1,5 @@
 # Runs once per change, on a pull request that is ready for review (drafts run nothing), and by
-# hand (Actions > ci > Run workflow, the owner's). The same gate a developer runs locally
+# hand (Actions > ci > Run workflow, the maintainer's). The same gate a developer runs locally
 # (eng/verify.ps1) on Windows, a compile of the loader with Microsoft's compiler, the docs check and
 # the workflows' own lint (actionlint, zizmor). gitleaks reads the whole history inside the Windows
 # verify (its "secret scan" step). Nothing runs on main after a squash merge: the pull request's run

@@ -13,7 +13,7 @@ How everything is held in place:
 | Tools the gates download | version and SHA-256 in `eng/tools.ps1`, into `artifacts/tools/`, never system-wide | the download is refused and deleted unless its SHA-256 matches |
 | GitHub Actions | the full commit SHA, the release named beside it | actionlint and zizmor (`eng/supply-chain.ps1 -Check workflows`) |
 | The loader's compiler | LLVM 23.1.7, recorded in `native/LOADER.lock` with the loader's SHA-256 | `eng/native.ps1` builds and compares; the workflows check the version |
-| Vendored files | `third_party/`, never edited; hashes in its manifests | the protect hook; `eng/pack.ps1` copies the licences |
+| Vendored files | `third_party/`, never edited; hashes in its manifests | the manifest test (`FileFormatTests`) and `eng/native.ps1` compare the pinned file with its manifest; `eng/pack.ps1` copies the licences |
 
 ## What ships
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
 # The leak gate: fails when a file git tracks would publish something private. Part of verify.
-#   - no tracked file is on the internal list (eng/internal-paths.txt: working notes, AI set-up)
+#   - no tracked file is on the internal list (eng/internal-paths.txt: local working notes, editor set-up)
 #   - no tracked file holds this machine's user name, home folder or host name. They are read at
 #     run time and never written down; text and programs alike (one byte per character and UTF-16)
 #   - no address other than a GitHub noreply one, the Co-Authored-By trailer's and the one known

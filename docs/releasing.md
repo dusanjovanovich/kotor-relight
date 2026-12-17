@@ -364,7 +364,7 @@ commit of the local history, which the cleaning for publishing replaces.
 
 The order mattered: **no version tag reaches GitHub before the repository is set up**, because a pushed `v*`
 tag starts the release workflow. So no `v1.0.0` tag was made locally before the first push either: the
-publishing kit pushes `main` and every local `vX.Y.Z` tag.
+first push sent `main` and every local `vX.Y.Z` tag.
 
 1. The history was cleaned of internal notes before anything was pushed. Every commit and tag was checked for
    internal paths, private addresses and secrets; only `main` and the `vX.Y.Z` release tags are pushed.
@@ -376,7 +376,7 @@ publishing kit pushes `main` and every local `vX.Y.Z` tag.
    folder; `-DryRun:$false -Target <new folder>` leaves the copy there. The cleaning changes history only:
    the script also proves that the files at `main` are byte for byte what they were (the same git tree before
    and after).
-2. The first push, with the publishing kit, sent `main` only. Its dry run must say so: no release tag.
+2. The first push sent `main` only. Its dry run must say so: no release tag.
 3. `pwsh eng/setup-repo.ps1 -Visibility private`, its dry run read, then the same with `-Apply` (without
    `-Visibility` for a public repository). It sets the description, topics, merge rules, secret scanning with
    push protection, private vulnerability reporting, Dependabot, immutable releases, the Actions policy, the

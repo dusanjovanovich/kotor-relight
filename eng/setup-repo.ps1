@@ -3,7 +3,7 @@
 # first push (docs/releasing.md). Every call sets a value and none appends, so it can run again.
 #
 #   pwsh eng/setup-repo.ps1            print every call and its body, change nothing (the default)
-#   pwsh eng/setup-repo.ps1 -Apply     apply them, signed in with gh as the owner
+#   pwsh eng/setup-repo.ps1 -Apply     apply them, signed in with gh as the repository's owner
 #   pwsh eng/setup-repo.ps1 -Visibility private [-Apply]
 #                                      the same for a repository that is still private
 #
@@ -20,12 +20,12 @@
 # merges only; secret scanning with push protection, private vulnerability reporting, Dependabot alerts
 # and security updates, immutable releases; Actions with a read-only token by default, SHA-pinned
 # actions from a short list only, approval for outside contributors' runs; the rulesets for main and for
-# version tags; the "release" environment with the owner as its required reviewer, for v* tags only;
+# version tags; the "release" environment with the maintainer as its required reviewer, for v* tags only;
 # the labels in .github/labels.yml. What GitHub refuses is reported at the end (exit code 1); the rest
 # is still applied.
 #
-# The topics and the description must stay the same as the kotor-relight row of the publishing kit
-# (outside this repository), whose verify compares them.
+# The topics and the description are also checked by the publishing step: change them there in the
+# same change.
 param(
     [switch]$Apply,
     [ValidateSet('public', 'private')][string]$Visibility = 'public',
@@ -113,7 +113,7 @@ if ($Apply) {
     $userId = [long](Read-Api 'user' '.id')
 } else {
     Write-Output "Dry run for ${slug} as a $Visibility repository: nothing is sent. Run with -Apply to apply."
-    $userId = '<the owner''s user id>'
+    $userId = '<the maintainer''s user id>'
 }
 
 Write-Output '== the repository: description, homepage, features, merging (squash only)'
@@ -175,9 +175,9 @@ function Set-Ruleset([hashtable]$Body) {
     else { Invoke-Api POST "repos/$slug/rulesets" -What "ruleset '$($Body.name)'" -MayWait -Body $Body }
 }
 
-# The owner works alone: a pull request is required, but with no approvals (GitHub never lets an author
+# One maintainer: a pull request is required, but with no approvals (GitHub never lets an author
 # approve their own); "ci passed" must be green on the latest main; no force push, no deletion. Nobody
-# bypasses it, the owner included.
+# bypasses it, the maintainer included.
 Write-Output "== ruleset 'main': a pull request (no approvals), '$requiredCheck', linear history, no force push or deletion"
 Set-Ruleset ([ordered]@{
         name          = 'main'
@@ -222,10 +222,10 @@ Set-Ruleset ([ordered]@{
         rules         = @(@{ type = 'deletion' }, @{ type = 'update' }, @{ type = 'non_fast_forward' })
     })
 
-# The publish job of .github/workflows/release.yml waits here for the owner; only v* tags may use it.
+# The publish job of .github/workflows/release.yml waits here for the maintainer; only v* tags may use it.
 # "Prevent self-review" stays off, or nobody could approve. No secrets and no variables.
-Write-Output "== environment 'release': the owner approves each publish; v* tags only"
-Invoke-Api PUT "repos/$slug/environments/release" -What "environment 'release' with the owner as required reviewer" -MayWait -Body ([ordered]@{
+Write-Output "== environment 'release': the maintainer approves each publish; v* tags only"
+Invoke-Api PUT "repos/$slug/environments/release" -What "environment 'release' with the maintainer as required reviewer" -MayWait -Body ([ordered]@{
         prevent_self_review      = $false
         reviewers                = @([ordered]@{ type = 'User'; id = $userId })
         deployment_branch_policy = [ordered]@{ protected_branches = $false; custom_branch_policies = $true }

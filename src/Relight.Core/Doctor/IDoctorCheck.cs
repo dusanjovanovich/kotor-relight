@@ -4,7 +4,7 @@ namespace Relight.Core.Doctor;
 
 /// <summary>
 /// One health check. Checks only look at the snapshot they are given; they never change anything.
-/// To add one: write a class, register it in the CLI's service list, add a test (see the add-check skill).
+/// To add one: write a class, register it in the CLI's service list, add a test (docs/internals.md says how).
 /// </summary>
 public interface IDoctorCheck
 {

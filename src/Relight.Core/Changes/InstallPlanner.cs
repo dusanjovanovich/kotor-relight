@@ -217,7 +217,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         // one it mentions keeps its value, a deliberate k1dc=0 included (H-C5).
         // The graphics fix by default: on, on every graphics card. On Intel Arc its shader programs crashed Intel's OpenGL
         // driver a few seconds after start (M5f); loader 7 works around that driver bug (the nul guard, M5g), which worked
-        // on the owner's Arc PC (the rc.8 test), so since 1.0.0-rc.9 the default is on there too (the owner's decision).
+        // on the maintainer's Arc PC (the rc.8 test), so since 1.0.0-rc.9 the default is on there too (the maintainer's decision).
         // Named on or off always wins.
         var (arc, other) = GraphicsAdapters.ArcAndOther(registry);
         var keepPresent = options.GraphicsFix is null && !options.GraphicsFixAuto && present?.Present.Contains("k1dc") == true;
@@ -375,7 +375,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
     }
 
     /// <summary>
-    /// What the last start's log lacks before the save fix may be switched on (the owner's rule, M5c): an observe
+    /// What the last start's log lacks before the save fix may be switched on (the maintainer's rule, M5c): an observe
     /// run over two saves or more that ended with "exit", with buffers really looked at, none handed out again and
     /// none changed, and no Fault Tolerant Heap on the exe, which can hide the very fault observe looks for (H-K1). Empty: nothing.
     /// </summary>
