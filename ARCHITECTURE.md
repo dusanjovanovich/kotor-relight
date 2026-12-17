@@ -10,8 +10,9 @@ laptop with Intel Arc graphics and Windows 11, and on no other. What was seen th
 
 The loader of 1.0.0 (version 10) ran in the real game there with 1.0.0-rc.11 (2026-12-15), the
 candidate that became 1.0.0. `main` holds the change for 1.1.0, which is not released: loader 12,
-without interface scaling. The last candidate that PC saw is 1.1.0-rc.1 (loader 11, 2026-12-16).
-Loader 12 ran in CI's stand-in game on 2026-12-17 and has not yet run on a real PC.
+without interface scaling. Loader 12 ran in CI's stand-in game on 2026-12-17, and the same day in
+the real game on that one PC, as the candidate 1.1.0-rc.2 (the PC check of loader 12; one start
+stayed black once, see [known issues](docs/known-issues.md#movies-are-black-with-widescreen)).
 
 ## What it is
 

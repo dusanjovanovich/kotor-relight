@@ -11,7 +11,9 @@ else:
   of 1.0.0.
 - With 1.1.0-rc.1 (2026-12-16) the save fix ran there too, first in observe mode and then on. The interface scaler
   ran there once and failed. Loader 12, the loader of 1.1.0, removes it (rule 8a).
-- Loader 12 has not yet run on a real PC.
+- Loader 12 ran there with the candidate 1.1.0-rc.2 (2026-12-17): install, widescreen and the HUD at two sizes,
+  the save fix observing, the crash guard, uninstall. One start stayed black once, and the crash guard kept
+  Relight's changes out of the next one ([known issues](known-issues.md#movies-are-black-with-widescreen)).
 
 What was seen on that PC, and what is still open, is in [testing.md](testing.md) and in
 [the known limits](known-issues.md#known-limits-of-100). What no test has run yet is listed under
@@ -523,7 +525,8 @@ If the loader cannot create its log, it applies nothing on that start, so nothin
 told afterwards. It also stops, changing nothing, when the log breaks after its `applying` line (a line has not
 reached the file: a full disk, a handle gone bad). It stops before it loads the graphics fix or patches anything,
 since the next start's crash guard could not see that start. A stand-in scenario covers that stop, using a log
-fault that only the test loaders have; it passed in CI on 2026-12-17. It has not run in the real game.
+fault that only the test loaders have; it passed in CI on 2026-12-17. It was tested in the stand-in game only: no
+start in the real game has broken its log.
 
 The loader also guards against a start that dies with its changes in. It writes three kinds of line to its log:
 

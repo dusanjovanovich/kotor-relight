@@ -100,7 +100,9 @@ Arc graphics and Windows 11, with the Steam game.
 On that PC, 1.0.0 and its test builds installed, played (fights, dialogue, saving and loading, an old Steam Cloud
 save) and uninstalled cleanly, with the crash guards, the graphics fix and widescreen at four sizes. A test build
 of the coming 1.1.0 added all seven sizes, the save fix and a start without Steam (2026-12-16). The loader 1.1.0
-will ship has passed all 54 stand-in scenarios in CI, but has not run in the real game yet.
+will ship has passed all 54 stand-in scenarios in CI, and a check on the same PC (2026-12-17): install,
+widescreen and the HUD at two sizes, the save fix observing, the crash guard, uninstall. One start there stayed
+black once ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)).
 
 Not tried yet: AMD and NVIDIA graphics, other Intel chips, Windows 10, and other mods next to Relight. The full
 record, date by date, is in [docs/testing.md](docs/testing.md#first-run-on-a-real-pc); what no test has covered

@@ -18,13 +18,15 @@ Relight has run on one real PC, an Intel Arc laptop with Windows 11. What was se
 | 1.0.0-rc.10 (log version 9) | 2026-12-15 | The three-column HUD rule |
 | 1.0.0-rc.11, the code of 1.0.0 (log version 10) | 2026-12-15 | A fight, saving and loading at 2560x1440 and 1920x1200; `verify` and `doctor` green |
 | 1.1.0-rc.1 (log version 11) | 2026-12-16 | The save fix (observe, then on) and the self-test kit's six tests. The candidate's interface scaler ran and failed ([testing](testing.md#questions-only-this-test-can-answer)); loader 12 removes it |
+| 1.1.0-rc.2, the loader of 1.1.0 (log version 12) | 2026-12-17 | [The PC check of loader 12](testing.md#the-pc-check-of-loader-12): install, widescreen and the HUD at two sizes, the save fix observing, the crash guard, the self-test kit's five tests, uninstall. The first start after the fresh install stayed black ([known issues](known-issues.md#movies-are-black-with-widescreen)) |
 
-So the Windows adapters behind the checks of `verify` and `doctor`, as of 1.1.0-rc.1, have run on
-that one PC; nothing more is claimed for them. Those added since (a registry value's kind, the
-folder identity, the console mode) have run in CI on Windows (2026-12-17), not on a PC.
+So the Windows adapters behind the checks of `verify` and `doctor` have run on that one PC; nothing
+more is claimed for them. Those added after 1.1.0-rc.1 (a registry value's kind, the folder
+identity, the console mode) have run in CI on Windows (2026-12-17). On that PC the same day, the legacy console
+got plain output from 1.1.0-rc.2; the other two were not exercised there.
 
-Loader 12 ran in the stand-in game in CI on 2026-12-17; in the real game it waits for the PC check
-([testing](testing.md#what-was-tested-where-for-110)). The stand-in suite `eng/loader-run.ps1` and the
+Loader 12 ran in the stand-in game in CI on 2026-12-17, and the same day in the real game on that
+one PC ([testing](testing.md#what-was-tested-where-for-110)). The stand-in suite `eng/loader-run.ps1` and the
 GitHub workflows have run in CI on GitHub's machines since 2026-12-15, in the stand-in game, not the
 real one: all 50 scenarios with loader 11 on 2026-12-16, and all 54 with loader 12 on 2026-12-17.
 
@@ -613,8 +615,8 @@ game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build t
 opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
 `native/loader` is missing from its own list or from `CMakeLists.txt`.
 
-The loader has run in the real game (up to version 11) and in the self-test kit's stand-in game (up
-to version 11, with 1.1.0-rc.1) on one PC; version 12 has not yet. In CI on GitHub's Windows
+The loader has run in the real game and in the self-test kit's stand-in game on one PC, up to
+version 12 (1.1.0-rc.2, 2026-12-17). In CI on GitHub's Windows
 machine (since 2026-12-15) the Microsoft build compiles every target, and `eng/loader-run.ps1` runs
 the loader in the stand-in game: all 50 scenarios with loader 11 on 2026-12-16, and the 54 of
 loader 12 on 2026-12-17.

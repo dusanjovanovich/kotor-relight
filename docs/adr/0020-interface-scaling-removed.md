@@ -3,7 +3,8 @@
 Status: accepted (2026-12-16). Supersedes [0019](0019-interface-scaling-from-a-census.md), and the parts of
 [0014](0014-interface-first-wave.md) and [0018](0018-pin-the-hud-retire-interface-scaling.md) that kept the scaler
 dormant. 0018's HUD pinning stays as decided there. Built in loader 12 and the tool of 1.1.0; checked by unit
-tests on a simulated PC and host tests on the build machine; loader 12 has not yet run on a real PC.
+tests on a simulated PC and host tests on the build machine; loader 12 had not yet run on a real PC when this was
+decided; loader 12 ran on the test PC on 2026-12-17.
 
 ## Context
 
