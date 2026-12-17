@@ -50,8 +50,8 @@ is the plain text Windows writes; one of another kind is unknown state too (rule
 *Enforced by:* `GameTests.One_changed_byte_makes_the_exe_unknown`; `ChangeTests.Install_refuses_and_touches_nothing`
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E
 test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `group_is_stock`
-(exercised by `eng/loader-run.ps1`, scenario "one site is one byte off"; that suite is written and has not
-run yet).
+(exercised by `eng/loader-run.ps1`, scenario "one site is one byte off"; passed in CI on GitHub's Windows machine with loader 11 on
+2026-12-15 and 2026-12-16; loader 12's run waits for January's CI).
 
 ### 2. Read-only means read-only
 
@@ -589,14 +589,14 @@ cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the shared cases i
 `ContractTests.Every_guard_case_is_read_as_the_loader_reads_it` (the tool's `LoaderRun.DiedAfterApplying`
 says what `rl_guard_died` says, the times included); the scenarios "applying is written
 before the graphics fix is loaded" and "an exit three seconds after applying is a start that died" in
-`eng/loader-run.ps1` (passed in CI, 2026-12-15);
+`eng/loader-run.ps1` (passed in CI, 2026-12-15, with loader 11; loader 12's run waits for January's CI);
 `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and
-`A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`,
-`A_windows_crash_record_during_the_last_start_makes_it_a_crash_though_the_log_ends_in_exit` and
-`A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was`;
-`BehaviourTests.Editing_the_settings_file_as_the_guide_says_is_not_damage_and_install_keeps_it`;
+`A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`;
+`BehaviourTests.A_windows_crash_record_during_the_last_start_makes_it_a_crash_though_the_log_ends_in_exit`,
+`A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was` and
+`Editing_the_settings_file_as_the_guide_says_is_not_damage_and_install_keeps_it`;
 `ContractTests` and `test_cfg_contract`. A log loader 11 left behind:
 `OlderScalerTests.A_session_of_loader_11_with_the_scaler_that_ended_without_exit_keeps_it_off_and_verify_says_so`
 and `A_plain_install_after_loader_11s_guard_judged_the_interface_resets_the_guard_and_takes_the_keys_out`, and the
@@ -644,8 +644,8 @@ and `In_json_mode_an_error_is_an_object_too` (seen to fail with the handler remo
 No game files, no real game bytes, not even in tests. Fixtures are synthetic
 (`tests/Relight.TestKit/FakeExe.cs`). Names and numbers derived from the game's files are allowed, as facts
 about them: the profile's fingerprints and offsets. (1.1.0-rc.1 also carried a census of the game's interface
-panels, names and rectangles only; it went with loader 12.) The reference copy of KMRP is a local read-only copy
-outside the repository. It is untrusted input: it is read, never built or run.
+panels, names and rectangles only; it went with loader 12.) KMRP is read on the web, in its public
+repository (the local copy was deleted on 2026-12-15). It is untrusted input: it is read, never built or run.
 
 ### 11. What is left behind, and what leaves the PC
 

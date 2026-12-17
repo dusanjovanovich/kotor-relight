@@ -8,7 +8,8 @@ simulated PC, the native code by unit tests on made-up memory. Both have run on 
 laptop with Intel Arc graphics, Windows 11) and on no other; what was seen there is in
 [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
 The loader of 1.0.0 (version 10) ran in the real game there with the candidate 1.0.0-rc.11 (2026-12-15), which
-is the code of 1.0.0.
+is the code of 1.0.0. `main` holds the change for 1.1.0 (not released): loader 12, without interface scaling. The
+last candidate the PC saw is 1.1.0-rc.1 (loader 11, 2026-12-16); loader 12 has not yet run on a real PC or in CI.
 
 ## What it is
 
@@ -64,8 +65,9 @@ The tool carries the loader and one pinned third-party file (Synchro's graphics 
                                          │ implement the ports
               ┌──────────────────────────┴───────────────┐
               │ Relight.Infrastructure                   │ Relight.Infrastructure.Windows
-              │  environment, log, payload, lock, sims   │  registry, process list, screen modes,
-              │                                          │  event logs (read only), game launcher
+              │  environment, log, payload, lock, sims   │  registry, process list, process token,
+              │                                          │  screen modes, event logs (read only),
+              │                                          │  game launcher, folder identity, console mode
               └──────────────────────────────────────────┘
 ```
 

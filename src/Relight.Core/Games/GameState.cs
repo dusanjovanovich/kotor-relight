@@ -77,7 +77,7 @@ public enum BinkKind
 
     /// <summary>
     /// A 32-bit DLL with its own code that is not the game's video library: its export table differs (another mod's
-    /// stub-style proxy, another version of the library, or some other DLL under this name). Added after 1.0.0 (M5c/X3).
+    /// stub-style proxy, another version of the library, or some other DLL under this name). Added in 1.0.0 (M5c/X3).
     /// </summary>
     Other,
 }

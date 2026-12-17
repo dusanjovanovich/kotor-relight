@@ -14,6 +14,7 @@ On a Mac, this is all that is installed ([dependencies.md](dependencies.md) says
 else the project uses without installing it, and who publishes it):
 
 ```bash
+xcode-select --install                       # Apple's command line tools: git, cc (host tests), xcrun (fuzzing)
 brew install powershell llvm lld gh          # pwsh for eng/, LLVM for the loader, gh for pull requests
 brew install --cask dotnet-sdk@10            # must be the version in global.json (rollForward is off)
 pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked, into artifacts/tools
