@@ -54,9 +54,7 @@ when everything works: section 8 of each guide says what to send and where. The 
 
 On VirusTotal, on 2026-12-15, no antivirus engine flagged the files of the last test build, 1.0.0-rc.11 (the code
 of 1.0.0, with the same loader). An earlier test build's loader was flagged by three, and the loader of the test
-build 1.1.0-rc.1 by one. None flagged the loader of 1.1.0 (version 12) on 2026-12-17: 0 of 69. `relight.exe` and
-the zip that GitHub builds for a release are scanned before the release is published, and their numbers are in the
-release notes on GitHub. Each guide says so in section 1, and the full account is in
+build 1.1.0-rc.1 by one. None flagged the loader of 1.1.0 (version 12) on 2026-12-17: 0 of 69. No engine flagged the `relight.exe` and the zip of 1.1.0 either (2026-12-17). Each release's numbers are in its notes on GitHub. Each guide says so in section 1, and the full account is in
 [security.md](../security.md#what-antivirus-scanners-say-about-relight).
 
 ## For maintainers
