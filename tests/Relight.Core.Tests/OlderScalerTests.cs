@@ -123,6 +123,21 @@ public class OlderScalerTests
     }
 
     [Fact]
+    public void Without_the_payload_to_compare_with_the_note_does_not_say_which_loader_is_in_place()
+    {
+        // A build without the loader (a developer build): Relight cannot tell this version's loader from an earlier one,
+        // so the note names neither, and the folder still counts as one where an earlier interface may be left.
+        var game = Rc1();
+        game.Payload.Complete = false;
+
+        var state = game.Rig().Inspector.Inspect(null);
+
+        Assert.Equal(RelightStatus.Installed, state.Relight.Status);
+        Assert.Equal(["relight\\relight.cfg has interface settings of an earlier version (ui, uifonts, uirows); 'relight install' removes them."], state.Relight.Notes);
+        Assert.True(state.Relight.EarlierInterfaceLeft);
+    }
+
+    [Fact]
     public void A_plain_install_over_an_rc8_install_with_its_scaler_removes_the_settings_with_a_note()
     {
         var game = FakeGame.Create();
