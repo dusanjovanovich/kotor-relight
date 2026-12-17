@@ -438,7 +438,9 @@ public sealed record RelightInfo(RelightStatus Status, string Summary, IReadOnly
     /// relight.cfg, or a loader of Relight's in place that is not this version's. Told by the files, not by the log,
     /// whose first line may be older than the loader installed since (safety review M11). True unless both were read:
     /// a folder the reader stops at before it looks at them (interrupted, a record it cannot read) counts as still left.
+    /// The reader's own fact for verify's advice, not part of the --json format (docs/json.md).
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool EarlierInterfaceLeft { get; init; } = true;
 }
 
