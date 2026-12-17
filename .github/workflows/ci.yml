@@ -15,11 +15,11 @@
 # change runs about 12 to 18 minutes and a docs-only change a few minutes. Standard runners cost no
 # Actions minutes in a public repository.
 #
-# The jobs decide at run time from github.event.repository.private: in a public repository the macOS
-# job runs on a ready pull request and Harden-Runner (audit mode) starts every job; in a private one,
-# as this repository was until 2026-12-17, the macOS job runs only by hand with "macos" ticked (a
-# macOS minute counts ten times there) and Harden-Runner is skipped (its free tier is for public
-# repositories).
+# The macOS job runs only by hand (Run workflow, "macos" ticked), never on a pull request: the Mac
+# runs the same gates locally before every push, and GitHub's macOS runners can wait long for capacity
+# (on 2026-12-17 a run's macOS job was never given a runner and "ci passed" failed for it). Harden-Runner
+# (audit mode) starts every job in a public repository and is skipped in a private one (its free tier is
+# for public repositories; this repository was private until 2026-12-17).
 #
 # The main ruleset (docs/releasing.md, applied since 2026-12-17) requires one check only, "ci passed"
 # (eng/setup-repo.ps1). It needs every other job, so a job can be added or renamed here without
@@ -170,8 +170,7 @@ jobs:
     name: verify-macos
     needs: changes
     if: >-
-      ${{ needs.changes.outputs.docs-only != 'true' && ((github.event_name == 'pull_request' && !github.event.repository.private)
-      || (github.event_name == 'workflow_dispatch' && inputs.macos)) }}
+      ${{ needs.changes.outputs.docs-only != 'true' && github.event_name == 'workflow_dispatch' && inputs.macos }}
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -329,11 +328,10 @@ jobs:
           WORKFLOWS: ${{ needs.workflows.result }}
           DOCS: ${{ needs.docs.result }}
           EVENT: ${{ github.event_name }}
-          PRIVATE: ${{ github.event.repository.private }}
           MACOS_ASKED: ${{ inputs.macos }}
         run: |
           $docsOnly = $env:DOCS_ONLY -eq 'true'
-          $macosWanted = -not $docsOnly -and (($env:EVENT -eq 'pull_request' -and $env:PRIVATE -ne 'true') -or ($env:EVENT -eq 'workflow_dispatch' -and $env:MACOS_ASKED -eq 'true'))
+          $macosWanted = -not $docsOnly -and $env:EVENT -eq 'workflow_dispatch' -and $env:MACOS_ASKED -eq 'true'
           $wanted = [ordered]@{ changes = $true; workflows = $true; docs = $true; 'verify-windows' = -not $docsOnly; 'msvc-compiles' = -not $docsOnly; 'verify-macos' = $macosWanted }
           $result = @{ changes = $env:CHANGES; workflows = $env:WORKFLOWS; docs = $env:DOCS; 'verify-windows' = $env:WINDOWS; 'msvc-compiles' = $env:MSVC; 'verify-macos' = $env:MACOS }
           $bad = @()

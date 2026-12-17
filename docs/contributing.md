@@ -103,8 +103,8 @@ a workflow by hand are the owner's ([releasing.md](releasing.md)).
   `ci`, `deps`, `release`. Subjects are lowercase and describe the result, not the action:
   `feat(cli): doctor warns about old-windows compatibility modes`.
 - The body says why, in two to four lines.
-- A pull request is merged only when `ci passed` is green on it. macOS is checked on every ready pull request
-  that changes code (since 2026-12-17, when the repository became public).
+- A pull request is merged only when `ci passed` is green on it. The macOS job runs only when started by
+  hand (Actions > ci > Run workflow, "macos" ticked): the Mac runs the same gates before every push.
 
 ## Dependencies
 

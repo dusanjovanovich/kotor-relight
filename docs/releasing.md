@@ -168,7 +168,7 @@ it:
 
 ## CI minutes
 
-Standard GitHub runners cost nothing for a public repository, so CI (its macOS job included) and
+Standard GitHub runners cost nothing for a public repository, so CI (its macOS job too, when started by hand) and
 `security.yml` use none of the owner's Actions minutes. The 2,000 minutes a month of GitHub's free plan now
 cover only the owner's other, private repositories. CI still runs once per change, sized to it:
 
@@ -238,7 +238,7 @@ of this page relies on. What was different until then, kept as the record:
 | Eight settings `setup-repo.ps1 -Visibility private -Apply` left waiting (2026-12-15): the rulesets for `main` and for version tags; the `release` environment's required reviewer and its `v*` tag rule; approval of fork pull requests from all outside contributors; secret scanning with push protection; private vulnerability reporting; code scanning's default setup switched off (this repository uses `security.yml`) | Waited: GitHub refuses them, or has them only for public repositories, on the free plan | Applied by `setup-repo.ps1` run again without `-Visibility` |
 | CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
 | Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
-| The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes and a macOS minute counts ten times | Runs on every ready pull request that changes code |
+| The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes and a macOS minute counts ten times | Still only by hand (the owner, 2026-12-17): GitHub's macOS runners can wait long for capacity, and the Mac runs the same gates before every push |
 | Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrived | Monthly |
 
 The workflows still decide this at run time, from `github.event.repository.private`: nothing in their logic
