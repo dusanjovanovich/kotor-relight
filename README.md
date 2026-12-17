@@ -18,8 +18,8 @@ rights and no internet, and one command puts everything back.
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Status: 1.0.0.** Tried on one real PC (a laptop with Intel Arc graphics, Windows 11; candidates rc.8 to
-> rc.11, December 2026). Not yet tried on AMD or NVIDIA graphics. On that PC no start crashed, the graphics fix
+> **Status: 1.0.0.** Tried on one real PC (a laptop with Intel Arc graphics, Windows 11; candidates 1.0.0-rc.5 to
+> rc.11 and 1.1.0-rc.1, December 2026). Not yet tried on AMD or NVIDIA graphics. On that PC no start crashed, the graphics fix
 > ran with its lighting, widescreen worked at four sizes, the HUD was pinned to the screen's edges, and combat,
 > dialogue, saving and loading worked. What exactly was tried is under [What is tested](#what-is-tested); what
 > 1.0.0 does not do is in the [known limits](docs/known-issues.md#known-limits-of-100). On any other PC, run
@@ -41,7 +41,7 @@ rights and no internet, and one command puts everything back.
 | Known crashes in the game's memory handling (texture buckets, grass buffers) | Four crash guards by VexFlint, applied in memory, byte for byte | On, unless `--crash-fixes off` |
 | The game accepts only a few old screen sizes, none of them wide | Widescreen at 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 or 3840x2160, with a refresh rate your screen offers | Only with `--resolution` |
 | At widescreen the game puts its whole HUD in the top-left corner | The HUD pinned to the screen's edges, at its original size: the minimap top-left, the menu buttons top-right, the portraits bottom-left, the action bar bottom-right, the combat queue in the middle of the bottom row | With widescreen, unless `--hud original` |
-| Menus and text are tiny at large sizes | Nothing: interface scaling was tried and removed, as it could not enlarge panels and text consistently ([ADR 0020](docs/adr/0020-interface-scaling-removed.md)). On a 4K screen, play at 1920x1080 or 2560x1440 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)) | Not in 1.0 |
+| Menus and text are tiny at large sizes | Nothing: interface scaling was tried and removed, as it could not enlarge panels and text consistently ([ADR 0020](docs/adr/0020-interface-scaling-removed.md)). On a 4K screen, play at 1920x1080 or 2560x1440 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)) | Not offered |
 | The game loses a little memory every time it saves; long sessions can end in a crash while saving | `observe` watches what the game does there; `on` frees that memory. **Experimental, seen on one PC only: if it is wrong for a game build it can damage saves** ([why](docs/adr/0016-fixes-from-kmrp-research.md)) | Only with `--save-fix` |
 
 It also checks the PC before it touches anything (`relight doctor`: nineteen checks, from the
@@ -67,7 +67,7 @@ driver 32.0.101.8991), Windows 11, the Steam game.
 | The self-test kit (a developer tool, not part of a release: a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9); all six of the 1.1.0-rc.1 candidate PASS (2026-12-16) | Loader 12's kit; the larger stand-in suite (50 scenarios of loader 11) passed in CI on GitHub's Windows machine on 2026-12-16, loader 12's 48 wait for January; not run on a PC |
 
 Also checked without the PC, against the real game's code as that PC's crash dumps hold it: all 33 places
-Relight can patch hold exactly the bytes Relight expects, the functions of the start gate are found (the game
+loader 11 could patch hold exactly the bytes Relight expects (loader 12 patches 8 of them, with the same bytes), the functions of the start gate are found (the game
 imports three of the four), and the game's video library exports exactly the 85 functions the loader forwards.
 The walk behind this table, step by step: [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
 
@@ -134,8 +134,8 @@ The common tasks:
 back). Only sizes your screen offers are accepted. Menus and text keep their original size, small and
 centred; the HUD is pinned to the screen's edges (`--hud original` leaves it as the game lays it out, in the
 top-left corner). On a 4K screen, use 1920x1080: the screen shows it at exactly twice the size, and the
-interface looks as it does on a 1080p screen. *Seen on the one PC tested at 1920x1080, 1920x1200, 2560x1440
-and 3840x2160; the other three sizes have not been tried.*
+interface looks as it does on a 1080p screen. *Seen on the one PC tested: four sizes with the 1.0.0 candidates,
+and all seven with 1.1.0-rc.1 (2026-12-16).*
 
 **Switching screens.** On a laptop with a monitor, let Relight set the size for the screen you are
 on and start the game in one command: `.\relight run --resolution 1920x1080` on the monitor,

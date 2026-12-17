@@ -15,7 +15,8 @@ the three-column HUD rule was seen there (2026-12-15).
 With 1.0.0-rc.11, the code of 1.0.0 (log version 10), a fight, saving and loading were seen there at 2560x1440
 and 1920x1200, and `verify` and `doctor` were green (2026-12-15).
 So the Windows adapters behind
-the checks of `verify` and `doctor` have run on that one PC; nothing more is claimed for them. With 1.1.0-rc.1
+the checks of `verify` and `doctor` as of 1.1.0-rc.1 have run on that one PC; nothing more is claimed for them. Those
+added since (a registry value's kind, the folder identity, the console mode) have not; they wait for January's CI. With 1.1.0-rc.1
 (log version 11) the save fix (observe, then on) and the self-test kit's six tests were seen there; the interface
 scaler of that candidate ran and failed (2026-12-16; [testing](testing.md#questions-only-this-test-can-answer)),
 and loader 12 removes it. Loader 12 has not yet run on a real PC or in CI: it waits for January's CI run and the
@@ -29,7 +30,7 @@ workflows have run in CI on GitHub's machines since 2026-12-15 (the stand-in gam
 |---|---|---|
 | `src/Relight.Core` | Game profile, readers, locator, inspector, doctor checks, the planners and the change engine, the report builder, ports | packages only |
 | `src/Relight.Infrastructure` | Environment, log file, embedded payload, lock file, simulations for non-Windows | Core |
-| `src/Relight.Infrastructure.Windows` | Registry, process list, process token (elevation), screen modes, the event logs (read only), starting the game | Core |
+| `src/Relight.Infrastructure.Windows` | Registry, process list, process token (elevation), screen modes, the event logs (read only), starting the game, a folder's final path (`IFolderIdentity`), the console's escape-code mode (`IConsoleEscapes`) | Core |
 | `src/Relight.Cli` | Composition root, commands, drawing, JSON | all of the above |
 | `tests/Relight.TestKit` | `FakeGame`, `FakeExe`, fake ports, `FaultyFileSystem` | Core |
 | `tests/Relight.Core.Tests`, `Relight.Cli.Tests` | In-process tests | what they test + TestKit |
@@ -220,7 +221,7 @@ list.
 |---|---|
 | `about.txt` | The version, whether this is a developer build, each bundled file with its SHA-256 |
 | `status.json`, `doctor.json`, `verify.json` | The same JSON as `--json` prints |
-| `game/relight.log`, `game/relight.previous.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | The game folder |
+| `game/relight.log`, `game/relight.previous.log`, `game/relight.previous2.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | The game folder |
 | `relight/journal.json` | The data folder for this game |
 | `windows-record.txt` | `ICrashLog`, the last seven days (only where it is available: Windows) |
 | `relight/relight-YYYYMMDD.log` | The tool's own logs, the last five |
