@@ -14,7 +14,7 @@ Work towards 1.1.0 (not released). Built, and checked by unit tests on a simulat
 candidate 1.1.0-rc.1 (loader 11) ran on one real PC (Intel Arc laptop, 2026-12-16;
 [testing](docs/testing.md#what-was-tested-where-for-110)): the save fix (observe, then on), the self-test kit and
 the rest of the walk behaved as written, and its interface scaling experiment failed. 1.1.0 removes that
-experiment; its loader 12 has not run on a PC or in CI yet: it waits for the first public CI run and the owner's PC check.
+experiment; its loader 12 ran in the stand-in game in CI (2026-12-17) and waits for a check in the real game.
 
 ### Removed
 
@@ -39,8 +39,10 @@ experiment; its loader 12 has not run on a PC or in CI yet: it waits for the fir
   `uirows` of 1.1.0-rc.1) are a note in `status`, worded by the loader in place, never damage; a plain `install`
   takes them out, puts in loader 12 and resets the crash guard. A log of loader 11 is still read: a start that died
   with its scaler in still counts, and `verify`'s advice names `relight install`.
-- The self-test kit (for developers) has five tests again; `eng/loader-run.ps1` has 48 scenarios, two of them
-  rewritten to prove the update from 1.1.0-rc.1.
+- The self-test kit (for developers) has five tests again; `eng/loader-run.ps1` has 54 scenarios, two of them
+  rewritten to prove the update from 1.1.0-rc.1, and six for refusal paths no scenario had reached: the log that
+  breaks after `applying`, import pages that cannot be put back, and four reasons for "not the Steam game". The
+  six need a fault only a test build or the stand-in can make, and wait for January's CI.
 - The HUD pinning moves a HUD whole or puts it back: when a control changes while the HUD is being moved, or the
   game's function misbehaves, the controls already moved are put back, and the log says why and at which control
   it stopped.
@@ -62,12 +64,12 @@ experiment; its loader 12 has not run on a PC or in CI yet: it waits for the fir
   unit tests on a simulated PC; the test with a real junction runs on Windows only and has not run yet.
 - On a Windows console, Relight now switches escape codes on itself before it writes colour, and puts the console's
   mode back when it ends. A console that cannot switch them on (the legacy console, "Use legacy console") gets plain
-  text instead of raw escape codes. Checked by unit tests on a simulated PC; the Windows adapter has not run yet
-  (it waits for the first public CI run).
+  text instead of raw escape codes. Checked by unit tests on a simulated PC; the Windows adapter's test ran in CI on
+  Windows (2026-12-17).
 - Windows' per-user compatibility settings for the game, when stored as another kind of registry value than plain
   text, are no longer read as absent: `install` refuses with advice instead of writing over them, `doctor` and
   `verify` warn, and `uninstall` leaves them as they are. Checked by unit tests on a simulated PC; the Windows
-  adapter has not run yet (it waits for the first public CI run).
+  adapter's test ran in CI on Windows (2026-12-17).
 
 ### Corrected
 

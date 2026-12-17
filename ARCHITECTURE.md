@@ -183,7 +183,7 @@ test of install-then-restore over 300 random PCs. The tool and the loader read t
 files for `relight.cfg`. The loader's logic is
 unit-tested on the build machine and the built DLL is inspected; running it needs Windows. It has
 run in the real game and in the self-test kit's stand-in game on one PC (the kit is a developer tool, not part
-of a release); the larger stand-in suite (`eng/loader-run.ps1`, 48 scenarios with loader 12) runs in CI on GitHub's Windows machine (first on 2026-12-15; all 50 of loader 11 passed on 2026-12-16; loader 12's wait for the first public CI run; the stand-in game only). Seven fuzz
+of a release); the larger stand-in suite (`eng/loader-run.ps1`, 54 scenarios with loader 12) runs in CI on GitHub's Windows machine (first on 2026-12-15; all 50 of loader 11 passed on 2026-12-16; all 54 of loader 12 passed on 2026-12-17; the stand-in game only). Seven fuzz
 targets run in the full gate. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true

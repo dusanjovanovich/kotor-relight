@@ -49,12 +49,12 @@ further down only say more about the same points.
   built for that (the first, short process is not counted as a crash). Starting the game from Steam or with
   `.\relight run` stays the advice.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
-- **The loader of 1.1.0 (version 12) has not run on a PC yet.** It is loader 11, which ran on the PC with
+- **The loader of 1.1.0 (version 12) has not run in the real game yet.** It is loader 11, which ran on the PC with
   1.1.0-rc.1, without the interface scaler and with one more check; it is checked by unit tests on the build
-  machine. Its first runs are the first public CI run and the owner's PC check
-  ([testing.md](testing.md#what-was-tested-where-for-110)).
+  machine and ran in the stand-in game in CI on 2026-12-17 (54 scenarios). Its first run in the real game is the
+  PC check of loader 12 ([testing.md](testing.md#what-was-tested-where-for-110)).
 - **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game
-  on Windows only; it first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 scenarios of that time passing, and all 50 with loader 11 on 2026-12-16. Loader 12's 48 wait for the first public CI run. That is a stand-in game, not the real one. The self-test kit, which uses the same stand-in programs in five tests,
+  on Windows only; it first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690), all 41 scenarios of that time passing, and all 50 with loader 11 on 2026-12-16. All 54 with loader 12 passed on 2026-12-17 (run 50048396346). That is a stand-in game, not the real one. The self-test kit, which uses the same stand-in programs in five tests,
   passed on the PC with 1.0.0-rc.9 (five tests) and with 1.1.0-rc.1 (six then, 2026-12-16); loader 12's kit has not run on a PC yet. The kit is a developer tool and not part of a release
   ([testing.md](testing.md#the-stand-in-game)).
 - **The code of 1.0.0 ran on that PC in one short check.** It is the candidate 1.0.0-rc.11 (loader version 10,

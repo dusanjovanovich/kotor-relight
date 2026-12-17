@@ -8,7 +8,7 @@ namespace Relight.E2E;
 /// The console's code page around a run of the real program (M5e/confirm, H-C36 console): on Windows the code page is
 /// the console's, shared with the shell that started Relight, and Relight switches it to UTF-8 for its run only.
 /// ConsoleEncodingTests prove the put-back against a stub; only a real console shows the code page itself. Windows only.
-/// NOT RUN YET: written on the Mac on 2026-12-16; the first run is CI's Windows lane (eng/verify.ps1) in January 2027.
+/// Written on the Mac on 2026-12-16; first run in CI's Windows lane (eng/verify.ps1) on 2026-12-17.
 /// </summary>
 public sealed partial class WindowsConsoleTests : IDisposable
 {
@@ -28,7 +28,7 @@ public sealed partial class WindowsConsoleTests : IDisposable
         // Proves: `chcp` says the same code page before and after a run of relight in one console, as a user sees it in
         // cmd (fb5774d: Program.cs used to leave it at 65001, UTF-8). cmd gets a console of its own (no window), sets
         // code page 437, says it, runs relight, says its exit code and the code page again. relight's output goes to
-        // nul: Console.OutputEncoding is the console's code page even then. Not run yet (January 2027, CI's Windows lane).
+        // nul: Console.OutputEncoding is the console's code page even then. First run in CI's Windows lane on 2026-12-17.
         Assert.SkipUnless(OperatingSystem.IsWindows(), "The console code page (chcp) is Windows' own; ConsoleEncodingTests cover the put-back everywhere.");
         Directory.CreateDirectory(temp);
         var script = Path.Combine(temp, "around.cmd");

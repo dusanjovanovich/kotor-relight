@@ -11,8 +11,8 @@ namespace Relight.Core.Tests;
 
 /// <summary>
 /// The real Windows adapters against Windows itself (M5e/confirm, M6/WIN): what the fakes in the other tests pretend.
-/// Windows only, like <see cref="RealLinkTests"/>: skipped elsewhere. NOT RUN YET: written on the Mac on 2026-12-16;
-/// the first run is CI's Windows lane (eng/verify.ps1) in January 2027.
+/// Windows only, like <see cref="RealLinkTests"/>: skipped elsewhere. Written on the Mac on 2026-12-16;
+/// first run in CI's Windows lane (eng/verify.ps1) on 2026-12-17.
 /// </summary>
 public sealed class WindowsAdapterTests : IDisposable
 {
@@ -50,7 +50,7 @@ public sealed class WindowsAdapterTests : IDisposable
         // ask for, without ".exe" (a name with it never matches); and WindowsProcessInspector.Watch's P/Invoke calls
         // (OpenProcess, QueryFullProcessImageNameW, GetProcessTimes, WaitForSingleObject, GetExitCodeProcess,
         // CloseHandle) see the start and the end of a real process. A copy of cmd.exe stands in: it waits on its input.
-        // Not run yet (January 2027, CI's Windows lane).
+        // First run in CI's Windows lane on 2026-12-17.
         OnWindows();
         var exe = Path.Combine(temp, FlawlessWidescreenCheck.ProcessName + ".exe");
         File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
@@ -105,7 +105,7 @@ public sealed class WindowsAdapterTests : IDisposable
         // Proves (M6/WIN, the REG_MULTI_SZ branch): ReadMachineString gives a list value (REG_MULTI_SZ, as some graphics
         // drivers write OpenGLDriverNameWoW) as its entries joined by "\n", the form GraphicsCardTests feeds the graphics
         // check; a plain string as it is; any other kind as null. HKLM is only read, never written: these values are
-        // Windows' own and on every installation. Not run yet (January 2027, CI's Windows lane).
+        // Windows' own and on every installation. First run in CI's Windows lane on 2026-12-17.
         OnWindows();
         var registry = new WindowsRegistryStore();
         const string Groups = @"SYSTEM\CurrentControlSet\Control\ServiceGroupOrder";
@@ -140,8 +140,8 @@ public sealed class WindowsAdapterTests : IDisposable
         // a second delete is no fault. A list (REG_MULTI_SZ), a number (REG_DWORD) or a string with variables
         // (REG_EXPAND_SZ) under HKCU is not plain text: ReadValue reports it as another kind, present but not understood,
         // so the install planner refuses and undo leaves it alone (CompatibilityFlagsKindTests, docs/safety.md rule 1);
-        // ReadString gives null, no exception and no joined list. Under a key of the test's own, deleted at the end. Not
-        // run yet (January 2027, CI's Windows lane).
+        // ReadString gives null, no exception and no joined list. Under a key of the test's own, deleted at the end. First
+        // run in CI's Windows lane on 2026-12-17.
         OnWindows();
         var keyPath = @"Software\Relight-tests-" + Guid.NewGuid().ToString("N");
         var registry = new WindowsRegistryStore();
@@ -197,7 +197,7 @@ public sealed class WindowsAdapterTests : IDisposable
         // lock file (opened with DeleteOnClose, as FileInstanceLock opens it) is closed while a scanner still holds it
         // open, so Windows keeps it "delete pending": it is still there, and opening it is "access denied". The real
         // lock waits and then reports it held (null, "another Relight"), not a permission problem; once the scanner
-        // lets go, the lock is taken. Not run yet (January 2027, CI's Windows lane).
+        // lets go, the lock is taken. First run in CI's Windows lane on 2026-12-17.
         OnWindows();
         var path = Path.Combine(temp, "lock");
         var previous = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);

@@ -14,7 +14,7 @@
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine: SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces, and an older loader's `applying ui` still read), old `ui=`, `uifonts=` and `uirows=` lines changing nothing, a fix kind other than width and height building nothing, the interface handler (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, its three-column rule against sixteen controls of the game's own 1600x1200 layout, and every one of its refusals) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does, and, since loader 10, the three handlers the game's thread calls: the HUD hooks over pretend memory with an unreadable window that moves, one wrapped call of the workaround for Intel's driver (the byte after the text is never read), and the save fix's handler over a pretend heap. Seven targets (`cfg`, `ini`, `imports`, `guard`, `ui`, `glwrap`, `savefix`). Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. Needs Homebrew's LLVM (`SKIPPED` without it); arm64 only, so it says nothing about the 32-bit build beyond the C itself | `verify` |
 | Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin and its version information (the number is the loader's version, 12), has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 48 scenarios with loader 12. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; the 48 of loader 12 wait for the first public CI run; the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 54 scenarios with loader 12. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17, run 50048396346; the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one
 end-to-end test.
@@ -104,7 +104,7 @@ arrives with a zero byte after its end.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in 48 scenarios, among them:
+ eng/loader-run.ps1 runs it in 54 scenarios, among them:
    everything on                 -> fix loaded, the workaround for Intel's driver in, four guards in
    the fix compiling programs    -> contexts A, B, A: each program arrives with its zero byte
    the fix taking its fallback   -> glProgramStringARB looked up through GetProcAddress: the same
@@ -113,6 +113,8 @@ arrives with a zero byte after its end.
    enabled=0 / no config         -> game untouched
    fix file changed / missing    -> not loaded, guards still in
    memfix=0                      -> fix loaded, code untouched
+   the log breaks after line one -> "applying" written, then nothing loaded or changed (test loaders only)
+   headers not the Steam build's -> stopped, the reason said, nothing applied (four reasons)
    one site one byte off         -> none of the four guards go in
    guards, Steam still unwrapping -> pages writable and not executable while a last pass rewrites
                                     them: the guards go in only at the gate
@@ -150,8 +152,8 @@ pinning (with a control in the middle and one that reaches across), a pretend "w
 resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with sixty callers.
 
 `eng/loader-run.ps1` runs on Windows only: in CI on GitHub's Windows machine (first on 2026-12-15, 41 of 41
-passing; all 50, with loader 11, on 2026-12-16, runs 49845606506 and 49852551613; the 48 of loader 12 have not
-run yet: they wait for the first public CI run), never on the development Mac.
+passing; all 50, with loader 11, on 2026-12-16, runs 49845606506 and 49852551613; all 54 of loader 12 on 2026-12-17,
+run 50048396346), never on the development Mac.
 
 **The self-test kit (a developer tool).** The same folder can be packed as a kit and run on a Windows PC
 without the game. It is not part of a release since 1.0.0: antivirus scanners flag its stand-in game more than
@@ -167,8 +169,8 @@ gates still build and check it on every run.
   (1.1.0-rc.1 had a sixth, the interface scaler, removed with loader 12.) It touches nothing outside its own folder. An antivirus program on that
   PC may flag the stand-in files.
 - What it has shown: on the one real PC, five PASS with 1.0.0-rc.9 and all six with 1.1.0-rc.1 (2026-12-16, 282
-  checks). Loader 12's five have not run on a PC yet (the owner's PC check of loader 12). The five tests are a small part of
-  what the 48 scenarios cover.
+  checks). Loader 12's five have not run on a PC yet (the PC check of loader 12). The five tests are a small part of
+  what the 54 scenarios cover.
 
 ## Snapshots
 
@@ -226,15 +228,16 @@ Those are tested by hand on Windows ([the walk below](#first-run-on-a-real-pc)).
 
 1.1.0 is not released. Its code is loader 12 and the tool without interface scaling (M11, 2026-12-16). The last
 candidate a real PC saw is 1.1.0-rc.1 (loader 11), which still had the scaler. So what the real PC showed is for
-rc.1; what changed since is checked on the Mac and waits for the first public CI run and the owner's PC check
-of loader 12.
+rc.1; what changed since ran in CI on 2026-12-17 (the stand-in game) and waits for the owner's PC check of loader 12 in
+the real game.
 
 | Where | What ran | When | What it shows |
 |---|---|---|---|
 | A real PC (the owner's Intel Arc laptop, Windows 11, the Steam game) | The walk of 1.1.0-rc.1 (loader 11): the self-test kit (six PASS, 282 checks), the first test on a copy, `doctor`, install at 2560x1440 and 1920x1200, every size on two screens, `run`, `verify`, `report`, the HUD pinned (67 controls moved, 3 stretched), the save fix observe then on, a direct start, `uninstall`; interface scaling `on` failed ([below](#questions-only-this-test-can-answer)) | 2026-12-16 | Everything but the scaler behaved as written, with loader 11, on one PC |
 | CI, GitHub's Windows and Linux machines | The Windows gate with `eng/loader-run.ps1` (all 50 scenarios of loader 11, runs 49845606506 and 49852551613), Microsoft's compiler (`msvc-compiles`), the release run of v1.0.0 | Last green on 2026-12-16 | The stand-in game, not the real one. Nothing of M11 has run in CI: the Actions minutes ran out on 2026-12-16, and the repository became public (free standard runners) on 2026-12-17 ([releasing](releasing.md#before-the-repository-was-public-2026-12-15-to-2026-12-17)) |
+| CI, GitHub's Windows machine, after the switch to public | `eng/loader-run.ps1` with loader 12: 48 scenarios on `main` (run 50046920980) and all 54 of this change (run 50048396346); the Windows-only tests (`RealLinkTests`, `RealConsoleEscapesTests`, `RealRegistryValueTests`, `WindowsAdapterTests`, `WindowsConsoleTests`); Microsoft's compiler | 2026-12-17 | Loader 12 in the stand-in game, every refusal scenario included (the log breaking after `applying`, CR-LOW (2)); not the real game |
 | The development Mac only | `pwsh eng/verify.ps1`: the unit and command-line tests, 120 end-to-end tests on a simulated PC, the loader's host tests with the address and undefined-behaviour checkers, seven fuzz targets, the contract cases (both readers to the same digest), the cross-built loader 12 equal to `native/LOADER.lock` | M11, 2026-12-16 | Checked by unit tests on a simulated PC; the loader's portable parts on the build machine |
-| **Not yet** | Loader 12 in the real game; its 48 stand-in scenarios; the Windows-only tests `RealLinkTests`, `RealConsoleEscapesTests` and `RealRegistryValueTests` (written, waiting for CI's Windows lane); `WindowsAdapterTests` and `WindowsConsoleTests` (branch `m11/windows-tests`, draft PR #12: waiting for its first CI run); the loader's stop when the log breaks after the `applying` line (CR-LOW (2), new in loader 12): not yet tested by anything; its stand-in scenario, with a log fault hook only in the test loader, comes on branch `m11/windows-tests` and must pass in CI before 1.1.0 is tagged | Next | The first public CI run, and [the owner's PC check of loader 12](#the-pc-check-of-loader-12) |
+| **Not yet** | Loader 12 in the real game | | [The PC check of loader 12](#the-pc-check-of-loader-12) |
 
 ### The PC check of loader 12
 
@@ -275,16 +278,12 @@ library's, which has none, refused as it should be).
 
 | What | Why not yet | How it will be verified |
 |---|---|---|
-| Loader 12 in the real game, and in the stand-in game on Windows | Built 2026-12-16, after the last PC walk and after the Actions minutes ran out | The first public CI run, then [the owner's PC check of loader 12](#the-pc-check-of-loader-12) |
-| The loader's refusal paths that play cannot trigger and no stand-in scenario sets up: a log that is created but cannot be written; a protection that cannot be put back; the three "not the Steam game" reasons | They need a fault that a normal game start does not have | Unit tests on the build machine only so far (for the log: `log_broken` itself, in `native/tests/host_log_tests.c`); a scenario each in `eng/loader-run.ps1` (branch `m11/windows-tests`, draft PR #12, waiting for its first CI run) |
-| The loader's stop when the log breaks after the `applying` line (CR-LOW (2), new in loader 12: `log_broken` asked a second time in `loader.c`, before the graphics fix or any patch) | The log must fail between the first line and `applying`, a fault only a test build can make | Not yet tested: neither the host tests nor a stand-in scenario reach that call. The scenario, with a log fault hook only in the test loader, comes on branch `m11/windows-tests` and must pass in CI before 1.1.0 is tagged |
+| Loader 12 in the real game | Built 2026-12-16, after the last PC walk. In the stand-in game on Windows it passed in CI on 2026-12-17 (above) | [The PC check of loader 12](#the-pc-check-of-loader-12) |
+| The loader's refusal path when a log's first line already fails | A scenario would need the log to fail before the loader has written anything; the other refusal paths that play cannot trigger (a log breaking after its first line, import pages that cannot be put back, the "not the Steam game" reasons) have stand-in scenarios that passed in CI on 2026-12-17 | Unit tests on the build machine (`log_broken` in `native/tests/host_log_tests.c`); a public limit |
 | Five rare paths on Windows that no test reaches: a patch across a page boundary; the putting back of the original bytes after a failed write; the "Steam still unwrapping" refusals; the failure branches of switching the HUD pinning on (`apply_interface`); a negative number in `log_signed` | Neither a stand-in scenario nor the host tests can set them up | Not planned; a public limit. Each is small and reviewed by hand |
-| The Windows adapters behind the fixes of 2026-12-16: the console mode for colours (`RealConsoleEscapesTests`), registry values of another kind (`RealRegistryValueTests`), a game folder reached through a junction (`JunctionTests` on a simulated PC; `RealLinkTests` with a real junction) | Written 2026-12-16, after the Actions minutes ran out; the Windows tests run in CI's Windows lane | The first public CI run's Windows lane; the colours also in the owner's PC check of loader 12 (J7) |
-| `WindowsAdapterTests` (the process name `FlawlessWidescreen`, a list value read under HKLM and HKCU, a real delete-pending lock) and `WindowsConsoleTests` (the console's code page the same before and after) | On branch `m11/windows-tests` (draft PR #12), not merged; they can only fail on Windows | The CI run of PR #12, once it is marked ready |
-| In `first-test.ps1`: a Steam folder reached through a junction (a folder given by an 8.3 short name such as `C:\PROGRA~2` is refused since 2026-12-16, checked by unit tests) | A case in `first-test-test.ps1` is on branch `m11/windows-tests`; nobody has set a PC up for it | The CI run of PR #12; a junction by hand on a PC |
-| `first-test.ps1` under Windows PowerShell 5.1 (the guides' `powershell` command) | CI and `eng/first-test-test.ps1` run it under PowerShell 7 (`pwsh`) only | The owner's PC check of loader 12 runs it with `powershell` |
-| The `security.yml` jobs (CodeQL, dependency review, Scorecard) | They are for public repositories on GitHub's free plan, so they were skipped while the repository was private (until 2026-12-17) | Their first runs since the switch; not recorded here yet |
-| The crash-dump steps of the guides, and `relight doctor` in their elevated terminal | Nobody has walked them; whether Administrator protection changes what `doctor` sees is open question 22 | The owner's PC check of loader 12 (J8) |
+| In `first-test.ps1`: a Steam folder reached through a junction, on a real PC | `first-test-test.ps1` covers it with a real junction in CI (2026-12-17); nobody has set a PC up for it | A junction by hand on a PC |
+| `first-test.ps1` under Windows PowerShell 5.1 (the guides' `powershell` command) | CI and `eng/first-test-test.ps1` run it under PowerShell 7 (`pwsh`) only | The PC check of loader 12 runs it with `powershell` |
+| The crash-dump steps of the guides, and `relight doctor` in their elevated terminal | Nobody has walked them; whether Administrator protection changes what `doctor` sees is open | The PC check of loader 12 (J8) |
 | AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)); an AMD test from the public release |
 | The save fix on other PCs and game builds | It ran on one PC (1.1.0-rc.1, 2026-12-16): observe over three saves, then on for three sessions, nothing refused. It can damage saves if it is wrong for a game build, so it stays experimental and off by default | Players who send an observe log ([below](#the-save-fix-observe-first)) |
 

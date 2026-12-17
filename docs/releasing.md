@@ -192,18 +192,10 @@ request keeps the record.
 The repository has been public since 2026-12-17 ([the switch](#the-switch-2026-12-17)). What is left before and
 after the tag `v1.1.0`, in this order (the owner's decision, 2026-12-16; only the switch was brought forward):
 
-1. **The first public CI run, green.** The pull request of the switch changes the workflows and the README, so
-   its run is a full one: the Windows lane with `eng/loader-run.ps1` and loader 12 and the Windows-only tests
-   ([testing](testing.md#what-was-tested-where-for-110)), the macOS job, Harden-Runner, CodeQL and dependency
-   review, under the `main` ruleset. It must be green. Then the draft pull request of `m11/windows-tests` (#12)
-   is marked ready and its run must be green too.
-   - [ ] Read the Actions tab: every run of these pull requests green; the Scorecard runs on the push to `main`
-         a merge makes.
-   - [ ] Check what `pwsh eng/setup-repo.ps1 -Apply` set: it ends with "Done: every setting" and lists nothing as
-         waiting; `gh api repos/dusanjovanovich/kotor-relight/rulesets` lists `main` and `version tags` as
-         active; the `release` environment has the owner as reviewer and a `v*` tag rule; private vulnerability
-         reporting, secret scanning and push protection are on. **No tag is pushed before this is checked:**
-         without it the `release` environment has no approval step.
+1. **Done (2026-12-17): the first public CI runs, green.** The Windows lane ran `eng/loader-run.ps1` with loader 12
+   (48 scenarios on `main`, all 54 on `m11/windows-tests`, #12) and the Windows-only tests; CodeQL and dependency
+   review ran on the pull requests. `pwsh eng/setup-repo.ps1 -Apply` ended with "Done: every setting": the rulesets
+   `main` and `version tags` are active, and the `release` environment requires the owner's approval for `v*` tags.
    - [ ] Optional: remove GitHub's default labels that `.github/labels.yml` does not use.
 2. **The owner's PC check of loader 12**, about 30 minutes, with the zip `pwsh eng/pack.ps1` builds:
    [the PC check of loader 12](testing.md#the-pc-check-of-loader-12).

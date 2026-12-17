@@ -36,7 +36,7 @@ foreach ($work in 'C:\RelightTest', 'D:\Tests\Relight', 'C:\Users\Jane\Desktop\R
 
 # H-C46 (junction): a folder reached through a junction (mklink /J) is compared where it really is: as typed, each case
 # below looks unrelated to the game folder. Windows only (a junction is Windows' own); elsewhere Resolve-Links keeps a
-# path as given. NOT RUN YET: written on the Mac on 2026-12-16; the first run is CI's Windows lane, January 2027.
+# path as given. Written on the Mac on 2026-12-16; first run in CI's Windows lane on 2026-12-17.
 # Under artifacts/, not %TEMP%: CI's TEMP is spelled with a short name (RUNNER~1), which Test-WorkFolder refuses.
 $junctionCase = 'skipped (Windows only)'
 if ([IO.Path]::DirectorySeparatorChar -eq '\') {

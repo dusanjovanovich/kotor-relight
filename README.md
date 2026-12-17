@@ -62,7 +62,7 @@ driver 32.0.101.8991), Windows 11, the Steam game.
 | The HUD pinned | Yes, at 1920x1080, 1920x1200 and 2560x1440 with 1.0.0-rc.9, whose rule left the combat queue's icon alone at the right edge. The three-column rule of 1.0.0 was seen at 2560x1440 and 1920x1200 (1.0.0-rc.10, 1.0.0-rc.11): the combat queue whole, in the middle, the target arrows at the screen's edges | A HUD from a mod's layout files |
 | Saving and loading, combat, dialogue | Yes, also an old save from Steam Cloud | The memory check of the test walk: no result on record |
 | The save fix | Yes, on one PC with the 1.1.0 candidate (2026-12-16): observe over three saves clean, then `on` for three sessions, saving and loading as usual | Any other PC or game build |
-| The self-test kit (a developer tool, not part of a release: a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9); all six of the 1.1.0-rc.1 candidate PASS (2026-12-16) | Loader 12's kit; the larger stand-in suite (50 scenarios of loader 11) passed in CI on GitHub's Windows machine on 2026-12-16, loader 12's 48 wait for the first public CI run; not run on a PC |
+| The self-test kit (a developer tool, not part of a release: a stand-in game, five tests) | Yes: five PASS (1.0.0-rc.9); all six of the 1.1.0-rc.1 candidate PASS (2026-12-16) | Loader 12's kit; the larger stand-in suite (50 scenarios of loader 11) passed in CI on GitHub's Windows machine on 2026-12-16, loader 12's 54 passed there on 2026-12-17; not run on a PC |
 
 Also checked without the PC, against the real game's code as that PC's crash dumps hold it: all 33 places
 loader 11 could patch hold exactly the bytes Relight expects (loader 12 patches 8 of them, with the same bytes), the functions of the start gate are found (the game
