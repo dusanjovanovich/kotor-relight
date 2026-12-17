@@ -32,8 +32,10 @@ judges a file by its shape may question that.
 On VirusTotal, on 2026-12-15, no engine flagged the files of the last test build, 1.0.0-rc.11, which is the code of
 1.0.0 with the same loader: `relight.exe` 0 of 67, the loader 0 of 69. The loader of an earlier test build was
 flagged by three engines' machine-learning models. Loader version 10 added version information and hardening and
-was not flagged; which change made the difference is not known. A scanner's verdict can change with its next
-update. The numbers, the reason and a way to check the file yourself are in
+was not flagged; which change made the difference is not known. The loader of the test build 1.1.0-rc.1 was
+flagged by one engine (2026-12-16); the loader of 1.1.0 (version 12) by none, 0 of 69 (2026-12-17). `relight.exe`
+and the zip that GitHub builds for a release are scanned before the release is published, and their numbers are in
+the release notes on GitHub. A scanner's verdict can change with its next update. The numbers, the reason and a way to check the file yourself are in
 [docs/security.md](docs/security.md#what-antivirus-scanners-say-about-relight). The self-test kit for developers is
 not part of a release; scanners flag its stand-in game by heuristics (16 of 69 engines).
 
@@ -77,11 +79,13 @@ The guide for your graphics card says how to make the report and, for a crash no
 ## What has been tried
 
 Relight has been tried on one real PC: a laptop with Intel Arc graphics, Windows 11 and the Steam game, with the
-test builds up to 1.0.0-rc.11. That last one is the code of 1.0.0 (loader version 10). It has not been tried on AMD
-or NVIDIA graphics yet.
+test builds of 1.0.0 and 1.1.0. The test build 1.0.0-rc.11 is the code of 1.0.0 (loader version 10). The test
+build 1.1.0-rc.2 has the loader of 1.1.0 (version 12); on 2026-12-17 every part of its check passed, and one start
+stayed black once ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)). It has not been tried on
+AMD or NVIDIA graphics yet.
 
 A report from another PC is welcome, even when everything works. Post it in Discussions, with your graphics chip
-and driver version. What 1.0.0 does not do is listed in [the known limits](docs/known-issues.md#known-limits-of-100).
+and driver version. What 1.1.0 does not do is listed in [the known limits](docs/known-issues.md#known-limits-of-110).
 
 ## The HUD at widescreen, and interface scaling
 
@@ -91,8 +95,8 @@ carry the label `hud`. These are known limits, not faults to report:
 
 - Menus, the HUD and text keep their original pixel size: small, and tiny at 3840x2160. On a 4K screen,
   play at 1920x1080 ([known issues](docs/known-issues.md#the-interface-is-small-at-3840x2160)).
-- Relight has no interface scaling. It was tried in a 1.1.0 test build and failed in the real game, so the coming
-  1.1.0 removes it ([known issues](docs/known-issues.md#interface-scaling-is-removed-110)).
+- Relight has no interface scaling. It was tried in a 1.1.0 test build and failed in the real game, so 1.1.0
+  removed it ([known issues](docs/known-issues.md#interface-scaling-is-removed-110)).
 - Change the screen size with `relight install --resolution`, not in the game's own options.
 - A HUD that a mod's own layout files replace has not been tried.
 

@@ -5,15 +5,16 @@ running, and for reviewers who want to check it. It says what Relight protects, 
 the code, and how to check a download. How to report a problem privately is in [SECURITY.md](../SECURITY.md). The
 full safety rules, each with the tests that enforce it, are in [safety.md](safety.md).
 
-**Status.** Version 1.0.0 is the latest release. The guards below are enforced by unit and end-to-end tests on a
+**Status.** Version 1.1.0 is the latest release. The guards below are enforced by unit and end-to-end tests on a
 simulated PC, and by build checks. Relight has been tried on one real PC, a laptop with Intel Arc graphics and
 Windows 11; what was seen there is in the [README](../README.md#what-is-tested) and [testing.md](testing.md).
-Where a guard has not yet run on Windows, this page does not claim it has. The loader of 1.0.0 (version 10) ran in
-the real game on that PC with the candidate 1.0.0-rc.11 (2026-12-15); earlier tests used versions 5 to 9.
+Where a guard has not yet run on Windows, this page does not claim it has. The loader of 1.1.0 (version 12) ran in
+the real game on that PC with the candidate 1.1.0-rc.2 (2026-12-17), and the loader of 1.0.0 (version 10) with the
+candidate 1.0.0-rc.11 (2026-12-15); earlier tests used versions 5 to 9 and 11.
 
 The repository went up on GitHub as a private repository on 2026-12-15 and was made public on 2026-12-17. While it was private there were no
 build attestations, and CodeQL, the OpenSSF Scorecard and dependency review did not run. So 1.0.0 has checksums
-only; attestations come with the next release, 1.1.0, which is not made yet. The scans first ran on 2026-12-17,
+only; 1.1.0, the first release made since then, is the first with attestations. The scans first ran on 2026-12-17,
 and every run passed; the alerts they raised are [below](#code-scanning-alerts). `eng/setup-repo.ps1` sets up the repository settings
 described below: rulesets, immutable releases, the approval step.
 
@@ -183,8 +184,8 @@ The hash must equal the line for that file. This catches a broken or swapped dow
 from the same place as the zip, and someone who could replace one could replace both. It is the weaker check.
 
 The stronger check is GitHub's build-provenance attestation: a signed statement of which repository, workflow and
-commit built the file. Version 1.0.0 has none (see Status, above). Attestations come with 1.1.0, the first release
-made since the repository became public on 2026-12-17. From then on, with the GitHub command-line tool (`gh`):
+commit built the file. Version 1.0.0 has none (see Status, above). 1.1.0, the first release made since the repository
+became public on 2026-12-17, is the first that has one. From then on, with the GitHub command-line tool (`gh`):
 
 ```
 gh attestation verify relight-<version>-win-x64.zip --repo dusanjovanovich/kotor-relight
@@ -208,8 +209,8 @@ Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.m
   above, then choose "More info" and "Run anyway".
 - **Smart App Control**, where it is switched on, may block the exe, or the loader inside the game, with no way
   past it. Relight offers none. `relight uninstall` puts the game back.
-- **Antivirus programs** may flag the loader. No engine flagged the loader of 1.0.0; three flagged an earlier one.
-  The next section says which, why, and what to do.
+- **Antivirus programs** may flag the loader. No engine flagged the loader of 1.0.0; three flagged an earlier one,
+  and one the loader of the candidate 1.1.0-rc.1. None flagged the loader of 1.1.0. The next section says which, why, and what to do.
 
 ## What antivirus scanners say about Relight
 
@@ -226,7 +227,7 @@ VirusTotal (https://www.virustotal.com). Its code is the code of 1.0.0, and its 
 | `relight.exe`, the tool | 0 of 67 | None |
 | `binkw32.dll`, the loader (version 10, SHA-256 `ad365f6a…`, the value in `native/LOADER.lock`) | 0 of 69 | None |
 
-**The candidate of 1.1.0** (not released). On 2026-12-16 the files of 1.1.0-rc.1 were uploaded:
+**The candidate of 1.1.0** (never published). On 2026-12-16 the files of 1.1.0-rc.1 were uploaded:
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
@@ -239,8 +240,15 @@ The one label on loader 11 is again a model's score, like those on version 9; wh
 installed loader ran through the whole test walk on the tested PC.
 
 The loader of 1.1.0 is version 12 (SHA-256 `03140dfa…`, the value in `native/LOADER.lock`; 50,176 bytes, without
-the interface scaler). It has not been scanned yet. Its result, and that of the files GitHub builds for the
-release, go here before 1.1.0 is published.
+the interface scaler). On 2026-12-17 the maintainer uploaded it to VirusTotal:
+
+| File | Engines that flagged it | Labels |
+|---|---|---|
+| `binkw32.dll`, the loader of 1.1.0 (version 12, SHA-256 `03140DFA84BFF1B7A12956D5632D728FECEFC800213586B1D33424D6D6541F58`, the value in `native/LOADER.lock`) | 0 of 69 | None |
+
+It is the same file that 1.1.0 ships and that ran in the PC check of loader 12. `relight.exe` and the zip that
+GitHub builds for the release are scanned before the release is published; their numbers are in the release notes
+on GitHub.
 
 **The history.** Files of earlier candidates, scanned on the same day:
 

@@ -5,7 +5,7 @@ by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and 
 [run](#run)). `report` has no `--json`: it writes a zip that contains the JSON of `status`,
 `doctor` and `verify`.
 
-Status: version 1.0.0, plus the additions for 1.1.0 (not released), each marked "Added in 1.1.0".
+Status: version 1.1.0. What 1.1.0 added to 1.0.0 is marked "Added in 1.1.0".
 This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs` and the types it
 serialises). The output is checked by tests on a simulated PC. On the one real PC tested, it was
 produced inside the report zips (`status.json`, `doctor.json`, `verify.json`); the other commands'

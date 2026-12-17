@@ -5,8 +5,8 @@ The short version, the licence of contributions and the code of conduct are in
 
 The project is developed on macOS. The GitHub workflows run the Windows side: the gate on GitHub's Windows
 machine for every ready pull request, and the release build (1.0.0 was the first, on 2026-12-15). The built
-tool and loader have run on one real Windows PC, up to the candidate 1.1.0-rc.1 with loader 11
-([testing.md](testing.md#first-run-on-a-real-pc)).
+tool and loader have run on one real Windows PC, up to the candidate 1.1.0-rc.2 (2026-12-17) with loader 12, the
+loader of 1.1.0 ([testing.md](testing.md#the-pc-check-of-loader-12)).
 
 ## Setup
 

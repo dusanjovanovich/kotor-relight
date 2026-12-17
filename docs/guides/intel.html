@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Relight 1.0.0: guide for Intel graphics</title>
+<title>Relight 1.1.0: guide for Intel graphics</title>
 <style>
   :root {
     --bg: #0b0f17; --panel: #111827; --line: #1f2a3d; --text: #d7dce5; --dim: #8a8f98;
@@ -64,7 +64,7 @@
 <main>
 <header>
   <div class="titlerow"><p class="title">RELIGHT</p><span class="badge">Intel graphics</span></div>
-  <p class="tagline">Relight 1.0.0 with Intel graphics: set up, check, troubleshoot, undo</p>
+  <p class="tagline">Relight 1.1.0 with Intel graphics: set up, check, troubleshoot, undo</p>
   <p class="sub">For Star Wars: Knights of the Old Republic (Steam) on Windows 10 or 11. About 30 minutes. This page works offline and loads nothing from the internet. Tick boxes are remembered in this browser.</p>
   <p class="progress">Progress: <b id="count">0</b> of <b id="total">0</b> steps ticked · <button class="reset" id="reset" type="button">Clear ticks</button></p>
 </header>
@@ -84,17 +84,18 @@
 <p>One limit to know before you start: menus and text keep their size in pixels, so they look small at high resolutions. Relight has no interface scaling. Section 2 says which size to choose.</p>
 <div class="note"><b>Tested by us on one real PC:</b> a laptop with Intel Arc graphics (Intel driver 32.0.101.8991), Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. Seen there: no crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned in three columns (the combat queue stays at the bottom centre, target arrows reach the screen's edges); saving and loading, also an old Steam Cloud save; combat; dialogue. <code>verify</code> and <code>doctor</code> were green, and our five self-tests (a developer tool, not part of a release) passed on that PC.</div>
 <p>These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the code of 1.0.0 (loader version 10). We checked it on that PC on 2026-12-15, at 2560x1440 and 1920x1200: a fight, saving and loading, with <code>verify</code> and <code>doctor</code> green.</p>
-<div class="warn"><b>Not yet tried by us:</b> AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight. A test build of the coming 1.1.0 also ran on the Intel Arc PC on 2026-12-16: all seven sizes, the experimental save fix in the real game, and a start of <code>swkotor.exe</code> without Steam. The loader 1.1.0 will ship ran there on 2026-12-17 (the test build 1.1.0-rc.2). If your Intel graphics are not Arc, this guide still applies, but your PC is the first of its kind: section 5 says what to watch, and a report from you is how it gets tested.</div>
+<p>Relight 1.1.0 has loader version 12. We checked it on that PC on 2026-12-17 with the test build 1.1.0-rc.2, at two sizes: install, a fight, saving and loading, the save fix observing, the crash guard, uninstall. Every part passed. Once, the first start after the install stayed black (<a href="https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/known-issues.md#movies-are-black-with-widescreen">known issues</a>).</p>
+<div class="warn"><b>Not yet tried by us:</b> AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight. A test build of 1.1.0 also ran on the Intel Arc PC on 2026-12-16: all seven sizes, the experimental save fix in the real game, and a start of <code>swkotor.exe</code> without Steam. If your Intel graphics are not Arc, this guide still applies, but your PC is the first of its kind: section 5 says what to watch, and a report from you is how it gets tested.</div>
 <p><b>You need:</b> Windows 10 or 11 (64-bit); the game installed from Steam, started once and then closed; a normal terminal, not one opened as administrator. Relight supports the Steam version only.</p>
 
 <h2 id="files"><span class="num">1</span>Get the files and check them</h2>
-<p>The files are on the project's Releases page: <a href="https://github.com/dusanjovanovich/kotor-relight/releases">https://github.com/dusanjovanovich/kotor-relight/releases</a>. Download <code>relight-1.0.0-win-x64.zip</code> (the tool: <code>relight.exe</code>, the licences and these guides in <code>guides/</code>) and <code>SHA256SUMS.txt</code>.</p>
+<p>The files are on the project's Releases page: <a href="https://github.com/dusanjovanovich/kotor-relight/releases">https://github.com/dusanjovanovich/kotor-relight/releases</a>. Download <code>relight-1.1.0-win-x64.zip</code> (the tool: <code>relight.exe</code>, the licences and these guides in <code>guides/</code>) and <code>SHA256SUMS.txt</code>.</p>
 <table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What you should see</th></tr></thead><tbody>
-<tr><td><input type="checkbox" aria-label="Step 1.1 done"></td><td class="n">1.1</td><td>Put the two files in a folder that stays, for example <code>Documents\relight</code> (not Downloads: you need <code>relight.exe</code> again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run:<div class="cmd"><span>Get-FileHash .\relight-1.0.0-win-x64.zip -Algorithm SHA256</span></div></td><td>The long number equals the line for that file in <code>SHA256SUMS.txt</code> (open it with Notepad; capital or small letters do not matter). If it differs: download again, and do not run it.</td></tr>
-<tr><td><input type="checkbox" aria-label="Step 1.2 done"></td><td class="n">1.2</td><td>Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All".</td><td>A new folder: <code>relight-1.0.0-win-x64</code>.</td></tr>
-<tr><td><input type="checkbox" aria-label="Step 1.3 done"></td><td class="n">1.3</td><td>Open the folder <code>relight-1.0.0-win-x64</code>, open a terminal in it as in 1.1, and run:<div class="cmd"><span>.\relight --version</span></div></td><td>A version that starts with <code>1.0.0</code>. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control).</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 1.1 done"></td><td class="n">1.1</td><td>Put the two files in a folder that stays, for example <code>Documents\relight</code> (not Downloads: you need <code>relight.exe</code> again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run:<div class="cmd"><span>Get-FileHash .\relight-1.1.0-win-x64.zip -Algorithm SHA256</span></div></td><td>The long number equals the line for that file in <code>SHA256SUMS.txt</code> (open it with Notepad; capital or small letters do not matter). If it differs: download again, and do not run it.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 1.2 done"></td><td class="n">1.2</td><td>Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All".</td><td>A new folder: <code>relight-1.1.0-win-x64</code>.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 1.3 done"></td><td class="n">1.3</td><td>Open the folder <code>relight-1.1.0-win-x64</code>, open a terminal in it as in 1.1, and run:<div class="cmd"><span>.\relight --version</span></div></td><td>A version that starts with <code>1.1.0</code>. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control).</td></tr>
 </tbody></table>
-<div class="note"><b>Antivirus scanners.</b> The loader is the file <code>binkw32.dll</code> that <code>install</code> puts into the game folder. It is a small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's code in memory. Malware does the same things, so a scanner that judges a file by its shape may flag it. On VirusTotal, on 2026-12-15, no engine flagged the files of the last test build, 1.0.0-rc.11 (the code of 1.0.0, with the same loader): <code>relight.exe</code> 0 of 67, the loader 0 of 69. Three engines' machine-learning models flagged the loader of an earlier test build (version 9). Loader version 10 added version information and hardening and was not flagged; which change made the difference is not known. A verdict can change with a scanner's next update. If a scanner removes or blocks the file, the game does not start. Section 6 says how to bring it back, and what to tell us (the product and the exact label). Our self-test kit for developers is not part of a release; scanners flag its stand-in game by heuristics. The numbers, the reason and how to check the file yourself: <a href="https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight">docs/security.md</a>.</div>
+<div class="note"><b>Antivirus scanners.</b> The loader is the file <code>binkw32.dll</code> that <code>install</code> puts into the game folder. It is a small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's code in memory. Malware does the same things, so a scanner that judges a file by its shape may flag it. On VirusTotal, on 2026-12-15, no engine flagged the files of the last test build, 1.0.0-rc.11 (the code of 1.0.0, with the same loader): <code>relight.exe</code> 0 of 67, the loader 0 of 69. Three engines' machine-learning models flagged the loader of an earlier test build (version 9). Loader version 10 added version information and hardening and was not flagged; which change made the difference is not known. The loader of the test build 1.1.0-rc.1 was flagged by 1 of 69 (2026-12-16), and the loader of 1.1.0 (version 12) by 0 of 69 (2026-12-17). <code>relight.exe</code> and the zip that GitHub builds for a release are scanned before the release is published, and their numbers are in the release notes on GitHub. A verdict can change with a scanner's next update. If a scanner removes or blocks the file, the game does not start. Section 6 says how to bring it back, and what to tell us (the product and the exact label). Our self-test kit for developers is not part of a release; scanners flag its stand-in game by heuristics. The numbers, the reason and how to check the file yourself: <a href="https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight">docs/security.md</a>.</div>
 <div class="note">Every command in this guide is typed in that terminal, in the folder with <code>relight.exe</code>, in the form <code>.\relight ...</code>. <code>.\relight --help</code> lists the commands, and <code>.\relight install --help</code> lists the options of one command.</div>
 
 <h2 id="install"><span class="num">2</span>Install</h2>
@@ -186,9 +187,9 @@
 </tbody></table>
 
 <h2 id="log"><span class="num">7</span>Reading the log</h2>
-<p>The loader writes one log for each start of the game: <code>relight\relight.log</code> in the game folder (<code>.\relight status</code> shows the folder). The next start replaces it. <code>verify</code> reads it for you; this table is for reading it yourself. Relight 1.0.0 has loader version 10.</p>
+<p>The loader writes one log for each start of the game: <code>relight\relight.log</code> in the game folder (<code>.\relight status</code> shows the folder). The next start replaces it. <code>verify</code> reads it for you; this table is for reading it yourself. Relight 1.1.0 has loader version 12.</p>
 <table class="ref"><thead><tr><th>Line</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>relight-loader 10 strikes=0 ui=on</code></td><td>Loader version 10. No failed start is counted. The HUD pinning is allowed (<code>ui=off</code>: the crash guard keeps it off).</td></tr>
+<tr><td><code>relight-loader 12 strikes=0 ui=on</code></td><td>Loader version 12. No failed start is counted. The HUD pinning is allowed (<code>ui=off</code>: the crash guard keeps it off).</td></tr>
 <tr><td><code>applying t=N</code></td><td>From here Relight changes things. A start that dies after this line counts as a failed start. N is milliseconds since the game's process started.</td></tr>
 <tr><td><code>k1dc loaded</code></td><td>The graphics fix is loaded.</td></tr>
 <tr><td><code>k1dc nul guard in</code></td><td>The workaround for Intel's driver is in.</td></tr>
@@ -208,7 +209,7 @@
 <tr><td><code>hud skipped: ...</code></td><td>The crash guard keeps the HUD pinning off until <code>relight install</code>.</td></tr>
 <tr><td><code>hud not pinned: ...</code></td><td>Relight left the HUD as the game laid it out, and why.</td></tr>
 </tbody></table>
-<p>You will also see <code>savefix off</code> and <code>done</code> (the end of the start-up part). 1.0.0 also writes <code>ui off</code>, about interface scaling, which Relight does not have. The graphics fix writes its own log, <code>logs\K1DriverCompat.log</code> in the game folder.</p>
+<p>You will also see <code>savefix off</code> and <code>done</code> (the end of the start-up part). Relight 1.0.0 also wrote <code>ui off</code> there, about interface scaling, which Relight does not have. The graphics fix writes its own log, <code>logs\K1DriverCompat.log</code> in the game folder.</p>
 
 <h2 id="report"><span class="num">8</span>Report a bug</h2>
 <p>Relight is a free tool made in spare time. A clear report usually gets an answer, and on Intel graphics other than the one tested PC it is also how Relight gets tested.</p>
@@ -244,12 +245,12 @@
 <p>Each shows its plan and asks first. Your saves in the game folder are never touched. Afterwards <code>.\relight status</code> says "Not installed." and the game is as it was before.</p>
 <p>If it works well: keep it installed, and keep the folder with <code>relight.exe</code>. It is what repairs Relight (<code>.\relight install</code>, for example after Steam checked the game's files) and what removes it.</p>
 
-<p class="foot">Relight 1.0.0 · <a href="https://github.com/dusanjovanovich/kotor-relight">https://github.com/dusanjovanovich/kotor-relight</a> · This guide is part of the release zip (folder <code>guides</code>) and of the repository (<code>docs/guides</code>).</p>
+<p class="foot">Relight 1.1.0 · <a href="https://github.com/dusanjovanovich/kotor-relight">https://github.com/dusanjovanovich/kotor-relight</a> · This guide is part of the release zip (folder <code>guides</code>) and of the repository (<code>docs/guides</code>).</p>
 </main>
 
 <script>
 (function () {
-  var key = "relight-guide-1.0.0-intel";
+  var key = "relight-guide-1.1.0-intel";
   var boxes = Array.prototype.slice.call(document.querySelectorAll("table.steps input[type=checkbox]"));
   var saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { saved = {}; }

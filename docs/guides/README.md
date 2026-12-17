@@ -1,6 +1,6 @@
 # Guides for your graphics card
 
-There are three guides for Relight 1.0.0, one for each family of graphics cards. Each goes from the download to
+There are three guides for Relight 1.1.0, one for each family of graphics cards. Each goes from the download to
 a checked install in the same nine sections: get the files, install, play and verify, change a setting, your
 card, if something goes wrong, reading the log, report a bug, undo. Only section 5, "Your card", and a few lines
 of the troubleshooting differ.
@@ -13,7 +13,7 @@ of the troubleshooting differ.
 
 The Markdown and the HTML version of a guide say the same. The HTML pages have tick boxes for the steps and a
 copy button for each command. They are single files that load nothing from the internet, so they work offline.
-They are in the release zip too, `relight-1.0.0-win-x64.zip`, in the folder `guides`. Open one with a
+They are in the release zip too, `relight-1.1.0-win-x64.zip`, in the folder `guides`. Open one with a
 double-click; the ticks are remembered in that browser.
 
 ## Which card do I have?
@@ -38,7 +38,7 @@ Display, Graphics, add `swkotor.exe`, and pick "High performance" for the second
 |---|---|
 | Intel Arc | **Yes, on one real PC**: a laptop, Intel driver 32.0.101.8991, Windows 11, the Steam game, December 2026, at 1920x1080, 1920x1200, 2560x1440 and 3840x2160. No crash; the graphics fix with Relight's workaround for Intel's driver; widescreen; the HUD pinned; saving and loading (also an old Steam Cloud save); combat; dialogue; `verify` and `doctor` green; our five self-tests (a developer tool, not part of a release) pass. These tests used the test builds up to 1.0.0-rc.11 |
 | The code of 1.0.0 (loader version 10; the test build 1.0.0-rc.11) | **Yes, on that PC** (2026-12-15), at 2560x1440 and 1920x1200: uninstall, install, a fight, saving and loading; `verify` and `doctor` green; a report made |
-| The loader of the coming 1.1.0 (loader version 12; the test build 1.1.0-rc.2) | **Yes, on that PC** (2026-12-17): install, widescreen and the HUD at two sizes, a fight, saving and loading, the save fix observing, the crash guard, uninstall. The first start after the install stayed black once ([known issues](../known-issues.md#movies-are-black-with-widescreen)) |
+| The loader of 1.1.0 (loader version 12; the test build 1.1.0-rc.2) | **Yes, on that PC** (2026-12-17): install, widescreen and the HUD at two sizes, a fight, saving and loading, the save fix observing, the crash guard, uninstall. The first start after the install stayed black once ([known issues](../known-issues.md#movies-are-black-with-widescreen)) |
 | Older Intel graphics (not Arc) | Not yet |
 | AMD Radeon | Not yet |
 | NVIDIA GeForce | Not yet |
@@ -50,11 +50,13 @@ Display, Graphics, add `swkotor.exe`, and pick "High performance" for the second
 
 So the AMD and NVIDIA guides say plainly that we have not tested them. Your report is how they get tested, even
 when everything works: section 8 of each guide says what to send and where. The full list of limits is in
-[known issues](../known-issues.md#known-limits-of-100).
+[known issues](../known-issues.md#known-limits-of-110).
 
 On VirusTotal, on 2026-12-15, no antivirus engine flagged the files of the last test build, 1.0.0-rc.11 (the code
-of 1.0.0, with the same loader). An earlier test build's loader was flagged by three. The files built for the
-release are scanned again before they are published. Each guide says so in section 1, and the full account is in
+of 1.0.0, with the same loader). An earlier test build's loader was flagged by three, and the loader of the test
+build 1.1.0-rc.1 by one. None flagged the loader of 1.1.0 (version 12) on 2026-12-17: 0 of 69. `relight.exe` and
+the zip that GitHub builds for a release are scanned before the release is published, and their numbers are in the
+release notes on GitHub. Each guide says so in section 1, and the full account is in
 [security.md](../security.md#what-antivirus-scanners-say-about-relight).
 
 ## For maintainers

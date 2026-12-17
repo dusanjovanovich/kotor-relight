@@ -6,7 +6,7 @@ game's code, and the rules that keep it from breaking the game.
 Most byte values and addresses here are upstream's, quoted to teach the method. Relight's own patches live in
 its loader (`native/loader/patches.c`): four crash guards (since 0.1.0), the widescreen change (since 0.2.0),
 two hooks for the HUD pinning (since 1.0.0-rc.9; the interface scaler of 0.3.0 used them first) and the save
-fix (since 1.0.0-rc.2). Loader 12, the loader of the coming 1.1.0, removes the interface scaler's other sites
+fix (since 1.0.0-rc.2). Loader 12, the loader of 1.1.0, removes the interface scaler's other sites
 and the line-breaker guard ([ADR 0020](../adr/0020-interface-scaling-removed.md)). All of them are built,
 inspected and unit-tested.
 

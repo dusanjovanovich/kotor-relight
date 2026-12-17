@@ -3,10 +3,9 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State: version 1.0.0, and the change for 1.1.0, which is not released (loader version 12, without
-interface scaling; [ADR 0020](adr/0020-interface-scaling-removed.md)). The .NET side is checked by
-unit tests on a simulated PC. The native side is built, inspected, and unit-tested in its portable
-parts.
+State: version 1.1.0 (loader version 12, without interface scaling;
+[ADR 0020](adr/0020-interface-scaling-removed.md)). The .NET side is checked by unit tests on a
+simulated PC. The native side is built, inspected, and unit-tested in its portable parts.
 
 Relight has run on one real PC, an Intel Arc laptop with Windows 11. What was seen there:
 
@@ -423,8 +422,8 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 50,176 bytes (loader 12) and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log`, is what `StateReader` parses. Its version is 12 in 1.1.0 (not
-released), 11 in 1.1.0-rc.1, 10 in 1.0.0, 9 in 1.0.0-rc.10, 8 in 1.0.0-rc.9 and 7 in 1.0.0-rc.8;
+The log, `relight\relight.log`, is what `StateReader` parses. Its version is 12 in 1.1.0,
+11 in 1.1.0-rc.1, 10 in 1.0.0, 9 in 1.0.0-rc.10, 8 in 1.0.0-rc.9 and 7 in 1.0.0-rc.8;
 `Payload.LoaderFormat` gives the same number as the loader's version in `relight about`. If the log
 cannot be created, the loader releases the gate and applies nothing. It does the same when a line
 has not reached the file (`log_broken`). It asks this after the first line and, since version 12,

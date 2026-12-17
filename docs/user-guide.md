@@ -2,14 +2,16 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-This guide describes version 1.0.0, the latest release. Where the coming 1.1.0 changes something, it says so.
+This guide describes version 1.1.0, the latest release. Where 1.1.0 changed something from 1.0.0, it says so.
 
 Relight has been tried on one real PC: a laptop with Intel Arc graphics and Windows 11, with the test builds
-1.0.0-rc.8 to rc.11 in December 2026. The last of them, rc.11, is the code of 1.0.0. On that PC no start crashed,
+1.0.0-rc.8 to rc.11, 1.1.0-rc.1 and 1.1.0-rc.2 in December 2026. The test build 1.0.0-rc.11 is the code of 1.0.0;
+1.1.0-rc.2 has the loader of 1.1.0 (version 12), and every part of its check passed on 2026-12-17, with one start
+that stayed black once ([known issues](known-issues.md#movies-are-black-with-widescreen)). On that PC no start crashed,
 the graphics fix ran with its lighting, widescreen worked at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD
 was pinned to the screen's edges, and saving and loading worked
 ([known issues](known-issues.md#what-the-pc-tests-found)). It has not been tried on AMD or NVIDIA graphics yet.
-What 1.0.0 does not do, and what has not been tried, is in [the known limits](known-issues.md#known-limits-of-100).
+What 1.1.0 does not do, and what has not been tried, is in [the known limits](known-issues.md#known-limits-of-110).
 The screens quoted and shown here are the tool's real output on a simulated PC.
 
 The guides for each graphics card take one path from the download to a checked install, with troubleshooting and
@@ -77,7 +79,7 @@ Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
 ```
 
 Compare the number with the line for that zip in `SHA256SUMS.txt`. If they differ, don't use the file. Version
-1.0.0 has checksums only; later releases also have a build attestation
+1.0.0 has checksums only; from 1.1.0 on, releases also have a build attestation
 ([README](../README.md#verify-a-download)).
 
 ## 3. Unzip and open a terminal
@@ -269,8 +271,8 @@ While widescreen is on, don't change the screen size in the game's own options. 
 ### Interface scaling: not in Relight
 
 Relight does not enlarge the game's menus or text. An experiment with it in the test build 1.1.0-rc.1 failed in
-the real game on 2026-12-16: the menus kept their size and clicks landed beside the buttons. So the coming 1.1.0
-removes it ([ADR 0020](adr/0020-interface-scaling-removed.md)). In 1.0.0, `--ui-scale` is hidden and refused.
+the real game on 2026-12-16: the menus kept their size and clicks landed beside the buttons. So 1.1.0
+removed it ([ADR 0020](adr/0020-interface-scaling-removed.md)). In 1.0.0, `--ui-scale` was hidden and refused.
 From 1.1.0 it is not an option at all: the tool says it does not know it (exit code 2) and changes nothing. On a
 4K screen, play at 1920x1080 ([below](#the-interface-is-tiny-on-a-4k-screen)).
 
@@ -570,8 +572,10 @@ things, so a scanner that judges a file by its shape may call it a trojan.
 On VirusTotal, on 2026-12-15, no engine flagged the files of the last test build, 1.0.0-rc.11, which is the code
 of 1.0.0 with the same loader: `relight.exe` 0 of 67, the loader 0 of 69. The loader of an earlier test build
 (version 9) was flagged by 3 of 69 engines, with labels from machine-learning models. Loader version 10 added
-version information and hardening and was not flagged; which change made the difference is not known. A scanner's
-verdict can change with its next update.
+version information and hardening and was not flagged; which change made the difference is not known. The loader
+of the test build 1.1.0-rc.1 was flagged by 1 of 69 (2026-12-16), and the loader of 1.1.0 (version 12) by 0 of 69
+(2026-12-17). `relight.exe` and the zip that GitHub builds for a release are scanned before the release is
+published, and their numbers are in the release notes on GitHub. A scanner's verdict can change with its next update.
 
 The game cannot start without `binkw32.dll`, and `.\relight status` then says the install is damaged. Each of
 these brings the game back:

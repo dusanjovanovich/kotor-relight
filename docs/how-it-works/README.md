@@ -4,7 +4,7 @@ This series is for a software developer who has never modded a game. After readi
 how an old Windows game is changed without its source code, how this particular game (Star Wars: Knights of
 the Old Republic, 2003) was taken apart by the community, and why Relight has each of its safety rules.
 
-It describes version 1.0.0 and the coming 1.1.0 (not released yet; loader 12, without interface scaling).
+It describes version 1.1.0 (loader 12, without interface scaling).
 The command-line tool installs, verifies and removes the loader, the Intel graphics fix and four crash
 guards. It can make the engine run at one of seven screen sizes (`--resolution`), and it pins the HUD to the
 screen's edges (`--hud`). Everything else in these ten chapters is about how this kind of modding works.
@@ -32,10 +32,14 @@ Every test so far ran on one laptop with Intel Arc graphics and Windows 11.
   edges), saving and loading. `verify` and `doctor` were green.
 - **Seventh test (1.1.0-rc.1, 2026-12-16).** The save fix ran in the real game, first in observe mode and
   then on. Everything else behaved as written. Interface scaling, back as an experiment, failed, and 1.1.0
-  removes it.
+  removed it.
+- **Eighth test (1.1.0-rc.2, 2026-12-17).** Loader 12, the loader of 1.1.0, after it ran in a stand-in game in CI
+  the same day (54 scenarios): a fresh install, widescreen and the HUD at two sizes with a fight, saving and
+  loading, the save fix observing, the crash guard and a start without Steam, the self-test kit. Every part
+  passed. Once, on the first start after the install, the movies played on a black screen; the crash guard ran
+  the next start without Relight's changes, as designed.
 
-Loader 12, the loader of 1.1.0, ran in a stand-in game in CI on 2026-12-17 (54 scenarios). It has not run in
-the real game yet. AMD and NVIDIA graphics have not been tried at all.
+AMD and NVIDIA graphics have not been tried at all.
 
 ## Reading order
 
@@ -90,7 +94,7 @@ local candidate.
 | 1.0.0-rc.10 | The HUD rule with three columns and stretching; the crash guard's HUD lines in time; loader log version 9 | the version of the fifth PC test (2026-12-15): the combat queue whole, in the middle, at 2560x1440 and 1920x1200 |
 | 1.0.0 | Loader version 10: version information in the DLL and ten hardening items; three more fuzz targets; a release of three files, without the self-test kit; the guides built from one source each | the first published version; its code is that of 1.0.0-rc.11, the version of the sixth PC test (2026-12-15): a fight, saving and loading at 2560x1440 and 1920x1200, `verify` and `doctor` green |
 | 1.1.0-rc.1 | Loader 11: interface scaling back as an experiment (ADR 0019), the HUD moved whole or put back | the seventh PC test (2026-12-16): the save fix observe then on, everything else as written; interface scaling failed |
-| 1.1.0 (not released) | Loader 12: interface scaling removed ([ADR 0020](../adr/0020-interface-scaling-removed.md)); `--json` schema 2; a game folder reached by two names is one game; plain output on a console without escape codes; compatibility settings of another registry kind refused | ran in the stand-in game in CI (54 scenarios, 2026-12-17); ran in the real game on one PC as 1.1.0-rc.2 (2026-12-17) |
+| 1.1.0 | Loader 12: interface scaling removed ([ADR 0020](../adr/0020-interface-scaling-removed.md)); `--json` schema 2; a game folder reached by two names is one game; plain output on a console without escape codes; compatibility settings of another registry kind refused | ran in the stand-in game in CI (54 scenarios, 2026-12-17); ran in the real game on one PC as 1.1.0-rc.2 (2026-12-17) |
 
 Enlarged menus and text, sharp fonts, full-size movies and other sizes are not in version 1.
 

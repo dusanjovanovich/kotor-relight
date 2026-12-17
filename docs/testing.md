@@ -235,7 +235,7 @@ Those are tested by hand on Windows ([the walk below](#first-run-on-a-real-pc)).
 
 ## What was tested where for 1.1.0
 
-1.1.0 is not released. Its code is loader 12 and the tool without interface scaling, both made on 2026-12-16.
+The code of 1.1.0 is loader 12 and the tool without interface scaling, both made on 2026-12-16.
 It ran in CI's stand-in game on 2026-12-17, and the same day in the real game on the one test PC, as the
 candidate 1.1.0-rc.2 ([the PC check of loader 12](#the-pc-check-of-loader-12)). The longer walk of the real PC
 before it was of 1.1.0-rc.1 (loader 11), which still had the scaler.

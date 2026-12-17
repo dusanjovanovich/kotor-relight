@@ -2,7 +2,7 @@
 
 Relight does one thing with the game's interface. The **HUD pinning** (1.0.0-rc.9, `--hud`) moves the in-game
 display to the screen's edges at its original size. Relight has no interface scaling. An interface scaler was
-tried three times and removed for good on 2026-12-16 (loader 12, the loader of the coming 1.1.0;
+tried three times and removed for good on 2026-12-16 (loader 12, the loader of 1.1.0;
 [ADR 0020](../adr/0020-interface-scaling-removed.md)). Its story is the first half of this chapter, and
 [why Relight has no interface scaling](#why-relight-has-no-interface-scaling) sums it up.
 
@@ -163,7 +163,7 @@ could not be enlarged together, consistently, from outside the game.
 | 0.3.0 to 1.0.0-rc.8 | The first scaler (`--ui-scale auto`): 640x480 menus and every font x2 | On the real PC (2026-12-14) the text of the screens it did not enlarge went blank (above) |
 | 1.0.0-rc.9 to 1.0.0 | Retired: refused, its code kept dormant | [ADR 0018](../adr/0018-pin-the-hud-retire-interface-scaling.md); the HUD pinning took its place |
 | 1.1.0-rc.1 | Back as an experiment, off by default: every panel of the game listed in a census, all enlarged by one whole number, fonts last ([ADR 0019](../adr/0019-interface-scaling-from-a-census.md)) | On the real PC (2026-12-16) `observe` found the list right, but with `on` the scaler stopped at the very first panel (`tooltip6x4`, which the game builds before it knows the screen), and clicks then landed beside the buttons until `--ui-scale off`. By our reading of the code, the numbers it had written into the game's code at start (the centring and mouse mapping, the row heights) stayed enlarged after the stop, and cannot be written back while the game runs |
-| 1.1.0 (not released; decided 2026-12-16) | **Removed** | [ADR 0020](../adr/0020-interface-scaling-removed.md) |
+| 1.1.0 (decided 2026-12-16) | **Removed** | [ADR 0020](../adr/0020-interface-scaling-removed.md) |
 
 KMRP, the project Relight builds on, tried the same font doubling and gave interface scaling up too. A working
 scaler has to lay out every panel for the screen and fit every string to its box, as the macOS
