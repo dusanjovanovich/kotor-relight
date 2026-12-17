@@ -1,14 +1,13 @@
 # 2. Inside swkotor.exe
 
-Status: written 2026-12-12, corrected 2026-12-14 with what the real Steam file shows. Most numbers come from
-upstream documentation; our own tests used a synthetic stand-in file. On 2026-12-13 the owner's real Steam
-`swkotor.exe` was read (headers, sections and import table only; nothing from it is in this repository).
-Every fact taken from that reading is marked **seen in the real Steam file (2026-12-13)**; the summary is in
-"What the real Steam file shows" below.
-
 To change a program without its source you need to know how the program is stored, how it is laid out in
 memory, and how to say "this exact place" in it. This chapter covers that, and then the question every
 safe patcher starts with: which exe is this?
+
+Most numbers here come from upstream documentation, and our own tests used a synthetic stand-in file. On
+2026-12-13 we also read the real Steam `swkotor.exe` on the test PC: its headers, sections and import table
+only, and nothing from it is in this repository. Every fact taken from that reading is marked "seen in the
+real Steam file (2026-12-13)". The summary is in "What the real Steam file shows" below.
 
 ## What an exe file is
 
@@ -30,9 +29,8 @@ files. A PE file has two parts:
 | `.rsrc` | Resources: the icon, version information and the like | no |
 
 The clean KOTOR exe has four sections, `.text`, `.rdata`, `.data` and `.rsrc`; Steam's copy has a fifth one
-named `.bind` (chapter 3). Upstream's notes work with `.text` and `.rdata` by name; the two sections an
-earlier version of this chapter called "not established" are `.data` and `.rsrc` (seen in the real Steam
-file, 2026-12-13).
+named `.bind` (chapter 3). Upstream's notes name only `.text` and `.rdata`; the names of the other two,
+`.data` and `.rsrc`, we saw in the real Steam file (2026-12-13).
 
 ## From file to memory: image base and addresses
 
@@ -80,16 +78,15 @@ Reverse-engineering notes use addresses. Tools that patch files use file offsets
 ```
 
 Upstream states the simple rule in the last line for the clean 1.03 exe: the file offset of a place in the
-code or the constants is its address minus `0x400000`. In general a PE file needs a per-section
-calculation, and so does this one after `.data`: `.data` takes `0x17000` bytes on disk but `0xA8498` bytes
-in memory (the rest starts as zeros), so `.rsrc` sits further along in memory than in the file. The edges
-of `.text`, `.rdata`, `.data` and `.bind` drawn above were seen in the real Steam file (2026-12-13); an
-earlier version of this chapter only estimated them from upstream's header numbers.
+code or the constants is its address minus `0x400000`. In general a PE file needs a calculation per section,
+and so does this one after `.data`. `.data` takes `0x17000` bytes on disk but `0xA8498` bytes in memory (the
+rest starts as zeros), so `.rsrc` sits further along in memory than in the file. The edges of `.text`,
+`.rdata`, `.data` and `.bind` drawn above were seen in the real Steam file (2026-12-13).
 
-Apart from its headers, Steam's file is the clean file with `.bind` appended: `.bind` starts at file offset
+Apart from its headers, Steam's file is the clean file with `.bind` appended. `.bind` starts at file offset
 `0x3DB000`, exactly the clean exe's size, and at address `0x0086D000`, exactly where the clean image ends
-(seen in the real Steam file, 2026-12-13). Windows starts the program at its **entry point**, and in Steam's file that is inside
-`.bind`, which is how SteamStub runs before the game (chapter 3).
+(seen in the real Steam file, 2026-12-13). Windows starts the program at its **entry point**. In Steam's file
+that is inside `.bind`, which is how SteamStub runs before the game (chapter 3).
 
 ### Worked example: the resolution validator
 
@@ -190,15 +187,15 @@ What the fingerprint is for, in Relight:
   wants to change must hold exactly the expected original bytes (chapter 5).
 
 How far we have tested this: the fingerprints and sizes above are copied from upstream sources. Our own
-detection code is tested against a synthetic stand-in file of the right size whose fingerprint was
-injected into a test list. In the second test on a real Windows PC (2026-12-13) `relight install` accepted
-the Steam game's exe, so the Steam fingerprint matched a real file. The other four fingerprints have not
-been seen on a real file by us.
+detection code is tested against a synthetic stand-in file of the right size, whose fingerprint was put
+into a test list. In the second test on a real Windows PC (2026-12-13) `relight install` accepted the Steam
+game's exe, so the Steam fingerprint matched a real file. We have not seen the other four fingerprints on a
+real file.
 
 ## What the real Steam file shows
 
-On 2026-12-13 the owner's Steam `swkotor.exe` (the build with the Steam fingerprint above) was read on the
-PC: its headers, section table and import table. Nothing was copied from it into this repository; these are
+On 2026-12-13 we read the Steam `swkotor.exe` on the test PC (the build with the Steam fingerprint above):
+its headers, section table and import table. Nothing was copied from it into this repository; these are
 descriptions of what it holds. All of them are marked "seen in the real Steam file (2026-12-13)".
 
 | What | Seen |
@@ -217,19 +214,19 @@ descriptions of what it holds. All of them are marked "seen in the real Steam fi
 | Screen size | the width and height variables in `.data` start as 800 and 600 |
 
 The game was also started on that PC with Relight's changes applied (version 1.0.0-rc.5). Relight's loader
-reached the start gate, its four crash guards found their expected bytes and went in (`memfix applied 4/4`),
-and the graphics fix loaded with all 28 of its hooks; every such start then crashed. The crash dumps showed
-why: without widescreen the crash guards had gone in while Steam was still unpacking the code (chapter 3), and
-with the graphics fix on, Intel's OpenGL driver crashed inside it (chapter 6). Fixes for both are in
-1.0.0-rc.7 and 1.0.0-rc.8, and with 1.0.0-rc.8 no start crashed on that PC (seen on the real PC, 2026-12-14;
+reached the start gate. Its four crash guards found their expected bytes and went in (`memfix applied 4/4`),
+and the graphics fix loaded with all 28 of its hooks. Then every such start crashed. The crash dumps showed
+why. Without widescreen, the crash guards had gone in while Steam was still unpacking the code (chapter 3).
+With the graphics fix on, Intel's OpenGL driver crashed inside it (chapter 6). Fixes for both are in
+1.0.0-rc.7 and 1.0.0-rc.8, and with 1.0.0-rc.8 no start crashed on that PC (2026-12-14;
 [known issues](../known-issues.md#the-game-crashes-with-relights-changes-applied-intel-arc)).
 
-The crash dumps of those starts hold the game's code as it is in memory, unpacked. For 1.0.0 that code was read
-on the development machine at every place Relight can patch: all 33 hold exactly the bytes Relight expects
-(the crash guards' 4, widescreen's 1, the 10 of the HUD pinning and the then dormant interface scaler's hooks
-and numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1; loader 12, without the
-scaler, patches 8 of them). So the documented addresses and
-original bytes are right for the Steam game. Nothing from the dumps is in this repository.
+The crash dumps of those starts hold the game's code as it is in memory, unpacked. For 1.0.0 we read that code
+on the development machine at every place Relight can patch. All 33 hold exactly the bytes Relight expects:
+the crash guards' 4, widescreen's 1, the HUD pinning's 10 together with the then dormant interface scaler's
+hooks and numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1. Loader 12, without
+the scaler, patches 8 of them. So the documented addresses and original bytes are right for the Steam game.
+Nothing from the dumps is in this repository.
 
 ## How we know
 
@@ -237,21 +234,21 @@ original bytes are right for the Steam game. Nothing from the dumps is in this r
 |------|--------|----------------|
 | Image base `0x400000`; clean exe has four sections, image size `0x46D000` | KMRP: `docs/kpm-edition.md` (section 4), `reverse-engineering/binary-inventory.md` (section 3) | Seen in the real Steam file (2026-12-13): no relocations, so always at `0x400000`; four sections plus `.bind`, which starts where a `0x46D000` image ends. The clean file itself not seen |
 | `file offset = VA - 0x400000` for the code and constants of the clean exe | KMRP: `docs/windows-engine-source.md`, `reverse-engineering/movies.md` ("address convention") | No - from upstream docs. That it cannot hold after `.data` follows from `.data`'s two sizes (seen in the real Steam file, 2026-12-13) |
-| Section edges in the diagram: `.text` `0x00401000` + `0x33B1D0` (ends `0x0073C1D0`), `.rdata` `0x0073D000`, `.data` `0x0078D000` (`0x17000` on disk, `0xA8498` in memory), `.bind` `0x0086D000` at file offset `0x3DB000` | The owner's Steam exe, read on the PC | Seen in the real Steam file (2026-12-13) |
-| Names of the exe's third and fourth sections: `.data`, `.rsrc` | The owner's Steam exe, read on the PC | Seen in the real Steam file (2026-12-13) |
-| The Steam file is the clean file plus `.bind` appended (`.bind` at file offset `0x3DB000` = the clean size) | The owner's Steam exe, read on the PC; the clean size from the fingerprint table | Seen in the real Steam file (2026-12-13) (the clean file itself not seen) |
-| Steam's PE header at file offset `0x110`, Characteristics at `0x126`; entry point inside `.bind` | The owner's Steam exe, read on the PC | Seen in the real Steam file (2026-12-13) |
-| Steam's `.text` is encrypted on disk (high entropy), so patch-site bytes can be checked only in memory | The owner's Steam exe, read on the PC; KMRP: `docs/kpm-edition.md` (section 4) | Seen in the real Steam file (2026-12-13) |
-| 11 import DLLs, all functions by name, 8 DLL names in capitals; `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA` imported by name, `GetVersion` not imported; 20 Bink functions by name | The owner's Steam exe, read on the PC | Seen in the real Steam file (2026-12-13) |
-| Validator at `0x005F0C60`; compare instruction at `0x005F0C64` / file `0x1F0C64`; width at `0x1F0C65`, height at `0x1F0C6F` | KMRP: `reverse-engineering/resolution-switch.md` (section 9), `docs/windows-engine-source.md`; UniWS `patches.ini` via research archive (F2) | Synthetic file only for the file offsets (our Route C script wrote them in a stand-in file; never a real exe). The two numbers at `0x005F0C65` and `0x005F0C6F` in memory: checked against the real game's code (the crash dumps), and changed in the running game (seen on the real PC, 2026-12-14) |
+| Section edges in the diagram: `.text` `0x00401000` + `0x33B1D0` (ends `0x0073C1D0`), `.rdata` `0x0073D000`, `.data` `0x0078D000` (`0x17000` on disk, `0xA8498` in memory), `.bind` `0x0086D000` at file offset `0x3DB000` | The real Steam exe, read on the test PC | Seen in the real Steam file (2026-12-13) |
+| Names of the exe's third and fourth sections: `.data`, `.rsrc` | The real Steam exe, read on the test PC | Seen in the real Steam file (2026-12-13) |
+| The Steam file is the clean file plus `.bind` appended (`.bind` at file offset `0x3DB000` = the clean size) | The real Steam exe, read on the test PC; the clean size from the fingerprint table | Seen in the real Steam file (2026-12-13) (the clean file itself not seen) |
+| Steam's PE header at file offset `0x110`, Characteristics at `0x126`; entry point inside `.bind` | The real Steam exe, read on the test PC | Seen in the real Steam file (2026-12-13) |
+| Steam's `.text` is encrypted on disk (high entropy), so patch-site bytes can be checked only in memory | The real Steam exe, read on the test PC; KMRP: `docs/kpm-edition.md` (section 4) | Seen in the real Steam file (2026-12-13) |
+| 11 import DLLs, all functions by name, 8 DLL names in capitals; `GetVersionExA`, `GetStartupInfoA`, `GetCommandLineA` imported by name, `GetVersion` not imported; 20 Bink functions by name | The real Steam exe, read on the test PC | Seen in the real Steam file (2026-12-13) |
+| Validator at `0x005F0C60`; compare instruction at `0x005F0C64` / file `0x1F0C64`; width at `0x1F0C65`, height at `0x1F0C6F` | KMRP: `reverse-engineering/resolution-switch.md` (section 9), `docs/windows-engine-source.md`; UniWS `patches.ini` via our research notes | Synthetic file only for the file offsets (an earlier script of ours wrote them in a stand-in file; never a real exe). The two numbers at `0x005F0C65` and `0x005F0C6F` in memory: checked against the real game's code (the crash dumps), and changed in the running game (seen on the real PC, 2026-12-14) |
 | Global screen width at `0x0078D1D4` | KMRP: `reverse-engineering/resolution-switch.md` (section 2) | No - from upstream docs. Seen in the real Steam file (2026-12-13): the screen width and height variables start as 800 and 600 |
 | LAA is bit `0x0020` of Characteristics; file `0x926`, `0x010F` to `0x012F` | KMRP: `reverse-engineering/large-address-aware.md` | Synthetic file only (clean layout). In Steam's file the field is at `0x126`: Seen in the real Steam file (2026-12-13) |
 | LAA cannot be set on Steam; error 3:0000065432 when tried | KMRP: `docs/kpm-edition.md` (section 8), measured upstream 2026-09-28 | No - from upstream docs |
 | LAA benefit for this game not demonstrated | KMRP: `reverse-engineering/large-address-aware.md` | No - from upstream docs |
 | A 32-bit process gets 2 GB by default, 4 GB with LAA on 64-bit Windows | Microsoft documentation, as cited in KMRP: `reverse-engineering/large-address-aware.md` | No - public platform documentation |
-| The five fingerprints and sizes | KPM `src/KPatchCore/Detectors/GameDetector.cs`; KMRP `src/patcher/InstallCore.cs`; research archive (F3) | Synthetic file only (detection logic tested against a stand-in), except the Steam one: install accepted the real Steam exe in the second PC test |
+| The five fingerprints and sizes | KPM `src/KPatchCore/Detectors/GameDetector.cs`; KMRP `src/patcher/InstallCore.cs`; our research notes | Synthetic file only (detection logic tested against a stand-in), except the Steam one: install accepted the real Steam exe in the second PC test |
 | GOG and editable exe differ by 16 bytes at file `0xAC0` | KMRP: `reverse-engineering/binary-inventory.md` (section 3), `docs/kpm-edition.md` (section 8) | No - from upstream docs |
-| Steam build unchanged since 2019-08-27 (build 4143502) | Research archive (F1) | No - from upstream docs |
+| Steam build unchanged since 2019-08-27 (build 4143502) | Our research notes | No - from upstream docs |
 
 Previous: [1. How an old PC game is modded](01-how-an-old-pc-game-is-modded.md) |
 Next: [3. Steam's wrapper](03-steams-wrapper.md)

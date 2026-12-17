@@ -6,7 +6,7 @@ Status: accepted (2026-12-12). Settles open question 3. Amended by 0013 (the loa
 
 Something has to get code into the game. The plan was to build KotOR Patch Manager's runtime (a
 `binkw32.dll` proxy plus `KotorPatcher.dll`, driven by `patch_config.toml`), as KMRP does. The
-owner asked that upstream solutions be examined rather than adopted, and that Relight stay lean.
+maintainer asked that upstream solutions be examined rather than adopted, and that Relight stay lean.
 
 A read-through of the runtime (upstream `master`, 2026-12-12) found:
 

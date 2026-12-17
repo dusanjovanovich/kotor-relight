@@ -1,14 +1,17 @@
 # 8. How the game was reverse engineered
 
-Status: written 2026-12-12, status brought up to date for version 1.0.0. We have done no reverse engineering of
-the game ourselves. The nearest we came: on 2026-12-14 we read the crash dumps of the second PC test (where each
-crash happened, the memory pages' protections, the threads' stacks; chapters 3 and 6), and for 1.0.0 we compared
-the game's code in those dumps with the bytes Relight expects at each of its patch sites, and the game's own HUD
-layout files with Relight's HUD rule (chapters 7 and 10). This chapter describes how others did it, how much of
-it is proven, and what Relight does about the difference.
-
 Every address in this series was found by someone looking at a finished program with no source code. That
 work is called reverse engineering. Knowing how it is done tells you how much to trust its results.
+
+We have done no reverse engineering of the game ourselves. The nearest we came was in two places:
+
+- On 2026-12-14 we read the crash dumps of the second PC test: where each crash happened, the memory pages'
+  protections, the threads' stacks (chapters 3 and 6).
+- For 1.0.0 we compared the game's code in those dumps with the bytes Relight expects at each of its patch
+  sites, and the game's own HUD layout files with Relight's HUD rule (chapters 7 and 10).
+
+This chapter describes how others did it, how much of it is proven, and what Relight does about the
+difference.
 
 ## The tools
 
@@ -110,11 +113,10 @@ where tools work normally, and every address carries over unchanged to the Steam
 
 Three things about upstream's documentation should be said plainly.
 
-1. **Much of it was produced with AI assistance.** Per our research, the reverse-engineering notes were
-   largely written by AI coding agents operating the debugger and disassembler under the maintainer's
-   direction. The repository carries operating instructions for such agents. An AI agent can read
-   instructions correctly and still draw a wrong conclusion with complete confidence, and the notes contain
-   visible corrections where that happened.
+1. **Much of it was produced with AI assistance.** By its own account, the reverse-engineering notes were
+   largely written by AI coding agents working the debugger and disassembler under the author's direction.
+   Such a tool can read the code correctly and still draw a wrong conclusion with complete confidence. The
+   notes keep visible corrections where that happened; the movie-scaling note above is one.
 2. **Little was confirmed in play, and on one PC.** Play-tests were done by one person on one machine: an
    NVIDIA RTX 3080 at 3440x1440. The Steam version was checked only in menus and character creation, at
    1920x1080. Intel and AMD were not tested. 3840x2160 was not tested in the game. Upstream's own audits of
@@ -123,9 +125,10 @@ Three things about upstream's documentation should be said plainly.
    only, every site in a table, corrections kept visible, anything untested labelled untested. That is why we
    can tell which statements are strong and which are not.
 
-Our own contribution so far is reading. Our bug hunt checked upstream's hook tables and generated machine
-code by hand and found them internally consistent, but the game's exe was not available to it, so not one
-address or original byte was compared with the real program.
+Our own contribution, before the PC tests, was reading. Our code review checked upstream's hook tables and
+generated machine code by hand and found them consistent with each other. But the game's exe was not
+available to it, so it compared not one address or original byte with the real program. That came later,
+with the crash dumps (below).
 
 ## How Relight treats every address
 
@@ -139,7 +142,7 @@ on the ladder it stands.
    level 1  CROSS-CHECKED
       │
       ▼     the expected original bytes are found at that address in the real, decrypted game,
-            on the owner's PC (this is also the guard that runs at every start)
+            on a real PC (this is also the guard that runs at every start)
    level 2  BYTES MATCH
       │
       ▼     the change is applied and its effect is seen in the game, on named hardware
@@ -154,24 +157,25 @@ on the ladder it stands.
 | Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right. | From the start |
 
 As of version 1.0.0 every site Relight can patch is at level 2. The four crash-guard sites got there in the
-second test on a real Windows PC (2026-12-13): the loader found their expected original bytes in the real,
-decrypted game (`memfix applied 4/4`). The others were compared on the development machine with the game's
-code as that PC's crash dumps hold it: all 33 sites hold exactly the bytes Relight expects (the crash guards'
-4, widescreen's 1, the 10 of the HUD pinning and the then dormant interface scaler's hooks and numbers, that
-scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1; loader 12, without the scaler, patches 8 of
-them). The graphics fix's own check found its 28 sites as
-it expects them.
+second test on a real Windows PC (2026-12-13), when the loader found their expected original bytes in the
+real, decrypted game (`memfix applied 4/4`). We compared the others on the development machine with the
+game's code as that PC's crash dumps hold it. All 33 sites hold exactly the bytes Relight expects: the crash
+guards' 4, widescreen's 1, the HUD pinning's 10 together with the then dormant interface scaler's hooks and
+numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1. Loader 12, without the
+scaler, patches 8 of them. The graphics fix's own check found its 28 sites as it expects them.
 
-At level 3, seen working on named hardware (one laptop with Intel Arc graphics, Intel driver 32.0.101.8991,
-2026-12-14): the widescreen site at four sizes, the HUD pinning's two hooks (version 1.0.0-rc.9), and the
-graphics fix with its lighting. The crash guards went in on every start there without harm; the crashes they
-guard against are rare, and nobody has seen one prevented. Not at level 3: everything on any other
-hardware. (The save fix's site reached it with 1.1.0-rc.1, 2026-12-16: observe and on, on the same PC.)
+Level 3 means seen working on named hardware. Our named hardware is one laptop with Intel Arc graphics and
+Intel driver 32.0.101.8991, and on 2026-12-14 three things reached level 3 there: the widescreen site at four
+sizes, the HUD pinning's two hooks (version 1.0.0-rc.9), and the graphics fix with its lighting. The save
+fix's site followed with 1.1.0-rc.1 (2026-12-16), in observe and in on, on the same PC. The crash guards
+went in on every start there without harm. But the crashes they guard against are rare, and nobody has seen
+one prevented. Nothing on any other hardware is at level 3.
 
-The second test itself reached no level 3: every start with Relight's changes applied crashed. The crash dumps
-showed why: the crash guards were written while Steam was still unpacking the code (a timing bug in Relight's
-loader, chapter 3, not a wrong address), and Intel's OpenGL driver crashed inside the graphics fix (chapter
-6). 1.0.0-rc.7 fixed the first and 1.0.0-rc.8 worked around the second; with 1.0.0-rc.8 no start crashed.
+The second test itself reached no level 3, because every start with Relight's changes applied crashed. The
+crash dumps showed why. The crash guards were written while Steam was still unpacking the code: a timing bug
+in Relight's loader (chapter 3), not a wrong address. And Intel's OpenGL driver crashed inside the graphics
+fix (chapter 6). 1.0.0-rc.7 fixed the first and 1.0.0-rc.8 worked around the second; with 1.0.0-rc.8 no
+start crashed.
 
 ## The legal and ethical frame
 
@@ -186,27 +190,27 @@ This is the project's position, not legal advice.
 | No cracked exe | Relight does not use, ship or point to the "editable" exe (chapter 3). |
 | Terms of service | The Steam Subscriber Agreement restricts modifying software obtained through Steam. In-memory mods for single-player games are common, but each user decides for themselves. KOTOR has no online play that a mod could affect. |
 | Licences | Relight derives from KMRP (GPL-3.0) and is GPL-3.0 itself, with source. Components by others keep their own licences and notices (KPM: MIT; K1 Modern Driver Compatibility: MPL-2.0, bundled unmodified). Material without a clear licence is left out. |
-| Credit | Everyone whose work this builds on is named: RaymanGT, Lane Dibello and KPM's contributors, VexFlint, Synchro, ndix UR, and the authors of the earlier tools. The plan is to contact the authors before any public release. |
+| Credit | Everyone whose work this builds on is named: RaymanGT, Lane Dibello and KPM's contributors, VexFlint, Synchro, ndix UR, and the authors of the earlier tools. Now that the repository is public, each of them gets a short note about Relight. |
 | Not affiliated | Relight is unofficial and not connected with BioWare, LucasArts, Lucasfilm, Disney, Aspyr or Valve. |
 
 ## How we know
 
 | Fact | Source | Checked by us? |
 |------|--------|----------------|
-| Tools used upstream: Ghidra archive ("Lane-reference", about 24,000 functions, kept outside the repository), x32dbg, capstone, llvm-objdump | KMRP: `reverse-engineering/resolution-switch.md` ("How this was read"), `reverse-engineering/exe-patching.md` (rules 4 and 5), `reverse-engineering/movies.md`; our RE-notes report | No - from upstream docs |
+| Tools used upstream: Ghidra archive ("Lane-reference", about 24,000 functions, kept outside the repository), x32dbg, capstone, llvm-objdump | KMRP: `reverse-engineering/resolution-switch.md` ("How this was read"), `reverse-engineering/exe-patching.md` (rules 4 and 5), `reverse-engineering/movies.md`; our review of upstream's notes | No - from upstream docs |
 | Resolution list filled through import slot `0x0073D3E4` | KMRP: `reverse-engineering/resolution-switch.md` (section 1) | No - from upstream docs |
 | Short signature matches 250 times | KMRP: `reverse-engineering/movies.md` ("Rejected community-patcher signature") | No - from upstream docs |
-| Earlier works and what each contributed | KMRP: `reverse-engineering/font.md` ("Scope"), `docs/third-party-driver-compat.md` (section 9), `reverse-engineering/movies.md`; research archive (F2) | No - from upstream docs |
+| Earlier works and what each contributed | KMRP: `reverse-engineering/font.md` ("Scope"), `docs/third-party-driver-compat.md` (section 9), `reverse-engineering/movies.md`; our research notes | No - from upstream docs |
 | Size-change sections not traced in a running game | KMRP: `reverse-engineering/resolution-switch.md` ("How this was read") | No - upstream says untested |
 | The movie-scaling correction of 2026-09-06 | KMRP: `reverse-engineering/movies.md` ("Correction, 2026-09-06") | No - from upstream docs |
 | Font numbers confirmed at a breakpoint and by experiment | KMRP: `reverse-engineering/font.md`, `reverse-engineering/font-atlases.md` | No - from upstream docs |
 | Decrypted Steam `.text` equals CD 1.03 | KMRP: `docs/kpm-edition.md` (sections 4 and 7) | No - from upstream docs |
-| RE notes largely produced by AI agents; tested on one PC (RTX 3080, 3440x1440) | Our RE-notes report and licence report (the agent instruction files in the KMRP repository; test records throughout its docs) | No - our reading of upstream |
+| RE notes tested on one PC (RTX 3080, 3440x1440); visible corrections in them | Our review of upstream's notes (test records and corrections throughout its docs) | No - our reading of upstream |
 | Steam checked only in menus and character creation; Intel/AMD and 4K untested | KMRP: `docs/kpm-edition.md` (section 7), `docs/third-party-driver-compat.md` (section 5), `docs/universal-resolution-math.md` | No - upstream says untested |
 | Audits: "nothing was built, run, or tried in the game" | KMRP: `docs/audit-2026-12-findings.md`, `docs/crash-audit-2026-12.md` | No - from upstream docs |
 | Upstream's documentation standard | KMRP: `docs/documentation-standard.md` (referenced at the top of each note) | No - from upstream docs |
-| Our bug hunt had no exe; no address was checked against the binary | Our bug-hunt report | (statement about our own work) |
-| Licences of the components | KMRP: `THIRD_PARTY_NOTICES.md`, `LICENSE`; our licence report | No - from upstream docs |
+| Our code review had no exe; no address was checked against the binary | Our code review's notes | (statement about our own work) |
+| Licences of the components | KMRP: `THIRD_PARTY_NOTICES.md`, `LICENSE`; our review of KMRP's licences | No - from upstream docs |
 | The provenance ladder and the rules | Relight plan | Not built yet |
 
 Previous: [7. Widescreen](07-widescreen.md) |

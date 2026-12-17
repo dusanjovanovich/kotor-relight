@@ -18,7 +18,7 @@ a fingerprint does not already give.
   recorded independently four days earlier.
 - The same SHA-256 is compiled into the loader (`native/loader/k1dc_pin.h`). A unit test and the
   native gate both fail if the file, the manifest and the pin disagree.
-- `third_party/` is never edited: git stores it byte for byte, and the protect hook blocks edits.
+- `third_party/` is never edited: git stores it byte for byte.
 - The tool carries the file as an embedded resource and checks it again before writing it.
 - The file is never run on the development machine. Tests use a stand-in built from our source.
 

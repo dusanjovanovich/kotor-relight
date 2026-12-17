@@ -1,24 +1,25 @@
 # Releasing
 
-How a Relight release is made, checked and published, and how anyone can check a download. Relight
-1.0.0 was released on 2026-12-15 from GitHub (`https://github.com/dusanjovanovich/kotor-relight`,
-public since 2026-12-17; private before that, see
-[Before the repository was public](#before-the-repository-was-public-2026-12-15-to-2026-12-17)).
-What comes next is in [Next: 1.1.0, the first attested release](#next-110-the-first-attested-release).
-GitHub is the source of truth: `main` moves only through pull requests, and a release is made only
-by the release workflow on GitHub, never from a developer's machine (`eng/pack.ps1` builds the same
-files locally to check them, not to publish them).
+This page says what a Relight release is, how one is made and checked, and how anyone can check a
+download. Relight 1.0.0 was released on 2026-12-15. The repository
+(`https://github.com/dusanjovanovich/kotor-relight`) has been public since 2026-12-17; what was different before
+that is in the [history](#history) at the end. What is left before 1.1.0 is in
+[Next: 1.1.0, the first attested release](#next-110-the-first-attested-release).
+
+GitHub is the source of truth. `main` moves only through pull requests. A release is made only by the
+release workflow on GitHub, never from a developer's machine: `eng/pack.ps1` builds the same files locally
+to check them, not to publish them.
 
 Who does what:
 
 | | Who |
 |---|---|
-| Push a work branch, open or update its pull request, mark it ready | Anyone working on the change, a coding agent included |
-| Merge a pull request (squash) | The owner, on GitHub |
-| Push a version tag (`vX.Y.Z`), from a merged commit of `main` | The owner, from their own terminal. The pre-push guard refuses a tag from a coding agent's session |
-| Approve a release run, publish the draft release | The owner |
-| Start a workflow by hand (a release dry run, CI with macOS) | The owner |
-| Push `main`, force-push someone else's branch, change a remote or a repository setting | Nobody: the pre-push guard refuses `main`, and the rest is the owner's on GitHub |
+| Push a work branch, open or update its pull request, mark it ready | Anyone working on the change |
+| Merge a pull request (squash), once `ci passed` is green | The maintainer, on GitHub |
+| Push a version tag (`vX.Y.Z`) from a merged commit of `main` | The maintainer, from their own terminal |
+| Approve a release run, publish the draft release | The maintainer |
+| Start a workflow by hand (a release dry run, CI with macOS) | The maintainer |
+| Push `main`, force-push someone else's branch, change a remote or a repository setting | Nobody. The pre-push guard refuses `main`; the rest is a repository setting on GitHub |
 
 ## What a release consists of
 
@@ -29,22 +30,26 @@ Who does what:
 | `relight-<version>-win-x64.zip` | The tool, below |
 | `SHA256SUMS.txt` | The SHA-256 of each file |
 
-The release workflow adds `relight-<version>.spdx.json` (a software bill of materials: the NuGet
-packages compiled into the exe) and its line in `SHA256SUMS.txt`. So a release has three files. Since the
-repository became public (2026-12-17), the workflow also stores two kinds of signed statement with GitHub (attestations):
-**build provenance** for every one of the three files (which repository, workflow and commit built it, on
-GitHub's machine) and the **bill of materials** attested to the zip.
+The release workflow adds `relight-<version>.spdx.json`, a software bill of materials listing the NuGet
+packages compiled into the exe, and its line in `SHA256SUMS.txt`. So a release has three files.
 
-The self-test kit (the loader in a stand-in game) is no longer part of a release (since 1.0.0). Antivirus
-scanners flag its stand-in game more than any other file, and a player does not need it
-([security.md](security.md#what-antivirus-scanners-say-about-relight)). It is a developer tool now: the gates
-build and check it on every run, and `pwsh eng/pack.ps1 -SelfTest` also writes it to `artifacts/selftest`
-(`relight-selftest-<version>-win-x86.zip`) for a developer's own test on a PC
-([testing.md](testing.md#the-stand-in-game)). Nothing in `artifacts/selftest` is published.
+The workflow also stores two kinds of signed statement with GitHub (attestations), for every release made
+since the repository became public:
 
-The diagnostic build of the loader (`native/diag`) is no longer part of a release (since 1.0.0):
-the save fix's observe mode answers what it was made for. It is still compiled and checked by
-`eng/native.ps1`, so it does not rot.
+- **build provenance** for each of the three files: which repository, workflow and commit built it, on
+  GitHub's machine;
+- the **bill of materials**, attested to the zip.
+
+Two things that used to ship no longer do, since 1.0.0:
+
+- **The self-test kit** (the loader in a stand-in game). Antivirus scanners flag its stand-in game more than
+  any other file, and a player does not need it
+  ([security.md](security.md#what-antivirus-scanners-say-about-relight)). It is a developer tool now. The gates
+  build and check it on every run, and `pwsh eng/pack.ps1 -SelfTest` also writes it to `artifacts/selftest`
+  (`relight-selftest-<version>-win-x86.zip`) for a developer's own test on a PC
+  ([testing.md](testing.md#the-stand-in-game)). Nothing in `artifacts/selftest` is published.
+- **The diagnostic build of the loader** (`native/diag`). The save fix's observe mode answers what it was
+  made for. `eng/native.ps1` still compiles and checks it, so it does not rot.
 
 Inside `relight-<version>-win-x64.zip`:
 
@@ -54,61 +59,71 @@ Inside `relight-<version>-win-x64.zip`:
 | `LICENSE`, `NOTICE.md`, `THIRD_PARTY_NOTICES.md`, `CREDITS.md`, `README.md` | As in the repository |
 | `SOURCE.txt` | Which commit this exact build was made from, and where the source is |
 | `first-test.ps1` | The script for a first trial on a copy of the game ([testing.md](testing.md#first-run-on-a-real-pc)) |
-| `guides/intel.html`, `guides/amd.html`, `guides/nvidia.html` | The guides for each graphics card, as self-contained pages for offline use ([docs/guides](guides/README.md); built by `eng/guides.ps1` from one source each, `docs/guides/src/<card>.md`) |
+| `guides/intel.html`, `guides/amd.html`, `guides/nvidia.html` | The guides for each graphics card, as self-contained pages for offline use ([docs/guides](guides/README.md); `eng/guides.ps1` builds each from one source, `docs/guides/src/<card>.md`) |
 | `licenses/K1-Modern-Driver-Compatibility-MPL-2.0.txt`, `licenses/K1-Modern-Driver-Compatibility-THIRD-PARTY-NOTICES.txt` | The graphics fix's licence and its own notices |
 | `licenses/KotOR-Patch-Manager-MIT.txt` | The licence of the crash guards' source |
 | `licenses/dotnet-runtime-LICENSE.txt`, `licenses/dotnet-runtime-THIRD-PARTY-NOTICES.txt` | From the .NET runtime pack that is inside the exe |
 | `licenses/NuGet-packages-MIT.txt` | The packages compiled into the exe, each with version, authors and copyright, and the MIT text |
 
-The exe is deliberately plain: not trimmed, not compressed, not self-extracting, not packed or
-obfuscated ([ADR 0005](adr/0005-plain-self-contained-exe.md)). It has an icon and the same
-manifest (run as the invoking user, long paths, UTF-8) on every build machine, and a release
-build carries no paths of the machine it was built on. It is not code-signed (see
-[Signing](#signing)).
+### How the exe is built
 
-On Windows, `eng/pack.ps1` also starts the packed `relight.exe` once (`--version`, `about`): every
-other gate runs the Debug build. `eng/pack.ps1` restores the exe's packages in locked mode (`dotnet restore src/Relight.Cli
---locked-mode -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RelightSingleFile=true`) and
-then publishes with `--no-restore`; the lock files must not change, or packing fails. So every NuGet
-package in the exe is held to the content hash in its lock file. All four shipped projects have
-`EnableSingleFileAnalyzer=true` in every build (`Directory.Build.props`), so that code which would misbehave
-inside a one-file exe is a build error in each of them and the SDK's ILLink tasks are in each lock file.
-What a release exe is stands in one place, the `RelightSingleFile` group of `Relight.Cli.csproj`
-(`PublishSingleFile`, `SelfContained`, and no trimming, compression or self-extraction): those are set only
-through `RelightSingleFile`, because as command-line properties they would reach the libraries and change
-their package graph. The runtime (`-r win-x64`) stays on the command line: named in the project instead, it
-gives an exe of other bytes. The switches `eng/pack.ps1` still repeats on its command line change nothing. Not covered by a lock file: the .NET runtime
-pack and the apphost pack, which NuGet downloads without recording them; they come from nuget.org at
-the SDK's version (`global.json` pins the SDK exactly) and NuGet checks their repository signature.
+The exe is deliberately plain: not trimmed, not compressed, not self-extracting, not packed or obfuscated
+([ADR 0005](adr/0005-plain-self-contained-exe.md)). It has an icon and the same manifest on every build
+machine (run as the invoking user, long paths, UTF-8). A release build carries no paths of the machine it was
+built on. It is not code-signed (see [Signing](#signing)).
+
+On Windows, `eng/pack.ps1` also starts the packed `relight.exe` once (`--version`, `about`). Every other gate
+runs the Debug build.
+
+Every NuGet package in the exe is held to the content hash in its lock file. `eng/pack.ps1` restores the exe's
+packages in locked mode and then publishes with `--no-restore`:
+
+```
+dotnet restore src/Relight.Cli --locked-mode -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RelightSingleFile=true
+```
+
+If a lock file would change, packing fails.
+
+All four shipped projects set `EnableSingleFileAnalyzer=true` in every build (`Directory.Build.props`). Code
+that would misbehave inside a one-file exe is then a build error in each of them, and the SDK's ILLink tasks
+are in each lock file.
+
+What a release exe is stands in one place: the `RelightSingleFile` group of `Relight.Cli.csproj`
+(`PublishSingleFile`, `SelfContained`, and no trimming, compression or self-extraction). These are set only
+through `RelightSingleFile`. Given as command-line properties they would reach the libraries and change their
+package graph. The runtime (`-r win-x64`) stays on the command line: named in the project instead, it gives an
+exe of other bytes. The switches `eng/pack.ps1` still repeats on its command line change nothing.
+
+Not covered by a lock file: the .NET runtime pack and the apphost pack. NuGet downloads them without recording
+them. They come from nuget.org at the SDK's version (`global.json` pins the SDK exactly), and NuGet checks
+their repository signature.
 
 ## Versions and tags
 
-Versions come from git tags (MinVer): the tag `v1.2.3` gives version `1.2.3`, `v1.2.3-rc.1` gives
-`1.2.3-rc.1`, and commits after a tag get a `-dev.N` version. Only tags from `v1.0.0` upwards start
-the release workflow. The local tags from development (`v0.x`, and the release candidates up to
-the first public release) are never pushed: only `vX.Y.Z` release tags go to GitHub (the first, `v1.0.0`,
-on 2026-12-15), and a `vX.Y.Z-rc.N` tag only for the release rehearsal below.
+Versions come from git tags (MinVer). The tag `v1.2.3` gives version `1.2.3`, `v1.2.3-rc.1` gives
+`1.2.3-rc.1`, and commits after a tag get a `-dev.N` version. Only tags from `v1.0.0` upwards start the
+release workflow.
 
-The pre-push guard (`eng/hooks/pre-push`, turned on once per clone with `pwsh eng/install-hooks.ps1`,
-see [CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) holds every push to that: a tag passes it only
-when it is a release tag `vX.Y.Z` or a release-candidate tag `vX.Y.Z-rc.N` (X and N from 1, no
-other suffix), so a tag push goes through the same guard as any other push. A candidate tag is
-pushed only for the release rehearsal below; the candidates made for tests on a PC stay local. The
-guard also refuses a push to `main`, any tag pushed from a coding agent's session (where `CLAUDECODE`
-is set), and commits in which gitleaks finds a secret (without gitleaks it refuses the push). It is
-local and can be skipped (`--no-verify`: never). Since the repository became public (2026-12-17), GitHub's
-rulesets guard `main` and the tags on the server too, deletions included (a deletion sends nothing for the guard
-to check). Before that the guard held back pushes, but nothing stopped a deletion of `main` or a tag; immutable
-releases protect only the files of published releases.
+Only `vX.Y.Z` release tags go to GitHub (the first, `v1.0.0`, on 2026-12-15). A `vX.Y.Z-rc.N` tag goes there
+only for a [release rehearsal](#rehearsing-a-release). The local tags from development (`v0.x`, and the
+release candidates up to the first public release) are never pushed, and neither are the candidates made for
+tests on a PC.
 
-Immutable releases are on, so a published release and its files cannot be changed. Since the repository became
-public, the "version tags" ruleset also keeps a pushed `v*` tag from being moved or deleted. A mistake in a release is
-fixed by the next patch version, never by editing the old one.
+The pre-push guard (`eng/hooks/pre-push`) holds every push to that. Turn it on once per clone with
+`pwsh eng/install-hooks.ps1` (see [CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)). It lets a tag through
+only when it is a release tag `vX.Y.Z` or a release-candidate tag `vX.Y.Z-rc.N` (X and N from 1, no other
+suffix). It also refuses a push to `main`, and commits in which gitleaks finds a secret; without gitleaks it
+refuses the push. The guard is local and can be skipped with `--no-verify`, which is never done.
+
+On the server, GitHub's rulesets guard `main` and the version tags, deletions included (a deletion sends
+nothing for the guard to check). Immutable releases are on, so a published release and its files cannot be
+changed, and the "version tags" ruleset keeps a pushed `v*` tag from being moved or deleted. A mistake in a
+release is fixed by the next patch version, never by editing the old one.
 
 ## The loader lock
 
-A release carries exactly the loader that was reviewed. `native/LOADER.lock` holds its SHA-256
-and the LLVM version that produces it (23.1.7).
+A release carries exactly the loader that was reviewed. `native/LOADER.lock` holds its SHA-256 and the LLVM
+version that produces it (23.1.7).
 
 | Rule | Where it is enforced |
 |---|---|
@@ -117,13 +132,12 @@ and the LLVM version that produces it (23.1.7).
 | The loader that was built must be the one in the lock, or nothing is packed | `eng/pack.ps1` |
 | The exe must contain exactly that loader | `eng/pack.ps1`, step "the exe carries the locked loader" |
 | A loader change is a decision: `pwsh eng/native.ps1 -UpdateLock` records the new fingerprint, and the commit message says why | `eng/native.ps1`; review |
-| On Windows in CI and in the release workflow, LLVM comes from LLVM's own release, checked by SHA-256 (`eng/tools.ps1`), and `RELIGHT_REQUIRE_NATIVE=1` turns a skipped native build, another LLVM version or a skipped loader run into a failure | `.github/workflows/ci.yml`, `release.yml` |
+| On Windows in CI and in the release workflow, LLVM comes from LLVM's own release, checked by SHA-256 (`eng/tools.ps1`). `RELIGHT_REQUIRE_NATIVE=1` turns a skipped native build, another LLVM version or a skipped loader run into a failure | `.github/workflows/ci.yml`, `release.yml` |
 
 ## How the release workflow works
 
-`.github/workflows/release.yml` starts when a version tag is pushed. It has two jobs, so that the
-part that runs the repository's code can write nothing, and the part that can write runs none of
-it:
+`.github/workflows/release.yml` starts when a version tag is pushed. It has two jobs. The job that runs the
+repository's code can write nothing, and the job that can write runs none of it:
 
 ```
  push tag vX.Y.Z (on main)
@@ -138,7 +152,7 @@ it:
           ─► one workflow artifact
         │
         ▼
- publish  Linux, waits for the owner's approval (the "release" environment, v* tags only)
+ publish  Linux, waits for approval (the "release" environment, v* tags only)
           exactly three files, each matching SHA256SUMS.txt
           build provenance for every file; the bill of materials attested to the zip
           gh release create --draft --verify-tag   (--prerelease for vX.Y.Z-rc.N)
@@ -146,31 +160,30 @@ it:
            instead, the same without the approval and the attestations)
         │
         ▼
- a DRAFT release: nothing is public until the owner presses Publish
+ a DRAFT release: nothing is public until the draft is published by hand
 ```
 
-- **A dry run:** Actions > release > Run workflow, from any branch or tag. Only `build` runs:
-  everything above up to the workflow artifact, which holds the files for seven days. Nothing is
-  attested and no release, draft or tag is made. A run started by hand cannot publish: unticking
-  "dry-run" makes it fail.
-- Every action is pinned to a commit SHA; every job starts with Harden-Runner in audit mode (it
-  records the network connections, blocks nothing). After the first green release run (a dry run
-  is enough), its Harden-Runner report gives the endpoints the build job uses; the `build` job then
-  switches to `egress-policy: block` with those `allowed-endpoints:` (a comment at the job's first
-  step says the same), and `ci.yml`'s jobs may follow; `actionlint` and `zizmor` check the workflows
-  on every pull request (the `workflows` job of `ci.yml`, and the `workflows` step of
-  `eng/verify.ps1` when the tools are installed: `pwsh eng/tools.ps1 -Name actionlint,zizmor`).
-- `ci.yml` packs on every ready pull request that changes code, so packing is proven before a tag is
-  pushed, but keeps the files (the `zips-not-a-release` artifact) only from a run the owner starts by
-  hand on `main`; a pull request keeps nothing.
-- The published exe is built by GitHub's Windows machine, so it is not byte for byte the exe of a
-  local build. The loader inside must be: same source, same LLVM version, same lock.
+- **A dry run:** Actions > release > Run workflow, from any branch or tag. Only `build` runs: everything
+  above up to the workflow artifact, which holds the files for seven days. Nothing is attested, and no
+  release, draft or tag is made. A run started by hand cannot publish: unticking "dry-run" makes it fail.
+- Every action is pinned to a commit SHA.
+- Every job starts with Harden-Runner in audit mode: it records the network connections and blocks nothing.
+  After the first green release run (a dry run is enough), its Harden-Runner report lists the endpoints the
+  build job uses. The `build` job then switches to `egress-policy: block` with those `allowed-endpoints:` (a
+  comment at the job's first step says the same), and `ci.yml`'s jobs may follow.
+- `actionlint` and `zizmor` check the workflows on every pull request: the `workflows` job of `ci.yml`, and
+  the `workflows` step of `eng/verify.ps1` when the tools are installed
+  (`pwsh eng/tools.ps1 -Name actionlint,zizmor`).
+- `ci.yml` packs on every ready pull request that changes code, so packing is proven before a tag is pushed.
+  It keeps the files (the `zips-not-a-release` artifact) only from a run started by hand on `main`; a pull
+  request keeps nothing.
+- GitHub's Windows machine builds the published exe, so it is not byte for byte the exe of a local build.
+  The loader inside must be: same source, same LLVM version, same lock.
 
 ## CI minutes
 
-Standard GitHub runners cost nothing for a public repository, so CI (its macOS job too, when started by hand) and
-`security.yml` use none of the owner's Actions minutes. The 2,000 minutes a month of GitHub's free plan now
-cover only the owner's other, private repositories. CI still runs once per change, sized to it:
+Standard GitHub runners cost nothing for a public repository, so CI and `security.yml` use no paid Actions
+minutes. CI still runs once per change, sized to it:
 
 | Run | When | Run time (measured 2026-12-15) |
 |---|---|---|
@@ -178,140 +191,65 @@ cover only the owner's other, private repositories. CI still runs once per chang
 | A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | Windows verify 12 to 18 minutes (11.5 to 17 in the first runs, 18 with the 50 stand-in scenarios, 2026-12-16), MSVC 1 to 2, four Linux jobs about 1 each, the macOS job not measured yet |
 | A ready pull request that changes only docs | The same | The four Linux jobs, about 1 minute each |
 | A squash merge into `main` | Never for `ci.yml`: the pull request's run checked that code (`security.yml` runs on the push) | None for `ci.yml` |
-| A release (a pushed tag) | When the owner tags | About 15 minutes (build 14, publish 1) |
+| A release (a pushed tag) | When a version tag is pushed | About 15 minutes (build 14, publish 1) |
 
-A pull request is marked ready only after `pwsh eng/verify.ps1` passed locally, so a run seldom has to
-be repeated. Pushing to a ready pull request runs CI again: push the fixes for a review in one go,
-or turn the pull request back into a draft (`gh pr ready --undo`) while working on it.
+The macOS job runs only when started by hand (Actions > ci > Run workflow, "macos" ticked). GitHub's macOS
+runners can wait long for capacity, and the Mac runs the same gates before every push.
 
-Pushing to `main` directly stays refused (the pre-push guard, and the `main` ruleset on GitHub): the pull
-request keeps the record.
+A pull request is marked ready only after `pwsh eng/verify.ps1` passed locally, so a run seldom has to be
+repeated. Each push to a ready pull request runs CI again. Push the fixes for a review in one go, or turn the
+pull request back into a draft (`gh pr ready --undo`) while working on it.
 
 ## Next: 1.1.0, the first attested release
 
-The repository has been public since 2026-12-17 ([the switch](#the-switch-2026-12-17)). What is left before and
-after the tag `v1.1.0`, in this order (the owner's decision, 2026-12-16; only the switch was brought forward):
+1.1.0 is not released. Its code is on `main` with loader 12, which ran in CI's stand-in game on 2026-12-17 and
+has not run in the real game yet. What is left, in this order:
 
-1. **Done (2026-12-17): the first public CI runs, green.** The Windows lane ran `eng/loader-run.ps1` with loader 12
-   (48 scenarios on `main`, all 54 on `m11/windows-tests`, #12) and the Windows-only tests; CodeQL and dependency
-   review ran on the pull requests. `pwsh eng/setup-repo.ps1 -Apply` ended with "Done: every setting": the rulesets
-   `main` and `version tags` are active, and the `release` environment requires the owner's approval for `v*` tags.
-   - [ ] Optional: remove GitHub's default labels that `.github/labels.yml` does not use.
-2. **The owner's PC check of loader 12**, about 30 minutes, with the zip `pwsh eng/pack.ps1` builds:
+1. **A check of loader 12 on a real PC**, about 30 minutes, with the zip `pwsh eng/pack.ps1` builds:
    [the PC check of loader 12](testing.md#the-pc-check-of-loader-12).
-3. **Tag `v1.1.0`, the first attested release** ([A patch release](#a-patch-release-and-every-release-after-the-first)):
-   - [ ] **Attestations:** the `publish` job (approval, the two attest steps) has never run, only `publish-private`
-         has. Either a release-candidate rehearsal first (below, "For a public repository only"), or accept that this
-         release is its first run, as a draft that can be deleted.
-   - [ ] Before the draft is published, the files GitHub built are scanned on VirusTotal (the check list under
-         [Checking a draft before publishing](#checking-a-draft-before-publishing)), and the loader in its zip is the
-         locked one (`native/LOADER.lock`, loader 12).
-   - [ ] The notes get the `gh attestation verify` lines (the user guide and the 1.0.0 notes say releases made
-         since the change to public have an attestation).
-   - [ ] **Harden-Runner** to block mode after a green run: the owner reads the report of the release run (or of a
-         dry run started by hand, Actions > release > Run workflow), then switches the build job to block mode
-         through a pull request, as described above.
-4. **The notes to the credited authors**, with the public link ([credits](credits-and-licences.md#telling-the-credited-authors));
-   the owner sends them. Then **the AMD test** by a player, from the public release and the
-   [AMD guide](guides/amd.md).
+2. **Tag `v1.1.0`**, as in [A patch release](#a-patch-release-and-every-release-after-the-first):
+   - [ ] **Attestations.** The `publish` job (the approval and the two attest steps) has never run; only
+         `publish-private` has. Either [rehearse](#rehearsing-a-release) with a release-candidate tag first, or
+         accept that this release is its first run, as a draft that can be deleted.
+   - [ ] Before the draft is published, scan the files GitHub built on VirusTotal (see
+         [Checking a draft before publishing](#checking-a-draft-before-publishing)), and check that the loader
+         in the zip is the locked one (`native/LOADER.lock`, loader 12).
+   - [ ] Put the `gh attestation verify` lines in the release notes. The user guide and the 1.0.0 notes say
+         that releases made since the repository became public have an attestation.
+   - [ ] **Harden-Runner to block mode.** Read the Harden-Runner report of the release run (or of a dry run),
+         then switch the build job to block mode through a pull request, as described above.
+   - [ ] Optional: remove GitHub's default labels that `.github/labels.yml` does not use.
+3. **After the release:** the notes to the credited authors, with the public link
+   ([credits](credits-and-licences.md#telling-the-credited-authors)). Then a player's test on AMD graphics,
+   from the public release and the [AMD guide](guides/amd.md).
 
-## Before the repository was public (2026-12-15 to 2026-12-17)
+## Rehearsing a release
 
-The repository went on GitHub private on 2026-12-15, so that a few invited people could try 1.0.0, and
-was made public on 2026-12-17. A private repository on GitHub's free plan lacks some of what the rest
-of this page relies on. What was different until then, kept as the record:
+Two ways to try the release workflow before the real tag. Both start from `main`.
 
-| | Private (2026-12-15 to 2026-12-17) | Public |
-|---|---|---|
-| Release files | The same three files, a draft the owner reviewed and published; visible to invited people only (1.0.0) | The same, for everyone |
-| Build attestations | **None.** `publish-private` ran in place of `publish`; `SHA256SUMS.txt` was the only check, and the release notes said so | Provenance and the bill of materials, from the first release made after it became public |
-| Approval before publishing (the `release` environment) | None: the tag push went straight to the draft | The owner approves each run |
-| Immutable releases | On (GitHub allows them for a private repository) | On |
-| Eight settings `setup-repo.ps1 -Visibility private -Apply` left waiting (2026-12-15): the rulesets for `main` and for version tags; the `release` environment's required reviewer and its `v*` tag rule; approval of fork pull requests from all outside contributors; secret scanning with push protection; private vulnerability reporting; code scanning's default setup switched off (this repository uses `security.yml`) | Waited: GitHub refuses them, or has them only for public repositories, on the free plan | Applied by `setup-repo.ps1` run again without `-Visibility` |
-| CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
-| Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
-| The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes and a macOS minute counts ten times | Still only by hand (the owner, 2026-12-17): GitHub's macOS runners can wait long for capacity, and the Mac runs the same gates before every push |
-| Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrived | Monthly |
-
-The workflows still decide this at run time, from `github.event.repository.private`: nothing in their logic
-was edited for the switch, only their comments. A scheduled run's event has no repository in it, so
-`security.yml` asks GitHub instead, in its first job (`visibility`). While the repository was private, gitleaks
-(in the Windows gate) and the pre-push guard were what kept secrets out (both still run), and only people the
-owner trusted were collaborators: a collaborator of a personal repository can push.
-
-The Actions minutes of December 2026 ran out on 2026-12-16. Pull requests #8, #9, #13 and #14 were merged on a
-passing local `pwsh eng/verify.ps1` on their exact head commit, without CI (each description says so). From
-2026-12-17 CI runs on every ready pull request again: standard runners cost nothing for a public repository.
-
-### The switch, 2026-12-17
-
-The owner switched the repository to public on 2026-12-17, earlier than planned, with
-`gh repo edit --visibility public`, then ran `pwsh eng/setup-repo.ps1 -Apply` (without `-Visibility`) for the
-settings that had waited (the table above). The flip pull request (#10) turned what was true only while private
-into the past tense or switched it on: the three `open-pull-requests-limit: 0` lines left `.github/dependabot.yml`;
-this page, `docs/security.md`, `docs/testing.md`, the workflow headers and `eng/hooks/pre-push` were reworded; the
-release badge in the README came on. No workflow logic changed. What is still open is in
-[Next: 1.1.0](#next-110-the-first-attested-release).
-
-## The first release
-
-Done once, by the owner, when the repository went on GitHub: `v1.0.0` was released on 2026-12-15 (a
-private repository, no attestations). Kept as the record of how. The order matters: **no version tag
-reaches GitHub before the repository is set up**, because a pushed `v*` tag starts the release
-workflow. So no tag `v1.0.0` is made locally before the first push either (the publishing kit pushes
-`main` and every local `vX.Y.Z` tag).
-
-- [ ] The repository is published with its history cleaned of internal notes: every commit and tag
-      checked for internal paths, private addresses and secrets before anything is pushed; only
-      `main` and the `vX.Y.Z` release tags are pushed. `eng/clean-history.ps1` makes the clean
-      copy and never changes the repository it reads: it clones it, removes every path listed in
-      `eng/internal-paths.txt` from every commit and tag, sets every author, committer and tagger
-      address to the given noreply address, and checks the copy (no listed path in any commit, no
-      other address, no local user or host name, gitleaks, `eng/check.ps1`).
-      `pwsh eng/clean-history.ps1 -Email <id>+<login>@users.noreply.github.com` is a dry run in a
-      temporary folder; `-DryRun:$false -Target <new folder>` leaves the copy there.
-      The cleaning changes history only: the script also proves that the files at `main` are byte
-      for byte what they were (the same git tree before and after).
-- [ ] The first push, with the publishing kit, sends `main` only (its dry run must say so: no
-      release tag).
-- [ ] `pwsh eng/setup-repo.ps1 -Visibility private`, read the dry run, then the same with `-Apply`
-      (without `-Visibility` for a public repository): the description, topics, merge rules, secret
-      scanning with push protection, private vulnerability reporting, Dependabot, immutable
-      releases, the Actions policy, the rulesets (main: a pull request and a green `ci passed`, no
-      force push, no deletion; version tags: never moved or deleted), the `release` environment with
-      the owner as required reviewer, and the labels from `.github/labels.yml`. It lists whatever
-      GitHub refuses, and for a private repository what waits until it is public.
-- [ ] The first `ci` run is green from top to bottom (fixes go through pull requests; a failing
-      check is never weakened to pass).
-- [ ] Optional, first: a dry run of the release workflow started by hand from `main` (Actions >
-      release > Run workflow); only `build` runs, and its artifact is checked as in "Checking a
-      draft" below, as far as it applies. It finds a broken build before any tag exists.
-- [ ] For a public repository only, a rehearsal with a release-candidate tag (`vX.Y.Z-rc.N`) on
-      `main`, with a number no local tag has used (the candidates made for PC tests stay local) and
-      its own CHANGELOG section (the workflow refuses a tag without one): push only that tag
-      (`git push origin vX.Y.Z-rc.N`). The draft pre-release it makes is checked as below, then
-      deleted or published as a pre-release. Unlike the dry run it also runs `publish`: the
-      approval, the attestations and the draft. The tag stays on GitHub for good (the version tags
-      ruleset). A private repository needs no rehearsal: its first release is seen by invited
-      people only, and its draft can be deleted and made again.
-- [ ] `v1.0.0`: tag the commit of `main` whose `ci` run is green, push only that tag, then as in
-      the next section from "Approve" (a private repository has no approval step).
+- **A dry run** (Actions > release > Run workflow): only `build` runs. Check its artifact as in
+  [Checking a draft](#checking-a-draft-before-publishing), as far as it applies. It finds a broken build before
+  any tag exists.
+- **A rehearsal with a release-candidate tag** (`vX.Y.Z-rc.N`), for a public repository only. Pick a number no
+  local tag has used (the candidates made for PC tests stay local), and give it its own CHANGELOG section: the
+  workflow refuses a tag without one. Push only that tag (`git push origin vX.Y.Z-rc.N`). Unlike the dry run,
+  it also runs `publish`: the approval, the attestations and the draft. Check the draft pre-release as below,
+  then delete it or publish it as a pre-release. The tag stays on GitHub for good (the version tags ruleset).
 
 ## A patch release (and every release after the first)
 
 - [ ] **Branch** from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
-- [ ] **Fix**, with a test that fails before the fix and passes after it. `pwsh eng/check.ps1`
-      before each commit.
-- [ ] **CHANGELOG.md:** move the entries under `## [Unreleased]` into a section `## [X.Y.Z] - <date>`, point the
-      `[Unreleased]` link line at `vX.Y.Z...HEAD`, and say what changed in the words a player
-      would use, and the link line `[X.Y.Z]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/vX.Y.Z`.
-      The release workflow refuses a tag without its section. Bump the patch number for fixes, the
-      minor number for new features.
-- [ ] **Pull request** into `main`: push the branch (`git push -u origin fix/<what>`), open it as a
-      **draft** (`gh pr create --draft`), run `pwsh eng/verify.ps1` locally, then mark it ready
-      (`gh pr ready`). CI runs on the ready pull request; the owner squash-merges it on GitHub once
-      `ci passed` is green.
-- [ ] **Tag** (the owner, from their own terminal) the merged commit on `main`, and push **only that tag**:
+- [ ] **Fix**, with a test that fails before the fix and passes after it. Run `pwsh eng/check.ps1` before each
+      commit.
+- [ ] **CHANGELOG.md:** move the entries under `## [Unreleased]` into a section `## [X.Y.Z] - <date>`, and say
+      what changed in the words a player would use. Point the `[Unreleased]` link line at `vX.Y.Z...HEAD`, and
+      add the link line `[X.Y.Z]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/vX.Y.Z`. The
+      release workflow refuses a tag without its section. Bump the patch number for fixes, the minor number for
+      new features.
+- [ ] **Pull request** into `main`: push the branch (`git push -u origin fix/<what>`), open it as a **draft**
+      (`gh pr create --draft`), run `pwsh eng/verify.ps1` locally, then mark it ready (`gh pr ready`). CI runs
+      on the ready pull request, and it is squash-merged once `ci passed` is green.
+- [ ] **Tag** the merged commit on `main` from your own terminal, and push **only that tag**:
 
 ```
 git switch main && git pull --ff-only
@@ -319,15 +257,15 @@ git tag -a vX.Y.Z -m "Relight X.Y.Z"
 git push origin vX.Y.Z
 ```
 
-  Never `git push --tags`, `--all` or `--mirror`: they would send the old local tags (the pre-push
-  guard refuses the `v0.x` ones, so such a push fails as a whole, but it lets local release
-  candidates `vX.Y.Z-rc.N` through).
+  Never `git push --tags`, `--all` or `--mirror`: they would send the old local tags. The pre-push guard
+  refuses the `v0.x` ones, so such a push fails as a whole, but it lets local release candidates
+  `vX.Y.Z-rc.N` through.
 - [ ] **Approve:** Actions > the `release` run > "Review deployments" > approve, once `build` is green.
-- [ ] **Review the draft** (next section). If anything is wrong: delete the draft
-      (`gh release delete vX.Y.Z -R dusanjovanovich/kotor-relight`), fix through a pull request,
-      and release `vX.Y.(Z+1)`; the tag stays.
-- [ ] **Publish** the draft. Download the zip once more from the public page, as a stranger would,
-      and check its hash.
+- [ ] **Review the draft** (next section). If anything is wrong, delete the draft
+      (`gh release delete vX.Y.Z -R dusanjovanovich/kotor-relight`), fix it through a pull request, and release
+      `vX.Y.(Z+1)`. The tag stays.
+- [ ] **Publish** the draft. Download the zip once more from the public page, as a stranger would, and check
+      its hash.
 
 ## Checking a draft before publishing
 
@@ -341,77 +279,162 @@ gh attestation verify relight-X.Y.Z-win-x64.zip -R dusanjovanovich/kotor-relight
 
 - [ ] The draft lists exactly three files: `relight-X.Y.Z-win-x64.zip`, `SHA256SUMS.txt`,
       `relight-X.Y.Z.spdx.json`.
-- [ ] Every line of `shasum` says OK; every `gh attestation verify` succeeds and names this
-      repository and `.github/workflows/release.yml` (a release made while the repository was
-      private has no attestation: leave the two `gh attestation` lines out).
-- [ ] `relight.exe --version` and `relight about` on a Windows PC name the tagged version and the
-      tagged commit.
+- [ ] Every line of `shasum` says OK. Every `gh attestation verify` succeeds and names this repository and
+      `.github/workflows/release.yml`. (A release made while the repository was private has no attestation:
+      leave out the two `gh attestation` lines.)
+- [ ] `relight.exe --version` and `relight about` on a Windows PC name the tagged version and the tagged
+      commit.
 - [ ] **VirusTotal:** upload the zip, `relight.exe` from inside it, and the loader (`binkw32.dll`, as
-      `relight install` writes it) to https://www.virustotal.com (the files are about to be public anyway; an
-      upload is shared with the antivirus vendors). A few detections by unknown engines are common for an
-      unsigned exe that writes into a game folder. A label from Microsoft's scanner, or a named malware
-      family from several major engines: do not publish the draft release; hold it back and report the false
-      positive to each vendor (Microsoft: https://www.microsoft.com/wdsi/filesubmission , "Software developer").
-      It stays a draft until the label is understood and answered. Write the result into
-      [security.md](security.md#what-antivirus-scanners-say-about-relight) and the release notes either way.
-      Where this stands: on 2026-12-15 the files of 1.0.0-rc.11, the code of 1.0.0, were scanned.
-      `relight.exe`: 0 of 67. The loader (version 10, the locked one): 0 of 69. An earlier candidate's loader
-      (version 9) had 3 of 69, Microsoft among them. The files the release workflow builds are scanned again
-      before they are published, and the loader in them must be the locked one.
-- [ ] **On a Windows PC:** scan the unzipped folder with Microsoft Defender; run the first-run walk
-      ([testing.md](testing.md#first-run-on-a-real-pc)) with these files. The self-test kit is not among
-      them: a developer builds it with `pwsh eng/pack.ps1 -SelfTest`.
+      `relight install` writes it) to https://www.virustotal.com. The files are about to be public anyway, and
+      an upload is shared with the antivirus vendors.
+      - A few detections by unknown engines are common for an unsigned exe that writes into a game folder.
+      - A label from Microsoft's scanner, or a named malware family from several major engines: do not publish.
+        Keep the release a draft and report the false positive to each vendor (Microsoft:
+        https://www.microsoft.com/wdsi/filesubmission , "Software developer"). It stays a draft until the label
+        is understood and answered.
+      - Either way, write the result into [security.md](security.md#what-antivirus-scanners-say-about-relight)
+        and the release notes. The loader in the files the workflow built must be the locked one. Earlier
+        results are in the [history](#history).
+- [ ] **On a Windows PC:** scan the unzipped folder with Microsoft Defender, and run the first-run walk
+      ([testing.md](testing.md#first-run-on-a-real-pc)) with these files. The self-test kit is not among them:
+      a developer builds it with `pwsh eng/pack.ps1 -SelfTest`.
 - [ ] The notes read well and promise nothing that was not tried.
 
 ## How anyone can check a download
 
-Every published file is listed in `SHA256SUMS.txt`. For a release made after the repository
-became public (not 1.0.0, which was made while it was private and has checksums only), GitHub can
-also confirm where each file was built and what is in it (requires the GitHub command-line tool,
-`gh`):
+Every published file is listed in `SHA256SUMS.txt`. For a release made after the repository became public,
+GitHub can also confirm where each file was built and what is in it. 1.0.0 was made while the repository was
+private and has checksums only. The check needs the GitHub command-line tool, `gh`:
 
 ```
 gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight
 gh attestation verify relight-<version>-win-x64.zip -R dusanjovanovich/kotor-relight --predicate-type https://spdx.dev/Document/v2.3
 ```
 
-The first command proves the zip was built by this repository's release workflow from the tagged
-commit; the second shows the bill of materials attested to it. The steps for players are in the
+The first command proves that this repository's release workflow built the zip from the tagged commit. The
+second shows the bill of materials attested to it. The steps for players are in the
 [README](../README.md#verify-a-download).
 
 ## Signing
 
-**Now:** version 1 is unsigned. Windows may show "Windows protected your PC" (SmartScreen) the
-first time, and Smart App Control may block an unsigned exe; the README says what to do. The
-provenance attestation and the checksums are what prove a file is genuine.
+**Now:** version 1 is unsigned. Windows may show "Windows protected your PC" (SmartScreen) the first time, and
+Smart App Control may block an unsigned exe; the README says what to do. The provenance attestation and the
+checksums are what prove a file is genuine.
 
-**Ready for it:** signing is one switch. `eng/pack.ps1` calls `eng/sign.ps1` for `relight.exe`
-before zipping; it does nothing unless `RELIGHT_SIGN_COMMAND` is set. In the release workflow that
-value comes from a repository variable of the same name, so signing starts the day the owner sets
-that variable to a signing command (for example a SignPath or Azure Trusted Signing client) and
-pushes the next tag. The value is a JSON array of strings: the program (an executable on `PATH` or
-a path to one; not a PowerShell cmdlet, function, alias or script), then its arguments, for example
-`["signtool", "sign", "/fd", "SHA256", "/tr", "http://time.certum.pl", "/td", "SHA256", "/a"]`; the
-file's path is added as the last argument. It is never evaluated as PowerShell. Whoever can set the
-variable can name any program, so it stays a setting only repository administrators can change. No signing command has ever been run through it. What signing would cost, who
-may get a certificate, what happens to the loader, and the plan after the first release are in
-[ADR 0015](adr/0015-signing.md).
+**Ready for it:** signing is one switch. `eng/pack.ps1` calls `eng/sign.ps1` for `relight.exe` before zipping.
+`eng/sign.ps1` does nothing unless `RELIGHT_SIGN_COMMAND` is set. In the release workflow that value comes from
+a repository variable of the same name, so signing starts the day that variable holds a signing command (for
+example a SignPath or Azure Trusted Signing client) and the next tag is pushed.
+
+The value is a JSON array of strings: the program, then its arguments. The program is an executable on `PATH`
+or a path to one, not a PowerShell cmdlet, function, alias or script. For example:
+
+```
+["signtool", "sign", "/fd", "SHA256", "/tr", "http://time.certum.pl", "/td", "SHA256", "/a"]
+```
+
+The file's path is added as the last argument. The value is never evaluated as PowerShell. Whoever can set the
+variable can name any program, so only repository administrators can change it. No signing command has ever
+been run through it. What signing would cost, who may get a certificate, what happens to the loader, and the
+plan after the first release are in [ADR 0015](adr/0015-signing.md).
 
 ## A local release candidate
 
-A candidate such as `1.0.0-rc.11` is made on the development Mac for a test on a real PC. It is
-not a public release: it is not attested, and it is built on macOS, not by the release workflow.
-Its `SOURCE.txt` names a commit of the local history, which the cleaning for publishing replaces.
+A candidate such as `1.0.0-rc.11` is made on the development Mac for a test on a real PC. It is not a public
+release: it is not attested, and it is built on macOS, not by the release workflow. Its `SOURCE.txt` names a
+commit of the local history, which the cleaning for publishing replaces.
 
 - [ ] `CHANGELOG.md` has a section for the version, with its date.
 - [ ] `THIRD_PARTY_NOTICES.md` matches what ships.
 - [ ] `pwsh eng/verify-full.ps1` passes, by exit code (verify, then pack, then screenshots).
 - [ ] The commit is tagged locally: `git tag -a v1.0.0-rc.11 -m "Relight 1.0.0-rc.11"`. The tag is not pushed.
 - [ ] `pwsh eng/pack.ps1 -SelfTest` once more, so the file names and the exe carry the tagged version.
-- [ ] `artifacts/release/` holds the tool zip and `SHA256SUMS.txt`; the loader's fingerprint
-      printed by `eng/native.ps1` is the one in `native/LOADER.lock`; the tool zip holds
-      `first-test.ps1` and the folder `guides`. `artifacts/selftest/` holds the self-test zip, with
-      `run-all.cmd` and six `run-selftest*.cmd` (five up to 1.0.0): it is the developer's own tool for this test and is not
-      published.
-- [ ] The owner copies the files to the PC and follows
-      [testing.md](testing.md#first-run-on-a-real-pc), self-test first (stage 0).
+- [ ] `artifacts/release/` holds the tool zip and `SHA256SUMS.txt`. The loader's fingerprint printed by
+      `eng/native.ps1` is the one in `native/LOADER.lock`. The tool zip holds `first-test.ps1` and the folder
+      `guides`. `artifacts/selftest/` holds the self-test zip, with `run-all.cmd` and six `run-selftest*.cmd`
+      (five up to 1.0.0); it is the developer's own tool for this test and is not published.
+- [ ] Copy the files to the PC and follow [testing.md](testing.md#first-run-on-a-real-pc), self-test first
+      (stage 0).
+
+## History
+
+### The first release
+
+`v1.0.0` was released on 2026-12-15, from a private repository, without attestations. This is how it was done.
+
+The order mattered: **no version tag reaches GitHub before the repository is set up**, because a pushed `v*`
+tag starts the release workflow. So no `v1.0.0` tag was made locally before the first push either: the
+publishing kit pushes `main` and every local `vX.Y.Z` tag.
+
+1. The history was cleaned of internal notes before anything was pushed. Every commit and tag was checked for
+   internal paths, private addresses and secrets; only `main` and the `vX.Y.Z` release tags are pushed.
+   `eng/clean-history.ps1` makes the clean copy and never changes the repository it reads. It clones it,
+   removes every path listed in `eng/internal-paths.txt` from every commit and tag, sets every author,
+   committer and tagger address to the given noreply address, and checks the copy: no listed path in any
+   commit, no other address, no local user or host name, gitleaks, `eng/check.ps1`.
+   `pwsh eng/clean-history.ps1 -Email <id>+<login>@users.noreply.github.com` is a dry run in a temporary
+   folder; `-DryRun:$false -Target <new folder>` leaves the copy there. The cleaning changes history only:
+   the script also proves that the files at `main` are byte for byte what they were (the same git tree before
+   and after).
+2. The first push, with the publishing kit, sent `main` only. Its dry run must say so: no release tag.
+3. `pwsh eng/setup-repo.ps1 -Visibility private`, its dry run read, then the same with `-Apply` (without
+   `-Visibility` for a public repository). It sets the description, topics, merge rules, secret scanning with
+   push protection, private vulnerability reporting, Dependabot, immutable releases, the Actions policy, the
+   rulesets (main: a pull request and a green `ci passed`, no force push, no deletion; version tags: never
+   moved or deleted), the `release` environment with the maintainer as required reviewer, and the labels from
+   `.github/labels.yml`. It lists whatever GitHub refuses, and for a private repository what waits until it
+   is public.
+4. The first `ci` run was green from top to bottom. Fixes go through pull requests; a failing check is never
+   weakened to pass.
+5. Optional: a [dry run](#rehearsing-a-release) of the release workflow from `main`. A private repository
+   needs no rehearsal with a candidate tag: its first release is seen by invited people only, and its draft
+   can be deleted and made again.
+6. `v1.0.0`: the commit of `main` whose `ci` run was green was tagged, only that tag was pushed, and the
+   release went on as in [A patch release](#a-patch-release-and-every-release-after-the-first) from
+   "Approve" (a private repository has no approval step).
+
+VirusTotal, 2026-12-15: the files of 1.0.0-rc.11, the code of 1.0.0, were scanned. `relight.exe`: 0 of 67. The
+loader (version 10, the locked one): 0 of 69. An earlier candidate's loader (version 9) had 3 of 69, Microsoft
+among them. The files the release workflow builds are scanned again before they are published.
+
+### Before the repository was public (2026-12-15 to 2026-12-17)
+
+The repository went on GitHub as a private repository on 2026-12-15, so that a few invited people could try
+1.0.0, and was made public on 2026-12-17. A private repository on GitHub's free plan lacks some of what this
+page relies on:
+
+| | Private (2026-12-15 to 2026-12-17) | Public |
+|---|---|---|
+| Release files | The same three files, a draft reviewed and published by hand; visible to invited people only (1.0.0) | The same, for everyone |
+| Build attestations | **None.** `publish-private` ran in place of `publish`; `SHA256SUMS.txt` was the only check, and the release notes said so | Provenance and the bill of materials, from the first release made after it became public |
+| Approval before publishing (the `release` environment) | None: the tag push went straight to the draft | Each run is approved by hand |
+| Immutable releases | On (GitHub allows them for a private repository) | On |
+| Eight settings `setup-repo.ps1 -Visibility private -Apply` left waiting (2026-12-15): the rulesets for `main` and for version tags; the `release` environment's required reviewer and its `v*` tag rule; approval of fork pull requests from all outside contributors; secret scanning with push protection; private vulnerability reporting; code scanning's default setup switched off (this repository uses `security.yml`) | Waited: on the free plan GitHub refuses them, or has them only for public repositories | Applied by `setup-repo.ps1` run again without `-Visibility` |
+| CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
+| Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
+| The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes, and a macOS minute counts ten times | Still only by hand: GitHub's macOS runners can wait long for capacity, and the Mac runs the same gates before every push |
+| Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrived | Monthly |
+| `main` and the tags on the server | The pre-push guard held back pushes, but nothing stopped a deletion of `main` or a tag; immutable releases protected only the files of published releases | The rulesets guard them, deletions included |
+
+The workflows still decide this at run time, from `github.event.repository.private`. A scheduled run's event
+has no repository in it, so `security.yml` asks GitHub instead, in its first job (`visibility`). While the
+repository was private, gitleaks (in the Windows gate) and the pre-push guard kept secrets out (both still
+run), and only trusted people were collaborators: a collaborator of a personal repository can push.
+
+The Actions minutes of December 2026 ran out on 2026-12-16. Pull requests #8, #9, #13 and #14 were merged on a
+passing local `pwsh eng/verify.ps1` on their exact head commit, without CI; each description says so. From
+2026-12-17 CI runs on every ready pull request again.
+
+### The switch, 2026-12-17
+
+The repository was switched to public on 2026-12-17, earlier than planned, with
+`gh repo edit --visibility public`. Then `pwsh eng/setup-repo.ps1 -Apply` (without `-Visibility`) applied the
+settings that had waited (the table above). Pull request #10 put what was true only while private into the
+past tense, or switched it on: the three `open-pull-requests-limit: 0` lines left `.github/dependabot.yml`;
+this page, `docs/security.md`, `docs/testing.md`, the workflow headers and `eng/hooks/pre-push` were reworded;
+the release badge in the README came on. No workflow logic changed, only comments.
+
+The first public CI runs were green the same day. The Windows job ran `eng/loader-run.ps1` with loader 12: 48
+scenarios on `main`, and all 54 on pull request #12, with the Windows-only tests. CodeQL and dependency review
+ran on the pull requests. `pwsh eng/setup-repo.ps1 -Apply` ended with "Done: every setting": the rulesets
+`main` and `version tags` are active, and the `release` environment requires approval for `v*` tags.

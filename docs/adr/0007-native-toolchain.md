@@ -4,7 +4,7 @@ Status: accepted (2026-12-12)
 
 ## Context
 
-The code that runs inside the game must be 32-bit Windows C/C++. The owner develops on an Apple Silicon Mac and has no GitHub account yet, so the Mac must be able to produce test builds. KMRP builds with Microsoft's compiler only; its code has no inline assembly, but uses structured exception handling in three files.
+The code that runs inside the game must be 32-bit Windows C/C++. The maintainer develops on an Apple Silicon Mac and has no GitHub account yet, so the Mac must be able to produce test builds. KMRP builds with Microsoft's compiler only; its code has no inline assembly, but uses structured exception handling in three files.
 
 ## Decision
 

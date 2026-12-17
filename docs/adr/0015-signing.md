@@ -10,9 +10,9 @@ What a signature costs and who may have one, checked on 2026-12-13:
 
 | Option | Cost | Who can get it | Publisher shown | Notes |
 |---|---|---|---|---|
-| Microsoft Azure Artifact Signing | not looked into | Individual developers only in the USA and Canada | the person | Closed to this project's owner. https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart |
+| Microsoft Azure Artifact Signing | not looked into | Individual developers only in the USA and Canada | the person | Closed to this project's maintainer. https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart |
 | SignPath Foundation | free for open source | A project that is already released, is built verifiably from its public repository, uses multi-factor sign-in, has an uninstall path, and has "a certain verifiable reputation" | "SignPath Foundation" | Signs in CI. Cannot be applied for before the first release. https://signpath.org/terms |
-| Certum Open Source Code Signing in the cloud | about EUR 49 a year | A natural person, after sending identity documents | "Open Source Developer, <name>" | No official CI integration, so signing would be done by hand on the owner's PC. https://shop.certum.eu/open-source-code-signing-on-simplysign.html |
+| Certum Open Source Code Signing in the cloud | about EUR 49 a year | A natural person, after sending identity documents | "Open Source Developer, <name>" | No official CI integration, so signing would be done by hand on the maintainer's PC. https://shop.certum.eu/open-source-code-signing-on-simplysign.html |
 | An ordinary OV certificate | roughly USD 150-300 a year | A person or a company | the person or company | Needs a hardware key |
 
 What a signature does and does not do:
@@ -39,7 +39,7 @@ ways that do not depend on a certificate:
 | `SHA256SUMS.txt` | The file arrived whole | Compare the SHA-256 of the zip with the line in the file |
 | Build provenance attestation | The file was built by this repository's release workflow, on GitHub's machine, from the tagged commit | `gh attestation verify <zip> -R dusanjovanovich/kotor-relight` |
 | Software bill of materials | Which packages are inside | `relight-<version>.spdx.json` next to the zip; it is in `SHA256SUMS.txt` and attested too |
-| Immutable releases | Nobody, the owner included, can swap a file or move the tag after publishing | A repository setting (docs/releasing.md) |
+| Immutable releases | Nobody, the maintainer included, can swap a file or move the tag after publishing | A repository setting (docs/releasing.md) |
 
 Signing is prepared as one switch so that turning it on later changes no code:
 
@@ -59,7 +59,7 @@ The plan after the first public release:
 1. Apply to SignPath Foundation with the text in the appendix. It may decline: Relight puts a
    DLL into a game, and "verifiable reputation" is theirs to judge.
 2. If it declines, or if users report that Windows blocks the tool, buy the Certum certificate
-   and sign on the owner's PC: `relight.exe`, the loader (`binkw32.dll`) and the diagnostic
+   and sign on the maintainer's PC: `relight.exe`, the loader (`binkw32.dll`) and the diagnostic
    build of the loader.
 3. Synchro's `k1-modern-driver-compatibility.asi` is never signed by us. It is not ours, and
    signing would change a file we promise to ship unmodified. It stays verified by its SHA-256
@@ -79,10 +79,10 @@ or switch off Smart App Control.
 - An antivirus program may question the loader for its shape: on VirusTotal (2026-12-15) 3 of 69 engines
   flagged loader version 9 with machine-learning labels; none of 69 flagged version 10, the loader of 1.0.0
   ([security.md](../security.md#what-antivirus-scanners-say-about-relight)). No false-positive report was
-  sent. If a scan of release files is flagged, the owner reports the false positive to the vendor
+  sent. If a scan of release files is flagged, the maintainer reports the false positive to the vendor
   (docs/releasing.md); with a signature this would be rarer, not gone.
 - With SignPath the publisher shown would be "SignPath Foundation", not the project; with
-  Certum it would be the owner's legal name. The second is a privacy decision for the owner.
+  Certum it would be the maintainer's legal name. The second is a privacy decision for the maintainer.
 - A signature changes a file's bytes. The fingerprint in `native/LOADER.lock` describes the
   loader before signing, and a signed loader has to be signed before it is embedded in
   `relight.exe`. Signed releases also stop being reproducible byte for byte by other people;
@@ -97,7 +97,7 @@ or switch off Smart App Control.
 
 ## Appendix: draft application to SignPath Foundation
 
-Not sent. The owner sends it, after the first public release, through SignPath's own form.
+Not sent. The maintainer sends it, after the first public release, through SignPath's own form.
 
 > **Project:** Relight - https://github.com/dusanjovanovich/kotor-relight
 >
@@ -127,7 +127,7 @@ Not sent. The owner sends it, after the first public release, through SignPath's
 > and SHA-256 checksums. The loader is reproducible: built with a pinned LLVM version, its
 > fingerprint is committed (`native/LOADER.lock`) and the build fails if it differs.
 >
-> **Account security.** The repository owner signs in with multi-factor authentication. The
+> **Account security.** The maintainer signs in with multi-factor authentication. The
 > main branch and version tags are protected by rulesets; releases are immutable.
 >
 > **What would be signed.** `relight.exe` and our own loader `binkw32.dll`. One bundled

@@ -1,17 +1,17 @@
 # Contributing
 
 The short version, the licence of contributions and the code of conduct are in
-[CONTRIBUTING.md](../CONTRIBUTING.md). This page is the detail for building and changing the code.
+[CONTRIBUTING.md](../CONTRIBUTING.md). This page has the detail for building and changing the code.
 
-The project is developed on macOS. Since 2026-12-15 the GitHub workflows run the Windows side: the
-gate on GitHub's Windows machine for every ready pull request, and the release build (1.0.0 was the
-first). The built tool and loader have run on one real Windows PC, up to the candidate 1.0.0-rc.11,
-the code of 1.0.0 ([testing.md](testing.md#first-run-on-a-real-pc)).
+The project is developed on macOS. The GitHub workflows run the Windows side: the gate on GitHub's Windows
+machine for every ready pull request, and the release build (1.0.0 was the first, on 2026-12-15). The built
+tool and loader have run on one real Windows PC, up to the candidate 1.1.0-rc.1 with loader 11
+([testing.md](testing.md#first-run-on-a-real-pc)).
 
 ## Setup
 
-On a Mac, this is all that is installed ([dependencies.md](dependencies.md) says why each one, and what
-else the project uses without installing it, and who publishes it):
+On a Mac, this is everything you install. [dependencies.md](dependencies.md) says why each one is needed, what
+else the project uses without installing it, and who publishes it.
 
 ```bash
 xcode-select --install                       # Apple's command line tools: git, cc (host tests), xcrun (fuzzing)
@@ -21,18 +21,19 @@ pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-25
 pwsh eng/install-hooks.ps1                   # the pre-push guard
 ```
 
-- .NET SDK: the exact version pinned in `global.json`; another SDK alongside is fine.
-- LLVM (clang, lld-link and the llvm tools) for the loader and for fuzzing (Apple's clang has no libFuzzer).
-  LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts at
-  another folder; it wins over Homebrew's. clang and lld-link must be the same LLVM version: `native.ps1`
+- .NET SDK: the exact version pinned in `global.json`. Another SDK alongside is fine.
+- LLVM (clang, lld-link and the llvm tools) builds the loader and runs the fuzzing; Apple's clang has no
+  libFuzzer. LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts
+  at another folder and wins over Homebrew's. clang and lld-link must be the same LLVM version: `native.ps1`
   prints both, and `-UpdateLock` refuses a mix.
 - Python: macOS's own `python3` runs `eng/make-icon.py` (standard library only).
-- Homebrew checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`):
-  put `export HOMEBREW_VERIFY_ATTESTATIONS=1` in `~/.zprofile` after `gh auth login`.
-- Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then `brew uninstall vhs && brew autoremove`
-  (vhs brings ffmpeg and its codec libraries). Without vhs that step says "SKIPPED" and passes.
-- A Release build (`dotnet build -c Release`, as `eng/pack.ps1` publishes) stops when the loader
-  is not in `artifacts/payload/`: run `pwsh eng/native.ps1` first.
+- Homebrew checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`). Put
+  `export HOMEBREW_VERIFY_ATTESTATIONS=1` in `~/.zprofile` after `gh auth login`.
+- Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then
+  `brew uninstall vhs && brew autoremove` (vhs brings ffmpeg and its codec libraries). Without vhs that step
+  says "SKIPPED" and passes.
+- A Release build (`dotnet build -c Release`, which is what `eng/pack.ps1` publishes) stops when the loader is
+  not in `artifacts/payload/`. Run `pwsh eng/native.ps1` first.
 
 What you get depends on the LLVM you have:
 
@@ -42,20 +43,19 @@ What you get depends on the LLVM you have:
 | Another version | A loader with another fingerprint. The script says it is a developer build, not the release loader | Carries that loader. `eng/pack.ps1` refuses to pack it |
 | None | The cross-build is skipped with a message | A developer build without a loader: `relight about` and `relight doctor` say so, and `relight install` refuses |
 
-So LLVM 23.1.7 is required to build what a release contains. With `RELIGHT_REQUIRE_NATIVE=1`
-(set in CI on Windows and in the release workflow) the second and third rows are failures, not
-skips.
+So you need LLVM 23.1.7 to build what a release contains. With `RELIGHT_REQUIRE_NATIVE=1` (set in CI on
+Windows and in the release workflow), the second and third rows are failures, not skips.
 
 If you change the loader on purpose, its fingerprint changes. Record it with
-`pwsh eng/native.ps1 -UpdateLock`, commit `native/LOADER.lock` with the change, and say why in
-the commit message. Never update the lock to make a gate pass.
+`pwsh eng/native.ps1 -UpdateLock`, commit `native/LOADER.lock` with the change, and say why in the commit
+message. Never update the lock to make a gate pass.
 
 ## Everyday commands
 
 | Command | When | What it runs |
 |---|---|---|
-| `pwsh eng/install-hooks.ps1` | once per clone, before the first push | turns on the pre-push guard (`eng/hooks/pre-push`): no path on the internal list, no address but a GitHub noreply one, no tag but `vX.Y.Z` or `vX.Y.Z-rc.N`, never `main`, no tag from a coding agent's session, no secret gitleaks finds ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) |
-| `pwsh eng/check.ps1` | before each commit | format check, the eng scripts' own check (`eng/scripts-check.ps1`: every script parses, every scenario of `loader-run.ps1` has its shape), build with analyzers, unit and command-line tests, the tests of the first-test, signing and pre-push guard scripts |
+| `pwsh eng/install-hooks.ps1` | once per clone, before the first push | turns on the pre-push guard (`eng/hooks/pre-push`): no path on the internal list, no address but a GitHub noreply one, no tag but `vX.Y.Z` or `vX.Y.Z-rc.N`, never `main`, no secret gitleaks finds ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) |
+| `pwsh eng/check.ps1` | before each commit | format check; the eng scripts' own check (`eng/scripts-check.ps1`: every script parses, every scenario of `loader-run.ps1` has its shape); build with analyzers; unit and command-line tests; the tests of the first-test, signing and pre-push guard scripts |
 | `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (88%, hand-written code), end-to-end tests, dependency audit, docs check, leak check |
 | `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
 | `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 54 scenarios; on macOS it says SKIPPED. It runs in CI on GitHub's Windows machine (passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17) |
@@ -77,48 +77,47 @@ The scripts are quiet when things pass. Read the last line and the exit code.
 - No network code anywhere. No game files or real game bytes anywhere.
 - Warnings are errors. A switched-off analyzer rule needs its reason next to it in `.editorconfig`.
 - A check or refusal is never weakened to make something pass. If one is wrong, fix it with a test.
-- Comments and commit messages cite review findings by short IDs (`H-N3`, `M5e/L1`, `M6/T12`...). They point
-  into the maintainers' own review notes, which are not published; the comment next to each says what was found.
+- You will see short IDs in comments and commit messages (`H-N3`, `M5e/L1`, `M6/T12`...). They point into the
+  maintainers' own review notes, which are not published. The comment next to each says what was found.
 
 ## Branches, pull requests and commits
 
-GitHub is the source of truth: `main` moves only through a pull request, merged (squash) by the
-owner on GitHub.
+GitHub is the source of truth: `main` moves only through a pull request, squash-merged on GitHub.
 
 1. Branch from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
 2. Commit as you go, each commit after `pwsh eng/check.ps1` passed.
 3. Push the branch (`git push -u origin fix/<what>`) and open a **draft** pull request
    (`gh pr create --draft`). A draft runs no CI.
-4. When the change is done: `pwsh eng/verify.ps1` locally, by exit code, then `gh pr ready`. CI runs
-   once, sized to the change ([releasing.md](releasing.md#ci-minutes)).
-5. The owner reviews and squash-merges. Afterwards: `git switch main && git pull --ff-only`.
+4. When the change is done, run `pwsh eng/verify.ps1` locally and read its exit code, then `gh pr ready`. CI
+   runs once, sized to the change ([releasing.md](releasing.md#ci-minutes)).
+5. The maintainer reviews it and squash-merges it. Afterwards: `git switch main && git pull --ff-only`.
 
-A coding agent works the same way: it may push its own branch and open, update and mark ready its
-pull request. It never pushes `main` or a tag, never force-pushes a branch it did not make, never
-merges, and never changes a remote or a repository setting. Merging, tagging, releasing and starting
-a workflow by hand are the owner's ([releasing.md](releasing.md)).
+Merging, tagging, releasing and starting a workflow by hand are the maintainer's ([releasing.md](releasing.md)).
+Nobody pushes `main` or force-pushes someone else's branch.
 
-- `main` is always green. Work happens on `feat/mN-name`, `fix/...`, `docs/...`, `ci/...`, `chore/...`.
-- Conventional Commits. Scopes: `core`, `cli`, `infra`, `native`, `tests`, `docs`, `ai`, `eng`,
-  `ci`, `deps`, `release`. Subjects are lowercase and describe the result, not the action:
+- `main` is always green. Work happens on `feat/<name>`, `fix/...`, `docs/...`, `ci/...`, `chore/...`.
+- Conventional Commits. Scopes: `core`, `cli`, `infra`, `native`, `tests`, `docs`, `eng`, `ci`, `deps`,
+  `release`. Subjects are lowercase and describe the result, not the action:
   `feat(cli): doctor warns about old-windows compatibility modes`.
 - The body says why, in two to four lines.
-- A pull request is merged only when `ci passed` is green on it. The macOS job runs only when started by
-  hand (Actions > ci > Run workflow, "macos" ticked): the Mac runs the same gates before every push.
+- A pull request is merged only when `ci passed` is green on it. The macOS job runs only when started by hand
+  (Actions > ci > Run workflow, "macos" ticked): the Mac runs the same gates before every push.
 
 ## Dependencies
 
-Versions live in `Directory.Packages.props`; lock files are committed and CI restores in locked
-mode. Adding a package means: a reason, its licence in `THIRD_PARTY_NOTICES.md`, and a look at
-what it pulls in. Prefer no dependency (the snapshot helper is 40 lines of our own because the
-library we tried first required a sponsorship declaration to build).
+Versions live in `Directory.Packages.props`. Lock files are committed, and CI restores in locked mode. Adding a
+package means a reason, its licence in `THIRD_PARTY_NOTICES.md`, and a look at what it pulls in. Prefer no
+dependency: the snapshot helper is 40 lines of our own, because the library we tried first required a
+sponsorship declaration to build.
 
 ## Docs
 
-Docs change in the same commit as the behaviour they describe. Small decisions are explained in
-the commit message; decisions that are expensive to reverse get an ADR. Write what is true: say
-"built", "checked by unit tests on a simulated PC", "seen on the real PC (date, version)" or "not
-yet tried on a real PC". Nothing in the docs may claim that something works on real hardware before
-it has been seen to, and a claim names the hardware by its kind (Intel Arc graphics and the driver
-version), never by a brand or model of PC. GitHub
-links point at `github.com/dusanjovanovich/kotor-relight`; no personal names or local paths.
+Docs change in the same commit as the behaviour they describe. Small decisions are explained in the commit
+message; decisions that are expensive to reverse get an ADR.
+
+Write what is true. Say "built", "checked by unit tests on a simulated PC", "seen on the real PC (date,
+version)" or "not yet tried on a real PC". Nothing in the docs may claim that something works on real hardware
+before it has been seen to. A claim names the hardware by its kind (Intel Arc graphics and the driver version),
+never by a brand or model of PC.
+
+GitHub links point at `github.com/dusanjovanovich/kotor-relight`. No personal names or local paths.

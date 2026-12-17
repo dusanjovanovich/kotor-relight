@@ -1,7 +1,7 @@
 # 0019: Interface scaling comes back as an experiment: every panel with text at one scale, chosen from a census
 
-Status: superseded by [ADR 0020](0020-interface-scaling-removed.md) (2026-12-16, M11: interface scaling removed).
-Kept as history. It was proposed on 2026-12-16 (M10), amending 0018 and 0014, built in loader 11 (1.1.0-rc.1), and
+Status: superseded by [ADR 0020](0020-interface-scaling-removed.md) (2026-12-16: interface scaling removed).
+Kept as history. It was proposed on 2026-12-16, amending 0018 and 0014, built in loader 11 (1.1.0-rc.1), and
 failed in its first run in the real game (the last section).
 
 ## Context
@@ -10,7 +10,7 @@ ADR 0018 retired `--ui-scale` after the 1.0.0-rc.8 test: the scaler doubled ever
 only panels exactly 640x480, so the main menu and the popups showed their labels blank. It named what a revival
 needs: a layout rule per panel kind, text that fits, popups that fit, and the word-wrap and list-row fixes.
 
-In M10 the owner copied the game's interface files to the development Mac to be read (never run, never committed:
+For this decision the maintainer copied the game's interface files to the development Mac to be read (never run, never committed:
 `chitin.key`, `gui.bif`, `patch.erf`, `dialog.tlk`, `swpc_tex_gui.erf`; `Override` empty). A census of them
 (the maintainers' notes) found:
 
@@ -69,7 +69,7 @@ In M10 the owner copied the game's interface files to the development Mac to be 
     0,0, a tooltip not one label, a panel outside the 640x480 frame or without area).
   Every control is checked before any is moved (owner, function table, set-rectangle function in the game's
   code, the result inside a bound), and moved only through its own set-rectangle function; a panel either moves
-  whole or not at all (0018's rule, which the HUD pinning now also keeps: track B4 of M10).
+  whole or not at all (0018's rule, which the HUD pinning now also keeps).
 - **Putting back is a change of policy, and a bounded one** (taken for the HUD in 0018's amendment for 1.1). Up to 1.0 a misbehaving set-rectangle call ended
   all calls into the game at once ("better small menus than calling something we do not understand a second
   time"). From 1.1, after such a call, the controls already moved are put back through their own functions,
@@ -107,7 +107,7 @@ In M10 the owner copied the game's interface files to the development Mac to be 
 - Everything above is designed from files and stand-ins. What only the real game can show: whether popups and
   the main menu are placed as the rules assume; whether every panel that shows text is in the census and placed as its kind says (text set
   at run time, fonts picked by code, dialogue, mini-games); whether clicks land on enlarged controls; whether the
-  list rows follow their template; whether the HUD's constructor keeps positions of its own. The owner's PC walk
+  list rows follow their template; whether the HUD's constructor keeps positions of its own. The PC walk
   of the 1.1.0 candidate checks these, and `observe` is its first step.
 - A new loader version (log 11), a new `native/LOADER.lock` and a new antivirus scan.
 - 0018's three-column HUD pinning stays the default with widescreen; the scaler builds on it.
@@ -120,7 +120,7 @@ the build differs from the decision above, the build is what holds:
 | Decision above | As built | Why |
 |---|---|---|
 | A new key `uiscale=` | The existing `ui=` (with `uifonts=`, `uirows=`): `0` off, `1` observe, `2` or `3` the factor | The contract, both readers and the guard already knew it. An rc.8 file cannot switch the new scaler on: its values (2 at 1920-wide sizes, 4 at 3840x2160) are not factors of the new table, and it never wrote `hud=1`, which a factor now needs (contract cases 27 and 33 to 39) |
-| Factor 2 at 1920x1200 | No factor at 1920x1200 yet; observe only | The owner saw the 800x600 main menu centred, or nearly, at wide sizes with 1.0. If the game places it at an offset instead of centring it, x2 at 1200 rows would cut its bottom. `observe` on a PC settles which, and 1920x1200 is added then |
+| Factor 2 at 1920x1200 | No factor at 1920x1200 yet; observe only | The maintainer saw the 800x600 main menu centred, or nearly, at wide sizes with 1.0. If the game places it at an offset instead of centring it, x2 at 1200 rows would cut its bottom. `observe` on a PC settles which, and 1920x1200 is added then |
 | A rule per kind | Every listed panel and its controls are multiplied by the factor from the frame's origin; the HUD is enlarged, then pinned | This gives the same result whether a control's rectangle is relative to its panel or absolute, which the files alone could not settle |
 | A panel refused after the fonts went in stays, labels possibly blank; nothing put back | The scaler stops for the rest of that game start: the panel stays as the game made it, the fonts the loader enlarged get their original sizes back, and no later panel is enlarged. The log says `ui stopped: <why> (panel <name> <rect> controls=<n>); fonts set back: <k>` | Blank labels for a whole session were the rc.8 failure. Setting a font back writes the value the loader itself replaced, in the same field. Whether the game keeps copies of a size elsewhere is not known: the PC walk looks for it |
 | `.gui`, `.tpc` or `.txi` in Override refuse `on` | Only `.gui` files | A `.gui` replaces a panel the census describes. A font's texture or metrics in Override change nothing the scaler relies on (box and font are multiplied alike), and texture packs there are common |
@@ -130,19 +130,19 @@ the build differs from the decision above, the build is what holds:
 | (Not said: what happens to the group's numbers on a stop) | They stay: the frame's centring and the row and popup limits keep the factor for the rest of the session | They are code bytes written once at start-up; panels loaded after a stop look off-centre, which is not unsafe (wrong: see "Seen on the real PC") |
 
 `observe` writes `ui seen <name> 0x<panel> <rect> controls=<n> flags=0x<hh> census=<kind>` once or twice per layout
-name, and `ui seen control 0x<control> <rect> screen=<w>x<h>` for its first control; the owner's PC walk reads
+name, and `ui seen control 0x<control> <rect> screen=<w>x<h>` for its first control; the PC walk reads
 those lines first. The loader version is 11; its lock and antivirus scan come with the 1.1.0 candidate.
 
 ## Seen on the real PC, 2026-12-16 (1.1.0-rc.1)
 
-The owner's walk of the candidate on the Intel Arc laptop (report zips of that day; [testing](../testing.md#questions-only-this-test-can-answer)):
+The maintainer's walk of the candidate on the Intel Arc laptop (report zips of that day; [testing](../testing.md#questions-only-this-test-can-answer)):
 
 | What | Seen | What it means for this decision |
 |---|---|---|
 | Observe at 2560x1440 and 1920x1200 | 38 and 37 panels; the census knew every name and rectangle except `computercamera` (0,0,2560,1440 and 0,0,1920,1200: the game sizes it to the screen) and `fade` (left alone on purpose). No panel without a name; no note lost | The census from the files holds for what a short session shows. `computercamera` needs a rule of its own (sized to the screen, so not enlarged), or the scaler stops on it |
 | The first panel, `tooltip6x4` | Built before the interface manager knows the screen: `screen=0x0`; every later panel reports the size | "Not at the configured size" must not be judged from a manager that has no size yet |
 | `--ui-scale on` at 2560x1440 | `ui applied s=2`, `uirows applied 16/16`, `uiwrap applied`, `uifonts applied`; then `ui stopped: the game is not at the configured size (panel tooltip6x4 ...); fonts set back: 1` | The scaler never enlarged a panel |
-| After that stop | Every panel at its own size, but clicks beside the buttons; the owner could not reach a saved game. `--ui-scale off` put it right | **The last row of the amendment above was wrong.** Likely, from the code and not yet confirmed: the numbers that stay after a stop are not only the frame's centring but the mouse's mapping into it (`ui`, the four sites "which control the mouse is over" and "mouse position inside a panel") and the row heights. Why the panels did not look off-centre is not explained yet. A stop has to put the game back as a whole, or there must be no stop |
+| After that stop | Every panel at its own size, but clicks beside the buttons; the maintainer could not reach a saved game. `--ui-scale off` put it right | **The last row of the amendment above was wrong.** Likely, from the code and not yet confirmed: the numbers that stay after a stop are not only the frame's centring but the mouse's mapping into it (`ui`, the four sites "which control the mouse is over" and "mouse position inside a panel") and the row heights. Why the panels did not look off-centre is not explained yet. A stop has to put the game back as a whole, or there must be no stop |
 
 So `--ui-scale on` is not usable as built in loader 11. What a next attempt needs, before another PC walk:
 

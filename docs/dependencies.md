@@ -1,15 +1,15 @@
 # Dependencies: everything Relight uses, and why
 
-The one list of every package, tool, action and vendored file the project uses: where each runs, why it is
-here, how it is pinned, and who publishes it. Checked from primary sources on 2026-12-16 (the audit at the
-end). A new dependency needs a reason, a row here, and for anything shipped a line in
+This is the one list of every package, tool, action and vendored file the project uses: where each runs, why
+it is here, how it is pinned, and who publishes it. It was checked against primary sources on 2026-12-16 (the
+audit at the end). A new dependency needs a reason and a row here; anything shipped also needs a line in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 How everything is held in place:
 
 | Kind | Pinned by | Checked by |
 |---|---|---|
-| NuGet packages | central versions in `Directory.Packages.props`, a `packages.lock.json` per project, restore in locked mode, nuget.org as the only source | NuGet's audit (`NuGetAuditMode=all`, every build), `eng/supply-chain.ps1 -Check age` (no version newer than 3 days), `dependency-review-action` once public |
+| NuGet packages | central versions in `Directory.Packages.props`, a `packages.lock.json` per project, restore in locked mode, nuget.org as the only source | NuGet's audit (`NuGetAuditMode=all`, every build), `eng/supply-chain.ps1 -Check age` (no version newer than 3 days), `dependency-review-action` on pull requests |
 | Tools the gates download | version and SHA-256 in `eng/tools.ps1`, into `artifacts/tools/`, never system-wide | the download is refused and deleted unless its SHA-256 matches |
 | GitHub Actions | the full commit SHA, the release named beside it | actionlint and zizmor (`eng/supply-chain.ps1 -Check workflows`) |
 | The loader's compiler | LLVM 23.1.7, recorded in `native/LOADER.lock` with the loader's SHA-256 | `eng/native.ps1` builds and compares; the workflows check the version |
@@ -17,7 +17,7 @@ How everything is held in place:
 
 ## What ships
 
-What a player runs: `relight.exe` (self-contained, one file) and the loader `binkw32.dll`.
+A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.dll`.
 
 | Item | Version | Publisher | Why | Notes |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ What a player runs: `relight.exe` (self-contained, one file) and the loader `bin
 | .NET SDK | 10.0.405 (`global.json`, roll-forward off) | Microsoft | builds and tests |
 | MinVer | 8.0.0 | one maintainer (adamralph) | the version from the git tag; runs inside every build |
 | Microsoft.CodeAnalysis.BannedApiAnalyzers | 5.6.0 | Microsoft (roslyn) | the banned-API lists in `eng/banned/` (no network code, no console outside `Terminal/`) |
-| Microsoft.NET.ILLink.Tasks | with the SDK | Microsoft | trimming the published exe |
+| Microsoft.NET.ILLink.Tasks | with the SDK | Microsoft | the single-file analyzers (`EnableSingleFileAnalyzer`); the exe is not trimmed |
 | LLVM (clang, lld-link, llvm-rc, llvm-readobj, llvm-objdump, llvm-dlltool) | 23.1.7 | LLVM project | the loader's cross-build, its inspection, and libFuzzer (`eng/fuzz.ps1`) |
 | Microsoft's C compiler and CMake | on GitHub's Windows image | Microsoft, Kitware | CI's `msvc-compiles` job only: the loader must also compile there; nothing it builds ships |
 
@@ -54,7 +54,7 @@ What a player runs: `relight.exe` (self-contained, one file) and the loader `bin
 
 ## Tools on the developer's Mac
 
-Installed (all that is): see [contributing.md](contributing.md#setup) for the commands.
+This is everything that is installed; the commands are in [contributing.md](contributing.md#setup).
 
 | Tool | From | Why it is installed and not fetched |
 |---|---|---|
@@ -84,7 +84,7 @@ Fetched by `eng/tools.ps1` (pinned, SHA-256 checked, into `artifacts/tools/`):
 | actions/attest-build-provenance, attest-sbom | v4.2.2, v4.1.0 | GitHub | release (public repository only) |
 | actions/dependency-review-action | v5.0.1 | GitHub | security (public repository only) |
 | github/codeql-action (init, analyze, upload-sarif) | v4.39.7 | GitHub | security (public repository only) |
-| step-security/harden-runner | v2.24.0 | StepSecurity | every job since the switch to public on 2026-12-17 (skipped while private), audit mode; block mode after the first green release run |
+| step-security/harden-runner | v2.24.0 | StepSecurity | every job, in audit mode (skipped while the repository was private, until 2026-12-17); block mode after the first green release run |
 | anchore/sbom-action | v0.24.4 | Anchore | release: the SPDX SBOM |
 | ossf/scorecard-action | v2.6.0 | OpenSSF | security (public repository only) |
 
@@ -92,14 +92,17 @@ Runners: `ubuntu-24.04`, `windows-2025`, `macos-26` (by version label; GitHub pu
 
 ## The audit of 2026-12-16
 
-Asked by the owner, following the same process as the owner's other repositories: every item checked for use,
-publisher, release cadence, advisories (GitHub's advisory database and OSV), licence and weight, from the registries,
-the projects' own repositories and releases, and Homebrew's formula data; never from memory.
+Every item was checked for use, publisher, release cadence, advisories (GitHub's advisory database and OSV),
+licence and weight. The answers came from the registries, the projects' own repositories and releases, and
+Homebrew's formula data, never from memory.
 
-**Nothing compromised.** No advisory against any of the 36 NuGet packages (the empty answers were checked against a
-package with known advisories). Every action's SHA is the commit its named release points to; every SHA-256 in
-`eng/tools.ps1` equals the upstream digest; the k1dc file and the KPM patch files match their upstream byte for byte.
-None of the actions or tools of the 2025 incidents (tj-actions/changed-files, reviewdog) is used.
+**Nothing was compromised.** There is no advisory against any of the 36 NuGet packages; the empty answers were
+checked against a package with known advisories. Every action's SHA is the commit its named release points to.
+Every SHA-256 in `eng/tools.ps1` equals the upstream digest. The k1dc file and the KPM patch files match their
+upstream byte for byte. None of the actions or tools of the 2025 incidents (tj-actions/changed-files,
+reviewdog) is used.
+
+What the audit found, and what was done:
 
 | Finding | Done |
 |---|---|
@@ -112,6 +115,7 @@ None of the actions or tools of the 2025 incidents (tj-actions/changed-files, re
 | Mono.Cecil archived 2026-12-12; CodeCoverage under Microsoft's own licence | kept: tests only |
 | LLVM 23.1.8 released 2026-12-15 | kept at 23.1.7: a compiler change changes the loader's bytes, so it moves only with a loader change and its lock |
 
-Numbers: packages per lock file before and after: Core 9 to 7, Infrastructure.Windows 11 to 9, E2E 31 to 29,
-TestKit 9 to 7, the rest unchanged (the tool's own set is the same). Homebrew formulae a new Mac needs for Relight:
-from `llvm lld gitleaks` plus an always-installed vhs (with ffmpeg and 11 libraries) to `powershell llvm lld gh`.
+Packages per lock file, before and after: Core 9 to 7, Infrastructure.Windows 11 to 9, E2E 31 to 29, TestKit
+9 to 7, the rest unchanged (the tool's own set is the same). The Homebrew formulae a new Mac needs for Relight
+went from `llvm lld gitleaks`, plus an always-installed vhs (with ffmpeg and 11 libraries), to
+`powershell llvm lld gh`.

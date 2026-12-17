@@ -1,20 +1,18 @@
 # 6. Why it looks wrong on Intel
 
-Status: written 2026-12-12, expanded the same day for version 0.1.0, corrected 2026-12-13 (KMRP issue 15
-is closed; the mipmap workaround is not in version 1), brought up to date for version 1.0.0 with the PC tests.
-`relight install` installs the fix and Relight's loader loads it. In the second test on a real Windows PC
-(version 1.0.0-rc.5, 2026-12-13, a laptop with Intel Arc graphics) the fix loaded and installed all 28 of its
-hooks, but every start with it on crashed inside Intel's OpenGL driver, 3-4 s in
+On a modern Intel or AMD graphics chip, the unmodified game runs but looks flat: no proper lighting on walls
+and floors, no fog, no reflections, and grass that tears across the sky in streaks. This is not a broken
+driver. The game is asking for things that no longer exist.
+
+`relight install` installs Synchro's fix for this, and Relight's loader loads it. In the second test on a
+real Windows PC (version 1.0.0-rc.5, 2026-12-13, a laptop with Intel Arc graphics) the fix loaded and
+installed all 28 of its hooks. But every start with it on crashed inside Intel's OpenGL driver, 3-4 s in
 ([below](#on-intel-arc-the-driver-crashes-with-the-fix)). The crash dumps showed the cause: Intel's driver
 ignores the length given with each program and reads on past its end. Relight's loader works around it since
 1.0.0-rc.8 ([below](#relights-workaround-for-intels-driver)). **In the third test (version 1.0.0-rc.8, the
 same PC, 2026-12-14) the fix ran with the workaround: no crash, every program handed over terminated, and the
-lighting was back** (seen on the real PC, 2026-12-14). Since 1.0.0-rc.9 the fix is on by default on Intel Arc
-too. Everything else about what the fix does comes from its author (Synchro), its source and KMRP's notes.
-
-On a modern Intel or AMD graphics chip, the unmodified game runs but looks flat: no proper lighting on walls
-and floors, no fog, no reflections, and grass that tears across the sky in streaks. This is not a broken
-driver. The game is asking for things that no longer exist.
+lighting was back.** Since 1.0.0-rc.9 the fix is on by default on Intel Arc too. Everything else about what
+the fix does comes from its author (Synchro), its source and KMRP's notes.
 
 ## The game asks the driver what it can do
 
@@ -150,9 +148,9 @@ The fix is an ordinary DLL. From its source (Rust), read on 2026-12-12:
 
 ## On Intel Arc: the driver crashes with the fix
 
-Seen in the real game's crash dumps (2026-12-14). On the one PC Relight has been tried on, an Intel Arc
-laptop with Intel's driver 32.0.101.8991, every start with the fix on crashed 3-4 seconds in, with widescreen
-and without. In every dump the crash is inside Intel's 32-bit OpenGL driver, in `glProgramStringARB`, while the
+This comes from the crash dumps of the second PC test, read on 2026-12-14. On the one PC Relight has been
+tried on, an Intel Arc laptop with Intel's driver 32.0.101.8991, every start with the fix on crashed 3-4
+seconds in, with widescreen and without. In every dump the crash is inside Intel's 32-bit OpenGL driver, in `glProgramStringARB`, while the
 fix compiles its ARB fragment programs (the programs that replace the game's lost lighting path, above). The
 crash came at a different program each start. Without the fix the game ran, widescreen included.
 
@@ -173,9 +171,9 @@ follow it, so it was a different one each start. The programs themselves are fin
 ```
 
 What Relight did about it. 1.0.0-rc.7 switched the fix off by default on Intel Arc graphics (an Intel adapter
-named Arc, or on Intel's Xe2 OpenGL driver); 1.0.0-rc.8 added the workaround (next section), used when the fix
-was switched on there with `--graphics-fix on`. With the workaround seen working (below), 1.0.0-rc.9 switches
-the fix on by default there too:
+named Arc, or on Intel's Xe2 OpenGL driver). 1.0.0-rc.8 added the workaround (next section), used when the
+fix was switched on there with `--graphics-fix on`. Once the workaround was seen working (below), 1.0.0-rc.9
+switched the fix on by default there too:
 
 | Part | What it does since 1.0.0-rc.9 |
 |------|--------------|
@@ -188,8 +186,8 @@ With the fix off the game draws with its own, plainer path: the missing lighting
 described at the top of this chapter. Relight does not change the fix's file and does not change driver
 settings. A newer Intel driver may behave differently; that has not been tried.
 
-**Seen on the real PC (2026-12-14),** version 1.0.0-rc.8 with `--graphics-fix on`, on the same Intel Arc
-laptop and driver 32.0.101.8991:
+What the third PC test showed (2026-12-14, version 1.0.0-rc.8 with `--graphics-fix on`, the same Intel Arc
+laptop and driver 32.0.101.8991):
 
 | What | Seen |
 |------|------|
@@ -204,9 +202,9 @@ In the fourth test (version 1.0.0-rc.9) `relight verify` and `relight doctor` we
 
 ## Relight's workaround for Intel's driver
 
-New in 1.0.0-rc.8. Designed and tested on the development Mac against a simulated driver that ignores the
-length, as Intel's does, and **seen working on the real PC (2026-12-14)** on the Intel Arc laptop (above).
-Since 1.0.0-rc.9 the graphics fix is on by default on Intel Arc, and with it the workaround.
+New in 1.0.0-rc.8. It was designed and tested on the development Mac against a simulated driver that ignores
+the length, as Intel's does. It was then seen working on the Intel Arc laptop (2026-12-14, above). Since
+1.0.0-rc.9 the graphics fix is on by default on Intel Arc, and with it the workaround.
 
 The idea: give the driver what it reads. Each fragment program goes to the driver as a copy with a zero byte
 added after the text. The length passed stays the same, so a driver that follows the specification reads
@@ -290,11 +288,11 @@ stored answer back to "the chip can do it", but only if the driver really lists 
 really does not list the ATI extension. KMRP reported the finding to Synchro and intends to remove the
 workaround when K1DC fixes it.
 
-For Relight: the workaround is **not in version 1**. Relight ships the fix without it. How much the stall
-matters without KMRP's large art files is not established: slow texture loads (hitches when a menu or an
-area opens) are the thing to watch for in the tests on a real PC. If they are seen, the workaround is looked
-at again, measured first. The fix's own documentation does not
-mention this side effect. The workaround itself is untested on Intel and AMD.
+For Relight: the workaround is not in version 1. Relight ships the fix without it. How much the stall
+matters without KMRP's large art files is not established. Slow texture loads (hitches when a menu or an
+area opens) are the thing to watch for in the tests on a real PC. If they are seen, we look at the
+workaround again, and measure first. The fix's own documentation does not mention this side effect, and
+the workaround itself is untested on Intel and AMD.
 
 ## The config-only fallback
 
@@ -323,10 +321,10 @@ in place these settings can be turned on again.
 | Anti-aliasing with a non-default brightness setting | KMRP had a black screen in this combination and traced it to its own off-screen frame code, which Relight does not have. Not expected here; not tested. |
 | A scene hang on AMD | One upstream report (KMRP issue 78) suspects the fix's 2.0 changes. Unverified. |
 
-The fix has run in the real game on one PC ([testing.md](../testing.md)): in version 1.0.0-rc.5 Intel's driver
-crashed with it; in 1.0.0-rc.8, with Relight's workaround, it ran without a crash and its lighting was back
-(seen on the real PC, 2026-12-14). That is one Intel Arc PC; for other chips, treat this chapter as a
-description of what should happen. The fix's own issue tracker had no entries, open or closed, on 2026-12-12.
+The fix has run in the real game on one PC ([testing.md](../testing.md)). In version 1.0.0-rc.5 Intel's
+driver crashed with it. In 1.0.0-rc.8, with Relight's workaround, it ran without a crash and its lighting was
+back (2026-12-14). That is one Intel Arc PC. For other chips, treat this chapter as a description of what
+should happen. The fix's own issue tracker had no entries, open or closed, on 2026-12-12.
 
 ## How we know
 
@@ -335,11 +333,11 @@ description of what should happen. The fix's own issue tracker had no entries, o
 | The game picks its lighting path at start between the NVIDIA and ATI extensions; the fallback is unfinished | KMRP: `docs/third-party-driver-compat.md` (section 1), summarising Synchro's `docs/why-it-looked-wrong.md` (Codeberg, Synchro/kotor-modern-driver-compatibility) | No - from upstream docs |
 | Symptoms by vendor (lighting, fog, reflections, bump mapping, soft shadows, cube maps on Intel) | KMRP: `docs/third-party-driver-compat.md` (section 5) | No - from upstream docs |
 | Grass takes the wrong path unless the capability is true, also on NVIDIA | KMRP: `docs/third-party-driver-compat.md` (section 1) | No - from upstream docs |
-| The degraded picture was measured on an Intel Iris Xe | KPM issue 145, via research archive (Part 1, finding 4) | No - from upstream docs |
+| The degraded picture was measured on an Intel Iris Xe | KPM issue 145, via our research notes | No - from upstream docs |
 | K1DC answers yes and reimplements the path on `GL_ARB_fragment_program` | KMRP: `docs/third-party-driver-compat.md` (section 1) | No - from upstream docs |
 | 28 sites = 18 detours + 10 byte patches; the site addresses; 9 import slots | KMRP: `docs/third-party-driver-compat.md` (section 2), read from K1DC's `kotor1.hooks.toml` | No - from upstream docs |
-| Drops a `glFinish` that blocks more than 4 s on Intel Windows | Research archive (F3), from K1DC's release notes | No - from upstream docs |
-| Log lines `hooks installed=28/28`, `capability ati_fragment_shader=accepted` | Research archive (Part 3, step 1 facts); KMRP: `docs/third-party-driver-compat.md` (section 4) | Seen in the real game (2026-12-13): both lines in its log on the Intel Arc PC |
+| Drops a `glFinish` that blocks more than 4 s on Intel Windows | Our research notes, from K1DC's release notes | No - from upstream docs |
+| Log lines `hooks installed=28/28`, `capability ati_fragment_shader=accepted` | Our research notes; KMRP: `docs/third-party-driver-compat.md` (section 4) | Seen in the real game (2026-12-13): both lines in its log on the Intel Arc PC |
 | Version 2.0.1 (2026-10-25), MPL-2.0 | Its release page and `LICENSE`; KMRP: `docs/third-party-driver-compat.md` | No - from upstream docs |
 | The pinned file: 596,992 bytes, SHA-256 `E6DB3BE4...DF1CB7`, from the release zip (SHA-256 `A1B4F998...`) | Downloaded 2026-12-12; matches what we recorded on 2026-12-08; `third_party/k1dc/MANIFEST.json`; a test and the native build compare the file, the manifest and the loader's pin | Yes for the fingerprint. Installed with Relight in the second PC test, where the installed file was the pinned one and it loaded (28/28 hooks) |
 | Start-up: thread from the entry function, 5 ms / 10 s wait, each site on its own, fixed addresses for three builds | Its source (`standalone.rs`, `hooks.rs`), read 2026-12-12 | No - code reading only |
@@ -349,17 +347,17 @@ description of what should happen. The fix's own issue tracker had no entries, o
 | The fix's issue tracker was empty on 2026-12-12 | Codeberg | No - looked once |
 | Hardware-mipmap side effect, 0.9 s stalls, the workaround and its condition | KMRP: `docs/third-party-driver-compat.md` (section 5, "Hardware mipmaps") | No - from upstream docs (measured there on NVIDIA only) |
 | The workaround on Intel or AMD | same | No - upstream says untested |
-| `Grass=0` as the config-only cure; one report that it did not help | Research archive (Part 1, "Dantooine grass"; Steam discussions) | No - from upstream docs |
+| `Grass=0` as the config-only cure; one report that it did not help | Our research notes ("Dantooine grass"; Steam discussions) | No - from upstream docs |
 | KMRP never tested AMD or Intel; only launched on an RTX 3080 | KMRP: `docs/third-party-driver-compat.md` (section 5, "Untested by us") | No - upstream says untested |
-| On Intel Arc graphics (driver 32.0.101.8991) Intel's 32-bit OpenGL driver crashes inside `glProgramStringARB` while the fix compiles its ARB fragment programs, about 4 s after start, at a different program each start; without the fix the game ran, widescreen too | The owner's crash dumps of the second PC test, read on the development Mac (kept outside this repository) | Seen in the real game's crash dumps (2026-12-14) |
+| On Intel Arc graphics (driver 32.0.101.8991) Intel's 32-bit OpenGL driver crashes inside `glProgramStringARB` while the fix compiles its ARB fragment programs, about 4 s after start, at a different program each start; without the fix the game ran, widescreen too | The crash dumps of the second PC test, read on the development Mac (kept outside this repository) | Seen in the real game's crash dumps (2026-12-14) |
 | The cause: Intel's driver ignores the length given with each fragment program and reads to the first zero byte; the fix passes its programs with a length and no zero byte, which the specification allows; the driver reads past the end, the compile fails, and the driver crashes in its error handling | The driver code held in the same four dumps, read on the development Mac; the fix's published source (how it calls `glProgramStringARB`) | Seen in the real game's crash dumps (2026-12-14) |
 | Relight's workaround: the fix's import slot for `GetProcAddress` pointed at Relight's function; fragment programs handed over as a copy with a zero byte, same length; every other name unchanged | Relight source: `native/loader/glwrap.c`, `k1dc.c`; `native/tests/host_tests.c` (a simulated end-to-end: a made-up fix image, the real slot search and write, a simulated driver that ignores the length); the self-test kit's test 5 | Host-tested; seen working on the real PC (2026-12-14): `k1dc nul guard in`, 67 programs terminated per drawing context, up to 335 in a session, none passed on. The self-test kit's test 5 passed on that PC (1.0.0-rc.9). The fix's `GetProcAddress` slot is also found by Relight's import reader in the real fix image (checked for 1.0.0) |
-| With the workaround, the fix runs on the Intel Arc PC: no crash, every start `healthy`, its lighting back; 8x anti-aliasing, 16x anisotropic filtering, frame-buffer effects and soft shadows work | The owner's report zips and notes of the third PC test (version 1.0.0-rc.8), kept outside this repository | Seen on the real PC (2026-12-14) |
+| With the workaround, the fix runs on the Intel Arc PC: no crash, every start `healthy`, its lighting back; 8x anti-aliasing, 16x anisotropic filtering, frame-buffer effects and soft shadows work | The report zips and notes of the third PC test (version 1.0.0-rc.8), kept outside this repository | Seen on the real PC (2026-12-14) |
 | `--graphics-fix auto`: on everywhere since 1.0.0-rc.9 (off on Intel Arc in rc.7 and rc.8); doctor's and verify's "Graphics card" check | Relight source: `GraphicsAdapters`, `GraphicsCardCheck`, `InstallPlanner`; `GraphicsCardTests` | Tested on a fake game |
-| No report on a recent Intel Arc laptop chip exists | Research archive (F3; "Not found" list in Part 1) | No - absence of evidence from our searches |
+| No report on a recent Intel Arc laptop chip exists | Our research notes (their list of what was not found) | No - absence of evidence from our searches |
 | Issue 15: crashes with some mods only with K1DC on; closed 2026-10-19 | KMRP: `docs/third-party-driver-compat.md` ("Reported mod interaction"); KMRP's issue list, read 2026-12-13 | No - from upstream docs |
 | Relight installs the fix unmodified and its loader loads only the pinned file | Our own source (`third_party/k1dc/`, `native/loader/loader.c`, `src/Relight.Core/Changes/`) | Installer tested on a fake game; loader built and inspected, and loaded the pinned fix in the real game in every PC test since the second |
-| The mipmap workaround is not in version 1 | Relight plan; open question 11 | Not built |
+| The mipmap workaround is not in version 1 | Relight plan | Not built |
 | AA + brightness black screen was KMRP's own off-screen frame; issue 78 | KMRP: `CHANGELOG.md`, `docs/windows-verification-1.6.md` | No - from upstream docs |
 
 Previous: [5. Hooks and byte patches](05-hooks-and-byte-patches.md) |

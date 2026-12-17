@@ -5,10 +5,11 @@ by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and 
 [run](#run)). `report` has no `--json`: it writes a zip that contains the JSON of `status`,
 `doctor` and `verify`.
 
-Status: version 1.0.0, and the additions for 1.1.0 (not released), marked "added in 1.1.0". This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs`
-and the types it serialises). The output is checked by tests on a simulated PC. On the one real PC
-tested it was produced inside the report zips (`status.json`, `doctor.json`, `verify.json`); the other
-commands' `--json` output has not been looked at on Windows.
+Status: version 1.0.0, plus the additions for 1.1.0 (not released), each marked "Added in 1.1.0".
+This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs` and the types it
+serialises). The output is checked by tests on a simulated PC. On the one real PC tested, it was
+produced inside the report zips (`status.json`, `doctor.json`, `verify.json`); the other commands'
+`--json` output has not been looked at on Windows.
 
 ## Rules
 
@@ -131,7 +132,7 @@ with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 | `wide` | string or null | The widescreen size this install was set up for, as `"1920x1200"`; `null` when off |
 | `hud` | boolean | The HUD pinning as set up in `relight.cfg` (`hud=1`); `false` when it is off or the file cannot be read. Install writes `hud=1` only with widescreen (the loader pins only then). Added in 1.0.0-rc.9 |
 | `saveFix` | number | The save fix as set up in `relight.cfg`: 0 off, 1 on, 2 observing |
-| `graphicsFix` | boolean | The graphics fix as set up in `relight.cfg` (`k1dc=1`); `false` when it is off or the file cannot be read. Added in M5f |
+| `graphicsFix` | boolean | The graphics fix as set up in `relight.cfg` (`k1dc=1`); `false` when it is off or the file cannot be read. Added in 1.0.0-rc.7 |
 | `notes` | array of strings | Things worth knowing that are not problems, such as `relight.cfg` edited by hand |
 
 `relight.lastRun` (read from `relight\relight.log` and `logs\K1DriverCompat.log` in the game folder):
@@ -232,16 +233,16 @@ The ids of `doctor` (19), in today's order: `platform`, `not-elevated`, `this-co
 `game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
 `settings-file`, `game-path`, `virtualstore`, `screen`, `graphics-card`, `relight`, `last-run`
 (`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated`, `other-files` and `flawless-widescreen` in 1.0.0-rc.6,
-`graphics-card` in M5f; added checks, which need no new `schemaVersion`). `graphics-card` names the graphics adapters and
+`graphics-card` in 1.0.0-rc.7; added checks need no new `schemaVersion`). `graphics-card` names the graphics adapters and
 warns when the graphics fix is on with Intel Arc graphics and nothing else (Intel's current OpenGL driver crashed the
 game with it); since 1.0.0-rc.8 it is `Pass` there once the last start's log shows Relight's workaround for Intel's
 driver in and a good end. Since 1.0.0-rc.9, with the fix on by default on Intel Arc, the time before such a start
-is a note in `detail`, not a warning. It is `Skip` where the adapters cannot be read. Checks are added between releases, so the order is not
-fixed: go by `id`, not by position.
+is a note in `detail`, not a warning. It is `Skip` where the adapters cannot be read. Checks are added between
+releases, so the order is not fixed: go by `id`, not by position.
 
 The ids of `verify`: `install`, then, only when an install record can be read,
 `files`, `payload`, `backups`, `exe`, `settings`, `graphics-card` (only when it warns, as in
-`doctor`; added in M5f), `last-run`, `windows-record`. Because a row can be there or not, the order
+`doctor`; added in 1.0.0-rc.7), `last-run`, `windows-record`. Because a row can be there or not, the order
 is not fixed: go by `id`, not by position. The last one
 ("Windows crash record") is `Skip` when not on Windows, `Pass` when Windows recorded no crash of
 the game in seven days, `Warn` for a crash (naming the file and whose it is; since 1.0.0-rc.9 a crash recorded
@@ -286,9 +287,9 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 | `summary` | string | One line for people |
 | `resolution` | object or null | With `--resolution`: the size change as [install](#install-uninstall-restore) reports it (`nothing-to-do` when that size was already set up); `null` without `--resolution` |
 | `verify` | object or null | After the game was closed: what [verify](#doctor-and-verify) found; `null` otherwise |
-| `seconds` | number or null | How long the game's process lived, in seconds with one decimal; `null` when Windows did not let Relight hold the process, or it was not waited for. Added in M5f |
-| `exitCode` | string or null | The process's exit code as Windows gave it: `"0"`, `"3"`, or Windows' own codes in hex (`"0xC0000005"`); `null` when unknown. Added in M5f |
-| `crash` | string or null | For `ended-early`: Windows' crash record of that process, in words (module, offset, code); `null` when there is none. Added in M5f |
+| `seconds` | number or null | How long the game's process lived, in seconds with one decimal; `null` when Windows did not let Relight hold the process, or it was not waited for. Added in 1.0.0-rc.7 |
+| `exitCode` | string or null | The process's exit code as Windows gave it: `"0"`, `"3"`, or Windows' own codes in hex (`"0xC0000005"`); `null` when unknown. Added in 1.0.0-rc.7 |
+| `crash` | string or null | For `ended-early`: Windows' crash record of that process, in words (module, offset, code); `null` when there is none. Added in 1.0.0-rc.7 |
 
 | `outcome` | Exit code | Meaning |
 |---|---|---|
@@ -298,7 +299,7 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 | `started` | 0 | `--no-wait`: the game was started |
 | `not-seen` | 1 | The game did not appear within three minutes |
 | `stopped-waiting` | 130 | Ctrl+C while waiting; the game was left alone |
-| `ended-early` | 1 | The game's process ended within 15 seconds of its start. `summary` says which kind: "a failed start" when there is a sign of failure (Windows' crash record, an exit code other than 0, or a log the crash guard counts, which is an `exit` less than 10 seconds after `applying`), otherwise "an early end" (the crash guard's limit is 10 seconds, not 15, so it does not count such a start; a start on which the loader applied nothing is reported this way too). An early end with exit code 0, no crash record and no sign in that process's own log that the game itself ran (`gate reached` after `applying`, or a `stopped:` line) is Steam's stub handing the start on; `run` waits for the game instead. A log last written before the process started is not its own. Added in M5f; the two kinds since 1.0.0 |
+| `ended-early` | 1 | The game's process ended within 15 seconds of its start. `summary` says which kind: "a failed start" when there is a sign of failure (Windows' crash record, an exit code other than 0, or a log the crash guard counts, which is an `exit` less than 10 seconds after `applying`), otherwise "an early end" (the crash guard's limit is 10 seconds, not 15, so it does not count such a start; a start on which the loader applied nothing is reported this way too). An early end with exit code 0, no crash record and no sign in that process's own log that the game itself ran (`gate reached` after `applying`, or a `stopped:` line) is Steam's stub handing the start on; `run` waits for the game instead. A log last written before the process started is not its own. Added in 1.0.0-rc.7; the two kinds since 1.0.0 |
 | `closed` | 0 or 1 | The game was closed; the exit code is verify's |
 
 ## `about`
