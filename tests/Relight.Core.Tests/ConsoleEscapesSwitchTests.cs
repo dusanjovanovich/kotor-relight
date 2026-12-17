@@ -12,16 +12,17 @@ public class ConsoleEscapesSwitchTests
     private const uint Wrap = 0x0002;      // ENABLE_WRAP_AT_EOL_OUTPUT
     private const uint Escapes = ConsoleEscapesSwitch.VirtualTerminalProcessing;
 
-    private sealed class PretendConsole(uint? mode, bool refuses = false)
+    /// <summary>A console with a mode on handle 7, or on every handle with <paramref name="everyHandle"/>.</summary>
+    private sealed class PretendConsole(uint? mode, bool refuses = false, bool everyHandle = false)
     {
         public uint? Mode { get; private set; } = mode;
 
         public List<uint> Sets { get; } = [];
 
-        public ConsoleEscapesSwitch Switch(nint handle = 7) => new(() => handle, h => h == 7 ? Mode : null, (h, m) =>
+        public ConsoleEscapesSwitch Switch(nint handle = 7) => new(() => handle, h => everyHandle || h == 7 ? Mode : null, (h, m) =>
         {
             Sets.Add(m);
-            if (refuses || h != 7)
+            if (refuses || (!everyHandle && h != 7))
             {
                 return false;
             }
@@ -75,12 +76,12 @@ public class ConsoleEscapesSwitchTests
     }
 
     [Theory]
-    [InlineData(0)]   // no standard output
-    [InlineData(-1)]  // INVALID_HANDLE_VALUE
-    [InlineData(9)]   // a file or a pipe: it has no console mode
-    public void Output_that_is_no_console_gets_plain_output_and_is_never_set(int handle)
+    [InlineData(0, true)]    // no standard output: never asked, even of a console that would answer for any handle
+    [InlineData(-1, true)]   // INVALID_HANDLE_VALUE: the same
+    [InlineData(9, false)]   // a file or a pipe: it has no console mode
+    public void Output_that_is_no_console_gets_plain_output_and_is_never_set(int handle, bool answersAnyHandle)
     {
-        var console = new PretendConsole(Processed);
+        var console = new PretendConsole(Processed, everyHandle: answersAnyHandle);
         var escapes = console.Switch(handle);
 
         Assert.False(escapes.Enable());

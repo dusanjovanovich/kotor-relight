@@ -96,6 +96,17 @@ public static class GameFiles
         $"Open the Registry Editor, go to HKEY_CURRENT_USER\\{LayersKey} and delete the value named after {exeName}'s full path (no administrator needed). Then set again any setting you want under right-click {exeName} > Properties > Compatibility, and run 'relight doctor'.";
 
     /// <summary>
+    /// Under a second name of the game folder (H-C36, a junction): the values of another kind that recorded changes name
+    /// by another path than the exe's path in use now, as a sentence to add to <see cref="FlagsOfOtherKindAdvice"/>, whose
+    /// "full path" would otherwise send the player to the value of the name in use. Empty when there is none.
+    /// </summary>
+    public static string FlagsNamedElsewhere(IEnumerable<string> valueNames, string exePath)
+    {
+        var elsewhere = valueNames.Where(n => !string.Equals(n, exePath, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return elsewhere.Count == 0 ? string.Empty : $" The value meant is the one named {string.Join(" and the one named ", elsewhere)}: the game folder by the name it was set up through (a junction or a link), not the name used now, which 'relight doctor' looks at.";
+    }
+
+    /// <summary>
     /// Files the loader and the graphics fix create when the game runs. Uninstall removes those
     /// that were not there before install.
     /// </summary>

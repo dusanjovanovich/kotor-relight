@@ -563,6 +563,19 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         _ => false,
     };
 
+    /// <summary>
+    /// Whether undo leaves this compatibility-flags change alone: its value, under the exe's name the change records, is
+    /// of another kind than plain text (rule 1). Decided from that recorded name, never from the exe's current path: a
+    /// record made through another name of the folder (H-C36, a junction) names the exe by that name. The removal plan
+    /// asks this; <see cref="Undo"/> makes the same test on the same state (its "left as they are" case), so on this
+    /// point the plan shows a step exactly when undo does it.
+    /// </summary>
+    public bool LeavesFlagsAlone(Journal journal, JournalOp op)
+    {
+        ArgumentNullException.ThrowIfNull(op);
+        return op.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && reader.StateOf(journal, op) == OpState.Other;
+    }
+
     /// <summary>What undoing one change means, in words.</summary>
     public static string DescribeUndo(JournalOp op) => op.Kind switch
     {
@@ -1001,7 +1014,9 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             return null;
         }
 
-        var ours = journal.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved).Select(o => o.Key!).ToList();
+        // Relight's only at the value it took the mode from: a record can hold steps at two names of the folder (H-C36),
+        // two values, and a mode taken off the other one is the player's choice here (safety review M11).
+        var ours = journal.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved && string.Equals(o.Target, op.Target, StringComparison.OrdinalIgnoreCase)).Select(o => o.Key!).ToList();
         return (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .FirstOrDefault(w => GameFiles.IsWindowsVersionMode(w) && !ours.Contains(w, StringComparer.OrdinalIgnoreCase));
     }

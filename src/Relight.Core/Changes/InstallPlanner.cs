@@ -311,6 +311,14 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         var kept = new HashSet<JournalOp>(ReferenceEqualityComparer.Instance);
         var retired = AddSettings(state, game, existing, wide, ops, text, notes, kept);
         AddCompatibilityFlag(state, game, existing, ops, text, notes);
+        var carriedOtherKind = state.CompatibilityFlagsOfOtherKind ? [] : ops.Where(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && registry.ReadValue(GameFiles.LayersKey, o.Target).IsOtherKind).Select(o => o.Target).ToList();
+        if (carriedOtherKind.Count > 0)
+        {
+            // A change carried over from the earlier install names the exe as it was recorded (H-C36: another name of the
+            // folder); its value is of another kind. The engine would stop there (rule 1): the plan refuses first, alike.
+            refusals.Add($"{GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName)} Relight changes them at install, so it changes nothing. {GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName)}{GameFiles.FlagsNamedElsewhere(carriedOtherKind, reader.InGame(game, profiles.Profile.ExeName))}");
+        }
+
         var earlierProxy = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.File && o.Target == GameFiles.Proxy);
         ops.Add(new JournalOp(OpKind.File, GameFiles.Proxy, original, loader.Sha256, Prior: PriorOf(earlierProxy, state.Bink.Sha256, loader.Sha256)));
         text.Add($"Replace {GameFiles.Proxy} with Relight's loader (last, in one step)");
@@ -709,7 +717,24 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         var name = reader.InGame(game, profiles.Profile.ExeName);
-        foreach (var earlier in existing?.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved && !StateReader.HasToken(current, o.Key!)) ?? [])
+
+        // Changes an earlier install made under another name of the folder (H-C36, a junction): Windows keeps the flags
+        // per path, so they are another value, which only the record can put back. Kept where they were made, in their
+        // order, and judged at that value, never at the name in use now: one still in effect stays (and is done
+        // already); one the player has undone there is dropped, as nothing of Relight's is left in it. A value of
+        // another kind is refused below. Safety review M11, finding 1.
+        foreach (var earlier in existing?.Ops.Where(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && !SameValue(o.Target, name)) ?? [])
+        {
+            if (reader.StateOf(existing!, earlier) != OpState.Before)
+            {
+                ops.Add(earlier);
+                text.Add(earlier.Kind == OpKind.RegistryToken
+                    ? $"Keep the per-user compatibility flag {earlier.Key} an earlier install added for {profiles.Profile.ExeName} under another name of the game folder ({earlier.Target}); uninstall takes it off there"
+                    : $"Keep the old compatibility mode {earlier.Key} off {profiles.Profile.ExeName} under another name of the game folder ({earlier.Target}), as an earlier install left it; uninstall puts it back there");
+            }
+        }
+
+        foreach (var earlier in existing?.Ops.Where(o => o.Kind == OpKind.RegistryTokenRemoved && SameValue(o.Target, name) && !StateReader.HasToken(current, o.Key!)) ?? [])
         {
             ops.Add(earlier);
             text.Add(TakeOff(earlier.Key!));
@@ -735,6 +760,10 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         string TakeOff(string word) => $"Take the old compatibility mode {word} off {profiles.Profile.ExeName} (per user; uninstall puts it back)";
     }
 
+    /// <summary>Whether two compatibility-flags value names are the same value: the exe by the same path.</summary>
+    private bool SameValue(string one, string other) =>
+        string.Equals(files.Path.GetFullPath(one), files.Path.GetFullPath(other), StringComparison.OrdinalIgnoreCase);
+
     private void AddCompatibilityFlag(GameState state, string game, Journal? existing, List<JournalOp> ops, List<string> text, List<string> notes)
     {
         var current = RemoveCompatibilityModes(state, game, existing, ops, text, notes);
@@ -745,7 +774,7 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
         }
 
         var name = reader.InGame(game, profiles.Profile.ExeName);
-        var earlier = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.RegistryToken);
+        var earlier = existing?.Ops.FirstOrDefault(o => o.Kind == OpKind.RegistryToken && SameValue(o.Target, name));
         // Windows offers three DPI overrides and they exclude each other. One the user chose
         // themselves is theirs: adding ours next to it would leave the value contradicting itself.
         var own = (current ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(t => t.Equals("DPIUNAWARE", StringComparison.OrdinalIgnoreCase) || t.Equals("GDIDPISCALING", StringComparison.OrdinalIgnoreCase));

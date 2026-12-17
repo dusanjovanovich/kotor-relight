@@ -244,7 +244,7 @@ static void test_cfg_old_ui_keys(void)
     u32 i;
     for (i = 0; i < sizeof with / sizeof with[0]; i++) {
         struct rl_cfg a, b;
-        memset(&a, 0xA5, sizeof a);     /* every byte, padding too, is the parser's to set */
+        memset(&a, 0xA5, sizeof a);     /* a field the parser left unset would differ; rl_cfg is seven 4-byte fields, no padding */
         memset(&b, 0xA5, sizeof b);
         rl_cfg_parse(with[i], (u32)strlen(with[i]), &a);
         rl_cfg_parse(without[i], (u32)strlen(without[i]), &b);
@@ -1733,12 +1733,30 @@ static void gen_file(void)
     }
 }
 
+/* True when a made-up file has a line that starts with a key of the removed scaler: HasLegacyLine in
+ * ContractTests. Counted, not generated: a change to the generator would change the digest. */
+static int has_legacy_line(const u8 *p, u32 n)
+{
+    u32 i = 0;
+    while (i < n) {
+        if ((n - i >= 3 && memcmp(p + i, "ui=", 3) == 0) || (n - i >= 8 && memcmp(p + i, "uifonts=", 8) == 0)
+            || (n - i >= 7 && memcmp(p + i, "uirows=", 7) == 0)) {
+            return 1;
+        }
+        while (i < n && p[i] != '\n') {
+            i++;
+        }
+        i++;
+    }
+    return 0;
+}
+
 static void test_cfg_digest(const char *folder)
 {
     struct rl_sha256 sha;
     u8 digest[32];
     char hexed[65], expect[80] = { 0 }, path[1024], line[256];
-    u32 i, counts[7] = { 0 }, past = 0, marked = 0;
+    u32 i, counts[7] = { 0 }, past = 0, marked = 0, legacy = 0;
     FILE *f, *mine, *theirs;
     size_t m;
 
@@ -1753,6 +1771,7 @@ static void test_cfg_digest(const char *folder)
         gen_file();
         past += gen_len > RL_CFG_MAX;
         marked += gen_len >= 3 && gen_out[0] == 0xEF && gen_out[1] == 0xBB && gen_out[2] == 0xBF;
+        legacy += (u32)has_legacy_line(gen_out, gen_len);
         rl_cfg_parse((const char *)gen_out, gen_len > RL_CFG_MAX ? RL_CFG_MAX : gen_len, &c);
         snprintf(line, sizeof line, "enabled=%d k1dc=%d memfix=%d width=%u height=%u savefix=%u hud=%d",
             c.enabled, c.k1dc, c.memfix, c.width, c.height, c.savefix, c.hud);
@@ -1776,6 +1795,7 @@ static void test_cfg_digest(const char *folder)
     CHECK("made-up files: some go past 4096 bytes, some start with a byte-order mark", past >= 500 && marked >= 500);
     CHECK("made-up files: each setting is on in some", counts[0] >= 1000 && counts[1] >= 1000 && counts[2] >= 1000 && counts[4] >= 500 && counts[5] >= 500 && counts[6] >= 1000);
     CHECK("made-up files: a size in some", counts[3] >= 200);
+    CHECK("made-up files: a line of the removed scaler (ui, uifonts, uirows) in some", legacy >= 3000);
 
     snprintf(path, sizeof path, "%s/random-digest.txt", folder);
     f = fopen(path, "rb");

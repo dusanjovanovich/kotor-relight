@@ -326,17 +326,28 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
 
     private CheckResult Settings(GameState state, Journal journal)
     {
-        if (state.CompatibilityFlagsOfOtherKind && journal.Ops.Any(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved))
+        // Each change is judged by the value it names, as uninstall judges it: a compatibility-flags change by the exe's
+        // name in the record (H-C36: not the exe's current path).
+        var states = journal.Ops.Where(o => o.Kind != OpKind.File).Select(o => (Op: o, State: reader.StateOf(journal, o))).ToList();
+        var otherKind = states.Where(s => s.Op.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && s.State == OpState.Other).Select(s => s.Op.Target).ToList();
+        var changed = states.Where(s => s.State != OpState.After && !(s.Op.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved && s.State == OpState.Other)).Select(s => s.Op.Key!).ToList();
+        var changedText = "Changed since install: " + string.Join(", ", changed) + ".";
+        if (otherKind.Count > 0)
         {
-            // Rule 1: neither "as set" nor "changed by you": a value Relight cannot read, which it leaves alone.
-            return new CheckResult("settings", "Settings", CheckStatus.Warn, GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName) + " Relight leaves them alone; uninstall does not change them.", GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName));
+            // Rule 1: neither "as set" nor "changed by you": a value Relight cannot read, which it leaves alone. Settings
+            // changed by hand are still reported beside it.
+            return new CheckResult(
+                "settings",
+                "Settings",
+                CheckStatus.Warn,
+                GameFiles.FlagsOfOtherKind(profiles.Profile.ExeName) + " Relight leaves them alone; uninstall does not change them." + (changed.Count == 0 ? string.Empty : " " + changedText),
+                GameFiles.FlagsOfOtherKindAdvice(profiles.Profile.ExeName) + GameFiles.FlagsNamedElsewhere(otherKind, reader.InGame(journal.GamePath, profiles.Profile.ExeName)) + (changed.Count == 0 ? string.Empty : " A setting changed since install is allowed: uninstall leaves your values alone."));
         }
 
-        var changed = journal.Ops.Where(o => o.Kind != OpKind.File && reader.StateOf(journal, o) != OpState.After).Select(o => o.Key!).ToList();
         var skipped = journal.Ops.All(o => o.Kind != OpKind.IniKey) ? $" {profiles.Profile.IniName} was not changed at install." : string.Empty;
         return changed.Count == 0
             ? new CheckResult("settings", "Settings", CheckStatus.Pass, "As Relight set them." + skipped)
-            : new CheckResult("settings", "Settings", CheckStatus.Warn, "Changed since install: " + string.Join(", ", changed) + ".", "That is allowed. Uninstall will leave your values alone.");
+            : new CheckResult("settings", "Settings", CheckStatus.Warn, changedText, "That is allowed. Uninstall will leave your values alone.");
     }
 }
 

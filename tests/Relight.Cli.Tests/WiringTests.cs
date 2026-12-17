@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Relight.TestKit;
 
 namespace Relight.Cli.Tests;
@@ -23,6 +24,7 @@ public class WiringTests
             .ToList();
 
         Assert.NotEmpty(ports); // a positional port cannot be left out: the build would fail
-        Assert.All(ports, name => Assert.Contains(name + ":", construction, StringComparison.Ordinal));
+        // The whole name, at the start of an argument, given something: "OtherToken: x" or "Token: null" does not count.
+        Assert.All(ports, name => Assert.Matches(new Regex($@"(^|[\s,(]){Regex.Escape(name)}:\s*(?!null\b)[^\s,)]", RegexOptions.Multiline), construction));
     }
 }
