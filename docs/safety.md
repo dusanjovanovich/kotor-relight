@@ -51,7 +51,7 @@ is the plain text Windows writes; one of another kind is unknown state too (rule
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E
 test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `group_is_stock`
 (exercised by `eng/loader-run.ps1`, scenario "one site is one byte off"; passed in CI on GitHub's Windows machine with loader 11 on
-2026-12-15 and 2026-12-16; loader 12's run waits for January's CI).
+2026-12-15 and 2026-12-16; loader 12's run waits for the first public CI run).
 
 ### 2. Read-only means read-only
 
@@ -500,7 +500,7 @@ ever done that cannot be told afterwards. It also stops, changing nothing, when 
 `applying` line (a line has not reached the file: a full disk, a handle gone bad), before it loads the graphics
 fix or patches anything, since the next start's crash guard could not see that start. That stop is not yet tested:
 its stand-in scenario, with a log fault hook only in the test loader, comes on branch `m11/windows-tests` and must
-pass in January's CI before 1.1.0 is tagged.
+pass in CI before 1.1.0 is tagged.
 
 The loader also guards against a start that dies with its changes in. Before it changes anything,
 and before it loads Synchro's graphics fix (which applies its own changes as it loads, and the
@@ -589,7 +589,7 @@ cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the shared cases i
 `ContractTests.Every_guard_case_is_read_as_the_loader_reads_it` (the tool's `LoaderRun.DiedAfterApplying`
 says what `rl_guard_died` says, the times included); the scenarios "applying is written
 before the graphics fix is loaded" and "an exit three seconds after applying is a start that died" in
-`eng/loader-run.ps1` (passed in CI, 2026-12-15, with loader 11; loader 12's run waits for January's CI);
+`eng/loader-run.ps1` (passed in CI, 2026-12-15, with loader 11; loader 12's run waits for the first public CI run);
 `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and
@@ -601,7 +601,7 @@ before the graphics fix is loaded" and "an exit three seconds after applying is 
 `OlderScalerTests.A_session_of_loader_11_with_the_scaler_that_ended_without_exit_keeps_it_off_and_verify_says_so`
 and `A_plain_install_after_loader_11s_guard_judged_the_interface_resets_the_guard_and_takes_the_keys_out`, and the
 guard cases of loader 11 logs in `tests/contract/guard`, and the scenario "a start of loader 11 that died with the
-scaler in" in `eng/loader-run.ps1` (Windows only; waits for January's CI).
+scaler in" in `eng/loader-run.ps1` (Windows only; waits for the first public CI run).
 
 ### 9a. The screen is asked before the game's size is written
 

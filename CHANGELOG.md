@@ -14,7 +14,7 @@ Work towards 1.1.0 (not released). Built, and checked by unit tests on a simulat
 candidate 1.1.0-rc.1 (loader 11) ran on one real PC (Intel Arc laptop, 2026-12-16;
 [testing](docs/testing.md#what-was-tested-where-for-110)): the save fix (observe, then on), the self-test kit and
 the rest of the walk behaved as written, and its interface scaling experiment failed. 1.1.0 removes that
-experiment; its loader 12 has not run on a PC or in CI yet (January 2027).
+experiment; its loader 12 has not run on a PC or in CI yet: it waits for the first public CI run and the owner's PC check.
 
 ### Removed
 
@@ -63,11 +63,11 @@ experiment; its loader 12 has not run on a PC or in CI yet (January 2027).
 - On a Windows console, Relight now switches escape codes on itself before it writes colour, and puts the console's
   mode back when it ends. A console that cannot switch them on (the legacy console, "Use legacy console") gets plain
   text instead of raw escape codes. Checked by unit tests on a simulated PC; the Windows adapter has not run yet
-  (January CI).
+  (it waits for the first public CI run).
 - Windows' per-user compatibility settings for the game, when stored as another kind of registry value than plain
   text, are no longer read as absent: `install` refuses with advice instead of writing over them, `doctor` and
   `verify` warn, and `uninstall` leaves them as they are. Checked by unit tests on a simulated PC; the Windows
-  adapter has not run yet (January CI).
+  adapter has not run yet (it waits for the first public CI run).
 
 ### Corrected
 

@@ -2,7 +2,9 @@
 
 How a Relight release is made, checked and published, and how anyone can check a download. Relight
 1.0.0 was released on 2026-12-15 from GitHub (`https://github.com/dusanjovanovich/kotor-relight`,
-private for now; what that changes is in [While the repository is private](#while-the-repository-is-private)).
+public since 2026-12-17; private before that, see
+[Before the repository was public](#before-the-repository-was-public-2026-12-15-to-2026-12-17)).
+What comes next is in [Next: 1.1.0, the first attested release](#next-110-the-first-attested-release).
 GitHub is the source of truth: `main` moves only through pull requests, and a release is made only
 by the release workflow on GitHub, never from a developer's machine (`eng/pack.ps1` builds the same
 files locally to check them, not to publish them).
@@ -28,8 +30,8 @@ Who does what:
 | `SHA256SUMS.txt` | The SHA-256 of each file |
 
 The release workflow adds `relight-<version>.spdx.json` (a software bill of materials: the NuGet
-packages compiled into the exe) and its line in `SHA256SUMS.txt`. So a release has three files. Once the
-repository is public, the workflow also stores two kinds of signed statement with GitHub (attestations):
+packages compiled into the exe) and its line in `SHA256SUMS.txt`. So a release has three files. Since the
+repository became public (2026-12-17), the workflow also stores two kinds of signed statement with GitHub (attestations):
 **build provenance** for every one of the three files (which repository, workflow and commit built it, on
 GitHub's machine) and the **bill of materials** attested to the zip.
 
@@ -94,12 +96,12 @@ other suffix), so a tag push goes through the same guard as any other push. A ca
 pushed only for the release rehearsal below; the candidates made for tests on a PC stay local. The
 guard also refuses a push to `main`, any tag pushed from a coding agent's session (where `CLAUDECODE`
 is set), and commits in which gitleaks finds a secret (without gitleaks it refuses the push). It is
-local and can be skipped (`--no-verify`: never). Once GitHub allows them (a public repository, or a
-paid plan), its rulesets guard `main` and the tags on the server too. Until then the guard holds back pushes, but
-nothing stops a deletion of `main` or a tag (a deletion sends nothing for the guard to check); immutable
+local and can be skipped (`--no-verify`: never). Since the repository became public (2026-12-17), GitHub's
+rulesets guard `main` and the tags on the server too, deletions included (a deletion sends nothing for the guard
+to check). Before that the guard held back pushes, but nothing stopped a deletion of `main` or a tag; immutable
 releases protect only the files of published releases.
 
-Immutable releases are on, so a published release and its files cannot be changed. Once the repository is
+Immutable releases are on, so a published release and its files cannot be changed. Since the repository became
 public, the "version tags" ruleset also keeps a pushed `v*` tag from being moved or deleted. A mistake in a release is
 fixed by the next patch version, never by editing the old one.
 
@@ -140,8 +142,8 @@ it:
           exactly three files, each matching SHA256SUMS.txt
           build provenance for every file; the bill of materials attested to the zip
           gh release create --draft --verify-tag   (--prerelease for vX.Y.Z-rc.N)
-          (a private repository: the job "publish-private" instead, the same without the
-           approval and the attestations)
+          (in a private repository, as up to 2026-12-17: the job "publish-private"
+           instead, the same without the approval and the attestations)
         │
         ▼
  a DRAFT release: nothing is public until the owner presses Publish
@@ -164,119 +166,100 @@ it:
 - The published exe is built by GitHub's Windows machine, so it is not byte for byte the exe of a
   local build. The loader inside must be: same source, same LLVM version, same lock.
 
-## While the repository is private
+## CI minutes
 
-The repository is published private first, so that a few invited people can try 1.0.0, and made
-public later. A private repository on GitHub's free
-plan lacks some of what the rest of this page relies on. What changes, and only until it is public:
+Standard GitHub runners cost nothing for a public repository, so CI (its macOS job too, when started by hand) and
+`security.yml` use none of the owner's Actions minutes. The 2,000 minutes a month of GitHub's free plan now
+cover only the owner's other, private repositories. CI still runs once per change, sized to it:
 
-| | Private | Public |
+| Run | When | Run time (measured 2026-12-15) |
 |---|---|---|
-| Release files | The same three files, a draft the owner reviews and publishes; visible to invited people only | The same, for everyone |
-| Build attestations | **None.** `publish-private` runs in place of `publish`; `SHA256SUMS.txt` is the only check, and the release notes say so | Provenance and the bill of materials, from the first release made after it is public |
-| Approval before publishing (the `release` environment) | None: the tag push goes straight to the draft | The owner approves each run |
-| Immutable releases | On (GitHub allows them for a private repository) | On |
-| Eight settings `setup-repo.ps1 -Visibility private -Apply` left waiting (2026-12-15): the rulesets for `main` and for version tags; the `release` environment's required reviewer and its `v*` tag rule; approval of fork pull requests from all outside contributors; secret scanning with push protection; private vulnerability reporting; code scanning's default setup switched off (this repository uses `security.yml`) | Wait: GitHub refuses them, or has them only for public repositories, on the free plan | Applied by `setup-repo.ps1` run again without `-Visibility` |
-| CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
-| Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
-| The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes ([CI minutes](#ci-minutes)) and a macOS minute counts ten times | Runs on every ready pull request that changes code |
-| Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrive | Monthly |
-
-The workflows decide this from `github.event.repository.private`, so nothing has to be edited in
-them when the repository becomes public. A scheduled run's event has no repository in it, so
-`security.yml` asks GitHub instead, in its first job (`visibility`). While it is private, gitleaks (in the Windows gate) and the
-pre-push guard are what keep secrets out, and only people the owner trusts are collaborators: a
-collaborator of a personal repository can push.
-
-### CI minutes
-
-GitHub's free plan gives 2,000 Actions minutes a month to all of the owner's private repositories
-together. A Windows minute counts twice, a macOS minute ten times, and each job is rounded up to a
-whole minute. When they run out, CI stops in every private repository until the month ends. So CI
-runs once per change, sized to it:
-
-| Run | When | Minutes (measured 2026-12-15) |
-|---|---|---|
-| A draft pull request | Never: every job is skipped | 0 |
-| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | About 30 to 45 (Windows verify 12 to 18 x 2, MSVC 1 to 2 x 2, four Linux jobs 1 each; the Windows job took 11.5 to 17 minutes in the first runs and 18 with the 50 stand-in scenarios, 2026-12-16) |
-| A ready pull request that changes only docs | The same | About 4 (the four Linux jobs) |
-| A squash merge into `main` | Never: the pull request's run checked that code | 0 |
-| A release (a pushed tag) | When the owner tags | About 29 (build 14 x 2, publish 1) |
-| CI with macOS, by hand | When the owner asks | Not measured yet; at 15 minutes it would be 150 |
+| A draft pull request | Never: every job is skipped | None |
+| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | Windows verify 12 to 18 minutes (11.5 to 17 in the first runs, 18 with the 50 stand-in scenarios, 2026-12-16), MSVC 1 to 2, four Linux jobs about 1 each, the macOS job not measured yet |
+| A ready pull request that changes only docs | The same | The four Linux jobs, about 1 minute each |
+| A squash merge into `main` | Never for `ci.yml`: the pull request's run checked that code (`security.yml` runs on the push) | None for `ci.yml` |
+| A release (a pushed tag) | When the owner tags | About 15 minutes (build 14, publish 1) |
 
 A pull request is marked ready only after `pwsh eng/verify.ps1` passed locally, so a run seldom has to
 be repeated. Pushing to a ready pull request runs CI again: push the fixes for a review in one go,
 or turn the pull request back into a draft (`gh pr ready --undo`) while working on it.
 
-**When the minutes have run out** (first on 2026-12-16, until they reset on 2027-01-01; the owner's decision).
-GitHub's free plan has no branch protection for a private repository, so a merge is never blocked by a red or
-missing CI run: the rule is the project's own. Until the reset:
+Pushing to `main` directly stays refused (the pre-push guard, and the `main` ruleset on GitHub): the pull
+request keeps the record.
 
-| Change | Merged on | Why |
-|---|---|---|
-| What the Mac can prove: the tool's logic, tests, docs, scripts | A passing `pwsh eng/verify.ps1` on the pull request's exact head commit. The CI run that marking it ready starts is cancelled at once (`gh run cancel`): the minutes are shared with the owner's other private repositories. Its description says so ("Merged on local verify at <sha>; CI not run (Actions minutes, December 2026)") | The local gate runs everything CI runs except the Windows lanes |
-| Windows-only proof: `eng/loader-run.ps1`'s scenarios, Microsoft's compiler, the Windows adapters, a loader change | CI after the reset | The Mac cannot run them |
-| A release | Waits for the reset | The release workflow builds on GitHub's Windows machine |
+## Next: 1.1.0, the first attested release
 
-**The exception of M11 (the owner's decision, 2026-12-16; design review finding 14).** Loader 12 (interface
-scaling removed) and the Windows adapters of PR #8 (the console mode, registry values of another kind, the folder
-identity wiring) were merged on local verify before any CI run, against the second row above. Their Windows proof
-(`eng/loader-run.ps1` with loader 12, `RealLinkTests`, `RealConsoleEscapesTests`, `RealRegistryValueTests`) comes
-from January's first CI run on `main`, and **that run must be green before the repository goes public and before
-1.1.0 is tagged** ([Making it public, once](#making-it-public-once)). The Windows-only tests of
-`m11/windows-tests` stay a draft pull request until that run.
+The repository has been public since 2026-12-17 ([the switch](#the-switch-2026-12-17)). What is left before and
+after the tag `v1.1.0`, in this order (the owner's decision, 2026-12-16; only the switch was brought forward):
 
-Pushing to `main` directly stays refused (the pre-push guard): the pull request keeps the record.
-
-### Making it public, once
-
-The order, in January 2027 (the owner's decision, 2026-12-16): the switch to public first, then the notes to the
-credited authors with the link, then the AMD test from the public release.
-
-1. **CI green.** The Actions minutes reset on 2027-01-01. With the owner's go-ahead, one CI run on `main`
-   (`gh workflow run`). It must be green, the Windows lane included: `eng/loader-run.ps1` with loader 12 and the
-   Windows-only tests ([testing](testing.md#what-was-tested-where-for-110)). Then the draft pull request of
-   `m11/windows-tests` is marked ready and its run must be green too.
+1. **The first public CI run, green.** The pull request of the switch changes the workflows and the README, so
+   its run is a full one: the Windows lane with `eng/loader-run.ps1` and loader 12 and the Windows-only tests
+   ([testing](testing.md#what-was-tested-where-for-110)), the macOS job, Harden-Runner, CodeQL and dependency
+   review, under the `main` ruleset. It must be green. Then the draft pull request of `m11/windows-tests` (#12)
+   is marked ready and its run must be green too.
+   - [ ] Read the Actions tab: every run of these pull requests green; the Scorecard runs on the push to `main`
+         a merge makes.
+   - [ ] Check what `pwsh eng/setup-repo.ps1 -Apply` set: it ends with "Done: every setting" and lists nothing as
+         waiting; `gh api repos/dusanjovanovich/kotor-relight/rulesets` lists `main` and `version tags` as
+         active; the `release` environment has the owner as reviewer and a `v*` tag rule; private vulnerability
+         reporting, secret scanning and push protection are on. **No tag is pushed before this is checked:**
+         without it the `release` environment has no approval step.
+   - [ ] Optional: remove GitHub's default labels that `.github/labels.yml` does not use.
 2. **The owner's PC check of loader 12**, about 30 minutes, with the zip `pwsh eng/pack.ps1` builds:
-   [the January PC check](testing.md#the-january-pc-check-of-loader-12).
-3. **The switch:**
-   - [ ] With the publishing kit (the owner's own scripts, kept outside this repository): `./publish.sh
-         --make-public relight`. It checks the whole published history again on a fresh clone, lists the workflow
-         runs whose logs and artifacts become public with the repository, and only then changes the visibility.
-   - [ ] **No tag is pushed until the next step is done:** until then the `release` environment has no approval step.
-   - [ ] `pwsh eng/setup-repo.ps1`, then `-Apply`, now without `-Visibility`: everything that waited. Check what it
-         set: it ends with "Done: every setting" and lists nothing as waiting; `gh api repos/dusanjovanovich/kotor-relight/rulesets`
-         lists `main` and `version tags` as active; the `release` environment has the owner as reviewer and a `v*` tag rule;
-         private vulnerability reporting, secret scanning and push protection are on.
-   - [ ] **The flip pull request**, one for all that was true only while private: remove the three
-         `open-pull-requests-limit: 0` lines from `.github/dependabot.yml`; turn the "while private" wording of this page,
-         `docs/security.md` (Status), `docs/testing.md` (the `security.yml` row, after its first run), the workflow headers
-         (`ci.yml`, `release.yml`, `security.yml`), `.github/dependabot.yml` and `eng/hooks/pre-push` into the past tense;
-         remove the CI-minutes rule above; switch on the release badge in the README. Its run is the first under the
-         `main` ruleset, and the first with the macOS job, Harden-Runner, CodeQL and dependency review. The Scorecard
-         runs on the push to `main` its merge makes.
-   - [ ] Read the Actions tab: every run of the flip and of `main` green.
-   - [ ] Optional: delete the failed workflow runs of 2026-12-15 if they should not become public (`--make-public` lists
-         the runs); remove GitHub's default labels that `.github/labels.yml` does not use.
-4. **Tag `v1.1.0`, the first attested release** ([A patch release](#a-patch-release-and-every-release-after-the-first)):
+   [the PC check of loader 12](testing.md#the-pc-check-of-loader-12).
+3. **Tag `v1.1.0`, the first attested release** ([A patch release](#a-patch-release-and-every-release-after-the-first)):
    - [ ] **Attestations:** the `publish` job (approval, the two attest steps) has never run, only `publish-private`
          has. Either a release-candidate rehearsal first (below, "For a public repository only"), or accept that this
          release is its first run, as a draft that can be deleted.
    - [ ] Before the draft is published, the files GitHub built are scanned on VirusTotal (the check list under
          [Checking a draft before publishing](#checking-a-draft-before-publishing)), and the loader in its zip is the
          locked one (`native/LOADER.lock`, loader 12).
-   - [ ] The notes get the `gh attestation verify` lines (the user guide and the 1.0.0 notes say releases after
-         the change to public have an attestation).
+   - [ ] The notes get the `gh attestation verify` lines (the user guide and the 1.0.0 notes say releases made
+         since the change to public have an attestation).
    - [ ] **Harden-Runner** to block mode after a green run: the owner reads the report of the release run (or of a
          dry run started by hand, Actions > release > Run workflow), then switches the build job to block mode
          through a pull request, as described above.
-5. **The notes to the credited authors**, with the public link ([credits](credits-and-licences.md#telling-the-credited-authors));
+4. **The notes to the credited authors**, with the public link ([credits](credits-and-licences.md#telling-the-credited-authors));
    the owner sends them. Then **the AMD test** by a player, from the public release and the
    [AMD guide](guides/amd.md).
 
-What changes for CI minutes: standard GitHub runners are free for public repositories, so the macOS job (it switches
-on by itself) and `security.yml` cost nothing there. The monthly 2,000 minutes then only cover the owner's other,
-private repositories.
+## Before the repository was public (2026-12-15 to 2026-12-17)
+
+The repository went on GitHub private on 2026-12-15, so that a few invited people could try 1.0.0, and
+was made public on 2026-12-17. A private repository on GitHub's free plan lacks some of what the rest
+of this page relies on. What was different until then, kept as the record:
+
+| | Private (2026-12-15 to 2026-12-17) | Public |
+|---|---|---|
+| Release files | The same three files, a draft the owner reviewed and published; visible to invited people only (1.0.0) | The same, for everyone |
+| Build attestations | **None.** `publish-private` ran in place of `publish`; `SHA256SUMS.txt` was the only check, and the release notes said so | Provenance and the bill of materials, from the first release made after it became public |
+| Approval before publishing (the `release` environment) | None: the tag push went straight to the draft | The owner approves each run |
+| Immutable releases | On (GitHub allows them for a private repository) | On |
+| Eight settings `setup-repo.ps1 -Visibility private -Apply` left waiting (2026-12-15): the rulesets for `main` and for version tags; the `release` environment's required reviewer and its `v*` tag rule; approval of fork pull requests from all outside contributors; secret scanning with push protection; private vulnerability reporting; code scanning's default setup switched off (this repository uses `security.yml`) | Waited: GitHub refuses them, or has them only for public repositories, on the free plan | Applied by `setup-repo.ps1` run again without `-Visibility` |
+| CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
+| Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
+| The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes and a macOS minute counts ten times | Still only by hand (the owner, 2026-12-17): GitHub's macOS runners can wait long for capacity, and the Mac runs the same gates before every push |
+| Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrived | Monthly |
+
+The workflows still decide this at run time, from `github.event.repository.private`: nothing in their logic
+was edited for the switch, only their comments. A scheduled run's event has no repository in it, so
+`security.yml` asks GitHub instead, in its first job (`visibility`). While the repository was private, gitleaks
+(in the Windows gate) and the pre-push guard were what kept secrets out (both still run), and only people the
+owner trusted were collaborators: a collaborator of a personal repository can push.
+
+The Actions minutes of December 2026 ran out on 2026-12-16. Pull requests #8, #9, #13 and #14 were merged on a
+passing local `pwsh eng/verify.ps1` on their exact head commit, without CI (each description says so). From
+2026-12-17 CI runs on every ready pull request again: standard runners cost nothing for a public repository.
+
+### The switch, 2026-12-17
+
+The owner switched the repository to public on 2026-12-17, earlier than planned, with
+`gh repo edit --visibility public`, then ran `pwsh eng/setup-repo.ps1 -Apply` (without `-Visibility`) for the
+settings that had waited (the table above). The flip pull request (#10) turned what was true only while private
+into the past tense or switched it on: the three `open-pull-requests-limit: 0` lines left `.github/dependabot.yml`;
+this page, `docs/security.md`, `docs/testing.md`, the workflow headers and `eng/hooks/pre-push` were reworded; the
+release badge in the README came on. No workflow logic changed. What is still open is in
+[Next: 1.1.0](#next-110-the-first-attested-release).
 
 ## The first release
 
