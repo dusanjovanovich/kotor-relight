@@ -270,9 +270,10 @@ normal. The loader's log of that start was not kept.
 
 On 2026-12-18 the PC's own records of that start were read. Windows recorded an "Application Hang" for
 `swkotor.exe` 25 seconds after it started: the program "stopped interacting with Windows and was closed". So the
-game's window stopped answering while its sound went on. The cause is still not proven. It looks like the game's
-own black screen around the switch for movies ([below](#the-movie-fullscreen-bug)). Relight's own changes do not
-touch that switch: the game's code changes the screen mode for each movie, and the loader has no patch there.
+game's window stopped answering while its sound went on. The cause is still not proven. Two explanations fit: the
+game's own black screen around the switch for movies ([below](#the-movie-fullscreen-bug)), or the graphics fix,
+which takes over how each picture is shown, stalling on that first start. Relight's own changes do not touch the
+movie switch: the game's code changes the screen mode for each movie, and the loader has no patch there.
 
 If it happens to you, in this order:
 

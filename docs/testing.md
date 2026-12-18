@@ -296,9 +296,10 @@ without Relight's changes, as designed. After `uninstall` and a new `install` (w
 was normal at the same settings. The loader's log of that start was not kept (uninstall removes it, and the next
 start had written over it). On 2026-12-18 the PC's own records of that start were read: Windows recorded an
 "Application Hang" for `swkotor.exe` 25 seconds after it started ("stopped interacting with Windows and was
-closed"). So the game's window stopped answering while its sound went on. The cause is still not proven. It
-matches the game's own black screen around the switch of screen mode for movies, which Relight's changes do not
-touch ([known issues](known-issues.md#movies-are-black-with-widescreen)).
+closed"). So the game's window stopped answering while its sound went on. The cause is still not proven: the
+game's own black screen around the switch of screen mode for movies, which Relight's changes do not touch, and the
+graphics fix stalling while it takes over how pictures are shown both fit
+([known issues](known-issues.md#movies-are-black-with-widescreen)).
 
 Not walked in this check: the guides' optional crash-dump steps (step 8 ran only `doctor`), and `first-test.ps1`
 under Windows PowerShell 5.1. Whether Administrator protection was on was not noted.
