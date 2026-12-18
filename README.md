@@ -18,7 +18,7 @@ administrator rights and no internet connection, and one command puts everything
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Latest release: 1.1.0.** So far it has been tried on one real PC, a laptop with Intel Arc
+> **Latest release: 1.2.0.** So far it has been tried on one real PC, a laptop with Intel Arc
 > graphics and Windows 11, and not yet on AMD or NVIDIA graphics ([what is tested](#what-is-tested)). On any other
 > PC, run `relight doctor` first. If something looks wrong, `relight uninstall` undoes everything.
 
@@ -102,7 +102,10 @@ save) and uninstalled cleanly, with the crash guards, the graphics fix and wides
 of 1.1.0 added all seven sizes, the save fix and a start without Steam (2026-12-16). The loader of 1.1.0
 (version 12) passed all 54 stand-in scenarios in CI, and a check on the same PC with the test build 1.1.0-rc.2
 (2026-12-17): install, widescreen and the HUD at two sizes, the save fix observing, the crash guard, uninstall.
-One start there stayed black once ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)).
+One start there stayed black once ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)). The
+loader of 1.2.0 (version 13) passed all 59 stand-in scenarios in CI, and a check on the same PC with the test build
+1.2.0-rc.1 (2026-12-18): an update over 1.1.0, a fresh install, the save fix observing, the crash guard, the legacy
+console, `doctor` as administrator, the crash-dump steps, uninstall keeping the logs.
 
 Not tried yet: AMD and NVIDIA graphics, other Intel chips, Windows 10, and other mods next to Relight. The full
 record, date by date, is in [docs/testing.md](docs/testing.md#first-run-on-a-real-pc); what no test has covered
@@ -195,8 +198,8 @@ file by file: [how it works, chapter 9](docs/how-it-works/09-what-relight-change
 
 ## Known limits
 
-The complete list for 1.1.0, with what to do about each, is in
-[docs/known-issues.md](docs/known-issues.md#known-limits-of-110). In short:
+The complete list for 1.2.0, with what to do about each, is in
+[docs/known-issues.md](docs/known-issues.md#known-limits-of-120). In short:
 
 - Tried on one PC only (Intel Arc graphics, Windows 11). Not yet tried on AMD or NVIDIA graphics.
 - Seven widescreen sizes only, and only those your screen offers. All seven ran on the tested PC with a 1.1.0

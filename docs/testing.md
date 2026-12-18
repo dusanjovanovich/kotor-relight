@@ -254,7 +254,23 @@ before it was of 1.1.0-rc.1 (loader 11), which still had the scaler.
 | CI, GitHub's Windows machine, once the repository was public | `eng/loader-run.ps1` with loader 12: 48 scenarios on `main` (run 50046920980) and all 54 of this change (run 50048396346); the Windows-only tests (`RealLinkTests`, `RealConsoleEscapesTests`, `RealRegistryValueTests`, `WindowsAdapterTests`, `WindowsConsoleTests`); Microsoft's compiler | 2026-12-17 | Loader 12 in the stand-in game, every refusal scenario included (the log breaking after `applying`); not the real game |
 | The development Mac only | `pwsh eng/verify.ps1`: the unit and command-line tests, 120 end-to-end tests on a simulated PC, the loader's host tests with the address and undefined-behaviour checkers, seven fuzz targets, the contract cases (both readers to the same digest), the cross-built loader 12 equal to `native/LOADER.lock` | 2026-12-16 | Checked by unit tests on a simulated PC; the loader's portable parts on the build machine |
 | The same real PC (`doctor` names its graphics "Intel(R) Arc(TM) 140V GPU (8GB)"; the desktop at 3840x2160 60 Hz) | [The PC check of loader 12](#the-pc-check-of-loader-12) with 1.1.0-rc.2 (loader 12, the loader 1.1.0 ships): the self-test kit (five PASS), a fresh install, widescreen and the HUD at two sizes with a fight and save and load, the save fix observing, the crash guard, plain output in the legacy console, `doctor` in an administrator terminal, `report`, `uninstall` | 2026-12-17 | Loader 12 behaved as written, on one PC. One start after the fresh install stayed black ([known issues](known-issues.md#movies-are-black-with-widescreen)) |
-| **Not yet** | The guides' optional crash-dump steps; `first-test.ps1` under Windows PowerShell 5.1; whether Windows' Administrator protection changes what `doctor` sees; AMD, NVIDIA, Windows 10, other mods | | [Not yet verified](#not-yet-verified) |
+| The same real PC | [The PC check of loader 13](#the-pc-check-of-loader-13) with 1.2.0-rc.1 (loader 13, the loader 1.2.0 ships): an update over 1.1.0 without uninstalling, a fresh install, widescreen and the HUD with a save, the save fix observing, the crash guard, the legacy console, `doctor` as administrator, `first-test.ps1` under Windows PowerShell 5.1, the guides' crash-dump steps, the self-test kit, `report`, uninstall keeping the logs | 2026-12-18 | Every step as written, by the maintainer's account; one `relight report` read by us (loader 13's timed lines, the kept logs, Windows' hang record of 2026-12-17). No black start |
+| CI, GitHub's Windows machine | `eng/loader-run.ps1` with loader 13: all 59 scenarios (run 50369265580) | 2026-12-18 | Passed |
+| **Not yet** | whether Windows' Administrator protection changes what `doctor` sees; AMD, NVIDIA, Windows 10, other mods | | [Not yet verified](#not-yet-verified) |
+
+### The PC check of loader 13
+
+On 2026-12-18 the maintainer walked a shortened check on the same PC with the candidate 1.2.0-rc.1 (the draft
+pre-release of the tag `v1.2.0-rc.1`, its zip scanned clean on VirusTotal with `relight.exe` and loader 13):
+an update over the installed 1.1.0, a fresh install, widescreen and the HUD with a save, the save fix observing,
+the crash guard and `relight.died.log`, the legacy console, `doctor` in an administrator terminal, `first-test.ps1`
+under Windows PowerShell 5.1, the guides' crash-dump steps, the self-test kit, `report`, and uninstall. Every step
+went as written, by the maintainer's account; few reports were kept. The one `relight report` read by us (20:12 UTC)
+shows loader 13's timed lines (`applying t=`, `k1dc t=`, `gate t=`, `alive t=` about every 5 s, `exit t=`), a
+session that reached `healthy` with the HUD pinned at 1920x1200, that session's logs moved into `kept-logs\` by
+the uninstall, and Windows' record of the hang of 2026-12-17 read as "not responding ... 24.6 s" after its start.
+It also showed that `verify` kept warning about that hang after later starts closed normally before `healthy`;
+1.2.0 counts an orderly close after ten seconds as a good start too.
 
 ### The PC check of loader 12
 

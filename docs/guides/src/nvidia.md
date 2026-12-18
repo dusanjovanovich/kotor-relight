@@ -1,4 +1,4 @@
-# Relight 1.1.0 with an NVIDIA GeForce card: set up, check, troubleshoot, undo
+# Relight 1.2.0 with an NVIDIA GeForce card: set up, check, troubleshoot, undo
 
 {sub} For Star Wars: Knights of the Old Republic (Steam) on Windows 10 or 11. About 30 minutes. This page
 works offline and loads nothing from the internet. Tick boxes are remembered in this browser.
@@ -52,9 +52,10 @@ These tests used the test builds 1.0.0-rc.8 to 1.0.0-rc.11. The last one is the 
 10). We checked it on that PC on 2026-12-15, at 2560x1440 and 1920x1200: a fight, saving and loading, with
 `verify` and `doctor` green.
 
-Relight 1.1.0 has loader version 12. We checked it on that PC on 2026-12-17 with the test build 1.1.0-rc.2, at two
-sizes: install, a fight, saving and loading, the save fix observing, the crash guard, uninstall. Every part passed.
-Once, the first start after the install stayed black ([known issues](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/known-issues.md#movies-are-black-with-widescreen)).
+Relight 1.2.0 has loader version 13. We checked it on that PC on 2026-12-18 with the test build 1.2.0-rc.1: an
+update over 1.1.0, a fresh install, widescreen and the HUD, saving, the save fix observing, the crash guard, the
+legacy console, uninstall keeping the logs. Every part passed. With 1.1.0-rc.2 (2026-12-17), the first start after
+an install stayed black once ([known issues](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/known-issues.md#movies-are-black-with-widescreen)).
 
 > [!NOTE]
 > **Not yet tried by us:** AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next
@@ -68,14 +69,14 @@ terminal, not one opened as administrator. Relight supports the Steam version on
 
 The files are on the project's Releases page:
 [https://github.com/dusanjovanovich/kotor-relight/releases](https://github.com/dusanjovanovich/kotor-relight/releases).
-Download `relight-1.1.0-win-x64.zip` (the tool: `relight.exe`, the licences and these guides in `guides/`) and
+Download `relight-1.2.0-win-x64.zip` (the tool: `relight.exe`, the licences and these guides in `guides/`) and
 `SHA256SUMS.txt`.
 
 | # | Do | What you should see |
 |---|---|---|
-| 1.1 | Put the two files in a folder that stays, for example `Documents\relight` (not Downloads: you need `relight.exe` again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run: ``Get-FileHash .\relight-1.1.0-win-x64.zip -Algorithm SHA256`` | The long number equals the line for that file in `SHA256SUMS.txt` (open it with Notepad; capital or small letters do not matter). If it differs: download again, and do not run it. |
-| 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.1.0-win-x64`. |
-| 1.3 | Open the folder `relight-1.1.0-win-x64`, open a terminal in it as in 1.1, and run: ``.\relight --version`` | A version that starts with `1.1.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
+| 1.1 | Put the two files in a folder that stays, for example `Documents\relight` (not Downloads: you need `relight.exe` again later, to repair or to undo). In File Explorer, right-click an empty place in that folder and choose "Open in Terminal" (Windows 10: hold Shift, right-click, "Open PowerShell window here"). Run: ``Get-FileHash .\relight-1.2.0-win-x64.zip -Algorithm SHA256`` | The long number equals the line for that file in `SHA256SUMS.txt` (open it with Notepad; capital or small letters do not matter). If it differs: download again, and do not run it. |
+| 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then right-click the zip and choose "Extract All". | A new folder: `relight-1.2.0-win-x64`. |
+| 1.3 | Open the folder `relight-1.2.0-win-x64`, open a terminal in it as in 1.1, and run: ``.\relight --version`` | A version that starts with `1.2.0`. Relight is not code-signed, so Windows may show "Windows protected your PC" the first time: "More info", then "Run anyway" (you checked the download in 1.1). If Windows blocks it with no such button, see section 6 (Smart App Control). |
 
 > [!NOTE]
 > **Antivirus scanners.** The loader is the file `binkw32.dll` that `install` puts into the game folder. It is a
@@ -238,7 +239,7 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 
 The loader writes one log for each start of the game: `relight\relight.log` in the game folder
 (`.\relight status` shows the folder). The next start replaces it. `verify` reads it for you; this table is for
-reading it yourself. Relight 1.1.0 has loader version 12.
+reading it yourself. Relight 1.2.0 has loader version 13.
 
 | Line | Meaning |
 |---|---|
@@ -336,10 +337,10 @@ Each shows its plan and asks first. Your saves in the game folder are never touc
 If it works well: keep it installed, and keep the folder with `relight.exe`. It is what repairs Relight
 (`.\relight install`, for example after Steam checked the game's files) and what removes it.
 
-{foot} Relight 1.1.0 ·
+{foot} Relight 1.2.0 ·
 [https://github.com/dusanjovanovich/kotor-relight](https://github.com/dusanjovanovich/kotor-relight) · This
 guide is part of the release zip (folder `guides`) and of the repository (`docs/guides`).
 
 {md} ---
 
-{md} Relight 1.1.0. Project: https://github.com/dusanjovanovich/kotor-relight
+{md} Relight 1.2.0. Project: https://github.com/dusanjovanovich/kotor-relight

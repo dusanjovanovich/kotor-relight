@@ -85,7 +85,7 @@ stayed black once ([known issues](docs/known-issues.md#movies-are-black-with-wid
 AMD or NVIDIA graphics yet.
 
 A report from another PC is welcome, even when everything works. Post it in Discussions, with your graphics chip
-and driver version. What 1.1.0 does not do is listed in [the known limits](docs/known-issues.md#known-limits-of-110).
+and driver version. What 1.2.0 does not do is listed in [the known limits](docs/known-issues.md#known-limits-of-120).
 
 ## The HUD at widescreen, and interface scaling
 

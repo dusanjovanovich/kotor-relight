@@ -5,12 +5,13 @@ running, and for reviewers who want to check it. It says what Relight protects, 
 the code, and how to check a download. How to report a problem privately is in [SECURITY.md](../SECURITY.md). The
 full safety rules, each with the tests that enforce it, are in [safety.md](safety.md).
 
-**Status.** Version 1.1.0 is the latest release. The guards below are enforced by unit and end-to-end tests on a
+**Status.** Version 1.2.0 is the latest release. The guards below are enforced by unit and end-to-end tests on a
 simulated PC, and by build checks. Relight has been tried on one real PC, a laptop with Intel Arc graphics and
 Windows 11; what was seen there is in the [README](../README.md#what-is-tested) and [testing.md](testing.md).
-Where a guard has not yet run on Windows, this page does not claim it has. The loader of 1.1.0 (version 12) ran in
-the real game on that PC with the candidate 1.1.0-rc.2 (2026-12-17), and the loader of 1.0.0 (version 10) with the
-candidate 1.0.0-rc.11 (2026-12-15); earlier tests used versions 5 to 9 and 11.
+Where a guard has not yet run on Windows, this page does not claim it has. The loader of 1.2.0 (version 13) ran in
+the real game on that PC with the candidate 1.2.0-rc.1 (2026-12-18), the loader of 1.1.0 (version 12) with the
+candidate 1.1.0-rc.2 (2026-12-17), and the loader of 1.0.0 (version 10) with the candidate 1.0.0-rc.11
+(2026-12-15); earlier tests used versions 5 to 9 and 11.
 
 The repository went up on GitHub as a private repository on 2026-12-15 and was made public on 2026-12-17. While it was private there were no
 build attestations, and CodeQL, the OpenSSF Scorecard and dependency review did not run. So 1.0.0 has checksums
