@@ -3,7 +3,7 @@ Output docs/screens/home.gif
 Output artifacts/screens/home.txt
 Set Shell bash
 Set FontSize 22
-Set Columns 80
+Set Columns 96
 Set Rows 38
 Set Padding 24
 Set Margin 24

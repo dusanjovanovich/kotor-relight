@@ -29,11 +29,13 @@ The loader is the file `binkw32.dll` that Relight puts into the game folder. It 
 in for the game's video library, loads the graphics fix and changes the game's code in memory, and a scanner that
 judges a file by its shape may question that.
 
-On VirusTotal, on 2026-12-15, no engine flagged the files of the last test build, 1.0.0-rc.11, which is the code of
-1.0.0 with the same loader: `relight.exe` 0 of 67, the loader 0 of 69. The loader of an earlier test build was
-flagged by three engines' machine-learning models. Loader version 10 added version information and hardening and
-was not flagged; which change made the difference is not known. The loader of the test build 1.1.0-rc.1 was
-flagged by one engine (2026-12-16); the loader of 1.1.0 (version 12) by none, 0 of 69 (2026-12-17). No engine flagged the `relight.exe` and the zip of 1.1.0 either (2026-12-17). Each release's numbers are in its notes on GitHub. A scanner's verdict can change with its next update. The numbers, the reason and a way to check the file yourself are in
+On VirusTotal, on 2026-12-17, no engine flagged the files of 1.1.0: the loader (version 12) 0 of 69, and the
+`relight.exe` and the zip by none. Earlier, the loader of the test build 1.1.0-rc.1 was flagged by one engine
+(2026-12-16). On 2026-12-15 no engine flagged the files of the last test build of 1.0.0, 1.0.0-rc.11, which is the
+code of 1.0.0 with the same loader: `relight.exe` 0 of 67, the loader 0 of 69. The loader of an earlier test build
+was flagged by three engines' machine-learning models. Loader version 10 added version information and hardening
+and was not flagged; which change made the difference is not known. Each release's numbers are in its notes on
+GitHub. A scanner's verdict can change with its next update. The numbers, the reason and a way to check the file yourself are in
 [docs/security.md](docs/security.md#what-antivirus-scanners-say-about-relight). The self-test kit for developers is
 not part of a release; scanners flag its stand-in game by heuristics (16 of 69 engines).
 
