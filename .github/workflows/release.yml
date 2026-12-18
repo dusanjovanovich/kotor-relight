@@ -55,7 +55,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
-      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock and the pin in eng/tools.ps1; a step below checks
+      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock and the pin in eng/pinned-tools.ps1; a step below checks
       RELIGHT_REQUIRE_NATIVE: '1' # a skipped native build or loader run is a failure, not a skip
       RELIGHT_REQUIRE_TOOLS: gitleaks # a missing gitleaks fails the secret scan instead of skipping it
       RELIGHT_REQUIRE_NUGET_AGE: '1' # nuget.org must answer the package age check; offline is a failure, not a skip

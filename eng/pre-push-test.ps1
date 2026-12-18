@@ -12,25 +12,43 @@ $good = '1+someone@users.noreply.github.com'
 $private = 'someone' + '@' + 'example.org' # built from pieces: the leak gate reads this file
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-pre-push-test-' + [Guid]::NewGuid().ToString('N'))
 $saved = @{}
-foreach ($name in 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'CLAUDECODE', 'PATH') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+foreach ($name in 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'CLAUDECODE', 'PATH', 'CI') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'empty.gitconfig'
 Set-Content -LiteralPath $env:GIT_CONFIG_GLOBAL -Value ''
 $env:GIT_CONFIG_NOSYSTEM = '1'
 $env:CLAUDECODE = $null # this may run inside an automated tool's shell; the cases below set it themselves
 
-# The real gitleaks, if there is one, for one case; every other case uses a stand-in on PATH that
-# reports a secret when a commit holds the marker below, so the cases run the same on every machine.
-$realGitleaks = Get-Command gitleaks -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+# The real, pinned gitleaks, when this repository has it (pwsh eng/tools.ps1 -Name gitleaks), for two cases: its
+# download is copied into those cases' clones. Every other case uses a stand-in on PATH that reports the pinned
+# version and a secret when a commit holds the marker below, so the cases run the same on every machine. A
+# gitleaks on PATH counts only in CI, so those cases set CI=true; the hook's lookup is eng/pinned-tools.ps1.
+. (Join-Path $PSScriptRoot 'pinned-tools.ps1')
+$pin = Get-PinnedDownload -Tool gitleaks
+$realArchive = Join-Path (Split-Path -Parent $PSScriptRoot) "artifacts/tools/gitleaks/$($pin.FileName)"
+if (-not (Test-Path -LiteralPath $realArchive) -or (Get-FileHash -LiteralPath $realArchive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $pin.Sha256) { $realArchive = $null }
 $marker = 'PLANTED' + '-SECRET-' + 'MARKER' # built from pieces, so this file itself holds no marker
+function New-Stub([string]$Folder, [string]$Version) {
+    New-Item -ItemType Directory -Path $Folder | Out-Null
+    $file = Join-Path $Folder 'gitleaks'
+    Set-Content -LiteralPath $file -NoNewline -Value "#!/bin/sh`nif [ `"`$1`" = version ]; then echo '$Version'; exit 0; fi`nif git log -p --all | grep -q '$marker'; then echo 'leak: $marker'; exit 1; fi`nexit 0`n"
+    if (-not $IsWindows) { chmod +x $file }
+}
 $stubs = Join-Path $scratch 'bin'
-New-Item -ItemType Directory -Path $stubs | Out-Null
-$stub = Join-Path $stubs 'gitleaks'
-Set-Content -LiteralPath $stub -NoNewline -Value "#!/bin/sh`nif git log -p --all | grep -q '$marker'; then echo 'leak: $marker'; exit 1; fi`nexit 0`n"
-if (-not $IsWindows) { chmod +x $stub }
+New-Stub $stubs $pin.Version
+$otherStubs = Join-Path $scratch 'bin-other'
+New-Stub $otherStubs '8.0.0'
+$env:CI = 'true'
 $sep = [IO.Path]::PathSeparator
 # PATH without any folder that holds a gitleaks, for the stand-in and for the "missing" case.
 $bare = (($saved['PATH'] -split [regex]::Escape($sep)) | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'gitleaks')) -and -not (Test-Path -LiteralPath (Join-Path $_ 'gitleaks.exe')) }) -join $sep
+# The hook needs pwsh, which may share a folder with a gitleaks (Homebrew's): a folder of its own keeps it on PATH.
+if (-not $IsWindows) {
+    $pwshOnly = Join-Path $scratch 'pwsh-bin'
+    New-Item -ItemType Directory -Path $pwshOnly | Out-Null
+    New-Item -ItemType SymbolicLink -Path (Join-Path $pwshOnly 'pwsh') -Target (Get-Process -Id $PID).Path | Out-Null
+    $bare = $bare + $sep + $pwshOnly
+}
 $env:PATH = $stubs + $sep + $bare
 
 function Use-Identity([string]$Author = $good, [string]$Committer = $good) {
@@ -48,6 +66,7 @@ function New-Case([string]$Name) {
     New-Item -ItemType Directory -Path (Join-Path $work 'eng') | Out-Null
     Set-Content -LiteralPath (Join-Path $work 'eng/internal-paths.txt') -Value "# the list`ninternal/**`nplans/**`ndocs/plan.md"
     Set-Content -LiteralPath (Join-Path $work 'README.md') -Value 'hello'
+    Set-Content -LiteralPath (Join-Path $work '.gitignore') -Value 'artifacts/'
     git -C $work add -A
     git -C $work commit -q -m 'first'
     git -C $work remote add origin $remote
@@ -208,18 +227,38 @@ try {
     try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:PATH = $stubs + $sep + $bare }
     Expect ($code -ne 0 -and $said -match 'gitleaks is not installed') "a push without gitleaks was not refused: $said"
 
-    # The real gitleaks, when this machine has one: a key-shaped string (built from pieces) is found.
-    if ($realGitleaks) {
-        $w = New-Case 'real-gitleaks'
-        Add-Commit $w 'src/aws.txt' ('aws_access_key_id = ' + 'AKIA' + 'Z7QX3NP5RW2TY6UV')
-        $env:PATH = (Split-Path -Parent $realGitleaks) + $sep + $bare
-        try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:PATH = $stubs + $sep + $bare }
-        Expect ($code -ne 0 -and $said -match 'gitleaks found') "the real gitleaks did not stop a key-shaped string: $said"
-        $w = New-Case 'real-gitleaks-clean'
-        Add-Commit $w 'src/g.txt'
-        $env:PATH = (Split-Path -Parent $realGitleaks) + $sep + $bare
-        try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:PATH = $stubs + $sep + $bare }
-        Expect ($code -eq 0) "the real gitleaks refused a clean push: $said"
+    # A gitleaks on PATH counts only in CI, and only at the pinned version (a developer's Homebrew copy never).
+    $w = New-Case 'path-outside-ci'
+    Add-Commit $w 'src/h.txt'
+    $env:CI = $null
+    try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:CI = 'true' }
+    Expect ($code -ne 0 -and $said -match 'gitleaks is not installed' -and $said -match 'only in CI') "outside CI, a gitleaks on PATH was used: $said"
+    $w = New-Case 'path-other-version'
+    Add-Commit $w 'src/i.txt'
+    $env:PATH = $otherStubs + $sep + $bare
+    try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:PATH = $stubs + $sep + $bare }
+    Expect ($code -ne 0 -and $said -match 'gitleaks is not installed') "a gitleaks on PATH at another version was used: $said"
+
+    # A pinned copy whose download is not the pinned file is refused, not run, and not passed over for PATH's.
+    $w = New-Case 'tampered'
+    Add-Commit $w 'src/j.txt'
+    New-Item -ItemType Directory -Path (Join-Path $w 'artifacts/tools/gitleaks') | Out-Null
+    Set-Content -LiteralPath (Join-Path $w "artifacts/tools/gitleaks/$($pin.FileName)") -Value 'not the release'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
+    Expect ($code -ne 0 -and $said -match 'not the pinned file' -and -not (RemoteHas $w 'refs/heads/work')) "a changed gitleaks download was not refused: $said"
+
+    # The real gitleaks, when this repository has its pinned download: a key-shaped string (built from pieces) is found.
+    if ($realArchive) {
+        foreach ($case in 'real-gitleaks', 'real-gitleaks-clean') {
+            $w = New-Case $case
+            New-Item -ItemType Directory -Path (Join-Path $w 'artifacts/tools/gitleaks') | Out-Null
+            Copy-Item -LiteralPath $realArchive -Destination (Join-Path $w "artifacts/tools/gitleaks/$($pin.FileName)")
+            if ($case -eq 'real-gitleaks') { Add-Commit $w 'src/aws.txt' ('aws_access_key_id = ' + 'AKIA' + 'Z7QX3NP5RW2TY6UV') } else { Add-Commit $w 'src/g.txt' }
+            $env:PATH = $bare; $env:CI = $null
+            try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:PATH = $stubs + $sep + $bare; $env:CI = 'true' }
+            if ($case -eq 'real-gitleaks') { Expect ($code -ne 0 -and $said -match 'gitleaks found') "the real gitleaks did not stop a key-shaped string: $said" }
+            else { Expect ($code -eq 0) "the real gitleaks refused a clean push: $said" }
+        }
     }
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }

@@ -25,6 +25,9 @@ Step 'eng scripts' {
     # The gates' own helpers (eng/lib.ps1): skipped tests are shown, a gate's facts reach summary.json.
     pwsh -NoProfile -File "$PSScriptRoot/lib-test.ps1"
     if ($LASTEXITCODE -ne 0) { throw 'lib-test failed' }
+    # The pinned tools' lookup (eng/pinned-tools.ps1): a changed download refused, PATH only in CI at the pin.
+    pwsh -NoProfile -File "$PSScriptRoot/tools-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'tools-test failed' }
     # The converter that builds the guides (page and Markdown from one source), and that the built guides are current.
     pwsh -NoProfile -File "$PSScriptRoot/guides-test.ps1"
     if ($LASTEXITCODE -ne 0) { throw 'guides-test failed' }
@@ -50,8 +53,9 @@ Step 'hook tests' {
 }
 # A child process keeps the script's RELIGHT_HOME out of the gate.
 Step 'first-test script' { pwsh -NoProfile -File "$PSScriptRoot/first-test-test.ps1" }
-# Each about 3 s, no network. The signing script needs only PowerShell; the push guard's tests need git
-# (the hook is a sh script, which git for Windows brings with it).
+# No network. The signing script's tests take about 3 s and need only PowerShell; the push guard's take about 30 s
+# (each push starts pwsh for the gitleaks check) and need git (the hook is a sh script, which git for Windows
+# brings with it).
 Step 'sign script' { pwsh -NoProfile -File "$PSScriptRoot/sign-test.ps1" }
 Step 'pre-push guard' {
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {

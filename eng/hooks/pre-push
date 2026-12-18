@@ -15,14 +15,18 @@
 #     2026-12-17; while it was private, GitHub's free plan could not, and this guard alone did);
 #   - is any tag while CLAUDECODE is set: tags are pushed by hand from a normal terminal, never from
 #     an automated tool's shell (docs/releasing.md);
-#   - holds a secret gitleaks finds in the commits it sends (the pinned copy in artifacts/tools, else
-#     gitleaks on PATH). Without gitleaks the push is refused: it stood in for the push protection a
-#     private repository on GitHub's free plan does not have (the repository was private until
-#     2026-12-17), and stays as the check before anything leaves the machine.
+#   - holds a secret gitleaks finds in the commits it sends. gitleaks is the pinned copy in
+#     artifacts/tools, its download hashed against the pin at every push (`pwsh eng/tools.ps1 -Find`,
+#     eng/pinned-tools.ps1); a gitleaks on PATH counts only in CI (CI=true) and only at the pinned
+#     version. Without gitleaks, or with a copy that is not the pinned file, the push is refused: it
+#     stood in for the push protection a private repository on GitHub's free plan does not have (the
+#     repository was private until 2026-12-17), and stays as the check before anything leaves the
+#     machine.
 # Deleting a remote ref sends nothing and passes (the rulesets on GitHub guard main and the tags).
 # A ref whose remote object is not here (not fetched yet) is refused: fetch first.
-# Plain POSIX sh and git only, so it runs in Git for Windows' sh as well.
+# POSIX sh and git, so it runs in Git for Windows' sh as well, plus pwsh for the gitleaks check.
 set -u
+hooks="$(cd "$(dirname "$0")" && pwd)" || exit 1
 
 zero=0000000000000000000000000000000000000000
 remote="${1:-origin}"
@@ -47,12 +51,29 @@ plans/**
 eng/hooks-test.ps1
 LIST
 
-# gitleaks: the pinned copy (pwsh eng/tools.ps1 -Name gitleaks), else the one on PATH.
+# gitleaks: the pinned copy in this repository's artifacts/tools, checked now by eng/tools.ps1 (next to this
+# hook); else, in CI only, the one on PATH when it reports the pinned version. PATH is searched here, in sh,
+# so a stand-in script counts on Windows as well (eng/pre-push-test.ps1).
 gitleaks=""
-if [ -d "$top/artifacts/tools/gitleaks" ]; then
-    gitleaks="$(find "$top/artifacts/tools/gitleaks" -type f \( -name gitleaks -o -name gitleaks.exe \) 2>/dev/null | head -1)"
+gitleaks_problem=""
+if ! command -v pwsh > /dev/null 2>&1; then
+    gitleaks_problem="pwsh is not installed, so the pinned gitleaks cannot be checked (docs/contributing.md, Setup)"
+else
+    found="$(pwsh -NoProfile -File "$hooks/../tools.ps1" -Name gitleaks -Find -LocalOnly -Root "$top" 2> "$work/find")"
+    case $? in
+        0) gitleaks="$found" ;;
+        1) ;;
+        *) gitleaks_problem="$(tr '\n' ' ' < "$work/find")" ;;
+    esac
+    if [ -z "$gitleaks" ] && [ -z "$gitleaks_problem" ] && [ "${CI:-}" = true ]; then
+        pinned="$(pwsh -NoProfile -File "$hooks/../tools.ps1" -Name gitleaks -PinnedVersion 2> /dev/null)"
+        candidate="$(command -v gitleaks 2> /dev/null || true)"
+        wanted="(^|[^0-9.])v?$(printf '%s' "$pinned" | sed 's/\./\\./g')([^0-9.]|\$)"
+        if [ -n "$pinned" ] && [ -n "$candidate" ] && "$candidate" version 2>&1 | grep -Eq "$wanted"; then
+            gitleaks="$candidate"
+        fi
+    fi
 fi
-[ -n "$gitleaks" ] || gitleaks="$(command -v gitleaks 2>/dev/null || true)"
 
 # One list file's patterns: comments and blank lines dropped.
 patterns_of() { sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' | grep -v '^$' || true; }
@@ -123,8 +144,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     done < "$work/addresses"
 
     if [ -s "$work/commits" ]; then
-        if [ -z "$gitleaks" ]; then
-            refuse "$remote_ref: gitleaks is not installed, so the commits cannot be checked for secrets (pwsh eng/tools.ps1 -Name gitleaks fetches the pinned one)"
+        if [ -n "$gitleaks_problem" ]; then
+            refuse "$remote_ref: the commits cannot be checked for secrets: $gitleaks_problem"
+        elif [ -z "$gitleaks" ]; then
+            refuse "$remote_ref: gitleaks is not installed, so the commits cannot be checked for secrets (pwsh eng/tools.ps1 -Name gitleaks fetches the pinned one; a gitleaks on PATH counts only in CI)"
         elif ! "$gitleaks" git "$top" --log-opts="$range" --redact --no-banner --exit-code 1 > "$work/gitleaks" 2>&1; then
             sed 's/^/  /' "$work/gitleaks" >&2
             refuse "$remote_ref: gitleaks found a secret in the commits to push (shown redacted above)"

@@ -1,4 +1,8 @@
 #!/usr/bin/env pwsh
+# Used once, on 2026-12-17, to make the history published when the repository went public
+# (docs/releasing.md); kept as the record of how that history was made, and for a check of a copy if it is
+# ever needed again. It is not part of any gate.
+#
 # Makes a copy of this repository whose history can be published: every internal path (the list in
 # eng/internal-paths.txt) removed from every commit and tag, and every author, committer and tagger
 # address set to one GitHub noreply address. Then it checks the copy and says whether it is clean.
@@ -28,8 +32,8 @@
 #   - no file of any commit, no commit or tag message and no name contains this machine's user name,
 #     home folder or host name (read at run time, never written down) or a key-like string
 #   - gitleaks finds nothing in the history (the pinned copy from `pwsh eng/tools.ps1 -Name gitleaks`
-#     in artifacts/tools, else gitleaks on PATH; when there is none the run says SKIPPED and is not a
-#     pass, since the publishing step requires it)
+#     in artifacts/tools, checked against its pin at use; a gitleaks on PATH only in CI; when there is
+#     none the run says SKIPPED and is not a pass, since the publishing step requires it)
 #   - every tag survived the rewrite and points at a commit; release tags vX.Y.Z are on main
 #   - the files at -Ref are byte for byte what they were before the rewrite (the same git tree), unless
 #     -Ref itself still tracked an internal path: the rewrite changes history, never today's code
@@ -266,11 +270,9 @@ try {
     if ($foundUnique.Count -gt 0) { Fail "this machine's user name, home folder or host name, or a key-like string, in the history" $foundUnique }
     else { Pass "no user name, home folder, host name ($($needles.Count) value(s) read now) or key-like string in any commit's files, message or name" }
 
-    $gitleaks = $null
-    $pinned = Join-Path (Split-Path -Parent $PSScriptRoot) 'artifacts/tools/gitleaks'
-    $exe = if ($IsWindows) { 'gitleaks.exe' } else { 'gitleaks' }
-    if (Test-Path -LiteralPath $pinned) { $gitleaks = Get-ChildItem -LiteralPath $pinned -Recurse -File -Filter $exe | Select-Object -First 1 -ExpandProperty FullName }
-    if (-not $gitleaks) { $gitleaks = Get-Command gitleaks -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source }
+    # The pinned copy, its download checked against the pin now; a copy on PATH only in CI (eng/pinned-tools.ps1).
+    . "$PSScriptRoot/pinned-tools.ps1"
+    $gitleaks = Resolve-PinnedTool -Tool gitleaks -Root (Split-Path -Parent $PSScriptRoot)
     if (-not $gitleaks) {
         Skip 'gitleaks is not installed (pwsh eng/tools.ps1 -Name gitleaks); the publishing step requires it'
     } else {

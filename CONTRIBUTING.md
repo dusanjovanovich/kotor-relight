@@ -25,7 +25,8 @@ Run `pwsh eng/install-hooks.ps1` once in each clone, before your first push. It 
 - the branch `main`: changes reach it only through a pull request,
 - any tag from an automated session (release tags are pushed by hand),
 - a secret that gitleaks finds in the commits (fetch the pinned gitleaks first: `pwsh eng/tools.ps1 -Name gitleaks`;
-  a gitleaks on the PATH also works).
+  the guard checks its download against the pin at every push, needs `pwsh`, and uses a gitleaks on the PATH only
+  in CI).
 
 `git push --no-verify` skips the guard, so please don't use it. The guard's own tests are
 `pwsh eng/pre-push-test.ps1`, part of `check`.

@@ -132,7 +132,7 @@ version that produces it (23.1.7).
 | The loader that was built must be the one in the lock, or nothing is packed | `eng/pack.ps1` |
 | The exe must contain exactly that loader | `eng/pack.ps1`, step "the exe carries the locked loader" |
 | A loader change is a decision: `pwsh eng/native.ps1 -UpdateLock` records the new fingerprint, and the commit message says why | `eng/native.ps1`; review |
-| On Windows in CI and in the release workflow, LLVM comes from LLVM's own release, checked by SHA-256 (`eng/tools.ps1`). `RELIGHT_REQUIRE_NATIVE=1` turns a skipped native build, another LLVM version or a skipped loader run into a failure | `.github/workflows/ci.yml`, `release.yml` |
+| On Windows in CI and in the release workflow, LLVM comes from LLVM's own release, checked by SHA-256 (`eng/tools.ps1`, pins in `eng/pinned-tools.ps1`). `RELIGHT_REQUIRE_NATIVE=1` turns a skipped native build, another LLVM version or a skipped loader run into a failure | `.github/workflows/ci.yml`, `release.yml` |
 
 ## How the release workflow works
 
