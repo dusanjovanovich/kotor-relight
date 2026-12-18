@@ -49,8 +49,9 @@ public sealed class CrashGuardTests : IDisposable
         Assert.Equal(1, (await LastRun()).GetProperty("strikes").GetInt32());
         verify = await pc.Run("verify", "--json");
         Assert.Equal(0, verify.Exit);
-        Assert.Equal(("Warn", "The loader stopped: the last start did not finish; nothing is applied this time."), verify.Row("last-run"));
-        Assert.Equal("The game ended abnormally right after its previous start, so that one start ran without Relight's changes. The next start tries again. If the game was simply closed from Task Manager, this is harmless.", verify.Check("last-run")!.Value.GetProperty("advice").GetString());
+        // Since 1.2.0 verify also says that the fix's log is still the start before's, and to run report now (M13, finding 7).
+        Assert.Equal(("Warn", "The loader stopped: the last start did not finish; nothing is applied this time. The graphics fix's log in the game folder (logs\\K1DriverCompat.log) is still that of an earlier start, most likely the one that did not finish: the skipped start did not load the fix."), verify.Row("last-run"));
+        Assert.Equal("Run 'relight report' now, before the next start of the game: it keeps these logs, which the next start writes over. The game ended abnormally right after its previous start, so that one start ran without Relight's changes. The next start tries again. If the game was simply closed from Task Manager, this is harmless.", verify.Check("last-run")!.Value.GetProperty("advice").GetString());
         Assert.Equal("Warn", (await pc.Run("doctor", "--json")).Row("last-run").Status);
         Assert.Equal("Installed", await pc.Status()); // the install itself is in order
 
@@ -74,8 +75,8 @@ public sealed class CrashGuardTests : IDisposable
         var verify = await pc.Run("verify", "--json");
         Assert.Equal(1, verify.Exit);
         Assert.False(verify.Result.GetProperty("healthy").GetBoolean());
-        Assert.Equal(("Fail", "The loader stopped: two starts in a row did not finish; switched off until 'relight install' is run."), verify.Row("last-run"));
-        Assert.Equal("The game died early twice in a row with Relight's changes in, so they are off. Run 'relight install' to try again, or 'relight install --resolution off' / 'relight uninstall' if it keeps happening.", verify.Check("last-run")!.Value.GetProperty("advice").GetString());
+        Assert.Equal(("Fail", "The loader stopped: two starts in a row did not finish; switched off until 'relight install' is run. The graphics fix's log in the game folder (logs\\K1DriverCompat.log) is still that of an earlier start, most likely the one that did not finish: the skipped start did not load the fix."), verify.Row("last-run"));
+        Assert.Equal("Run 'relight report' now, before the next start of the game: it keeps these logs, which the next start writes over. The game died early twice in a row with Relight's changes in, so they are off. Run 'relight install' to try again, or 'relight install --resolution off' / 'relight uninstall' if it keeps happening.", verify.Check("last-run")!.Value.GetProperty("advice").GetString());
         Assert.Equal("Pass", verify.Row("install").Status); // the files are fine: it is the guard that is off
         var doctor = await pc.Run("doctor", "--json");
         Assert.Equal(1, doctor.Exit);
