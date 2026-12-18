@@ -27,7 +27,9 @@ got plain output from 1.1.0-rc.2; the other two were not exercised there.
 Loader 12 ran in the stand-in game in CI on 2026-12-17, and the same day in the real game on that
 one PC ([testing](testing.md#what-was-tested-where-for-110)). The stand-in suite `eng/loader-run.ps1` and the
 GitHub workflows have run in CI on GitHub's machines since 2026-12-15, in the stand-in game, not the
-real one: all 50 scenarios with loader 11 on 2026-12-16, and all 54 with loader 12 on 2026-12-17.
+real one: all 50 scenarios with loader 11 on 2026-12-16, and all 54 with loader 12 on 2026-12-17. Loader 13
+has 59 scenarios (written 2026-12-18, M13); on the development Mac they are skipped, so they have not run until CI
+runs them on Windows.
 
 ## Solution layout
 
@@ -427,7 +429,9 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 50,176 bytes (loader 12) and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log`, is what `StateReader` parses. Its version is 12 in 1.1.0,
+The log, `relight\relight.log`, is what `StateReader` parses. Its version is 13 from M13 (built and checked by
+host tests; its stand-in scenarios are written and run in CI on Windows; not yet run on a real PC; not yet in a
+release), 12 in 1.1.0,
 11 in 1.1.0-rc.1, 10 in 1.0.0, 9 in 1.0.0-rc.10, 8 in 1.0.0-rc.9 and 7 in 1.0.0-rc.8;
 `Payload.LoaderFormat` gives the same number as the loader's version in `relight about`. If the log
 cannot be created, the loader releases the gate and applies nothing. It does the same when a line
@@ -438,8 +442,13 @@ every write after the first line then counts as failed). It passed in CI on 2026
 50048396346). In order:
 
 ```
-relight-loader 12 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; in version 11 also
+relight-loader 13 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; in version 11 also
                                          the interface scaler and observe)
+died log kept: N bytes | died log kept: N bytes, the start of a longer log | died log not kept whole: N bytes (error E)
+| died log not kept: the last log is empty now
+                                        (version 13, only on a start the crash guard skips because the start
+                                         before it died: that start's log was copied first, as it is, to
+                                         relight\relight.died.log, at most its first MiB; see below)
 stopped: <why>                          (then nothing else but "done"; among the reasons:
                                          "this is not the Steam game Relight knows (<what>)", where version 10
                                          adds three <what>: "headers not readable", "odd optional header size",
@@ -454,6 +463,8 @@ applying t=N                            (before the graphics fix: from here on a
 k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg   (refused: path too long, file missing or unreadable,
                                          read error, fingerprint mismatch, Windows could not load it, and since
                                          version 9 "file too large": more than 64 MiB is never the fix)
+  k1dc t=N                              (version 13, right after "k1dc loaded": when the fix's own start-up inside
+                                         LoadLibraryW was over; N = ms since load)
   k1dc nul guard in | k1dc nul guard not in: <why>   (after "k1dc loaded" only; since version 7. <why> is one of
                                          "the fix's image cannot be read", "the fix does not import
                                          GetProcAddress by name", "its GetProcAddress slot is empty",
@@ -464,10 +475,27 @@ k1dc loaded | k1dc refused: ... | k1dc off in relight.cfg   (refused: path too l
                                          "k1dc nul guard: the protection of the fix's import page could not be
                                          put back": the workaround is in, that page stays writable)
 gate reached | gate missed              (on every start that changes anything)
+gate t=N                                (version 13, right after it: reached, when the game's own first call
+                                         arrived; missed, when the loader stopped waiting. N = ms since load.
+                                         A line of its own: "gate reached" stays a whole line)
 gate: the protection of N import slot(s) could not be put back
                                         (version 10, only if it happened: the gate worked, but Windows refused
                                          to give the game's import page its protection back; it stays writable)
 memfix applied 4/4 waited=N ms | memfix not applied: ... (the bytes, or "Steam was still unwrapping") | memfix off in relight.cfg
+code page 0xADDRESS (<group>): the protection could not be put back; it is read and execute now (error E)
+code page 0xADDRESS (<group>): the protection could not be put back; it stays writable (error E)
+                                        (version 13, only if it happened, for any group: the bytes went in, but
+                                         Windows refused the page's protection back; the first line is the
+                                         fallback that loader 12 used silently, the second means the fallback was
+                                         refused too, which loader 12 did not check (M13/ERR-001). They do not
+                                         begin with the group's name: verify takes the first line that does
+                                         for the group's result)
+putting back <group> after a failed write at 0xADDRESS
+<group> not applied: write failed at 0xADDRESS; original code put back | ...; ORIGINAL CODE NOT FULLY PUT BACK
+                                        (a write that failed. The first line is new in version 13 and comes
+                                         before anything is put back, so a crash while putting back still
+                                         leaves the group and the site in the log; the second is loader 12's,
+                                         after the put-back)
 savefix off | savefix not applied: ... | then, once:
   savefix code after the site 0x005DDE32: <160 bytes as hex>
   savefix function 0x006FB7B2: <32 bytes>      savefix function 0x006FB7B2 callers=N
@@ -526,6 +554,10 @@ k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N declined
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
                                          repeating lines stop. "hud pinned" stops only at the size limit;
                                          "applying hud", healthy, exit and the counts at exit never stop)
+alive t=N                               (version 13: every five seconds until "healthy", five lines at most;
+                                         N = ms since load. The loader's own thread still ran then, so the process
+                                         was alive. It says nothing about the game's window: a game that hangs or
+                                         shows a black screen keeps writing it)
 healthy                                 (30 s after start, if the game is still running)
 hud: no HUD layout seen                 (since version 8, at healthy: the pinning went in, no HUD has loaded yet)
 hud: a HUD layout was seen; the line that says what became of it was lost
@@ -537,6 +569,26 @@ hud: a HUD layout was seen; the line that says what became of it was lost
 exit t=N                                (when the game closes, normally or ended by its runtime after a crash;
                                          first "applying hud" if it is still missing, the notes, and the counts)
 ```
+
+Version 13 keeps the log of a start that died. When the crash guard finds that the previous start died with
+Relight's changes in, and so skips this start, the loader's thread copies the previous log to
+`relight\relight.died.log` before it creates the new log (never in `DllEntry`, which runs under Windows' loader
+lock). It copies what fits of the first MiB (`RL_DIED_LOG_MAX`; the log's writer has a 512 KB budget, so a log of
+ours is shorter), with the imports it already had. The copy is made only when the first bytes are in hand, so a log
+that gives nothing leaves an earlier copy as it was. A failed copy never stops the start or the new log: the new
+log only says what became of it (`died log ...`, above). There is no copy after a start that died with the HUD
+changed while the count is below two (that start is not skipped), on the start switched off after a start that
+applied nothing (that log has no `applying`; the copy of the start that died stays), or when the previous log
+could not be read. The decision and the copy are `rl_guard_keep_died` and `rl_copy_log` in `guard.c`, checked by
+host tests and by the `guard` fuzz target. Four stand-in scenarios are written for a died start copied byte for
+byte, one longer than a MiB, the switched-off start and a previous log that cannot be read through; they run in
+CI on Windows only and have not yet run. The copy has not yet run on a real PC. The copy reopens the log by its
+path on the loader's thread; what it holds is evidence only, the guard's decision was made in `DllEntry`. The
+tool's uninstall and `report` must know the file too (M13, the tool's side).
+
+The time lines of version 13 (`k1dc t=`, `gate t=`, `alive t=`) are lines of their own, because the crash guard
+(`guard.c`) and the tool read `k1dc loaded` and `gate reached` as whole lines. The crash guard takes none of them
+for a word (contract cases 53 to 57). `layout` lines get no time.
 
 The HUD lines in the order a start writes them: `hud hooks in` and `hud applied` before `done`; then, when the
 game first loads a HUD (in a game, after the main menu), `applying hud`, the `layout` line of that HUD, its

@@ -343,3 +343,17 @@ int rl_write_slot(volatile u32 *slot, u32 value, u32 now, rl_protect_fn protect)
     *slot = value;      /* one aligned 4-byte write: never half written */
     return protect((void *)slot, old, &ignored) ? RL_SLOT_WRITTEN : RL_SLOT_LEFT_WRITABLE;
 }
+
+/* Putting a code page's protection back after a patch (rl.h). */
+int rl_protect_back(void *at, u32 len, u32 old, rl_protect_range_fn protect)
+{
+    u32 ignored = 0;
+    if (protect == 0) {
+        return RL_BACK_LEFT_WRITABLE;
+    }
+    if (protect(at, len, rl_protect_after(old), &ignored)) {
+        return RL_BACK_AS_BEFORE;
+    }
+    /* Game code must stay executable: "read and execute" is the one protection that always fits it. */
+    return protect(at, len, RL_PAGE_EXECUTE_READ, &ignored) ? RL_BACK_READ_EXECUTE : RL_BACK_LEFT_WRITABLE;
+}

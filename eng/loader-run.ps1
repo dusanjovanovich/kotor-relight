@@ -19,11 +19,13 @@ if (-not $IsWindows) { Write-Output 'loader-run: SKIPPED (this is not Windows; t
 
 $work = Join-Path $RepoRoot 'native/build/selftest-run'
 $global:RelightHeld = $null   # a file a scenario keeps open (four scenarios set it); set here, since strict mode refuses an unset variable
+$global:RelightThen = $null   # a check of other files than the log, set by a scenario's arrange block and run after the game (the died-log scenarios)
 function Scenario {
     param([string]$Name, [string]$Mode, [scriptblock]$Arrange, [string[]]$LogHas, [bool]$FixLoaded, [string[]]$LogLacks = @())
     Step $Name {
         Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
         Copy-Item -Recurse $self $work
+        $global:RelightThen = $null
         & $Arrange
         Push-Location $work
         try {
@@ -40,7 +42,18 @@ function Scenario {
         foreach ($text in $LogHas) { if (-not $log.Contains($text)) { throw "relight.log lacks: $text" } }
         foreach ($text in $LogLacks) { if ($log.Contains($text)) { throw "relight.log should not have: $text" } }
         if ((Test-Path "$work/fake-asi-loaded.txt") -ne $FixLoaded) { throw "stand-in fix loaded = $(-not $FixLoaded), expected $FixLoaded" }
+        if ($global:RelightThen) { $then = $global:RelightThen; $global:RelightThen = $null; & $then }
     }
+}
+# Loader 13 (M13): relight\relight.died.log holds exactly these bytes (the log of the start that died, or what a
+# scenario put there before the start).
+function Assert-DiedLog {
+    param([string]$Expected)
+    $path = "$work/relight/relight.died.log"
+    if (-not (Test-Path $path)) { throw 'relight.died.log is missing' }
+    $got = [IO.File]::ReadAllBytes($path)
+    $want = [Text.Encoding]::ASCII.GetBytes($Expected)
+    if ([Convert]::ToHexString($got) -ne [Convert]::ToHexString($want)) { throw "relight.died.log holds $($got.Length) bytes, not the $($want.Length) expected" }
 }
 $cfg = "$work/relight/relight.cfg"
 # The loader's log format number, as loader.h has it: the first line of every log it writes.
@@ -110,6 +123,21 @@ Scenario 'without the workaround the same programs are misread (the stand-in can
 # so for the gate's slots and for the fix's slot, and everything goes in all the same (H-N3, M6/FR ERR-001, LOGIC-003).
 Scenario 'import pages that cannot be put back: said in the log, the gate and the fix''s guard work all the same' 'patched' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-failprotect.dll') "$work/binkw32.dll" -Force } @('k1dc loaded', "k1dc nul guard in`r`nk1dc nul guard: the protection of the fix's import page could not be put back", 'gate reached', 'gate: the protection of ', ' import slot(s) could not be put back', 'memfix applied 4/4', 'gate released') $true
 Scenario 'an exit twenty seconds after applying is a close' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=20031`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
+# Loader 13 (M13): the log of a start that died is kept as relight\relight.died.log, by the start that is skipped for
+# it, before its own log replaces it; at most its first MiB. Only then: not on the start switched off after a start
+# that applied nothing (an earlier copy stays), and not when the last log could not be read (nothing is known of it).
+$diedLog = "relight-loader 12 strikes=0 ui=on`r`napplying t=31`r`nk1dc loaded`r`nk1dc nul guard in`r`ngate reached`r`nmemfix applied 4/4 waited=3 ms`r`ndone`r`n"
+$earlierDied = "relight-loader 12 strikes=1 ui=on`r`napplying t=40`r`ngate reached`r`ndone`r`n"
+$longDied = "relight-loader 12 strikes=0 ui=on`r`napplying t=16`r`ngate reached`r`ndone`r`n" + ("layout 0x00000000 x`r`n" * 60000)
+Scenario 'the last start died: its log is kept byte for byte as relight.died.log, then nothing is applied' 'vanilla' { Set-Content "$work/relight/relight.log" $diedLog -NoNewline; $global:RelightThen = { Assert-DiedLog $diedLog } } @("strikes=1 ui=on`r`ndied log kept: $($diedLog.Length) bytes`r`nstopped: the last start did not finish") $false
+Scenario 'a died log longer than one MiB: its first MiB is kept' 'vanilla' { Set-Content "$work/relight/relight.log" $longDied -NoNewline; $global:RelightThen = { Assert-DiedLog ($longDied.Substring(0, 1048576)) } } @('died log kept: 1048576 bytes, the start of a longer log', 'the last start did not finish') $false
+Scenario 'switched off after a start that applied nothing: an earlier relight.died.log is left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 13 strikes=2 ui=on`r`nstopped: two starts in a row did not finish; switched off until 'relight install' is run`r`ndone`r`n`r`nexit t=8000`r`n" -NoNewline; Set-Content "$work/relight/relight.died.log" $earlierDied -NoNewline; $global:RelightThen = { Assert-DiedLog $earlierDied } } @('strikes=2', 'switched off until') $false -LogLacks @('died log')
+# The last log is a start that died, but a range of it past its first 64 KiB is locked: the crash guard's read fails
+# there (33). Nothing is copied: a copy would have taken the first 64 KiB and replaced the earlier relight.died.log.
+Scenario 'the last start''s log cannot be read through: nothing is copied, an earlier relight.died.log is left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" ("relight-loader 12 strikes=0 ui=on`r`napplying t=16`r`n" + ("layout 0x00000000 x`r`n" * 6000)) -NoNewline; Set-Content "$work/relight/relight.died.log" $earlierDied -NoNewline; $global:RelightHeld = [IO.File]::Open("$work/relight/relight.log", 'Open', 'Read', 'ReadWrite'); $global:RelightHeld.Lock(100000, 1); $global:RelightThen = { Assert-DiedLog $earlierDied } } @('stopped: the last start''s log could not be read (error 33); nothing is applied this time') $false -LogLacks @('died log')
+# Loader 13 (M13): the times go on lines of their own ("k1dc loaded" and "gate reached" stay whole lines), and the
+# loader's thread writes "alive t=" every five seconds until "healthy" (the stand-in game runs about nine seconds here).
+Scenario 'times on lines of their own: k1dc t=, gate t=, and alive t= every five seconds until healthy' 'patched wide hud' { Set-Content $cfg $hudCfg -NoNewline } @("`r`nk1dc loaded`r`nk1dc t=", "`r`ngate reached`r`ngate t=", "`r`nalive t=", 'hud held') $true -LogLacks @('healthy')
 Scenario 'two starts in a row died: stays off' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
 Scenario 'the crash guard also keeps the gate away' 'vanilla' { Set-Content $cfg $wideCfg -NoNewline; Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
 Scenario 'a start that ended well clears the count' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4', "`r`nexit t=") $true

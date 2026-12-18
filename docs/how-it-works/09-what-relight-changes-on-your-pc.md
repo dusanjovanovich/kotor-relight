@@ -147,9 +147,9 @@ Written later, when the game runs, not by the tool:
 
 | File | Written by | On uninstall |
 |------|-----------|--------------|
-| `relight\relight.log` | Relight's loader, at every game start. It is "version 10" in 1.0.0: it starts with `relight-loader 10 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the HUD's lines and the counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | moved to the data folder's `kept-logs` |
+| `relight\relight.log` | Relight's loader, at every game start. It starts with `relight-loader 13 strikes=N ui=on\|off` in 1.2.0 (10 in 1.0.0, 12 in 1.1.0), and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the HUD's lines and the counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | moved to the data folder's `kept-logs` |
 | `relight\relight.previous.log` | not the loader: `relight install` renames `relight.log` to this when it resets the crash guard, so the log of the start that went wrong survives the repair; the one kept before becomes `relight\relight.previous2.log` (two generations; the loader reads neither). At a third reset the oldest goes to `kept-logs` first | moved to `kept-logs` |
-| `relight\relight.died.log` | loader 13 (not yet in 1.1.0): the log of a start that died, copied aside by the next start | moved to `kept-logs` |
+| `relight\relight.died.log` | Relight's loader, since version 13 (1.2.0), only on a start that its crash guard skips because the start before it died: it copies that start's log here first, at most its first MiB, so the next start does not wipe out the evidence. A later skipped start replaces it; the loader never reads it | moved to `kept-logs` |
 | `logs\K1DriverCompat.log` | the graphics fix | moved to `kept-logs`, unless the file was already there before install (then it stays) |
 | `K1DriverCompat.ini` (and `.toml` files of the same name, if any) | the graphics fix | removed, unless the file was already there before install |
 

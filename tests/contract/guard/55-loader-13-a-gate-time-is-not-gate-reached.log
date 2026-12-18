@@ -1,0 +1,13 @@
+relight-loader 13 strikes=1 ui=on
+applying t=40
+k1dc loaded
+k1dc t=380
+gate missed
+gate t=1290
+memfix applied 4/4 waited=1250 ms
+savefix off
+wide not applied: too late, the game had already started (1920x1200)
+hud off in relight.cfg
+done
+
+exit t=3000

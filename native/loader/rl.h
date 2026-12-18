@@ -224,6 +224,28 @@ int rl_guard_read(struct rl_guard_seen *seen, rl_guard_next_fn next, void *from,
 int rl_guard_died(const struct rl_guard_seen *seen);
 int rl_guard_decide(const struct rl_guard_seen *seen, u32 *strikes, int *ui_off);
 
+/* ---- The log of a start that died (loader 13, M13). The start after it applies nothing, and its
+ * own log would replace the evidence. So the loader's thread copies the previous log to
+ * relight\relight.died.log first, before it creates the new log; never under the loader lock.
+ * rl_guard_keep_died: only when that start died (rl_guard_died) AND this start applies nothing
+ * because of it (rl_guard_decide said skip). Not after a start that died with the HUD changed while
+ * the count is below two (this start runs, without the HUD), nor on a start the guard keeps off
+ * after a start that applied nothing (that log has no "applying": the copy of the start that died
+ * stays as it is), nor when the previous log could not be read (died is not known: 0).
+ * rl_copy_log: copies through one buffer what next reads to put, at most limit bytes: what fits,
+ * from the start (a partial copy is accepted). *copied says how many bytes put took. put is called
+ * only with bytes in hand, so a source that gives nothing creates no copy. A failed read or put
+ * ends the copy there (at the limit, a failed read of the one byte that tells whole from cut is
+ * a failed read too: the copy is in, its length is not known to be the log's). */
+#define RL_DIED_LOG_MAX (1024u * 1024u)
+#define RL_COPY_WHOLE 0         /* the whole source, to its end */
+#define RL_COPY_CUT 1           /* limit bytes copied, and the source goes on */
+#define RL_COPY_READ_FAILED 2
+#define RL_COPY_PUT_FAILED 3
+typedef int (*rl_put_fn)(void *to, const u8 *bytes, u32 len);     /* 1: all len bytes were taken */
+int rl_guard_keep_died(int died, int skip);
+int rl_copy_log(rl_guard_next_fn next, void *from, rl_put_fn put, void *to, u8 *buffer, u32 cap, u32 limit, u32 *copied);
+
 /* A call into the game that survives the game's function taking more or less off the stack than
  * expected, or changing EBX, EDI or EBP. Lays 26 bytes of code in buf: int __cdecl thunk(function,
  * object, argument), which calls function with the object in ECX and one argument on the stack,
@@ -264,6 +286,15 @@ u32 rl_protect_after(u32 old);      /* the protection to put back after a patch 
 typedef int (*rl_protect_fn)(void *at, u32 protect, u32 *old);     /* 0: the protection was not changed */
 u32 rl_protect_to_write(u32 now);
 int rl_write_slot(volatile u32 *slot, u32 value, u32 now, rl_protect_fn protect);
+/* A code page's protection put back after a patch was written over it (write_code in apply.c):
+ * what it was (rl_protect_after), or else "read and execute"; when Windows refuses both, the page
+ * stays "execute, read and write" and the caller says so in the log (M13/ERR-001: the second
+ * refusal used to go unnoticed). protect gives the protection it replaced; 0: not changed. */
+#define RL_BACK_AS_BEFORE 0
+#define RL_BACK_READ_EXECUTE 1      /* the first refused; the page is "read and execute" */
+#define RL_BACK_LEFT_WRITABLE 2     /* both refused; the page is still "execute, read and write" */
+typedef int (*rl_protect_range_fn)(void *at, u32 len, u32 protect, u32 *old);
+int rl_protect_back(void *at, u32 len, u32 old, rl_protect_range_fn protect);
 void rl_copy(u8 *to, const u8 *from, u32 len);
 
 #endif

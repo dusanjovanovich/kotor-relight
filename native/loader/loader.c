@@ -7,14 +7,17 @@
  *                 GUARD decides whether this start does anything. Then, if this start is to
  *                 change anything, it sets the START GATE; starts one thread and returns.
  *
- *   the thread    1. crash guard said no?                                         yes -> stop
+ *   the thread    0. the last start died and this one is skipped for it? keep its log as
+ *                    relight\relight.died.log, then begin the new log
+ *                 1. crash guard said no?                                         yes -> stop
  *                 2. is this the Steam game we know?                              no  -> stop
  *                    "applying t=<ms>" goes to the log: from here on a crash is a strike
  *                 3. graphics fix: fingerprint the file, load it only if it is the pinned one,
  *                    and put in the workaround for Intel's OpenGL driver (k1dc.c)
  *                 4. wait until Steam has unwrapped the game's code (or the gate is reached)
  *                 5. apply each group of patches, all of its sites or none
- *                 6. after half a minute, note that the game is still running
+ *                 6. every five seconds "alive t=<ms>", and after half a minute "healthy": the
+ *                    loader's own thread is still running (not a sign that the game's window answers)
  *
  * THE START GATE. Widescreen must be in place before the game reads its settings, and the game
  * reads them almost as soon as its code is unwrapped. Every patch must also wait until Steam has
@@ -63,6 +66,10 @@ int guard_skip;
 u32 guard_strikes;
 int guard_ui_off;
 static u32 guard_unreadable;    /* the previous log exists but could not be read: Windows' error (top bit: while reading) */
+static int guard_died;          /* the previous log is of a start that died with Relight's changes in (rl_guard_died) */
+static int died_kept = -1;      /* the copy of that log: -1 not tried, else RL_COPY_* (rl.h) */
+static u32 died_bytes;          /* ... how many bytes of it are in relight\relight.died.log */
+static DWORD died_error;        /* ... and Windows' reason when it stopped short */
 static u32 loaded_at;      /* GetTickCount when Windows loaded this DLL: the log's times count from here */
 
 u32 since_loaded(void)
@@ -205,6 +212,11 @@ static void load_graphics_fix(void)
         log_text(")\r\n");
     } else {
         log_text("k1dc loaded\r\n");
+        /* When the fix's own start-up (its DllMain, inside LoadLibraryW) was over; a line of its
+         * own, since "k1dc loaded" is read as a whole line (guard.c, the tool). */
+        log_text("k1dc t=");
+        log_number(since_loaded());
+        log_text("\r\n");
         /* Before the fix looks up any GL function (it does that seconds later, when the game sets
          * up its renderer): the workaround for Intel's driver (k1dc.c, docs/adr/0017). */
         wrap_graphics_fix(module);
@@ -231,6 +243,7 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
     *strikes = 0;
     guard_ui_off = 0;
     guard_unreadable = 0;
+    guard_died = 0;     /* a log that cannot be read says nothing: not "died" either, so nothing is copied */
     if (file == INVALID_HANDLE_VALUE) {
         DWORD error = GetLastError();
         if (error == 2 || error == 3) {
@@ -251,7 +264,78 @@ static int crash_guard(const WCHAR *log_path, u32 *strikes)
         return 1;
     }
     CloseHandle(file);
+    guard_died = rl_guard_died(&seen);
     return rl_guard_decide(&seen, strikes, &guard_ui_off);
+}
+
+/* ------------------------------------------------------------------ the log of a start that died */
+
+/* Where the copy goes. The file is created only when the first bytes are in hand (rl_copy_log), so
+ * a previous log that gives nothing leaves an earlier copy as it was. */
+struct died_copy {
+    HANDLE file;
+    const WCHAR *path;
+};
+
+static int put_died_piece(void *to, const u8 *bytes, u32 len)
+{
+    struct died_copy *copy = (struct died_copy *)to;
+    DWORD done = 0;
+    if (copy->file == INVALID_HANDLE_VALUE) {
+        copy->file = CreateFileW(copy->path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+        if (copy->file == INVALID_HANDLE_VALUE) {
+            died_error = GetLastError();
+            return 0;
+        }
+    }
+    if (!WriteFile(copy->file, bytes, len, &done, 0)) {
+        died_error = GetLastError();
+        return 0;
+    }
+    if (done != len) {
+        died_error = 0;     /* written short without an error: Windows' last error would be an old one */
+        return 0;
+    }
+    return 1;
+}
+
+/* The start before this one died with Relight's changes in, and this one applies nothing because of
+ * it: its log would be replaced by this start's, and with it the evidence of what went wrong. So
+ * it is copied first, as it is, to relight\relight.died.log (its first RL_DIED_LOG_MAX bytes: a
+ * longer log is not one this loader wrote, its writer has a budget of 512 KB). On the loader's
+ * thread, never in DllEntry (the loader lock); the game is not held meanwhile, as the gate is not
+ * set on a start the crash guard skips. Whatever goes wrong here, the start goes on and the new log
+ * is written: the result is only said in it (loader_thread). */
+static void keep_died_log(void)
+{
+    const WCHAR *path = path_to(L"relight\\relight.log");
+    struct died_copy copy;
+    HANDLE file;
+    died_bytes = 0;
+    died_error = 0;
+    if (path == 0) {
+        return;
+    }
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (file == INVALID_HANDLE_VALUE) {
+        died_error = GetLastError();
+        died_kept = RL_COPY_READ_FAILED;
+        return;
+    }
+    copy.file = INVALID_HANDLE_VALUE;
+    copy.path = path_to(L"relight\\relight.died.log");     /* path_buffer again: the log is open already */
+    if (copy.path == 0) {
+        CloseHandle(file);
+        return;
+    }
+    died_kept = rl_copy_log(read_log_piece, file, put_died_piece, &copy, read_buffer, sizeof read_buffer, RL_DIED_LOG_MAX, &died_bytes);
+    if (died_kept == RL_COPY_READ_FAILED) {
+        died_error = GetLastError();
+    }
+    if (copy.file != INVALID_HANDLE_VALUE) {
+        CloseHandle(copy.file);
+    }
+    CloseHandle(file);
 }
 
 /* ------------------------------------------------------------------ the thread */
@@ -271,6 +355,10 @@ static DWORD WINAPI loader_thread(void *unused)
     }
     skip = guard_skip;
     strikes = guard_strikes;
+    if (rl_guard_keep_died(guard_died, skip)) {
+        keep_died_log();
+        log_path = path_to(L"relight\\relight.log");   /* path_buffer held the copy's paths meanwhile */
+    }
     /* Kept open, and readable by others, for as long as the game runs. */
     log_file = CreateFileW(log_path, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (log_file == INVALID_HANDLE_VALUE) {
@@ -288,6 +376,19 @@ static DWORD WINAPI loader_thread(void *unused)
         /* The first line did not reach the file: as with no log at all, nothing is done. */
         release_gate();
         return 0;
+    }
+    if (died_kept == RL_COPY_WHOLE && died_bytes == 0) {
+        /* The last log was emptied after DllEntry read it: no copy was made, an earlier one stays. */
+        log_text("died log not kept: the last log is empty now\r\n");
+    } else if (died_kept >= 0) {
+        /* What became of the copy of the last start's log (keep_died_log). */
+        log_text(died_kept == RL_COPY_WHOLE || died_kept == RL_COPY_CUT ? "died log kept: " : "died log not kept whole: ");
+        log_number(died_bytes);
+        log_text(died_kept == RL_COPY_WHOLE ? " bytes\r\n" : died_kept == RL_COPY_CUT ? " bytes, the start of a longer log\r\n" : " bytes (error ");
+        if (died_kept != RL_COPY_WHOLE && died_kept != RL_COPY_CUT) {
+            log_number(died_error);
+            log_text(")\r\n");
+        }
     }
 
     wide_wanted = config.width != 0;
@@ -383,6 +484,12 @@ static DWORD WINAPI loader_thread(void *unused)
         }
         if (gate_state != GATE_OFF) {
             log_text(early ? "gate reached\r\n" : "gate missed\r\n");
+            /* When: reached, the moment the game's own first call arrived (gate.c); missed, the
+             * moment this thread stopped waiting for it. A line of its own: "gate reached" is read
+             * as a whole line (guard.c, the tool). */
+            log_text("gate t=");
+            log_number((early ? gate_reached_at : GetTickCount()) - loaded_at);
+            log_text("\r\n");
         }
         if (gate_pages_left_writable() != 0) {
             /* The gate works all the same; the game's import page is left writable (H-N3). */
@@ -478,7 +585,10 @@ static DWORD WINAPI loader_thread(void *unused)
         /* Stay around: note that the game is still running after half a minute, write the
          * interface's notes and the counts to the log every five seconds, and say within a
          * quarter of a second that the HUD has been changed, and five seconds later that it
-         * held (the crash guard reads both). */
+         * held (the crash guard reads both). Until "healthy", every five seconds "alive t=<ms>":
+         * this thread still ran then, so the process was alive. It is the loader's thread, not the
+         * game's window: a game that hangs or shows a black screen keeps writing it. Five lines at
+         * most, so they need no room in the log's budget. */
         u32 alive = 0, ticks = 0;
         for (;;) {
             Sleep(TICK_MS);
@@ -496,6 +606,10 @@ static DWORD WINAPI loader_thread(void *unused)
             if (alive == HEALTHY_MS) {
                 log_text("healthy\r\n");
                 report_hud_unseen();
+            } else if (alive < HEALTHY_MS) {
+                log_text("alive t=");
+                log_number(since_loaded());
+                log_text("\r\n");
             }
         }
     }

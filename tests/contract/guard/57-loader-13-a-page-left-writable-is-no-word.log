@@ -1,0 +1,16 @@
+relight-loader 13 strikes=1 ui=on
+applying t=31
+k1dc loaded
+k1dc t=412
+gate reached
+gate t=1460
+code page 0x0041F000 (memfix): the protection could not be put back; it stays writable (error 87)
+memfix applied 4/4 waited=3 ms
+savefix off
+wide off
+gate released held=6 ms
+done
+alive t=5031
+healthy
+
+exit t=95000

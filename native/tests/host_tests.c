@@ -799,6 +799,147 @@ static void test_guard_read(void)
     CHECK("no reader or no buffer: not read", rl_guard_read(&seen, 0, &calls, buffer, sizeof buffer) == 0 && rl_guard_read(&seen, read_lying, &calls, buffer, 0) == 0);
 }
 
+/* Loader 13 (M13): the log of a start that died is kept, as relight\relight.died.log, when the
+ * start after it is skipped for it. The decision from whole logs, as crash_guard makes it. */
+static int keep_for(const char *log)
+{
+    struct rl_guard_seen seen;
+    u32 strikes = 0;
+    int ui_off = 0, died, skip;
+    rl_guard_begin(&seen);
+    rl_guard_feed(&seen, log, (u32)strlen(log));
+    died = rl_guard_died(&seen);
+    skip = rl_guard_decide(&seen, &strikes, &ui_off);
+    return rl_guard_keep_died(died, skip);
+}
+
+/* A pretend WriteFile into a buffer: takes at most `room` bytes, fails at the call it is told to,
+ * and counts how often it was called (the loader creates the copy on the first call only). */
+struct copy_sink {
+    u8 *bytes;
+    u32 room, len, calls, fail_at;
+};
+
+static int sink_put(void *to, const u8 *bytes, u32 len)
+{
+    struct copy_sink *sink = (struct copy_sink *)to;
+    if (++sink->calls == sink->fail_at || len > sink->room - sink->len) {
+        return 0;
+    }
+    memcpy(sink->bytes + sink->len, bytes, len);
+    sink->len += len;
+    return 1;
+}
+
+static void test_died_log(void)
+{
+    static const char died[] = "relight-loader 13 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\nk1dc t=180\r\ngate reached\r\ngate t=212\r\ndone\r\nalive t=5031\r\n";
+    static u8 big[3000], out[4096];
+    u8 buffer[64];
+    u32 copied = 7, i;
+
+    CHECK("died, and this start skipped for it: kept", keep_for(died));
+    CHECK("the second start in a row that died: kept too", keep_for("relight-loader 13 strikes=1 ui=on\r\napplying t=31\r\ngate reached\r\ngate t=200\r\ndone\r\n"));
+    CHECK("a quick exit past the gate is a start that died: kept", keep_for("relight-loader 13 strikes=0 ui=on\r\napplying t=31\r\ngate reached\r\ngate t=60\r\ndone\r\n\r\nexit t=3000\r\n"));
+    CHECK("the third start, switched off after a start that applied nothing: not kept (the copy of the one that died stays)",
+        !keep_for("relight-loader 13 strikes=2 ui=on\r\nstopped: two starts in a row did not finish; switched off until 'relight install' is run\r\ndone\r\n\r\nexit t=8000\r\n"));
+    CHECK("a start skipped after one that died: not kept, its log has no applying", !keep_for("relight-loader 13 strikes=1 ui=on\r\nstopped: the last start did not finish; nothing is applied this time\r\ndone\r\n"));
+    CHECK("died with the HUD changed, count below two: this start runs, not kept",
+        !keep_for("relight-loader 13 strikes=0 ui=on\r\napplying t=31\r\ngate reached\r\ndone\r\napplying hud t=41000\r\n"));
+    CHECK("died with the HUD changed at two strikes: skipped for it, kept",
+        keep_for("relight-loader 13 strikes=2 ui=on\r\napplying t=31\r\ngate reached\r\ndone\r\napplying hud t=41000\r\n"));
+    CHECK("healthy: not kept", !keep_for("relight-loader 13 strikes=0 ui=on\r\napplying t=31\r\ngate reached\r\ngate t=212\r\ndone\r\nalive t=5031\r\nhealthy\r\n"));
+    CHECK("an unreadable log (died unknown, skipped): not kept", !rl_guard_keep_died(0, 1));
+    CHECK("the decision: died and skipped, nothing else", rl_guard_keep_died(1, 1) && !rl_guard_keep_died(1, 0) && !rl_guard_keep_died(0, 0));
+
+    for (i = 0; i < sizeof big; i++) {
+        big[i] = (u8)('a' + i % 26);
+    }
+    {
+        struct log_reader from = { died, (u32)strlen(died), 0, 64, 0, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("a short log is copied whole, byte for byte", rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 1000, &copied) == RL_COPY_WHOLE
+            && copied == strlen(died) && sink.len == copied && memcmp(out, died, copied) == 0);
+        CHECK("... and the buffer is never asked to hold more than it has", from.most_room <= sizeof buffer);
+    }
+    {
+        /* ReadFile giving 7 bytes at most: the pieces are put as they come. */
+        struct log_reader from = { (const char *)big, sizeof big, 0, 7, 0, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("short reads: copied whole", rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 4000, &copied) == RL_COPY_WHOLE
+            && copied == sizeof big && memcmp(out, big, sizeof big) == 0);
+    }
+    {
+        struct log_reader from = { (const char *)big, sizeof big, 0, 64, 0, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("a log longer than the limit: its start is copied, up to the limit exactly, and it says cut",
+            rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 1000, &copied) == RL_COPY_CUT && copied == 1000 && sink.len == 1000
+            && memcmp(out, big, 1000) == 0);
+        CHECK("... the last read asks for no more than is left under the limit", from.at == 1001);
+    }
+    {
+        struct log_reader from = { (const char *)big, 1000, 0, 64, 0, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("a log of exactly the limit: whole", rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 1000, &copied) == RL_COPY_WHOLE && copied == 1000);
+    }
+    {
+        struct log_reader from = { (const char *)big, sizeof big, 0, 64, 1, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("the first read fails: nothing is put, so no copy is created", rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 1000, &copied) == RL_COPY_READ_FAILED
+            && copied == 0 && sink.calls == 0);
+    }
+    {
+        struct log_reader from = { "", 0, 0, 64, 0, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("an empty log: nothing is put", rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 1000, &copied) == RL_COPY_WHOLE && copied == 0 && sink.calls == 0);
+    }
+    {
+        struct log_reader from = { (const char *)big, sizeof big, 0, 64, 4, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("a later read fails: what came before it is kept, and it says so", rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 4000, &copied) == RL_COPY_READ_FAILED
+            && copied == 3 * 64 && sink.len == copied && memcmp(out, big, copied) == 0);
+    }
+    {
+        struct log_reader from = { (const char *)big, sizeof big, 0, 64, 0, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 1 };
+        CHECK("the copy cannot be created or written: it stops at once", rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 4000, &copied) == RL_COPY_PUT_FAILED
+            && copied == 0 && from.calls == 1);
+    }
+    {
+        struct log_reader from = { (const char *)big, sizeof big, 0, 64, 0, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 3 };
+        CHECK("a later write fails: it stops there, the bytes written before are counted", rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 4000, &copied) == RL_COPY_PUT_FAILED
+            && copied == 2 * 64 && from.calls == 3);
+    }
+    {
+        u32 calls = 0;
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("a read that claims more than it was given room for is cut to the room", rl_copy_log(read_lying, &calls, sink_put, &sink, buffer, sizeof buffer, 4000, &copied) == RL_COPY_WHOLE
+            && copied == sizeof buffer && sink.len == sizeof buffer);
+    }
+    {
+        /* At the limit, the read of the one byte that tells whole from cut fails. */
+        struct log_reader from = { (const char *)big, sizeof big, 0, 64, 17, 0, 0 };
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("at the limit the read that tells whole from cut fails: a failed read, the bytes are in",
+            rl_copy_log(read_log, &from, sink_put, &sink, buffer, sizeof buffer, 1000, &copied) == RL_COPY_READ_FAILED && copied == 1000 && from.calls == 17);
+    }
+    {
+        u32 calls = 0;
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        CHECK("a log without end stops at the limit", rl_copy_log(read_endless, &calls, sink_put, &sink, buffer, sizeof buffer, 1000, &copied) == RL_COPY_CUT && copied == 1000);
+    }
+    {
+        struct copy_sink sink = { out, sizeof out, 0, 0, 0 };
+        copied = 9;
+        CHECK("no reader, no writer or no buffer: nothing is done", rl_copy_log(0, 0, sink_put, &sink, buffer, sizeof buffer, 10, &copied) == RL_COPY_READ_FAILED && copied == 0
+            && rl_copy_log(read_lying, 0, 0, &sink, buffer, sizeof buffer, 10, &copied) == RL_COPY_READ_FAILED
+            && rl_copy_log(read_lying, 0, sink_put, &sink, buffer, 0, 10, &copied) == RL_COPY_READ_FAILED
+            && rl_copy_log(read_lying, 0, sink_put, &sink, buffer, sizeof buffer, 10, 0) == RL_COPY_READ_FAILED && sink.calls == 0);
+    }
+    CHECK("the loader keeps at most one MiB", RL_DIED_LOG_MAX == 1048576u);
+}
+
 static void test_guard_pieces(void)
 {
     static const char *const logs[] = {
@@ -1911,6 +2052,48 @@ static void test_slot_write(void)
     slot = 5;
     CHECK("no way to change the protection: not written", rl_write_slot(&slot, 1, RL_PAGE_READWRITE, 0) == RL_SLOT_NOT_WRITTEN && slot == 5
         && rl_write_slot(0, 1, RL_PAGE_READWRITE, slot_protect) == RL_SLOT_NOT_WRITTEN);
+}
+
+/* M13/ERR-001: a code page's protection after a patch. A pretend VirtualProtect for
+ * rl_protect_back that refuses the calls it is told to. */
+static u32 back_page, back_calls, back_given[3], back_len;
+static u32 back_refuse;     /* bit n: refuse call n + 1 */
+
+static int back_protect(void *at, u32 len, u32 protect, u32 *old)
+{
+    (void)at;
+    back_len = len;
+    if (back_calls < 3) {
+        back_given[back_calls] = protect;
+    }
+    if (back_refuse & (1u << back_calls++)) {
+        return 0;
+    }
+    *old = back_page;
+    back_page = protect;
+    return 1;
+}
+
+static int back_after(u32 old, u32 refuse)
+{
+    back_page = RL_PAGE_EXECUTE_READWRITE;  /* as write_code leaves it while it writes */
+    back_calls = 0;
+    back_refuse = refuse;
+    back_len = 0;
+    memset(back_given, 0, sizeof back_given);
+    return rl_protect_back((void *)0x1000, 6, old, back_protect);
+}
+
+static void test_protect_back(void)
+{
+    CHECK("put back as it was", back_after(RL_PAGE_EXECUTE_READ, 0) == RL_BACK_AS_BEFORE && back_calls == 1 && back_page == RL_PAGE_EXECUTE_READ && back_len == 6);
+    CHECK("a page that was writable stays writable (H-N4)", back_after(RL_PAGE_READWRITE, 0) == RL_BACK_AS_BEFORE && back_page == RL_PAGE_READWRITE);
+    CHECK("the first refused: read and execute, and the caller is told", back_after(RL_PAGE_READWRITE, 1) == RL_BACK_READ_EXECUTE && back_calls == 2
+        && back_given[0] == RL_PAGE_READWRITE && back_given[1] == RL_PAGE_EXECUTE_READ && back_page == RL_PAGE_EXECUTE_READ);
+    CHECK("both refused: the page stays writable and executable, and the caller is told (it was not checked before M13)",
+        back_after(RL_PAGE_EXECUTE_READ, 3) == RL_BACK_LEFT_WRITABLE && back_calls == 2 && back_page == RL_PAGE_EXECUTE_READWRITE);
+    CHECK("no third try", back_after(RL_PAGE_EXECUTE_READ, 7) == RL_BACK_LEFT_WRITABLE && back_calls == 2);
+    CHECK("no way to change the protection: left writable", rl_protect_back((void *)0x1000, 6, RL_PAGE_EXECUTE_READ, 0) == RL_BACK_LEFT_WRITABLE);
 }
 
 static void test_page_protection(void)
@@ -3102,6 +3285,7 @@ int main(int argc, char **argv)
     test_ini_size();
     test_stubs();
     test_page_protection();
+    test_protect_back();
     test_slot_write();
     test_wide();
     test_fix_kinds();
@@ -3113,6 +3297,7 @@ int main(int argc, char **argv)
     test_guard_long_log();
     test_guard_pieces();
     test_guard_read();
+    test_died_log();
     test_thunk();
     test_call_sites();
     test_ring();
