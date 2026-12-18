@@ -4,6 +4,7 @@
 #   - the .NET SDK version global.json pins (rollForward is off)
 #   - the pinned tools in artifacts/tools, each checked against its pin (pwsh eng/tools.ps1 -Name ...)
 #   - the pre-push guard (core.hooksPath eng/hooks; pwsh eng/install-hooks.ps1), unchanged from the commit
+#   - csharp-ls, the editor's C# language server, at its pin when it is installed (optional: no gate uses it)
 # Exit 0 when nothing is missing, 1 otherwise.
 #   pwsh eng/mac.ps1
 Set-StrictMode -Version Latest
@@ -32,6 +33,15 @@ if ($hooks -ne 'eng/hooks') { $missing += "the pre-push guard is not on (core.ho
 # repository has. The hook tests in check and CI fail on such a change too (seen 2026-12-18: 26 cases).
 $changed = @(git -C $root status --porcelain -- eng/hooks)
 if ($changed) { $missing += "eng/hooks differs from the commit ($(($changed | ForEach-Object { $_.Substring(3) }) -join ', ')): look at git diff eng/hooks" }
+
+# The editor's C# language server: optional, but when installed it must be the pinned version (a dotnet global tool
+# runs with the developer's rights at every session start).
+$csharpLs = '0.29.0'
+$tools = if (Get-Command dotnet -ErrorAction SilentlyContinue) { @(dotnet tool list --global 2>$null) } else { @() }
+$line = $tools | Where-Object { $_ -match '^csharp-ls\s' } | Select-Object -First 1
+if ($line -and $line -notmatch "^csharp-ls\s+$([regex]::Escape($csharpLs))\s") {
+    $missing += "csharp-ls is not at $csharpLs ($($line -replace '\s+', ' ')): dotnet tool update --global csharp-ls --version $csharpLs"
+}
 
 if ($missing) { $missing | ForEach-Object { Write-Output "missing: $_" }; exit 1 }
 Write-Output "mac: everything Relight needs is here (Brewfile, .NET SDK $sdk, pinned tools, pre-push guard)"

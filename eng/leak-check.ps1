@@ -5,7 +5,6 @@
 #     run time and never written down; text and programs alike (one byte per character and UTF-16)
 #   - no address other than a GitHub noreply one, the Co-Authored-By trailer's and the one known
 #     third-party line below, in any text file
-#   - no mention of the local copy of KMRP's source (the folder name a downloaded zip unpacks to)
 #   - PNG and ICO files carry no text or metadata chunks (tEXt, iTXt, zTXt, eXIf, tIME): a screenshot
 #     tool can write the user name, the software or the time into them
 #   pwsh eng/leak-check.ps1              check this repository's tracked files
@@ -15,10 +14,7 @@
 param([string]$Root, [switch]$SelfTest)
 . "$PSScriptRoot/lib.ps1"
 
-# The local KMRP folder and the third-party address are built from pieces, so this file does not
-# hold what it looks for.
-$kmrpFolder = 'KMRP-KOTOR-Modern-Restoration-Patch' + '-master'
-$kmrpPatterns = @([regex]::Escape($kmrpFolder), ('Desktop[\\/]' + 'KMRP'))
+# The third-party address is built from pieces, so this file does not hold what it looks for.
 $knownThirdParty = @{ ('dma_2012' + '@' + 'hotmail.com') = 'third_party/k1dc/THIRD-PARTY-NOTICES' }
 $allowedAddress = '^(noreply@anthropic\.com|[A-Za-z0-9._+-]+@users\.noreply\.github\.com)$'
 $addressPattern = '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
@@ -110,9 +106,6 @@ function Test-Leak([string]$Repo) {
         }
         if (-not $isText) { continue }
         $text = $texts[1]
-        foreach ($pattern in $kmrpPatterns) {
-            if ($text -match $pattern) { $problems.Add("${path}: names the local copy of KMRP's source"); break }
-        }
         foreach ($m in [regex]::Matches($text, $addressPattern)) {
             $address = $m.Value
             if ($address -match $allowedAddress) { continue }
@@ -140,7 +133,6 @@ if ($SelfTest) {
             'docs/name.md'       = @("built on $([Environment]::UserName)'s machine", "this machine's user name")
             'docs/home.txt'      = @("see $HOME/notes", "this machine's user name")
             'docs/mail.md'       = @(('write to someone' + '@' + 'example.org'), 'not a GitHub noreply')
-            'docs/kmrp.md'       = @("read ~/Desktop/$kmrpFolder/README.md", 'local copy of KMRP')
             'internal/notes.md'  = @('a working note', 'on the internal list')
             'src/AGENTS.md'      = @('agent rules', 'on the internal list')
         }

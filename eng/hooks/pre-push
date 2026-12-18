@@ -172,7 +172,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done
 
 if [ "$failed" -ne 0 ]; then
-    say "nothing was pushed. Remove what is named above (eng/clean-history.ps1 for old commits), then push again."
+    say "nothing was pushed. Remove what is named above (rewrite the commits that carry it), then push again."
     exit 1
 fi
 exit 0
