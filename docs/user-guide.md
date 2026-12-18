@@ -594,7 +594,9 @@ of 1.0.0 with the same loader: `relight.exe` 0 of 67, the loader 0 of 69. The lo
 (version 9) was flagged by 3 of 69 engines, with labels from machine-learning models. Loader version 10 added
 version information and hardening and was not flagged; which change made the difference is not known. The loader
 of the test build 1.1.0-rc.1 was flagged by 1 of 69 (2026-12-16), and the loader of 1.1.0 (version 12) by 0 of 69
-(2026-12-17). No engine flagged the `relight.exe` and the zip of 1.1.0 either (2026-12-17). Each release's numbers are in its notes on GitHub. A scanner's verdict can change with its next update.
+(2026-12-17). No engine flagged the `relight.exe` and the zip of 1.1.0 either (2026-12-17). On 2026-12-18 no engine
+flagged the files of 1.2.0: the loader (version 13), `relight.exe` and the zip, of the test build 1.2.0-rc.1 and of
+the release. Each release's numbers are in its notes on GitHub. A scanner's verdict can change with its next update.
 
 The game cannot start without `binkw32.dll`, and `.\relight status` then says the install is damaged. Each of
 these brings the game back:

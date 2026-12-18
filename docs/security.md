@@ -222,7 +222,21 @@ candidate of 1.0.0. (The loader is the small `binkw32.dll` that Relight puts int
 verdict can also change with its next update. This section gives the numbers of 1.1.0 first, then the history, the
 reason, a way to check the file yourself, and what to do.
 
-**1.1.0, the latest release.** The loader of 1.1.0 is version 12 (SHA-256 `03140dfa…`, the value in
+**1.2.0, the latest release.** The loader of 1.2.0 is version 13 (SHA-256 `2ad1eed2…`, the value in
+`native/LOADER.lock`; 52,224 bytes). On 2026-12-18 the maintainer uploaded the files of the test build 1.2.0-rc.1
+(the loader, `relight.exe` and the zip), and then `relight.exe` and the zip of the release, to VirusTotal. No engine
+flagged any of them; exact engine counts were not recorded.
+
+| File | Engines that flagged it | Labels |
+|---|---|---|
+| `binkw32.dll`, the loader of 1.2.0 (version 13, SHA-256 `2AD1EED21A75A792314D8BBD9F97D4D11BBDF5CC58543354CB46AAB73386734D`, the value in `native/LOADER.lock`) | None | None |
+| `relight.exe` of 1.2.0, as GitHub built it for the release (SHA-256 `BCFFFA7F21B3DEC8198ACB9141FB0BA5AAB1D9AD6AC92C03BB5C275A29E1964F`) | None | None |
+| `relight-1.2.0-win-x64.zip`, the release download (SHA-256 `987E4A11D3BF99B647230C9A1BA1CE30C4604DD4D82B165C603D266D12C12EDD`) | None | None |
+
+The loader is the same file that 1.2.0 ships and that ran in the PC check of loader 13. The exe and the zip were
+scanned on the day of the release, from the published files.
+
+**1.1.0.** The loader of 1.1.0 is version 12 (SHA-256 `03140dfa…`, the value in
 `native/LOADER.lock`; 50,176 bytes, without the interface scaler). On 2026-12-17 the maintainer uploaded it to
 VirusTotal (https://www.virustotal.com), and then the exe and the zip of the release:
 

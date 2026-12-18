@@ -109,7 +109,8 @@ down only say more about the same points.
   candidate, 1.0.0-rc.11, which has the code and the loader of 1.0.0: `relight.exe` 0 of 67, the loader 0 of 69.
   Three engines flagged the loader of an earlier candidate, and a verdict can change: the loader of the 1.1.0
   candidate (2026-12-16) was flagged by 1 of 69 (Cynet, without a family name). The loader of 1.1.0 (version 12)
-  was flagged by 0 of 69 (2026-12-17), and so were `relight.exe` and the zip of 1.1.0: no engine flagged them. If an antivirus program removes `binkw32.dll`, the game does not start until the file is back
+  was flagged by 0 of 69 (2026-12-17), and so were `relight.exe` and the zip of 1.1.0: no engine flagged them. No
+  engine flagged the files of 1.2.0 either (loader 13, `relight.exe` and the zip; 2026-12-18). If an antivirus program removes `binkw32.dll`, the game does not start until the file is back
   ([below](#antivirus-programs-and-smart-app-control)).
 - **Eight limits of the design itself**, decided and left as they are for 1.0: [Design limits](#design-limits).
 - **The graphics fix is a third party's work.** It is Synchro's K1 Modern Driver Compatibility 2.0.1, shipped
@@ -428,7 +429,10 @@ library, loads the graphics fix and changes the game's code in memory. Malware d
 programs sometimes flag such a file, for any game mod built that way. Vendors that have flagged such files in
 public reports include McAfee, Trapmine and Arctic Wolf.
 
-On VirusTotal on 2026-12-17, the files of 1.1.0, the latest release, were flagged by no engine: the loader
+On VirusTotal on 2026-12-18, the files of 1.2.0, the latest release, were flagged by no engine: the loader
+(version 13), `relight.exe` and the zip, both of the test build 1.2.0-rc.1 and of the release.
+
+On 2026-12-17, the files of 1.1.0 were flagged by no engine: the loader
 (version 12) by 0 of 69, and `relight.exe` and the zip of the release by none. The loader of the candidate
 1.1.0-rc.1 (version 11) had been flagged by 1 of 69 the day before (Cynet, without a family name).
 
