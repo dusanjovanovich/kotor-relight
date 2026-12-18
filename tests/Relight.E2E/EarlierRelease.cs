@@ -25,6 +25,12 @@ internal static class EarlierRelease
     /// <summary>The loader 1.1.0-rc.1 installed: the HUD pinned, and the interface scaler (ui=) back, as an experiment.</summary>
     public const int Loader11 = 11;
 
+    /// <summary>The host as 1.1.0, released 2026-12-17: its version and its loader (loader 12; a stand-in seeded 12, so its bytes differ from this build's).</summary>
+    public static Dictionary<string, string> V110 => As("1.1.0", Loader12);
+
+    /// <summary>The loader 1.1.0 shipped (sha256 03140DFA...6541F58 in native/LOADER.lock at the tag).</summary>
+    public const int Loader12 = 12;
+
     private static Dictionary<string, string> As(string version, int loader) =>
         new() { ["RELIGHT_E2E_VERSION"] = version, ["RELIGHT_E2E_LOADER"] = loader.ToString(CultureInfo.InvariantCulture) };
 
@@ -55,6 +61,17 @@ internal static class EarlierRelease
         op["after"] = Convert.ToHexString(SHA256.HashData(bytes));
         await File.WriteAllTextAsync(record, journal.ToJsonString(), TestContext.Current.CancellationToken);
         return asRc8;
+    }
+
+    /// <summary>
+    /// 1.1.0 installed with '--resolution SIZE': relight.cfg as today's tool writes it (1.1.0 wrote the same keys); the
+    /// loader file and the version in the record are that release's. Returns the settings file's text.
+    /// </summary>
+    public static async Task<string> LeftByV110(SimulatedPc pc, string size, params string[] more)
+    {
+        var install = await pc.Run(["install", "--yes", "--resolution", size, .. more], V110);
+        Assert.True(install.Exit == 0, $"The install as 1.1.0 failed with {install.Exit}: {install.Out}{install.Error}");
+        return pc.Cfg();
     }
 
     /// <summary>

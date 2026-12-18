@@ -98,6 +98,10 @@ public sealed class UninstallTests : IDisposable
             { "rc.9", "uninstall" },
             { "rc.9", "uninstall --purge" },
             { "rc.9", "restore --purge --delete-saves-backup" },
+            { "1.1.0, not updated", "uninstall" },
+            { "1.1.0", "uninstall" },
+            { "1.1.0", "uninstall --purge" },
+            { "1.1.0", "restore --purge --delete-saves-backup" },
         };
 
     [Theory]
@@ -112,6 +116,11 @@ public sealed class UninstallTests : IDisposable
         {
             await EarlierRelease.LeftByRc8(pc, "1920x1080");
             pc.Played(LoaderLog.Played(LoaderLog.Rc8, new(1920, 1080), scaler: true));
+        }
+        else if (release.StartsWith("1.1.0", StringComparison.Ordinal))
+        {
+            await EarlierRelease.LeftByV110(pc, "1920x1080");
+            pc.Played(LoaderLog.Played(EarlierRelease.Loader12, new(1920, 1080)));
         }
         else
         {
