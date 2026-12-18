@@ -271,6 +271,8 @@ session that reached `healthy` with the HUD pinned at 1920x1200, that session's 
 the uninstall, and Windows' record of the hang of 2026-12-17 read as "not responding ... 24.6 s" after its start.
 It also showed that `verify` kept warning about that hang after later starts closed normally before `healthy`;
 1.2.0 counts an orderly close after ten seconds as a good start too.
+After the release was published (2026-12-18), the maintainer ran the released `relight-1.2.0-win-x64.zip`, as
+downloaded from GitHub, on the same PC; it checked out, by the maintainer's account.
 
 ### The PC check of loader 12
 
