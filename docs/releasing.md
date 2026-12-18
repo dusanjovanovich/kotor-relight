@@ -167,10 +167,14 @@ repository's code can write nothing, and the job that can write runs none of it:
   above up to the workflow artifact, which holds the files for seven days. Nothing is attested, and no
   release, draft or tag is made. A run started by hand cannot publish: unticking "dry-run" makes it fail.
 - Every action is pinned to a commit SHA.
-- Every job starts with Harden-Runner in audit mode: it records the network connections and blocks nothing.
-  After the first green release run (a dry run is enough), its Harden-Runner report lists the endpoints the
-  build job uses. The `build` job then switches to `egress-policy: block` with those `allowed-endpoints:` (a
-  comment at the job's first step says the same), and `ci.yml`'s jobs may follow.
+- Every job starts with Harden-Runner. **On the Linux jobs it blocks** (`egress-policy: block`, since
+  2026-12-18): a connection to a host that is not in the job's `allowed-endpoints:` list fails the job. Each list
+  was taken from what the jobs connected to in audit mode (the 1.1.0 release run, CI and `security.yml` runs of
+  2026-12-17). That is the release's `publish` job, `ci.yml`'s `changes`, `workflows`, `docs` and `ci passed`, and
+  `security.yml`'s jobs. **On the Windows and macOS jobs it only records** (audit): Harden-Runner offers block
+  mode on GitHub's Linux runners only. The release's `build` job runs on Windows, so it records and blocks
+  nothing. A job that fails with a blocked connection needs that host added to its list in a pull request, after
+  checking why it is needed.
 - `actionlint` and `zizmor` check the workflows on every pull request: the `workflows` job of `ci.yml`, and
   the `workflows` step of `eng/verify.ps1` when the tools are installed
   (`pwsh eng/tools.ps1 -Name actionlint,zizmor`).
@@ -204,12 +208,12 @@ pull request back into a draft (`gh pr ready --undo`) while working on it.
 
 1.1.0 was released on 2026-12-17 ([history](#110-the-first-attested-release-2026-12-17)). Still open:
 
-- [ ] **Harden-Runner to block mode.** Read the Harden-Runner report of the 1.1.0 release run, then switch the
-      build job to block mode through a pull request, as described above.
+- [x] **Harden-Runner to block mode** (2026-12-18): on every Linux job, the release's `publish` job included.
+      The Windows jobs, the release's `build` among them, stay in audit mode: block mode is not offered there.
 - [ ] The notes to the credited authors, with the public link
       ([credits](credits-and-licences.md#telling-the-credited-authors)). Then a player's test on AMD graphics,
       from the public release and the [AMD guide](guides/amd.md).
-- [ ] Optional: remove GitHub's default labels that `.github/labels.yml` does not use.
+- [x] GitHub's default labels that `.github/labels.yml` does not use were removed (2026-12-18).
 
 ## Rehearsing a release
 
@@ -408,7 +412,7 @@ page relies on:
 | Immutable releases | On (GitHub allows them for a private repository) | On |
 | Eight settings `setup-repo.ps1 -Visibility private -Apply` left waiting (2026-12-15): the rulesets for `main` and for version tags; the `release` environment's required reviewer and its `v*` tag rule; approval of fork pull requests from all outside contributors; secret scanning with push protection; private vulnerability reporting; code scanning's default setup switched off (this repository uses `security.yml`) | Waited: on the free plan GitHub refuses them, or has them only for public repositories | Applied by `setup-repo.ps1` run again without `-Visibility` |
 | CodeQL, dependency review, Scorecard (`security.yml`) | Skipped | Run |
-| Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode |
+| Harden-Runner | Skipped (its free tier is for public repositories) | Audit mode, then block mode on the Linux jobs (2026-12-18); audit on Windows and macOS |
 | The macOS job of `ci.yml` | Only by hand (Run workflow, "macos" ticked): a private repository has a monthly allowance of Actions minutes, and a macOS minute counts ten times | Still only by hand: GitHub's macOS runners can wait long for capacity, and the Mac runs the same gates before every push |
 | Dependabot version updates | Paused (`open-pull-requests-limit: 0`); security updates still arrived | Monthly |
 | `main` and the tags on the server | The pre-push guard held back pushes, but nothing stopped a deletion of `main` or a tag; immutable releases protected only the files of published releases | The rulesets guard them, deletions included |
