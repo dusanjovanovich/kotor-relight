@@ -45,6 +45,10 @@ public sealed class LoaderLogBuilder
     private uint gateSlotsLeft;
     private bool nulGuardPageLeft;
     private bool hudResultLost;
+    private string? diedLog;
+    private bool times;
+    private string? codePageLeft;
+    private string? puttingBack;
 
     private LoaderLogBuilder(int version) => this.version = version;
 
@@ -193,6 +197,46 @@ public sealed class LoaderLogBuilder
     }
 
     private T Ten<T>(T value) => version >= 10 ? value : throw new InvalidOperationException("Only loader 10 and later write this line.");
+
+    private T Thirteen<T>(T value) => version >= 13 ? value : throw new InvalidOperationException("Only loader 13 and later write this line.");
+
+    /// <summary>
+    /// Loader 13: what became of the log of the start that died, copied to relight\relight.died.log by the start the
+    /// guard skips (the line after the first). <paramref name="bytes"/> null: the last log was empty.
+    /// </summary>
+    public LoaderLogBuilder DiedLogKept(uint? bytes, bool longer = false, uint? error = null)
+    {
+        diedLog = Thirteen(bytes is not { } n ? "died log not kept: the last log is empty now"
+            : error is { } e ? $"died log not kept whole: {n} bytes (error {e})"
+            : longer ? $"died log kept: {n} bytes, the start of a longer log"
+            : $"died log kept: {n} bytes");
+        return this;
+    }
+
+    /// <summary>Loader 13: the times of the graphics fix's load and the start gate ("k1dc t=", "gate t="), and "alive t=" every 5 s until "healthy", at most five.</summary>
+    public LoaderLogBuilder Times()
+    {
+        times = Thirteen(true);
+        return this;
+    }
+
+    /// <summary>
+    /// Loader 13: a code page of <paramref name="group"/> whose protection could not be put back after the group was
+    /// written: read and execute now (<paramref name="writable"/> false), or still writable.
+    /// </summary>
+    public LoaderLogBuilder CodePageLeft(string group, bool writable, uint error = 5)
+    {
+        codePageLeft = Thirteen($"code page 0x00401000 ({group}): the protection could not be put back; {(writable ? "it stays writable" : "it is read and execute now")} (error {error})");
+        return this;
+    }
+
+    /// <summary>Loader 13: a group whose write failed part way is put back (the line before loader 12's "not applied: write failed at").</summary>
+    public LoaderLogBuilder PuttingBack(string group)
+    {
+        puttingBack = Thirteen($"putting back {group} after a failed write at 0x00401000");
+        memfix = [puttingBack, $"{group} not applied: write failed at 0x00401000"];
+        return this;
+    }
 
     /// <summary>The game's first call did not reach the start gate in time.</summary>
     public LoaderLogBuilder GateMissed()
@@ -452,7 +496,20 @@ public sealed class LoaderLogBuilder
     public string Text()
     {
         var lines = new List<string> { FirstLine() };
+        if (diedLog is not null)
+        {
+            lines.Add(diedLog);
+        }
+
         lines.AddRange(Start());
+        if (times)
+        {
+            // After the session's own lines up to "healthy": the loader's thread writes them as time passes.
+            var healthy = session.IndexOf("healthy");
+            session.InsertRange(healthy < 0 ? session.Count : healthy, ["alive t=5031", "alive t=10031", "alive t=15031"]);
+            times = false;
+        }
+
         lines.AddRange(session);
         var text = new StringBuilder();
         foreach (var line in lines)
@@ -525,9 +582,18 @@ public sealed class LoaderLogBuilder
             }
         }
 
+        if (times && fix == "k1dc loaded")
+        {
+            lines.Insert(lines.IndexOf(fix) + 1, "k1dc t=412");
+        }
+
         if (gate is not null && version >= 6)
         {
             lines.Add(gate);
+            if (times && gate == "gate reached")
+            {
+                lines.Add("gate t=1388");
+            }
         }
 
         if (gateSlotsLeft != 0)
@@ -536,6 +602,11 @@ public sealed class LoaderLogBuilder
         }
 
         lines.AddRange(memfix);
+        if (codePageLeft is not null)
+        {
+            lines.Add(codePageLeft);
+        }
+
         lines.AddRange(saveFix);
         lines.AddRange(wide);
         if (version < 8)

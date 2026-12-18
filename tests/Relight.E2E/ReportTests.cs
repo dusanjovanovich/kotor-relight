@@ -97,6 +97,7 @@ public sealed class ReportTests : IDisposable
         var log = LoaderLog.Played(LoaderLog.Current, new(1920, 1200));
         pc.Played(log + named);
         pc.Write("logs/K1DriverCompat.log", LoaderLog.FixLog + $"config {Path.Combine(profile, "pc", "K1DriverCompat.toml")}\n");
+        pc.Write("relight/relight.died.log", LoaderLog.Died(LoaderLog.Current) + named); // kept by loader 13 from a start that died
         var before = pc.Tree();
         var zip = Path.Combine(pc.Temp, "out", "report.zip");
         Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
@@ -108,7 +109,7 @@ public sealed class ReportTests : IDisposable
         Assert.Equal(before, pc.Tree()); // a report changes nothing on the PC
         var entries = await Entries(zip);
         Assert.Equal(
-            ["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.previous.log", "game/relight.previous2.log", "game/relight.cfg", "game/swkotor.ini-sections.txt", "game/K1DriverCompat.log", "relight/journal.json"],
+            ["about.txt", "status.json", "doctor.json", "verify.json", "game/relight.log", "game/relight.previous.log", "game/relight.previous2.log", "game/relight.died.log", "game/relight.cfg", "game/swkotor.ini-sections.txt", "game/K1DriverCompat.log", "relight/journal.json"],
             entries.Keys.Where(n => !n.StartsWith("relight/relight-", StringComparison.Ordinal)));
         Assert.Contains(entries.Keys, n => n.StartsWith("relight/relight-", StringComparison.Ordinal) && n.EndsWith(".log", StringComparison.Ordinal)); // the tool's own log of today
         AssertNoNames(entries, user, profile, machine);
@@ -116,6 +117,7 @@ public sealed class ReportTests : IDisposable
         // Replaced, not cut out: the log is the log, with the three stand-ins where the names were.
         Assert.Equal(log + "note: written for <user> on <pc>, home <home>\r\n", entries["game/relight.log"]);
         Assert.EndsWith("note: written for <user> on <pc>, home <home>\r\n", entries["game/relight.previous.log"], StringComparison.Ordinal);
+        Assert.Equal(LoaderLog.Died(LoaderLog.Current) + "note: written for <user> on <pc>, home <home>\r\n", entries["game/relight.died.log"]);
         Assert.EndsWith("config <home>/pc/K1DriverCompat.toml\n".Replace('/', Path.DirectorySeparatorChar), entries["game/K1DriverCompat.log"], StringComparison.Ordinal);
         Assert.Equal(pc.Cfg(), entries["game/relight.cfg"]);
         using (var status = JsonDocument.Parse(entries["status.json"]))

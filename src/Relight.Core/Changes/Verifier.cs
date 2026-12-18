@@ -781,6 +781,10 @@ public static partial class LastRun
     [System.Text.RegularExpressions.GeneratedRegex(@"^gate: the protection of ([0-9]{1,10}) import slot\(s\) could not be put back$")]
     private static partial System.Text.RegularExpressions.Regex GateSlotsLeftWritable();
 
+    /// <summary>Loader 13: "code page 0xADDR (group): the protection could not be put back; it stays writable (error E)".</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^code page 0x[0-9A-Fa-f]{1,8} \(([A-Za-z0-9_ -]{1,32})\): the protection could not be put back; it stays writable \(error [0-9]{1,10}\)$")]
+    private static partial System.Text.RegularExpressions.Regex CodePageLeftWritable();
+
     /// <summary>
     /// Loader 10's two warnings about memory whose protection it could not put back after writing an import slot:
     /// the game's (the start gate) and the graphics fix's (the workaround for Intel's driver). The change itself
@@ -796,6 +800,13 @@ public static partial class LastRun
         if (run.Lines.Contains("k1dc nul guard: the protection of the fix's import page could not be put back"))
         {
             worries.Add("the Intel driver workaround could not put the protection of the graphics fix's import page back (the workaround is in; that memory stayed writable)");
+        }
+
+        // Loader 13: a page of the game's code it changed stayed writable for that session. "It is read and execute now"
+        // is not a worry: the code cannot be written, only the page's other rights were not those before.
+        foreach (var group in run.Lines.Select(l => CodePageLeftWritable().Match(l)).Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal))
+        {
+            worries.Add($"a page of the game's code that {group} changed could not get its protection back (the change is in; that memory stayed writable for that session; if it happens at every start, send 'relight report')");
         }
     }
 

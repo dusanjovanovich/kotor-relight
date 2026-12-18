@@ -375,6 +375,42 @@ public class LoaderLogTests
         Assert.DoesNotContain("protection", clean.Detail, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Loader_13s_new_lines_read_as_before_and_a_code_page_left_writable_is_a_worry()
+    {
+        // Announced for loader 13 (2026-12-18): times, the heartbeat, the died start's log kept, a code page's protection.
+        string good = LoaderLogBuilder.For(13).Times().NulGuardCounts(1, 67, 67).Healthy().Exit(95000);
+        Assert.Contains("k1dc loaded\r\nk1dc t=412\r\n", good, StringComparison.Ordinal);
+        Assert.Contains("gate reached\r\ngate t=1388\r\n", good, StringComparison.Ordinal);
+        Assert.Contains("alive t=15031\r\nhealthy\r\n", good, StringComparison.Ordinal);
+        var clean = After(good);
+        Assert.Equal(CheckStatus.Pass, clean.Status);
+        Assert.Equal(After(LoaderLogBuilder.For(13).NulGuardCounts(1, 67, 67).Healthy().Exit(95000)).Detail, clean.Detail); // the new lines add nothing
+
+        var rx = After(LoaderLogBuilder.For(13).Times().CodePageLeft("memfix", writable: false).NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
+        Assert.Equal(CheckStatus.Pass, rx.Status); // read and execute: the code cannot be written
+
+        var writable = After(LoaderLogBuilder.For(13).Times().CodePageLeft("memfix", writable: true).NulGuardCounts(1, 67, 67).Healthy().Exit(95000));
+        Assert.Equal(CheckStatus.Warn, writable.Status);
+        Assert.Contains("a page of the game's code that memfix changed could not get its protection back (the change is in; that memory stayed writable for that session; if it happens at every start, send 'relight report')", writable.Detail, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrEmpty(writable.Advice));
+
+        // A skipped start that kept the died start's log reads as the skipped start it is.
+        var skipped = After(LoaderLogBuilder.For(13).Strikes(1).DiedLogKept(48213).SkippedByGuard().Exit(20000));
+        Assert.Equal(After(LoaderLogBuilder.For(13).Strikes(1).SkippedByGuard().Exit(20000)).Status, skipped.Status);
+        Assert.StartsWith("The loader stopped: the last start did not finish", skipped.Detail, StringComparison.Ordinal);
+        foreach (var line in new[] { LoaderLogBuilder.For(13).DiedLogKept(1048576, longer: true).Text(), LoaderLogBuilder.For(13).DiedLogKept(512, error: 112).Text(), LoaderLogBuilder.For(13).DiedLogKept(null).Text() })
+        {
+            Assert.Contains("\r\ndied log ", line, StringComparison.Ordinal);
+        }
+
+        // A group put back after a failed write reads as loader 12's failed write did.
+        string putBack = LoaderLogBuilder.For(13).PuttingBack("memfix").NulGuardCounts(1, 67, 67).Healthy().Exit(95000);
+        Assert.Contains("putting back memfix after a failed write at 0x00401000\r\nmemfix not applied: write failed at 0x00401000\r\n", putBack, StringComparison.Ordinal);
+        Assert.Equal(CheckStatus.Warn, After(putBack).Status);
+        Assert.Throws<InvalidOperationException>(() => LoaderLogBuilder.For(12).Times());
+    }
+
     [Theory]
     [InlineData("headers not readable")]
     [InlineData("odd optional header size")]
