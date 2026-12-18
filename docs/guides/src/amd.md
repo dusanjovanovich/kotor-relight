@@ -81,12 +81,13 @@ Download `relight-1.1.0-win-x64.zip` (the tool: `relight.exe`, the licences and 
 > **Antivirus scanners.** The loader is the file `binkw32.dll` that `install` puts into the game folder. It is a
 > small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
 > code in memory. Malware does the same things, so a scanner that judges a file by its shape may flag it.
-> On VirusTotal, on 2026-12-15, no engine flagged the files of the last test build, 1.0.0-rc.11 (the code of
+> On VirusTotal, on 2026-12-17, no engine flagged the files of 1.1.0: the loader (version 12) 0 of 69, and the
+> `relight.exe` and the zip by none. Earlier, the loader of the test build 1.1.0-rc.1 was flagged by 1 of 69
+> (2026-12-16). On 2026-12-15 no engine flagged the files of the last test build of 1.0.0, 1.0.0-rc.11 (the code of
 > 1.0.0, with the same loader): `relight.exe` 0 of 67, the loader 0 of 69. Three engines' machine-learning models
 > flagged the loader of an earlier test build (version 9). Loader version 10 added version information and
-> hardening and was not flagged; which change made the difference is not known. The loader of the test build
-> 1.1.0-rc.1 was flagged by 1 of 69 (2026-12-16), and the loader of 1.1.0 (version 12) by 0 of 69 (2026-12-17).
-> No engine flagged the `relight.exe` and the zip of 1.1.0 either (2026-12-17). Each release's numbers are in its notes on GitHub. A verdict can change with a scanner's next update.
+> hardening and was not flagged; which change made the difference is not known. Each release's numbers are in its
+> notes on GitHub. A verdict can change with a scanner's next update.
 > If a scanner removes or blocks the file, the game does not start. Section 6 says how to bring it back, and what
 > to tell us (the product and the exact label). Our self-test kit for developers is not part of a release;
 > scanners flag its stand-in game by heuristics. The numbers, the reason and how to check the file yourself:

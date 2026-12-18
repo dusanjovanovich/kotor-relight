@@ -446,9 +446,9 @@ shipped loader does not contain it.
 A patch that makes the game die at start could make it unstartable. The loader guards against that with
 its own log, and nothing else: no extra file, no extra Windows function.
 
-The log (`relight\relight.log`) starts with `relight-loader 10 strikes=N ui=on|off` (the number is the log
+The log (`relight\relight.log`) starts with `relight-loader 12 strikes=N ui=on|off` (the number is the log
 format: 4 since 1.0.0-rc.2, 5 since 1.0.0-rc.3, 6 since 1.0.0-rc.7, 7 since 1.0.0-rc.8, 8 since 1.0.0-rc.9, 9 in
-1.0.0-rc.10, 10 in 1.0.0), and four lines matter:
+1.0.0-rc.10, 10 in 1.0.0, 11 in 1.1.0-rc.1, 12 in 1.1.0), and four lines matter:
 
 | Line | Written when |
 |------|--------------|

@@ -104,7 +104,7 @@ different.
 | File | Effect of Verify integrity |
 |------|----------------------------|
 | `swkotor.exe` | Restored to Steam's original if it was changed or replaced. This is the community's standard undo for an exe swap. |
-| `binkw32.dll` | Restored to the original. For an in-memory mod that uses the proxy technique (chapter 4), this switches the mod off: the game runs unmodified. |
+| `binkw32.dll` | Expected to be restored to the original (from Steam's design; not observed by us). For an in-memory mod that uses the proxy technique (chapter 4), this switches the mod off: the game runs unmodified. |
 | Files Steam does not know (added by a mod) | Left where they are, per upstream's description of its own install: after a verify, the renamed original `binkw32Hooked.dll` is still there as a now-duplicate file. |
 
 Upstream describes this from the design ("by its design replaces `binkw32.dll`") and lists Steam's verify
