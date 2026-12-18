@@ -31,6 +31,7 @@ actionlint and zizmor are pinned downloads, and a copy of them on PATH is not us
   at another folder and wins over Homebrew's. clang and lld-link must be the same LLVM version: `native.ps1`
   prints both, and `-UpdateLock` refuses a mix.
 - Python: macOS's own `python3` runs `eng/make-icon.py` (standard library only).
+- git: `git config --global transfer.fsckObjects true` makes git check every object it fetches.
 - Homebrew checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`). Put
   `export HOMEBREW_VERIFY_ATTESTATIONS=1` in `~/.zprofile` after `gh auth login`.
 - Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then `brew uninstall vhs ffmpeg`. vhs
@@ -63,7 +64,7 @@ message. Never update the lock to make a gate pass.
 | `pwsh eng/check.ps1` | before each commit | format check; the eng scripts' own check (`eng/scripts-check.ps1`: every script parses, every scenario of `loader-run.ps1` has its shape); build with analyzers; unit and command-line tests; the tests of the first-test, signing and pre-push guard scripts |
 | `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (88%, hand-written code), end-to-end tests, dependency audit, docs check, leak check |
 | `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
-| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 54 scenarios; on macOS it says SKIPPED. It runs in CI on GitHub's Windows machine (passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17) |
+| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 59 scenarios; on macOS it says SKIPPED. It runs in CI on GitHub's Windows machine (passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17; all 59 of loader 13 on 2026-12-18) |
 | `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file that is in the repository (not a gitignored one); every script in `eng/` the docs name exists; every how-it-works chapter has a diagram and a "How we know" section; the user-facing pages name the version of `CHANGELOG.md`'s newest release in the places a release updates (the README's release line, the known-limits heading and its links, the guides' titles; `eng/docs-check-test.ps1` tests this part, in `eng/check.ps1`) |
 | `pwsh eng/leak-check.ps1` | before a push (part of verify) | no tracked file is on the internal list (`eng/internal-paths.txt`) or holds this computer's user name, home folder or host name (read at run time), an address other than a GitHub noreply one, or image metadata (PNG/ICO text chunks); `-SelfTest` proves it catches each |
 | `pwsh eng/verify-full.ps1` | before a release | verify + the Windows zip + fresh screenshots |

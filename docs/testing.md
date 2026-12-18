@@ -162,7 +162,7 @@ resource" function for the save fix and a pretend `free()` at `0x006FB7B2` with 
 
 `eng/loader-run.ps1` runs on Windows only: in CI on GitHub's Windows machine (first on 2026-12-15, 41 of 41
 passing; all 50, with loader 11, on 2026-12-16, runs 49845606506 and 49852551613; all 54 of loader 12 on 2026-12-17,
-run 50048396346), never on the development Mac.
+run 50048396346; all 59 of loader 13 on 2026-12-18, run 50369265580), never on the development Mac.
 
 **The self-test kit (a developer tool).** The same folder can be packed as a kit and run on a Windows PC
 without the game. It is not part of a release since 1.0.0: antivirus scanners flag its stand-in game more than

@@ -531,6 +531,9 @@ Closed in the tool in the last pass before 1.0.0:
   Its tests are `eng/pre-push-test.ps1`, part of `check`. The hook is local, so a contributor can skip it.
   GitHub's rulesets are the server-side guard for `main` and the version tags; they have been in place since the
   repository became public on 2026-12-17, and there was none while it was private.
+- **Signed commits: not yet.** Commits on `main` are not signed today and no ruleset requires a signature. The
+  maintainer's commits will be signed (an SSH signing key) once the development machine is set up again, and a
+  `main` ruleset can then require signed commits (decided 2026-12-18).
 - **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file would publish
   internal notes, a personal email address, the build machine's user or host name, or text metadata inside an
   image.
