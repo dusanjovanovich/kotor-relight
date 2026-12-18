@@ -103,6 +103,23 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
             if (journal is not null && recordSetAside)
             {
                 orphan = true;
+                var undone = engine.StrandedFlagsToUndo(game);
+                foreach (var flag in undone)
+                {
+                    notes.Add($"The per-user compatibility flag {flag.Key} that the record names for {flag.Target} holds exactly what the install left there, so it is taken off.");
+                }
+
+                foreach (var left in journals.StrandedFlags(game).Where(o => !undone.Any(u => u.Target == o.Target && u.Key == o.Key)))
+                {
+                    if (left.Kind == OpKind.RegistryToken && engine.FlagHolds(left.Target, left.Key!))
+                    {
+                        notes.Add($"The per-user compatibility flag {left.Key} that the record names for {left.Target} is left as it is: that value no longer holds exactly what the install left, so it may be someone's own now. Remove it in the Registry Editor (HKEY_CURRENT_USER\\{GameFiles.LayersKey}) if you no longer want it.");
+                    }
+                    else if (left.Kind == OpKind.RegistryTokenRemoved)
+                    {
+                        notes.Add($"The compatibility mode {left.Key} that the install took off for {left.Target} is not put back without a readable record. Set it again in the exe's Properties > Compatibility if you want it.");
+                    }
+                }
             }
             else if (journal is not null && options.RestoreSettingsFile)
             {

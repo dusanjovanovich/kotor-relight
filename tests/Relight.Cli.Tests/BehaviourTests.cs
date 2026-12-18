@@ -384,6 +384,73 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_carried_compatibility_value_changed_while_the_question_is_on_screen_stops_the_install()
+    {
+        // PR #13 note a: a change carried over from an install under another name of the folder (a junction) is applied
+        // with its recorded value, so the player's edit of that value while the question was open went unseen: here a mode
+        // is added beside the flag, so every step still reads "already so" and only the value itself tells.
+        var game = FakeGame.Create();
+        var junction = game.Files.Path.Combine(game.Root, "Games", "swkotor");
+        game.Folders.Links[junction] = game.GameFolder;
+        var rig = game.Rig();
+        Assert.Equal(Relight.Core.Changes.ChangeOutcome.Done, rig.Install().Outcome);
+        var name = game.Files.Path.Combine(junction, "swkotor.exe");
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        rig.Journals.Write(journal with { Ops = [.. journal.Ops.Select(o => o.Kind is Relight.Core.Changes.OpKind.RegistryToken or Relight.Core.Changes.OpKind.RegistryTokenRemoved ? o with { Target = name } : o)] });
+        game.Registry.Set(Relight.Core.Changes.GameFiles.LayersKey, name, game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, game.InGame("swkotor.exe"))!);
+        game.Lock.OnAcquire = () => game.Registry.Set(Relight.Core.Changes.GameFiles.LayersKey, name, "~ HIGHDPIAWARE RUNASADMIN");
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["install", "--save-fix", "observe", "--yes"]);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("changed while the question was on screen", result.Out, StringComparison.Ordinal);
+        Assert.Equal("~ HIGHDPIAWARE RUNASADMIN", game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, name)); // the player's, untouched
+        Assert.Equal(before.Where(f => !f.Key.StartsWith("registry:", StringComparison.Ordinal)), game.Snapshot().Where(f => !f.Key.StartsWith("registry:", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("~ HIGHDPIAWARE", true)]              // exactly as the install left it: Relight's, taken off
+    [InlineData("~ HIGHDPIAWARE RUNASADMIN", false)]  // changed since: left, and the plan says so
+    public async Task Forget_record_after_the_junction_was_deleted_takes_off_only_a_flag_left_exactly_as_installed(string now, bool undone)
+    {
+        // PR #13 note b: the record names the exe through a junction deleted since, so it no longer reads and
+        // --forget-record used to leave the flag under that name behind for good.
+        var game = FakeGame.Create();
+        var junction = game.Files.Path.Combine(game.Root, "Games", "swkotor");
+        game.Folders.Links[junction] = game.GameFolder;
+        var rig = game.Rig();
+        Assert.Equal(Relight.Core.Changes.ChangeOutcome.Done, rig.Install().Outcome);
+        var name = game.Files.Path.Combine(junction, "swkotor.exe");
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        rig.Journals.Write(journal with { Ops = [.. journal.Ops.Select(o => o.Kind is Relight.Core.Changes.OpKind.RegistryToken or Relight.Core.Changes.OpKind.RegistryTokenRemoved ? o with { Target = name } : o)] });
+        game.Registry.Set(Relight.Core.Changes.GameFiles.LayersKey, name, now);
+        game.Folders.Links.Remove(junction);
+        Assert.Contains("cannot be read", (await CliRunner.Run(game, ["uninstall", "--yes"])).Out + string.Empty, StringComparison.Ordinal);
+
+        var result = await CliRunner.Run(game, ["uninstall", "--forget-record", "--yes", "--json"]);
+
+        Assert.Equal(0, result.ExitCode);
+        using var json = System.Text.Json.JsonDocument.Parse(result.Out);
+        var notes = json.RootElement.GetProperty("result").GetProperty("notes").EnumerateArray().Select(n => n.GetString()!).ToList();
+        var done = json.RootElement.GetProperty("result").GetProperty("done").EnumerateArray().Select(n => n.GetString()!).ToList();
+        if (undone)
+        {
+            Assert.Null(game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, name));
+            Assert.Contains("Removed the compatibility flag HIGHDPIAWARE", done);
+            Assert.DoesNotContain(notes, n => n.Contains("is left as it is", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Equal(now, game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, name));
+            Assert.DoesNotContain("Removed the compatibility flag HIGHDPIAWARE", done);
+            // The output names folders from the pretend PC's root as {PC}, and the JSON escapes quotes and backslashes.
+            Assert.Contains(notes, n => n.StartsWith("The per-user compatibility flag HIGHDPIAWARE that the record names for {PC}/Games/swkotor/swkotor.exe is left as it is: that value no longer holds exactly what the install left", StringComparison.Ordinal)
+                && n.Contains("Remove it in the Registry Editor (HKEY_CURRENT_USER", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task Uninstall_refuses_while_the_game_runs_and_reports_what_it_could_not_put_back()
     {
         var running = FakeGame.Create();

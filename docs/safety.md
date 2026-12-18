@@ -81,10 +81,12 @@ after showing. Only `y` or `yes` typed at a real terminal counts; piped input is
 with `--no-input`, or with `--json`, the command needs `--yes` and refuses without it.
 
 After the yes it looks again, and stops if anything in the plan moved while the question was on screen: a change,
-a backup, a crash-guard reset, a copy of the saves, a setting taken back. Commands are idempotent: running
-`install` twice is the same as running it once.
+a backup, a crash-guard reset, a copy of the saves, a setting taken back, or (since 1.2.0) what a compatibility
+value the plan names holds now, also one carried over under another name of the folder, whose current value is in
+no step. Commands are idempotent: running `install` twice is the same as running it once.
 
 *Enforced by:* `BehaviourTests.Nothing_is_changed_without_a_yes`,
+`A_carried_compatibility_value_changed_while_the_question_is_on_screen_stops_the_install`,
 `The_question_goes_to_stderr_and_y_or_yes_is_a_yes`, `ChangeTests.Installing_twice_changes_nothing_the_second_time`.
 
 ### 4. Journal before acting
@@ -191,7 +193,7 @@ file beside it. `relight_bink.dll` and the backup are deleted only after that ho
 | Another mod's `binkw32.dll` (one that passes calls on to another file, or any library while Relight's loader sits in the game folder under another name) | Left alone, with `relight_bink.dll` and the backup. Uninstall ends "incomplete" (exit 4) and names the way on: remove that mod, or run Steam's "Verify integrity of game files" |
 | An emptied or cut-short `binkw32.dll` | Replaced by the game's own |
 | Relight's loader, and no copy of the game's file anywhere | Not reported as done: "incomplete", with Steam's file check named |
-| Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`. That removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder. A record set aside is never deleted: a second one in the same second is named `journal.set-aside-<time>-2.json`, then `-3`, and none is overwritten. `restore` refuses with it, because without the record the settings file cannot be restored |
+| Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`. That removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder. When the record's text still parses (a junction deleted since its install), the high-DPI flag it names is taken off only where the value holds exactly what that install left, only for this game's exe by a full plain path in a record about this game folder, whose folder is this one by another name or no longer exists (never a second copy of the game), and never by writing the record's own earlier value back; the plan names each value taken off, and says so for any other value and a mode the install took off, which are left (since 1.2.0; `StrandedFlagsTests`, `BehaviourTests.Forget_record_after_the_junction_was_deleted_takes_off_only_a_flag_left_exactly_as_installed`). A record set aside is never deleted: a second one in the same second is named `journal.set-aside-<time>-2.json`, then `-3`, and none is overwritten. `restore` refuses with it, because without the record the settings file cannot be restored |
 | The game in two Steam libraries and no `--game-dir` | Refused; neither copy is touched. Two names of one folder (a junction left after Steam was moved) are one game, when Windows can tell (`JunctionTests`) |
 
 `install` repairs a missing `relight_bink.dll` from the backup taken at install. If that repair (or any update)

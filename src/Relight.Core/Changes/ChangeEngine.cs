@@ -520,6 +520,16 @@ public sealed partial class ChangeEngine(IFileSystem files, IRegistryStore regis
             ops.Add(new JournalOp(OpKind.File, target, null, reader.Fingerprint(reader.InGame(game, target))));
         }
 
+        // An unreadable record that still parses (a junction deleted since its install, PR #13 note b): the high-DPI flag
+        // it names is undone only where the value holds exactly what that install left, so nothing of the player's is
+        // taken; any other value, and every mode the install took off, is left, and the plan says so (RemovalPlanner).
+        // Its Before is dropped: undo then only deletes the value or takes the word out, and no text of an unbelieved
+        // record ever reaches the registry (safety review of M13, part D, finding 2).
+        if (recordSetAside)
+        {
+            ops.AddRange(StrandedFlagsToUndo(game));
+        }
+
         // The game's own video library: the kept copy in the game folder, or failing that the
         // backup taken at install, if that folder still exists.
         var original = kept.HasOwnCode() ? kept : reader.Describe(journals.BackupPath(game, GameFiles.Proxy));
@@ -542,6 +552,15 @@ public sealed partial class ChangeEngine(IFileSystem files, IRegistryStore regis
         string[] keep = [.. GameFiles.RuntimeFiles.Where(f => !f.StartsWith(GameFiles.Folder + "/", StringComparison.Ordinal)), "logs"];
         return new Journal(Journal.SchemaFor(ops), toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
     }
+
+    /// <summary>The high-DPI flags an unreadable record names that hold exactly what its install left, without the record's Before.</summary>
+    public IReadOnlyList<JournalOp> StrandedFlagsToUndo(string game) =>
+        [.. journals.StrandedFlags(game)
+            .Where(o => o.Kind == OpKind.RegistryToken && registry.ReadValue(GameFiles.LayersKey, o.Target) is { Text: { } now } && now == o.After)
+            .Select(o => o with { Before = null })];
+
+    /// <summary>Whether the per-user value of this name holds the given word now (plain text only).</summary>
+    public bool FlagHolds(string target, string word) => registry.ReadValue(GameFiles.LayersKey, target) is { Text: { } now } && StateReader.HasToken(now, word);
 
     /// <summary>
     /// The order a removal goes through a record: newest change first. <c>SettingsSlot</c> marks the one place where

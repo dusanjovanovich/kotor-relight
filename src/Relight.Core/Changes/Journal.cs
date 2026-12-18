@@ -324,6 +324,49 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
     }
 
     /// <summary>
+    /// The compatibility-flags changes an unreadable record names, when its text still parses (PR #13 note b: a record
+    /// made through a junction that was deleted since names the exe by a path that no longer leads to the game, so it
+    /// fails the check of its targets, yet the flags under that name are still Relight's). Only changes of the exact
+    /// shape install writes are returned: the high-DPI flag or a compatibility mode, on one line, for the game's exe by a
+    /// full path without control characters, in a record about this game folder; and that exe's folder is this game
+    /// folder by another name, or no longer exists (the junction gone). A folder that exists and is not this game's (a
+    /// second copy of the game) is never named (safety review of M13, part D, finding 1). Nothing for a record of a newer
+    /// Relight, or one that does not parse. The record stays unbelieved for everything else: the caller decides per
+    /// value from what it holds now, and never writes the record's Before.
+    /// </summary>
+    public IReadOnlyList<JournalOp> StrandedFlags(string gamePath)
+    {
+        try
+        {
+            var (folder, _) = Choose(gamePath);
+            var path = files.Path.Combine(folder, "journal.json");
+            if (!files.File.Exists(path) || JsonSerializer.Deserialize(files.File.ReadAllText(path), JournalJsonContext.Default.Journal) is not { Ops: { } ops } journal || journal.Schema > Journal.CurrentSchema)
+            {
+                return [];
+            }
+
+            if (string.IsNullOrWhiteSpace(journal.GamePath) || journal.GamePath.Any(char.IsControl) || !SameFolder(journal.GamePath, gamePath))
+            {
+                return [];
+            }
+
+            static bool OneLine(string? value) => value is null || value.IndexOfAny(['\r', '\n', '\0']) < 0;
+            bool TheGamesExe(string target) => !target.Any(char.IsControl) && files.Path.IsPathFullyQualified(target)
+                && string.Equals(files.Path.GetFileName(target), profiles.Profile.ExeName, StringComparison.OrdinalIgnoreCase)
+                && files.Path.GetDirectoryName(files.Path.GetFullPath(target)) is { Length: > 0 } folder
+                && (SameFolder(folder, gamePath) || !files.Directory.Exists(folder));
+            return [.. ops.Where(o => o is { Target: { } target, After: { } after }
+                && OneLine(after) && OneLine(o.Before) && TheGamesExe(target)
+                && (o is { Kind: OpKind.RegistryToken, Key: GameFiles.DpiToken } && StateReader.HasToken(after, GameFiles.DpiToken) && ChangeEngine.Undoable(o)
+                    || o is { Kind: OpKind.RegistryTokenRemoved, Key: { } mode } && GameFiles.IsCompatibilityMode(mode)))];
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
     /// Sets an unreadable record aside (it stays in the same folder under another name) so that the
     /// files can be removed without it. Returns the new name, or null if there was no record. Two records for one
     /// folder (one under each of its names, H-C36) are both set aside: neither may become the live one afterwards.

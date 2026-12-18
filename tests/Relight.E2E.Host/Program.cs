@@ -27,6 +27,7 @@ using Relight.TestKit;
 // Which Relight this process is (an earlier release installs, this one updates):
 //   RELIGHT_E2E_VERSION = the tool's version (9.9.9-e2e without it);
 //   RELIGHT_E2E_LOADER  = N: the loader it carries is the test kit's stand-in number N, another file than the usual one.
+// RELIGHT_E2E_REAL_FOLDERS = 1: on Windows, folders are named by their final path through Windows (a real junction).
 // RELIGHT_E2E_GAME = a folder that says what a start of the game does (ScriptedGame, below); no real time passes.
 // For the tests of a process that dies or waits half-way (test-only, never in the shipped tool), every
 // change to the disk and the registry is counted by the test kit's FaultyFileSystem when one of these is set:
@@ -123,7 +124,9 @@ var host = new AppHost(
     InIsTerminal: false,
     template.Display,
     Token: new SimulatedProcessToken(),
-    Folders: new SimulatedFolderIdentity(),
+    // RELIGHT_E2E_REAL_FOLDERS=1 on Windows: Windows' own answer for a folder's final path, for the tests with a real
+    // junction (RealJunctionTests); elsewhere, and by default, no final path, as on a PC without links.
+    Folders: OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("RELIGHT_E2E_REAL_FOLDERS") == "1" ? new Relight.Infrastructure.Windows.WindowsFolderIdentity() : new SimulatedFolderIdentity(),
     Escapes: new SimulatedConsoleEscapes(),
     Cancel: cancel.Token,
     Launcher: game,
