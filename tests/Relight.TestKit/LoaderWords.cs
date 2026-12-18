@@ -48,16 +48,7 @@ public static partial class LoaderWords
     /// half-way, and three reasons why the exe is not the Steam game. Allowed in a built log, and to the tool's
     /// reader, until the source has them; LoaderLogWordingTests fails when both are true, so this list is emptied then.
     /// </summary>
-    /// For loader 13 (announced 2026-12-18, written on the native branch; this list is emptied when that loader is
-    /// merged): the times of the fix's load, the start gate and the thread's heartbeat, what became of a died start's
-    /// log, a code page whose protection could not be put back, and a group put back after a failed write.
-    public static IReadOnlyList<string> Announced { get; } =
-    [
-        "k1dc t=", "gate t=", "alive t=",
-        "died log kept: ", " bytes, the start of a longer log", "died log not kept whole: ", " bytes (error ", "died log not kept: the last log is empty now",
-        "code page 0x", "): the protection could not be put back; it is read and execute now (error ", "): the protection could not be put back; it stays writable (error ",
-        "putting back ", " after a failed write at 0x",
-    ];
+    public static IReadOnlyList<string> Announced { get; } = [];
 
     /// <summary>True when the loader's source, or the list of what is announced for it, has this text inside one it logs.</summary>
     public static bool LogsOrWill(string text) => Logs(text) || Announced.Any(a => a.Contains(text, StringComparison.Ordinal));

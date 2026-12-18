@@ -6,7 +6,8 @@
 #   imports  rl_find_import: never reads outside the image, a slot it finds lies inside it; with pages
 #            of the image unreadable (as the loader asks about the game's own) none of them is read;
 #            the game's headers never give a code section outside the image
-#   guard    the crash guard: the log read in pieces by the loader's own loop says what it says whole
+#   guard    the crash guard: the log read in pieces by the loader's own loop says what it says whole;
+#            and the copy of the log of a start that died (loader 13) is its first bytes, up to the limit
 #   ui       the hooks on the game's thread (HUD pinning and layout names) over a
 #            pretend memory with a moving unreadable window: no access that was not asked about, no
 #            control with a negative size, every note's name ends in a zero byte
@@ -61,6 +62,7 @@ Seed 'guard' 'died.log' ("`u{40}`u{1d}relight-loader 5 strikes=0 ui=off`r`nk1dc 
 Seed 'guard' 'quick-exit.log' ("`u{0}`u{0}relight-loader 6 strikes=0 ui=on`r`napplying t=31`r`ngate reached`r`ndone`r`n`r`nexit t=3412`r`n")
 Seed 'guard' 'relaunch.log' ("`u{0}`u{0}relight-loader 6 strikes=1 ui=on`r`napplying t=40`r`nk1dc loaded`r`n`r`nexit t=600`r`n")
 Seed 'guard' 'gate-quick.log' ("`u{0}`u{0}relight-loader 6 strikes=0 ui=on`r`ngate reached`r`napplying t=31`r`ngate missed`r`ngate reached`r`napplying t=40`r`nexit t=900`r`ngate reached`r`n")
+Seed 'guard' 'loader13.log' ("`u{30}`u{5}relight-loader 13 strikes=0 ui=on`r`napplying t=31`r`nk1dc loaded`r`nk1dc t=412`r`ngate reached`r`ngate t=1460`r`ndone`r`nalive t=5031`r`nalive t=10047`r`n")
 Seed 'guard' 'timed.log' ("`u{20}`u{8}relight-loader 6 strikes=1 ui=on`r`napplying t=4294967290`r`nhealthy`r`nexit t=0000020031`r`n")
 # The game-thread handlers: a few starts each (the first bytes are switches, see each target's header).
 function SeedBytes { param([string]$Name, [string]$File, [byte[]]$Bytes) $dir = "$out/seeds/$Name"; New-Item -ItemType Directory -Force $dir | Out-Null; [IO.File]::WriteAllBytes("$dir/$File", $Bytes) }

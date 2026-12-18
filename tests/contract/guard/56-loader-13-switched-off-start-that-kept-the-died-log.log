@@ -1,0 +1,6 @@
+relight-loader 13 strikes=2 ui=on
+died log kept: 2048 bytes
+stopped: two starts in a row did not finish; switched off until 'relight install' is run
+done
+
+exit t=8000

@@ -4,8 +4,12 @@
  * answer must be the same as for the whole log in one piece, for any log, any buffer size and any
  * way ReadFile splits the reads. The first two bytes choose the buffer size (32 to 1055 bytes, so
  * long lines are reachable; the loader's is 64 KB) and how reads are split. The whole log is also
- * judged by a plain reference reader below, with its own copy of the decision rule. Built by
- * eng/fuzz.ps1. */
+ * judged by a plain reference reader below, with its own copy of the decision rule. The same log
+ * is also copied the way loader 13 keeps the log of a start that died (rl_copy_log, guard.c: the
+ * loop keep_died_log in loader.c runs), through the same buffer and split reads, to a limit taken
+ * from the first two bytes too (1 to 2048 bytes, so logs both shorter and longer than it come):
+ * the copy must be the log's first bytes exactly, never more than the limit, and say whole or cut
+ * rightly. Built by eng/fuzz.ps1. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -149,6 +153,23 @@ static int reference(const char *text, u32 len, u32 *strikes, int *ui_off)
     return *strikes >= 2 ? 1 : 0;
 }
 
+/* A pretend WriteFile for the copy: never past the limit's room (an overflow stops the run). */
+struct sink {
+    u8 *bytes;
+    u32 room, len;
+};
+
+static int put_piece(void *to, const u8 *bytes, u32 len)
+{
+    struct sink *s = (struct sink *)to;
+    if (len > s->room - s->len) {
+        __builtin_trap();   /* rl_copy_log put more than the limit allows */
+    }
+    memcpy(s->bytes + s->len, bytes, len);
+    s->len += len;
+    return 1;
+}
+
 /* A pretend ReadFile: fills what it is asked, or at most `split` bytes per read. */
 struct pieces {
     const char *log;
@@ -213,6 +234,21 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         }
     }
     piece_skip = rl_guard_decide(&seen, &piece_strikes, &piece_ui);
+
+    /* As keep_died_log does it (loader 13): the log copied through the same buffer, to a limit. */
+    {
+        u32 limit = 1 + (((u32)data[0] * 7u + (u32)data[1]) % 2048u), copied = 0, want = len < limit ? len : limit;
+        struct pieces from = { log, len, 0, split, 0 };
+        struct sink to = { (u8 *)malloc(limit), limit, 0 };
+        int result = rl_copy_log(next_piece, &from, put_piece, &to, (u8 *)buffer, cap, limit, &copied);
+        if (copied != to.len || copied != want || memcmp(to.bytes, log, copied) != 0) {
+            __builtin_trap();   /* the copy is not the log's first bytes, up to the limit */
+        }
+        if (result != (len <= limit ? RL_COPY_WHOLE : RL_COPY_CUT)) {
+            __builtin_trap();   /* whole or cut, said wrongly (no read or write failed here) */
+        }
+        free(to.bytes);
+    }
     free(buffer);
 
     if (pieces <= RL_GUARD_PIECES && (whole_skip != piece_skip || whole_strikes != piece_strikes || whole_ui != piece_ui)) {

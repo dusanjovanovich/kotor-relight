@@ -459,6 +459,14 @@ format: 4 since 1.0.0-rc.2, 5 since 1.0.0-rc.3, 6 since 1.0.0-rc.7, 7 since 1.0.
 
 The times are milliseconds since the loader was loaded.
 
+Loader 13 adds times on lines of their own, for reading a log after a bad start: `k1dc t=<ms>` when the graphics
+fix had finished loading, `gate t=<ms>` when the game's code reached the gate (or the loader stopped waiting), and
+`alive t=<ms>` every five seconds until `healthy`. `alive` comes from the loader's own thread: it shows that the
+game's process was still alive then, not that its window was drawing or answering. The crash guard reads none of
+these lines. Loader 13 also keeps the log of a start that died: the start the guard skips copies the old log to
+`relight\relight.died.log` before it writes its own (at most its first MiB). Checked by host tests; stand-in
+scenarios are written and run in CI on Windows; not yet run on a real PC.
+
 At the next start the loader reads the previous log before replacing it:
 
 ```

@@ -35,6 +35,10 @@ from its first character to a carriage return or the line's end; the tool reads 
 Cases 41 to 45 pin the first line: it is everything before the first line feed (a carriage return and what follows it
 included, and nothing of a second line); the count is the digit after the last `strikes=` that has one; `ui=off`
 counts wherever it stands. The loader writes each once, so only a made-up log shows the difference.
+Cases 53 to 57 are logs of loader 13, with its time lines (`k1dc t=N`, `gate t=N`, `alive t=N`): neither reader
+takes any of them for a word, so a start that died, a healthy start and a quick exit after `gate missed` mean what
+they meant in loader 12 (`gate t=` is not `gate reached`). Cases 56 and 57 hold loader 13's other new lines,
+`died log kept: N bytes` and a group's `the protection of the page ... could not be put back`: no word either.
 `cfg` cases 30 to 32 are a NUL byte inside a line and lone carriage returns.
 
 To add a case, add the two files. A case that one side reads differently fails that side's tests.

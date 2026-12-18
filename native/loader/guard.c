@@ -38,7 +38,13 @@
  * "applying ui") reach the whole session: one that ended without "exit" keeps the step off. A crash
  * that the game's C runtime turns into an orderly close writes "exit" and is not caught so. Loader
  * 12 has no scaler and never writes "applying ui"; the line is still read, so that the log a loader
- * 11 left behind is judged as before when loader 12 starts after it. */
+ * 11 left behind is judged as before when loader 12 starts after it.
+ *
+ * Loader 13 adds times on lines of their own: "k1dc t=<ms>" after "k1dc loaded", "gate t=<ms>"
+ * after "gate reached" or "gate missed", and "alive t=<ms>" every five seconds until "healthy". None
+ * of them is one of the words below, so the guard reads a log of loader 13 as one of loader 12
+ * (contract cases 53 to 57: "gate t=" is not "gate reached"). "k1dc loaded" and "gate reached" stay
+ * whole lines on purpose: the tool reads them as whole lines too. */
 #include "rl.h"
 
 /* A log can be long (loader 11's interface scaler wrote a line per panel), so it is read in pieces,
@@ -335,4 +341,52 @@ int rl_guard(const char *previous_log, u32 len, u32 *strikes, int *ui_off)
     rl_guard_begin(&seen);
     rl_guard_feed(&seen, previous_log, len);
     return rl_guard_decide(&seen, strikes, ui_off);
+}
+
+/* ---- The log of a start that died (rl.h; loader 13). */
+int rl_guard_keep_died(int died, int skip)
+{
+    return died && skip;
+}
+
+/* The previous log, copied as it is read: no line is looked at, and the loader's one buffer is
+ * enough. Once limit bytes are in, one more byte is asked for, only to tell a log of exactly that
+ * size (whole) from a longer one (cut). Every read gives at least one byte or ends the loop, and
+ * at most limit bytes are taken, so the loop ends. */
+int rl_copy_log(rl_guard_next_fn next, void *from, rl_put_fn put, void *to, u8 *buffer, u32 cap, u32 limit, u32 *copied)
+{
+    u32 done = 0;
+    if (copied != 0) {
+        *copied = 0;
+    }
+    if (next == 0 || put == 0 || buffer == 0 || cap == 0 || copied == 0) {
+        return RL_COPY_READ_FAILED;
+    }
+    for (;;) {
+        u32 room = limit - done, got = 0;
+        if (room == 0) {
+            /* As much as may be kept: is there more? */
+            if (!next(from, buffer, 1, &got)) {
+                return RL_COPY_READ_FAILED;     /* everything up to the limit is in, but whether more follows is not known */
+            }
+            return got == 0 ? RL_COPY_WHOLE : RL_COPY_CUT;
+        }
+        if (room > cap) {
+            room = cap;
+        }
+        if (!next(from, buffer, room, &got)) {
+            return RL_COPY_READ_FAILED;
+        }
+        if (got == 0) {
+            return RL_COPY_WHOLE;
+        }
+        if (got > room) {
+            got = room;         /* never more than was asked for, whatever the reader says */
+        }
+        if (!put(to, buffer, got)) {
+            return RL_COPY_PUT_FAILED;
+        }
+        done += got;
+        *copied = done;
+    }
 }

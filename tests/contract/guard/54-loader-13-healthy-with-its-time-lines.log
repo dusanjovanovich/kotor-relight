@@ -1,0 +1,20 @@
+relight-loader 13 strikes=1 ui=on
+applying t=31
+k1dc loaded
+k1dc t=412
+k1dc nul guard in
+gate reached
+gate t=1460
+memfix applied 4/4 waited=3 ms
+savefix off
+wide off
+gate released held=6 ms
+done
+alive t=5031
+alive t=10047
+alive t=15062
+alive t=20078
+alive t=25093
+healthy
+
+exit t=95000

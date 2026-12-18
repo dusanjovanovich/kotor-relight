@@ -121,11 +121,27 @@ int group_is_stock(const struct rl_group *group)
     return 1;
 }
 
+/* For rl_protect_back (patches.c): the protection of len bytes of game code. A refusal keeps
+ * Windows' reason for the log. */
+static DWORD protect_error;
+
+static int protect_code(void *at, u32 len, u32 protect, u32 *old)
+{
+    DWORD was = 0;
+    if (!VirtualProtect(at, len, protect, &was)) {
+        protect_error = GetLastError();
+        return 0;
+    }
+    *old = was;
+    return 1;
+}
+
 /* Writes len bytes over game code and checks they arrived. Never on a page Steam is still
  * unwrapping (not executable yet): that write would be undone or, worse, the page put back
  * read-only under Steam's feet (M5f crash 1). Page by page, because VirtualProtect reports only
- * the first page's old protection (H-N4). putting_back: the original bytes after a failed group. */
-static int write_code(u32 va, const u8 *bytes, u32 len, int putting_back)
+ * the first page's old protection (H-N4). putting_back: the original bytes after a failed group.
+ * name: the group's, for the log. */
+static int write_code(u32 va, const u8 *bytes, u32 len, int putting_back, const char *name)
 {
     u32 at = va, end = va + len;
     /* Putting the original back after a failed group is always allowed: it must not leave half a
@@ -136,15 +152,27 @@ static int write_code(u32 va, const u8 *bytes, u32 len, int putting_back)
     while (at < end) {
         u32 next = (at & ~0xFFFu) + 0x1000;
         u32 chunk = (next < end ? next : end) - at;
-        DWORD old, ignored;
+        DWORD old;
+        int back;
         if (!VirtualProtect((void *)at, chunk, PAGE_EXECUTE_READWRITE, &old)) {
             return 0;
         }
         rl_copy((u8 *)at, bytes + (at - va), chunk);
-        /* Put the page's protection back (rl_protect_after); a failed restore becomes "read and
-         * execute", because game code must stay executable. */
-        if (!VirtualProtect((void *)at, chunk, rl_protect_after(old), &ignored)) {
-            VirtualProtect((void *)at, chunk, PAGE_EXECUTE_READ, &ignored);
+        /* Put the page's protection back (rl_protect_after); a refused restore becomes "read and
+         * execute", because game code must stay executable. When Windows refuses that too, the page
+         * stays writable: the bytes are in all the same, and the log says so (M13/ERR-001). */
+        back = rl_protect_back((void *)at, chunk, old, protect_code);
+        if (back != RL_BACK_AS_BEFORE) {
+            /* Not begun with the group's name: the tool takes the first line that begins with it
+             * for the group's result (Verifier's Note). */
+            log_text("code page 0x");
+            log_hex(at & ~0xFFFu, 8);
+            log_text(" (");
+            log_text(name);
+            log_text(back == RL_BACK_READ_EXECUTE ? "): the protection could not be put back; it is read and execute now (error "
+                                                  : "): the protection could not be put back; it stays writable (error ");
+            log_number(protect_error);
+            log_text(")\r\n");
         }
         at += chunk;
     }
@@ -225,7 +253,7 @@ int apply_group(const struct rl_group *group, const struct rl_values *values)
         return 0;
     }
     for (i = 0; i < group->count; i++) {
-        if (!write_code(group->sites[i].va, patches[i].bytes, patches[i].len, 0)) {
+        if (!write_code(group->sites[i].va, patches[i].bytes, patches[i].len, 0, group->name)) {
             break;
         }
         written++;
@@ -233,15 +261,25 @@ int apply_group(const struct rl_group *group, const struct rl_values *values)
     if (written != group->count) {
         int restored = 1;
         u32 n;
+        /* A whole line before anything is put back: if putting back ends the game, the log still
+         * names the group and the site. It does not begin with the group's name, so the tool still
+         * takes the line after the put-back, as loader 12 wrote it, for the group's result. A page
+         * whose protection cannot be put back has a line of its own (write_code), which lands
+         * between the two, never inside one. */
+        log_text("putting back ");
         log_text(group->name);
-        log_text(" not applied: write failed at 0x");
+        log_text(" after a failed write at 0x");
         log_hex(group->sites[written].va, 8);
+        log_text("\r\n");
         for (n = written + 1; n-- > 0;) {
             const struct rl_site *site = &group->sites[n];
-            if (!site_is_stock(site) && !write_code(site->va, site->orig, site->orig_len, 1)) {
+            if (!site_is_stock(site) && !write_code(site->va, site->orig, site->orig_len, 1, group->name)) {
                 restored = 0;
             }
         }
+        log_text(group->name);
+        log_text(" not applied: write failed at 0x");
+        log_hex(group->sites[written].va, 8);
         log_text(restored ? "; original code put back\r\n" : "; ORIGINAL CODE NOT FULLY PUT BACK\r\n");
         /* The stub page is left in place on purpose: if a jump could not be removed it must
          * still lead somewhere valid. */

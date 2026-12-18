@@ -619,6 +619,16 @@ removal:
 The order of a removal stays the same: every change undone first, then the logs, then the check that the loader is
 not left without the game's file, then the record.
 
+Loader 13 also keeps the log of a start that died before the next start replaces it. Only on a start the guard
+skips because the start before it died, the loader's thread (never `DllEntry`) copies the old log to
+`relight\relight.died.log`, inside the game's `relight` folder, before it creates its new log. It copies at most
+the first MiB and uses no Windows function it did not import already. A copy that fails stops nothing: the start
+goes on and the new log is written, and it says what became of the copy. The guard's decision is unchanged: the
+copy is made after it, from the same path reopened on the loader's thread, and is never read by the loader.
+Checked by host tests and the `guard` fuzz target; stand-in scenarios are written and run in CI on Windows; not yet
+run on a real PC. `relight report` takes the file (names replaced), and uninstall moves it to the data folder's
+`kept-logs` with the other logs; `--purge` deletes it.
+
 The limits, said plainly:
 
 - A crash after the first half minute is not noticed by the guard, with one exception for the HUD: a game that
