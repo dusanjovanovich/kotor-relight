@@ -10,6 +10,54 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
+## [1.2.0-rc.1] - 2026-12-18
+
+A release candidate of 1.2.0, published as a pre-release to rehearse the release and for a check on a real PC; it
+is not a release. Built, and checked by unit tests on a simulated PC and on made-up memory. Its loader, version 13,
+passed the stand-in scenarios in CI. Not yet run on a real PC.
+
+### Added
+
+- **The logs of a start that went wrong are kept.** `uninstall`, `restore` and `--forget-record` no longer delete
+  the game's logs (`relight.log`, the previous logs, `relight.died.log`, the graphics fix's `K1DriverCompat.log`):
+  they are copied into Relight's data folder, under `games\<id>\kept-logs\<time>\`, checked, and only then
+  deleted from the game folder. The newest three sets are kept; a log over 1 MiB is kept by its end. `--purge`
+  still deletes everything. A copy that fails falls back to the old deletion, and the output says so.
+- **Loader 13 keeps the log of a start that died.** On the start its crash guard skips, it first copies the log of
+  the start that died to `relight\relight.died.log` (at most its first MiB), so the next start no longer wipes out
+  the evidence. `relight report` includes it.
+- **Windows' "not responding" records.** `verify` and `report` now read Windows' "Application Hang" record of the
+  game: "Windows recorded the game as not responding at HH:MM and it was closed, N s after its start", with advice.
+  A hang is never counted as a crash. Windows' `AppHang_` report folders go into `relight report`, names replaced.
+- Loader 13 writes the times of its start (`k1dc t=`, `gate t=`, and `alive t=` every 5 s until `healthy`), so a
+  kept log shows how far a start got.
+
+### Changed
+
+- After a start that died, `verify` says the graphics fix's log is still that start's and asks for
+  `relight report` at once.
+- `install` stops, with nothing changed, when a compatibility setting it carries is changed by another program
+  while its question is open.
+- `uninstall --forget-record` also takes off the high-DPI compatibility flag of an install whose record can no longer
+  be read (a junction deleted since), but only where the value holds exactly what that install left.
+- A registry key closed to the user now ends in "blocked" with advice, not in a fault (exit code 70).
+- `verify` warns, with advice, when the loader's log says a code page was left writable.
+- **Loader version 13** (52,224 bytes, the same 19 imports): the log copy and the time lines above, and the result
+  of its fallback protection call is checked and logged.
+- The docs' advice for a black screen is in order: Alt-Tab, then Win+Ctrl+Shift+B, then `relight report` before
+  the next start ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)).
+
+### For developers
+
+- Harden-Runner blocks every connection not on its job's list on the Linux jobs of all workflows, the release's
+  `publish` job included; the Windows and macOS jobs record only (block mode is offered on Linux only).
+- The bill of materials is attested with `actions/attest` (the deprecated `attest-sbom` is gone).
+- Dependabot can open NuGet pull requests again; NuGet major versions are ignored (the packages follow .NET 10).
+- CI also runs `first-test.ps1`'s tests under Windows PowerShell 5.1, the guides' crash-dump steps, and checks that
+  no lock file changed. The docs check fails when a user-facing page names an older release.
+- The update from 1.1.0, and the uninstall back to a byte-identical PC, are tested end to end; real junctions are
+  tested on CI's Windows machine. The stand-in suite has 59 scenarios.
+
 ## [1.1.0] - 2026-12-17
 
 Interface scaling is gone for good, and there are fixes for less common set-ups: a game folder reached by two
@@ -1047,5 +1095,6 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Eight health checks with advice.
 
 [Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.1.0...HEAD
+[1.2.0-rc.1]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.2.0-rc.1
 [1.1.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.1.0
 [1.0.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0

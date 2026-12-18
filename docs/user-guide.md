@@ -525,8 +525,17 @@ the game now and then ([known-issues.md](known-issues.md)).
 
 ### A black screen
 
-A black screen was not seen on the one PC tested, so this is a procedure, not a known cure. Close the game
-(Alt+F4, or Task Manager), then:
+One black start was seen on the one PC tested (2026-12-17): the movies' sound played, the picture stayed black, and
+Windows recorded the game as not responding 25 seconds after it started. The cause is not proven, so this is a
+procedure, not a known cure ([known-issues.md](known-issues.md#movies-are-black-with-widescreen)). While it is
+black:
+
+1. Alt-Tab out of the game and back once.
+2. If the picture stays black, press Win+Ctrl+Shift+B: it resets the graphics driver.
+
+If the game is still black, close it (Alt+F4, or Task Manager). Then, **before you start it again**, run
+`.\relight report`: the next start writes over the loader's log, and since 1.2.0 the crash guard keeps a copy of a
+start that died as `relight\relight.died.log`. After that:
 
 1. `.\relight verify` and `.\relight doctor`. Look at the "Screen" check: the saved size and refresh rate must be
    something the connected screen offers.
@@ -592,7 +601,8 @@ these brings the game back:
   that decision is yours alone.
 - `.\relight uninstall` returns the game's own file. If the file was emptied or cut short rather than
   removed, uninstall replaces it with the game's own as well.
-- Steam's "Verify integrity of game files" returns the game's own file too.
+- Steam's "Verify integrity of game files" is expected to return the game's own file too (other projects' notes say
+  so; we have not observed it ourselves).
 
 Please note the product's name and the exact label, and report it in an issue with "false positive" in its title
 ([SUPPORT.md](../SUPPORT.md)). The self-test kit for developers is not part of a release; scanners flag its
