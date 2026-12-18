@@ -3,7 +3,7 @@
 The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); the reasons behind
 the big choices are in [docs/adr](docs/adr/README.md).
 
-State: version 1.1.0. Everything on this page is built. The tool is checked by unit tests on a
+State: version 1.2.0. Everything on this page is built. The tool is checked by unit tests on a
 simulated PC, and the native code by unit tests on made-up memory. Both have run on one real PC, a
 laptop with Intel Arc graphics and Windows 11, and on no other. What was seen there is in
 [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).

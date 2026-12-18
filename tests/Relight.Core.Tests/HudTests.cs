@@ -482,20 +482,61 @@ public class HudTests
     [Fact]
     public void An_older_crash_than_the_start_with_the_hud_pinned_does_not_name_the_hud()
     {
-        // The last start (HUD pinned) never got "healthy", so the older record still warns; but it is from before that
-        // start, and says nothing about the HUD.
+        // The last start (HUD pinned) did not end well (no "healthy", no "exit": it died; since 1.2.0 an orderly close
+        // after ten seconds would be a good start), so the older record still warns; but it is from before that start,
+        // and says nothing about the HUD.
         var now = Now;
         var crash = new CrashRecord(now.AddDays(-2), CrashKind.Crash, "swkotor.exe", "c0000005");
 
-        var (_, windows) = VerifyWide(Start9.HudChangedAt(20250).HudPinned().Exit(25000), now.AddHours(-1), null, crash);
+        var (_, windows) = VerifyWide(Start9.HudChangedAt(20250).HudPinned(), now.AddHours(-1), null, crash);
 
         Assert.Equal(CheckStatus.Warn, windows.Status);
         Assert.DoesNotContain("--hud original", windows.Advice, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_start_closed_in_an_orderly_way_after_ten_seconds_makes_older_records_past_also_without_healthy()
+    {
+        // The PC check of 1.2.0-rc.1 (2026-12-18): the last start was closed at the main menu after 23 s, before
+        // "healthy"; a hang of the day before still came as a warning that "the next start" would lose its logs.
+        // An orderly exit at least ten seconds after "applying" is not a start that died (DiedAfterApplying), so it
+        // is a good start; a crash of that start itself is newer than its beginning and still warns.
+        var now = Now;
+        var closed = LoaderLogBuilder.V8().Exit(22828).Text();
+        var (game, verifier, rig) = Installed(closed, now.AddHours(-1));
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-1), CrashKind.Hang, "swkotor.exe", "Unknown"));
+
+        var check = verifier.WindowsRecord(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Pass, check.Status);
+        Assert.StartsWith("Windows has recorded no crash of the game since the last good start. 1 older record(s) of crashes or hangs from before the last good start", check.Detail, StringComparison.Ordinal);
+
+        var (ended, verifier2, rig2) = Installed(closed, now.AddHours(-1));
+        ended.Crashes.Records.Add(new CrashRecord(now.AddHours(-1).AddSeconds(-10), CrashKind.Crash, "swkotor.exe", "c0000005"));
+        Assert.Equal(CheckStatus.Warn, verifier2.WindowsRecord(rig2.Inspector.Inspect(null)).Status);
+    }
+
+    [Fact]
+    public void Heap_damage_with_the_save_fix_on_stays_a_warning_after_a_short_good_start()
+    {
+        // Rule 8b: a start closed at the menu says nothing about the save fix, which acts only while a save is written.
+        var now = Now;
+        var (game, verifier, rig) = Installed(LoaderLogBuilder.V8().Exit(22828).Text(), now.AddHours(-1));
+        game.Files.File.SetLastWriteTimeUtc(game.Files.Path.Combine(rig.Journals.FolderFor(game.GameFolder), "journal.json"), now.AddDays(-2).UtcDateTime);
+        game.Files.File.WriteAllText(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n");
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-1), CrashKind.Crash, "ntdll.dll", "c0000374"));
+
+        var check = verifier.WindowsRecord(rig.Inspector.Inspect(null));
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.Contains("--save-fix off", check.Advice, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("died")]             // an exit three seconds in
-    [InlineData("never healthy")]    // closed after twenty seconds: no strike, and no "healthy"
+    [InlineData("skipped")]          // the start the crash guard skipped, closed after twenty seconds: nothing applied
+    [InlineData("gate missed")]      // a quick exit before the game's code: Steam's wrapper, no strike, no good start
+    [InlineData("no gate")]          // an exit after twenty seconds without "gate reached": the game's code never ran
     [InlineData("old exit")]         // loader 5: an exit without its time
     public void Without_a_good_last_start_an_older_crash_record_still_warns(string kind)
     {
@@ -503,7 +544,9 @@ public class HudTests
         var log = kind switch
         {
             "died" => LoaderLogBuilder.V8().Exit(3000).Text(),
-            "never healthy" => LoaderLogBuilder.V8().Exit(20000).Text(),
+            "skipped" => LoaderLog.Start(LoaderLog.Current, strikes: 1).SkippedByGuard().Exit(20000),
+            "gate missed" => LoaderLogBuilder.V8().GateMissed().Exit(3000).Text(),
+            "no gate" => string.Join("\r\n", LoaderLogBuilder.V8().Exit(20000).Text().Split("\r\n").Where(l => l != "gate reached")),
             _ => LoaderLogBuilder.For(5).Healthy().Exit(0),
         };
         var (game, verifier, rig) = Installed(log, now.AddHours(-1));

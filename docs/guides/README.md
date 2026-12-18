@@ -13,7 +13,7 @@ of the troubleshooting differ.
 
 The Markdown and the HTML version of a guide say the same. The HTML pages have tick boxes for the steps and a
 copy button for each command. They are single files that load nothing from the internet, so they work offline.
-They are in the release zip too, `relight-1.1.0-win-x64.zip`, in the folder `guides`. Open one with a
+They are in the release zip too, `relight-1.2.0-win-x64.zip`, in the folder `guides`. Open one with a
 double-click; the ticks are remembered in that browser.
 
 ## Which card do I have?
@@ -50,7 +50,7 @@ Display, Graphics, add `swkotor.exe`, and pick "High performance" for the second
 
 So the AMD and NVIDIA guides say plainly that we have not tested them. Your report is how they get tested, even
 when everything works: section 8 of each guide says what to send and where. The full list of limits is in
-[known issues](../known-issues.md#known-limits-of-110).
+[known issues](../known-issues.md#known-limits-of-120).
 
 On VirusTotal, on 2026-12-15, no antivirus engine flagged the files of the last test build, 1.0.0-rc.11 (the code
 of 1.0.0, with the same loader). An earlier test build's loader was flagged by three, and the loader of the test

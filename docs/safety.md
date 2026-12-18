@@ -16,7 +16,7 @@ else:
   Relight's changes out of the next one ([known issues](known-issues.md#movies-are-black-with-widescreen)).
 
 What was seen on that PC, and what is still open, is in [testing.md](testing.md) and in
-[the known limits](known-issues.md#known-limits-of-110). What no test has run yet is listed under
+[the known limits](known-issues.md#known-limits-of-120). What no test has run yet is listed under
 [Not yet verified](testing.md#not-yet-verified). What the design itself does not do is listed as
 [design limits](known-issues.md#design-limits).
 
@@ -642,7 +642,8 @@ The limits, said plainly:
   message box such as "R6025 pure virtual function call" or "abnormal program termination", then the game closes.
   The loader writes `exit`, and it counts as a good start, not a strike. The loader cannot tell that from a quit:
   Windows sets the process's exit code only after every DLL has been told the process is ending, so at that moment
-  it still reads "still running". This is a [design limit](known-issues.md#design-limits), 4. Limits 7 and 8 there
+  it still reads "still running". This is a [design limit](known-issues.md#design-limits), 4. Since 1.2.0 `verify` then also treats
+  older Windows records as past (other than heap damage with the save fix on). Limits 7 and 8 there
   are the two of the HUD rule: `hud held` proves that the process lived five seconds, not that the game answered,
   and the rule ends five seconds after the HUD first appeared.
 

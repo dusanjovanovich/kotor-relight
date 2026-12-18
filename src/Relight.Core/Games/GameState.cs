@@ -293,6 +293,29 @@ public sealed record LoaderRun(bool Found, bool FixLoaded, bool GuardsApplied, s
         return began >= 0 && Lines.Skip(began + 1).Contains("gate reached");
     }
 
+    /// <summary>
+    /// True when the last start ended well: it ran past half a minute ("healthy") and did not die, or the game's own
+    /// code ran ("gate reached" after "applying") and its "exit" came at least <see cref="QuickExitMs"/> after
+    /// "applying" (both timed): an orderly close, not a strike. A quick exit without the gate is no strike but says
+    /// nothing about the game (Steam's wrapper, a DRM message), and a start the crash guard skipped has no "applying":
+    /// neither ended well. A method, so it is not part of status --json.
+    /// </summary>
+    public bool EndedWell()
+    {
+        if (!Has("applying") || DiedAfterApplying())
+        {
+            return false;
+        }
+
+        if (Lines.Contains("healthy"))
+        {
+            return true;
+        }
+
+        var applying = Lines.Select(l => TimeOf(l, "applying")).LastOrDefault(t => t is not null);
+        return applying is { } from && ExitTime() is { } to && GateReachedAfterApplying() && unchecked(to - from) >= QuickExitMs;
+    }
+
     /// <summary>The time on the log's "exit" line: milliseconds from the loader's load (about the process's start) to the close; null without one. A method, so it is not part of status --json.</summary>
     public uint? ExitTime() => Lines.Select(l => TimeOf(l, "exit")).LastOrDefault(t => t is not null);
 

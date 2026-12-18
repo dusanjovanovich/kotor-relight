@@ -10,11 +10,16 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
-## [1.2.0-rc.1] - 2026-12-18
+## [1.2.0] - 2026-12-18
 
-A release candidate of 1.2.0, published as a pre-release to rehearse the release and for a check on a real PC; it
-is not a release. Built, and checked by unit tests on a simulated PC and on made-up memory. Its loader, version 13,
-passed the stand-in scenarios in CI. Not yet run on a real PC.
+Evidence is kept: the logs of a start that went wrong survive an uninstall and the next start, and `verify` and
+`report` read Windows' own "not responding" records. The release follows the black first start of 2026-12-17, whose
+logs were lost to an uninstall. Built, and checked by unit tests on a simulated PC and on made-up memory. Its loader,
+version 13, passed all 59 stand-in scenarios in CI on 2026-12-18, and the same day a check on one real PC (an Intel
+Arc laptop, Windows 11) with the test build 1.2.0-rc.1 ([testing](docs/testing.md#the-pc-check-of-loader-13)): an
+update over 1.1.0, a fresh install, widescreen and the HUD with a save, the save fix observing, the crash guard, the
+legacy console, `doctor` as administrator, `first-test.ps1` under Windows PowerShell 5.1, the crash-dump steps and
+an uninstall keeping the logs. Every part went as written. Not yet tried on AMD or NVIDIA graphics.
 
 ### Added
 
@@ -34,6 +39,10 @@ passed the stand-in scenarios in CI. Not yet run on a real PC.
 
 ### Changed
 
+- A crash or hang Windows recorded before the last start that ended well is in the past also when that start was
+  closed in an orderly way after ten seconds, before `healthy`, once the game's own code ran; heap damage with the
+  save fix on stays a warning (seen in the check of 1.2.0-rc.1: a hang of the day
+  before stayed a warning after normal starts). The advice for a hang no longer says the next start loses its logs.
 - After a start that died, `verify` says the graphics fix's log is still that start's and asks for
   `relight report` at once.
 - `install` stops, with nothing changed, when a compatibility setting it carries is changed by another program
@@ -57,6 +66,16 @@ passed the stand-in scenarios in CI. Not yet run on a real PC.
   no lock file changed. The docs check fails when a user-facing page names an older release.
 - The update from 1.1.0, and the uninstall back to a byte-identical PC, are tested end to end; real junctions are
   tested on CI's Windows machine. The stand-in suite has 59 scenarios.
+- NuGet packages must carry nuget.org's repository signature (`nuget.config`); the package age check fails in CI
+  when nuget.org cannot be asked. The pinned tools (gitleaks, actionlint, zizmor) are hashed again at every use,
+  and a copy on PATH counts only in CI. A `Brewfile` lists what a Mac needs, and `pwsh eng/mac.ps1` says what is
+  missing. Existing clones run `pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor` once.
+
+## [1.2.0-rc.1] - 2026-12-18
+
+The release candidate of 1.2.0, published as a pre-release to rehearse the release and for the check on a real PC;
+it is not a release. Everything in it is listed under 1.2.0, which adds only the change to past crash records
+above.
 
 ## [1.1.0] - 2026-12-17
 
@@ -1094,7 +1113,8 @@ First version that changes anything. Built and tested on a pretend PC; not yet r
 - Finds the Steam game, identifies its exe by fingerprint, recognises other mods, reads settings.
 - Eight health checks with advice.
 
-[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.2.0
 [1.2.0-rc.1]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.2.0-rc.1
 [1.1.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.1.0
 [1.0.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.0.0

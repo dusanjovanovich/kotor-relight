@@ -76,7 +76,7 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
     }
 
     /// <summary>What to do first after a hang, and the next time one comes: said wherever a hang is reported.</summary>
-    public const string HangAdvice = "Run 'relight report' before you start the game again: the next start writes over the logs of the start that froze. If it happens again, try Alt+Tab first, then Win+Ctrl+Shift+B (it restarts the graphics driver), before you close the game, and say in the report whether the picture came back.";
+    public const string HangAdvice = "Run 'relight report' before you start the game again: a later start writes over the graphics fix's log of the start that froze, and after a hang past the first half minute the next start writes over Relight's log too. If it happens again, try Alt+Tab first, then Win+Ctrl+Shift+B (it restarts the graphics driver), before you close the game, and say in the report whether the picture came back.";
 
     /// <summary>
     /// After a start that died, or the start the crash guard skipped after one (2026-12-17: a black first start, then a
@@ -244,9 +244,14 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         bool Loader(CrashRecord r) => string.Equals(r.Module, GameFiles.Proxy, StringComparison.OrdinalIgnoreCase);
         var over = all.Where(r => r.Blocked && logTime > r.When && (Loader(r) || state.Relight.LastRun.Lines.Contains("k1dc loaded"))).ToList();
         // A crash from before the last start that ended well is past (M5h): that start ran past half a minute
-        // ("healthy") and did not die, so an older record says nothing about the install as it is now.
+        // ("healthy"), or closed in an orderly way after the first ten seconds, and did not die, so an older record
+        // says nothing about the install as it is now (the owner's PC check of 1.2.0-rc.1: a start closed at the
+        // main menu after 23 s kept a hang of the day before a warning).
         var goodStart = GoodStartAt(state, logTime);
-        var past = all.Except(over).Where(r => !r.Blocked && goodStart is { } at && r.When < at).ToList();
+        // Heap damage with the save fix on since the install is never past (rule 8b): a later start may not have saved,
+        // and the save fix acts only while a save is written (safety review of M13, release pass).
+        bool HeapWithSaveFix(CrashRecord r) => r is { Kind: CrashKind.Crash, Code: "c0000374" } && state.Relight.SaveFix == 1 && !(installed is { } t && r.When < t);
+        var past = all.Except(over).Where(r => !r.Blocked && !HeapWithSaveFix(r) && goodStart is { } at && r.When < at).ToList();
         var recent = all.Except(over).Except(past).ToList();
         // In the time of the PC's clock, as Event Viewer shows it (the injected clock's zone, so a test can say which).
         string When(CrashRecord record) => TimeZoneInfo.ConvertTime(record.When, clock.LocalTimeZone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
@@ -305,15 +310,15 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
     }
 
     /// <summary>
-    /// When the last start that ended well began: its log has "healthy" (it ran past half a minute) and that start did
-    /// not die. The start is the log's last write minus the time on its "exit" line (loader 6 and later), or the log's
+    /// When the last start that ended well began (<see cref="LoaderRun.EndedWell"/>: "healthy", or an orderly close at
+    /// least ten seconds after "applying" with the game's code reached). The start is the log's last write minus the time on its "exit" line (loader 6 and later), or the log's
     /// last write when it has no exit yet: a crash during that very start is then never taken for an older one. Null
     /// when the last start did not end well, or there is no log.
     /// </summary>
     private static DateTimeOffset? GoodStartAt(GameState state, DateTimeOffset? logTime)
     {
         var run = state.Relight.LastRun;
-        if (logTime is not { } written || !run.Lines.Contains("healthy") || run.DiedAfterApplying())
+        if (logTime is not { } written || !run.EndedWell())
         {
             return null;
         }

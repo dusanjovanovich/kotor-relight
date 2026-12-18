@@ -252,7 +252,8 @@ the loader's latest log is over (the loader has run since); a refusal of the gra
 only when that newer log also says `k1dc loaded`. One that is over is named in a `Pass`. Since 1.2.0 the row
 also reads Windows' "Application Hang" record (event 1002: the game stopped answering and Windows closed it). The
 newest record being a hang is a `Warn` (a refusal not yet over stays the `Fail`, naming the hang after it) that says "not responding", when, and how long after its start, with
-advice to run `relight report` first; a hang before the last good start is in the past, like a crash. The
+advice to run `relight report` first; a hang before the last good start (one that reached `healthy`, or closed in an orderly way at least ten
+seconds after `applying` with `gate reached`) is in the past, like a crash; heap damage with the save fix on never is. The
 `last-run` row of a start that died, or of the start the crash guard skipped after it, adds the hang of that
 start to its `detail` when there is one. The JSON shape is unchanged: a hang is told only in `detail` and
 `advice`, and is never a crash (see `crash` under `run`).

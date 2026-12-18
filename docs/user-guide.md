@@ -2,16 +2,17 @@
 
 From download to uninstall, with the exact commands and what each screen means.
 
-This guide describes version 1.1.0, the latest release. Where 1.1.0 changed something from 1.0.0, it says so.
+This guide describes version 1.2.0, the latest release. Where 1.1.0 or 1.2.0 changed something, it says so.
 
 Relight has been tried on one real PC: a laptop with Intel Arc graphics and Windows 11, with the test builds
-1.0.0-rc.8 to rc.11, 1.1.0-rc.1 and 1.1.0-rc.2 in December 2026. The test build 1.0.0-rc.11 is the code of 1.0.0;
-1.1.0-rc.2 has the loader of 1.1.0 (version 12), and every part of its check passed on 2026-12-17, with one start
-that stayed black once ([known issues](known-issues.md#movies-are-black-with-widescreen)). On that PC no start crashed,
+1.0.0-rc.8 to rc.11, 1.1.0-rc.1, 1.1.0-rc.2 and 1.2.0-rc.1 in December 2026. The test build 1.0.0-rc.11 is the
+code of 1.0.0; 1.1.0-rc.2 has the loader of 1.1.0 (version 12), and every part of its check passed on 2026-12-17,
+with one start that stayed black once ([known issues](known-issues.md#movies-are-black-with-widescreen));
+1.2.0-rc.1 has the loader of 1.2.0 (version 13), and every part of its check passed on 2026-12-18. On that PC no start crashed,
 the graphics fix ran with its lighting, widescreen worked at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD
 was pinned to the screen's edges, and saving and loading worked
 ([known issues](known-issues.md#what-the-pc-tests-found)). It has not been tried on AMD or NVIDIA graphics yet.
-What 1.1.0 does not do, and what has not been tried, is in [the known limits](known-issues.md#known-limits-of-110).
+What 1.1.0 does not do, and what has not been tried, is in [the known limits](known-issues.md#known-limits-of-120).
 The screens quoted and shown here are the tool's real output on a simulated PC.
 
 The guides for each graphics card take one path from the download to a checked install, with troubleshooting and
@@ -402,12 +403,14 @@ whose it is:
 A crash is a `[warn]` with advice. Code `c0000374` means Windows found its memory bookkeeping damaged. With the
 save fix on, verify then says to switch it off now, unless the crash came before the current install: the setting
 may have been different then, and verify says "before the current install". A crash recorded before the last
-start that ended well (`healthy` in a newer loader log) is in the past. It is an `[ok]` with a short note ("N older
+start that ended well (`healthy` in a newer loader log, or since 1.2.0 an orderly close at least ten seconds after
+the start, once the game's own code ran) is in the past, except heap damage (`c0000374`) with the save fix on. It is an `[ok]` with a short note ("N older
 crash records from before the last good start"), not a warning.
 
 A hang is a `[warn]` too: "Windows recorded the game as not responding at 15:25 and it was closed, 24 s after its
 start". The game's window froze (a black screen, for example); it did not crash. Run `.\relight report` before
-you start the game again: the next start writes over the logs of the start that froze. If it happens again, try
+you start the game again: a later start writes over the graphics fix's log of the start that froze, and after a
+hang past the first half minute the next start writes over Relight's log too. If it happens again, try
 Alt+Tab first, then Win+Ctrl+Shift+B (Windows restarts the graphics driver; the screen blinks), before you close
 the game, and say in the report whether the picture came back. After such a start, the line "Last game start"
 also names the hang. After the start the crash guard skipped, it also says that the graphics fix's log in the game

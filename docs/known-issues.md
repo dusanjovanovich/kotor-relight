@@ -3,17 +3,17 @@
 These are problems you may meet with Relight installed, and what to do about each. Most belong to the game itself
 and happen without Relight too. The last group is Relight's own limits.
 
-This page covers version 1.1.0, the latest release. Relight has been tried on one real
+This page covers version 1.2.0, the latest release. Relight has been tried on one real
 PC: a laptop with Intel Arc graphics, Windows 11 and the Steam game, with the candidates 1.0.0-rc.8 to
-1.0.0-rc.11, 1.1.0-rc.1 and 1.1.0-rc.2 (December 2026). The candidate rc.11 is the code of 1.0.0; rc.2 has the
-loader of 1.1.0 (version 12). Nothing has been tried on AMD or NVIDIA graphics.
+1.0.0-rc.11, 1.1.0-rc.1, 1.1.0-rc.2 and 1.2.0-rc.1 (December 2026). The candidate rc.11 is the code of 1.0.0;
+1.1.0-rc.2 has the loader of 1.1.0 (version 12), 1.2.0-rc.1 that of 1.2.0 (version 13). Nothing has been tried on AMD or NVIDIA graphics.
 
 So most of this list comes from the game's history, from
 [PCGamingWiki's page for the game](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic),
 from the issues reported to KMRP (a much larger mod that Relight's research builds on), and from how Relight is
 built. Where an item was not tried with Relight, it says so.
 
-The page starts with [the known limits of 1.1.0](#known-limits-of-110) in one list. Then come
+The page starts with [the known limits of 1.2.0](#known-limits-of-120) in one list. Then come
 [what the PC tests found](#what-the-pc-tests-found):
 [the HUD in the top-left corner at widescreen](#the-hud-sits-in-the-top-left-corner-at-widescreen), which Relight
 now pins to the screen's edges, and
@@ -26,7 +26,7 @@ After that, the game's own problems, by kind: [saving](#saving), [movies](#movie
 [what antivirus programs say about the loader](#antivirus-programs-and-smart-app-control)). Last come
 [Relight's own limits](#relights-own-limits) in detail, and the eight [design limits](#design-limits).
 
-## Known limits of 1.1.0
+## Known limits of 1.2.0
 
 What version 1.1.0 does not do, and what has not been tried. Nothing here is hidden elsewhere: the sections further
 down only say more about the same points.
@@ -70,7 +70,7 @@ down only say more about the same points.
 - **Every open point in one table**, with how it will be verified:
   [Not yet verified](testing.md#not-yet-verified).
 
-### What 1.1.0 does not do
+### What 1.2.0 does not do
 
 - **Only the Steam version, and only its English 1.03 executable.** Relight knows that exe by its fingerprint and
   refuses any other: the GOG and disc versions, an exe of another language or version, KOTOR II. Relight's own
