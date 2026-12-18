@@ -9,6 +9,8 @@
 # `pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor` unpacks), then from PATH.
 #   $env:RELIGHT_REQUIRE_TOOLS      tools that must be found (comma-separated, e.g. gitleaks): a missing
 #                                   one fails instead of SKIPPED. CI sets it.
+#   $env:RELIGHT_REQUIRE_NUGET_AGE  1: the age check fails when nuget.org cannot be asked, instead of SKIPPED.
+#                                   CI and the release build set it.
 #   $env:RELIGHT_PACKAGE_MIN_DAYS   another minimum, for proving the age check fails
 param([Parameter(Mandatory)][ValidateSet('age', 'secrets', 'workflows')][string]$Check)
 . "$PSScriptRoot/lib.ps1"
@@ -89,7 +91,9 @@ foreach ($key in ($packages.Keys | Sort-Object)) {
         } catch {
             New-Item -ItemType Directory -Force (Split-Path $cacheFile) | Out-Null
             $cache | ConvertTo-Json | Set-Content $cacheFile
-            Write-Output "package age: SKIPPED (nuget.org could not be asked about ${key}: $($_.Exception.Message))"
+            $why = "nuget.org could not be asked about ${key}: $($_.Exception.Message)"
+            if ($env:RELIGHT_REQUIRE_NUGET_AGE -eq '1') { throw "package age: $why. It is required here (RELIGHT_REQUIRE_NUGET_AGE=1)." }
+            Write-Output "package age: SKIPPED ($why)"
             exit 0
         }
     }

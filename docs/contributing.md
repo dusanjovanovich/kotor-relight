@@ -70,6 +70,16 @@ message. Never update the lock to make a gate pass.
 
 The scripts are quiet when things pass. Read the last line and the exit code.
 
+A step that cannot run on this machine (no tool, no network, not Windows) says SKIPPED with its reason, never a
+silent pass. These switches turn such a skip into a failure; CI and the release build set them:
+
+| Switch | A failure instead of SKIPPED when |
+|---|---|
+| `RELIGHT_REQUIRE_NATIVE=1` | the loader cannot be built as recorded in `native/LOADER.lock`, or the loader run cannot run |
+| `RELIGHT_REQUIRE_TOOLS=gitleaks,...` | a named tool is not found (`eng/supply-chain.ps1`) |
+| `RELIGHT_REQUIRE_NUGET_AGE=1` | nuget.org cannot be asked for the packages' publication dates (the package age step) |
+| `RELIGHT_REQUIRE_ADMIN=1` | the guides' crash-dump steps cannot run as an administrator (`eng/guides-dump-test.ps1`) |
+
 ## Rules of the code
 
 - Dependencies point inwards: Cli -> Core <- Infrastructure. Core has no OS or console code.
