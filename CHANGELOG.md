@@ -66,6 +66,10 @@ an uninstall keeping the logs. Every part went as written. Not yet tried on AMD 
   no lock file changed. The docs check fails when a user-facing page names an older release.
 - The update from 1.1.0, and the uninstall back to a byte-identical PC, are tested end to end; real junctions are
   tested on CI's Windows machine. The stand-in suite has 59 scenarios.
+- NuGet packages must carry nuget.org's repository signature (`nuget.config`); the package age check fails in CI
+  when nuget.org cannot be asked. The pinned tools (gitleaks, actionlint, zizmor) are hashed again at every use,
+  and a copy on PATH counts only in CI. A `Brewfile` lists what a Mac needs, and `pwsh eng/mac.ps1` says what is
+  missing. Existing clones run `pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor` once.
 
 ## [1.2.0-rc.1] - 2026-12-18
 
