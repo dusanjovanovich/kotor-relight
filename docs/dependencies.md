@@ -9,11 +9,30 @@ How everything is held in place:
 
 | Kind | Pinned by | Checked by |
 |---|---|---|
-| NuGet packages | central versions in `Directory.Packages.props`, a `packages.lock.json` per project, restore in locked mode, nuget.org as the only source | NuGet's audit (`NuGetAuditMode=all`, every build), `eng/supply-chain.ps1 -Check age` (no version newer than 3 days), `dependency-review-action` on pull requests |
+| NuGet packages | central versions in `Directory.Packages.props`, a `packages.lock.json` per project, restore in locked mode, nuget.org as the only source, nuget.org's repository signature required (`nuget.config`) | NuGet's signature check on Windows and Linux (CI and the release build; macOS does not check), NuGet's audit (`NuGetAuditMode=all`, every build), `eng/supply-chain.ps1 -Check age` (no version newer than 3 days; CI fails when nuget.org cannot be asked), `dependency-review-action` on pull requests |
 | Tools the gates download | version and SHA-256 in `eng/tools.ps1`, into `artifacts/tools/`, never system-wide | the download is refused and deleted unless its SHA-256 matches |
 | GitHub Actions | the full commit SHA, the release named beside it | actionlint and zizmor (`eng/supply-chain.ps1 -Check workflows`) |
 | The loader's compiler | LLVM 23.1.7, recorded in `native/LOADER.lock` with the loader's SHA-256 | `eng/native.ps1` builds and compares; the workflows check the version |
 | Vendored files | `third_party/`, never edited; hashes in its manifests | the manifest test (`FileFormatTests`) and `eng/native.ps1` compare the pinned file with its manifest; `eng/pack.ps1` copies the licences |
+
+### nuget.org's signing certificates
+
+Since 2026-12-18 `nuget.config` sets `signatureValidationMode` to `require` and lists nuget.org's repository
+certificates under `trustedSigners`: a package is restored only when nuget.org's own signature is on it. NuGet
+checks this on Windows and Linux, so the Windows gate in CI and the release build enforce it; on macOS NuGet does
+not check signatures by default, and Microsoft advises against turning it on there.
+
+It was seen working on 2026-12-18 in a Linux container (`mcr.microsoft.com/dotnet/sdk:10.0.405`, digest
+`sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e`) with an empty package folder: with the
+listed certificates the locked restore took all 41 packages; with a wrong fingerprint every package was refused
+with NU3034 ("signed but not by a trusted signer").
+
+When nuget.org adds or replaces a certificate (it announces this ahead), restores fail with NU3034 in CI. Refresh
+the list, check the new fingerprints against nuget.org's announcement, and commit `nuget.config`:
+
+```bash
+dotnet nuget trust sync nuget.org --configfile nuget.config
+```
 
 ## What ships
 

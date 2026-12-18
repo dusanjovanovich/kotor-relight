@@ -480,7 +480,9 @@ Closed in the tool in the last pass before 1.0.0:
 - **Pinned everything.** Every GitHub Action is pinned to a commit SHA, with `persist-credentials: false`. Every
   tool the gates and workflows download (LLVM, gitleaks, actionlint, zizmor) is a pinned version, refused unless
   its SHA-256 matches (`eng/tools.ps1`). NuGet packages are pinned by lock files and the .NET SDK by `global.json`,
-  and a new package must be a few days old before it is taken (`eng/supply-chain.ps1`).
+  a package must carry nuget.org's repository signature (`nuget.config`; NuGet checks it on Windows and Linux, so
+  in CI and the release build), and a new package must be a few days old before it is taken
+  (`eng/supply-chain.ps1`; in CI a nuget.org that cannot be asked fails the check).
   [dependencies.md](dependencies.md) lists every package, tool, action and vendored file, with who publishes it
   and why it is here, and the audit of 2026-12-16 that checked each one.
 - **Locked release restore.** `eng/pack.ps1` restores the exe's packages in locked mode, so every NuGet package
