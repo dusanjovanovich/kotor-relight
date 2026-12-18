@@ -153,6 +153,45 @@ public sealed class UpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_left_by_1_1_0_is_in_order_the_update_brings_only_the_loader_and_uninstall_leaves_the_pc_as_it_was()
+    {
+        // 1.1.0, released 2026-12-17, is what players have: the update from it is the one 1.2.0 must get right.
+        Arrange();
+        var pristine = pc.Tree();
+        var cfg = await EarlierRelease.LeftByV110(pc, "2560x1440");
+        Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n", cfg);
+        var log = LoaderLog.Played(EarlierRelease.Loader12, Size("2560x1440"));
+        pc.Played(log);
+        var left = pc.Tree();
+
+        var status = await pc.Run("status", "--json");
+        Assert.Equal(0, status.Exit);
+        var relight = status.Result.GetProperty("relight");
+        Assert.Equal("Installed", relight.GetProperty("status").GetString());
+        Assert.Empty(relight.GetProperty("problems").EnumerateArray());
+        Assert.Equal(EarlierRelease.Loader12, relight.GetProperty("lastRun").GetProperty("version").GetInt32());
+        var verify = await pc.Run("verify", "--json");
+        Assert.Equal(0, verify.Exit);
+        Assert.Equal(("Warn", "Installed by a different Relight version: binkw32.dll."), verify.Row("payload"));
+        Assert.Equal(left, pc.Tree());
+
+        var install = await pc.Run("install", "--yes", "--json");
+        Assert.Equal(0, install.Exit);
+        Assert.Equal(["Replaced binkw32.dll with Relight's loader"], install.Texts("done"));
+        Assert.Equal(cfg, pc.Cfg());
+        Assert.Equal(log, await File.ReadAllTextAsync(pc.InGame("relight/relight.log"), TestContext.Current.CancellationToken));
+        Assert.Equal(FakeDll.RelightLoader(), await File.ReadAllBytesAsync(pc.InGame("binkw32.dll"), TestContext.Current.CancellationToken));
+        var now = pc.Tree();
+        Assert.Equal([Path.Combine("Steam", "steamapps", "common", "swkotor", "binkw32.dll")], left.Where(f => now[f.Key] != f.Value).Select(f => f.Key));
+        Assert.Equal("Pass", (await pc.Run("verify", "--json")).Row("payload").Status);
+
+        var uninstall = await pc.Run("uninstall", "--yes", "--json");
+        Assert.Equal(0, uninstall.Exit);
+        Assert.Empty(uninstall.Texts("problems"));
+        Assert.Equal(pristine, pc.Tree());
+    }
+
+    [Fact]
     public async Task A_folder_left_by_rc9_with_the_hud_pinned_is_in_order_and_verify_reports_the_hud()
     {
         Arrange();

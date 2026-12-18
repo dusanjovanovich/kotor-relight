@@ -249,7 +249,13 @@ the game in seven days, `Warn` for a crash (naming the file and whose it is; sin
 before the last start that ended well, `healthy` in a newer loader log, is a `Pass` with a note instead) and `Fail` when
 Windows refused to load Relight's loader or the graphics fix. A refusal of the loader older than
 the loader's latest log is over (the loader has run since); a refusal of the graphics fix is over
-only when that newer log also says `k1dc loaded`. One that is over is named in a `Pass`.
+only when that newer log also says `k1dc loaded`. One that is over is named in a `Pass`. Since 1.2.0 the row
+also reads Windows' "Application Hang" record (event 1002: the game stopped answering and Windows closed it). The
+newest record being a hang is a `Warn` (a refusal not yet over stays the `Fail`, naming the hang after it) that says "not responding", when, and how long after its start, with
+advice to run `relight report` first; a hang before the last good start is in the past, like a crash. The
+`last-run` row of a start that died, or of the start the crash guard skipped after it, adds the hang of that
+start to its `detail` when there is one. The JSON shape is unchanged: a hang is told only in `detail` and
+`advice`, and is never a crash (see `crash` under `run`).
 
 ## `install`, `uninstall`, `restore`
 
@@ -289,7 +295,7 @@ waiting, the plan of a size change) goes to stderr. The game's start and the wai
 | `verify` | object or null | After the game was closed: what [verify](#doctor-and-verify) found; `null` otherwise |
 | `seconds` | number or null | How long the game's process lived, in seconds with one decimal; `null` when Windows did not let Relight hold the process, or it was not waited for. Added in 1.0.0-rc.7 |
 | `exitCode` | string or null | The process's exit code as Windows gave it: `"0"`, `"3"`, or Windows' own codes in hex (`"0xC0000005"`); `null` when unknown. Added in 1.0.0-rc.7 |
-| `crash` | string or null | For `ended-early`: Windows' crash record of that process, in words (module, offset, code); `null` when there is none. Added in 1.0.0-rc.7 |
+| `crash` | string or null | For `ended-early`: Windows' crash record of that process, in words (module, offset, code); `null` when there is none. A hang record (the game not responding) is never taken for a crash here. Added in 1.0.0-rc.7 |
 
 | `outcome` | Exit code | Meaning |
 |---|---|---|

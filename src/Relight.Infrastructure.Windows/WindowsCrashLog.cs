@@ -5,7 +5,8 @@ using Relight.Core.Ports;
 namespace Relight.Infrastructure.Windows;
 
 /// <summary>
-/// Reads Windows' event logs for crashes of the game ("Application Error", event 1000) and for
+/// Reads Windows' event logs for crashes of the game ("Application Error", event 1000), for the game not
+/// responding and being closed ("Application Hang", event 1002), and for
 /// files Windows refused to load (code integrity, events 3033 and 3077). An ordinary user may
 /// read the Application log; the code-integrity log may be closed to them, and then that half is
 /// simply empty. Nothing is ever written, cleared or changed.
@@ -34,6 +35,16 @@ public sealed class WindowsCrashLog : ICrashLog
             }
         });
 
+        // Event 1002 of "Application Hang": the game stopped answering Windows and was closed (M13, finding 5). 1001's
+        // AppHangB1 repeats it, and System's display events say nothing of this game: neither is read.
+        Read("Application", $"*[System[Provider[@Name='Application Hang'] and (EventID=1002) and {recent}]]", record =>
+        {
+            if (WindowsEventMapping.ApplicationHang([.. record.Properties.Select(p => p.Value)], When(record), exeName) is { } hang)
+            {
+                found.Add(hang);
+            }
+        });
+
         // Code integrity: "... attempted to load <file> that did not meet the ... signing level requirements."
         Read("Microsoft-Windows-CodeIntegrity/Operational", $"*[System[(EventID=3033 or EventID=3077) and {recent}]]", record =>
         {
@@ -44,7 +55,7 @@ public sealed class WindowsCrashLog : ICrashLog
             }
         });
 
-        return [.. found.OrderByDescending(r => r.When).Take(Most)];
+        return WindowsEventMapping.Newest(found, Most);
     }
 
     private static DateTimeOffset When(EventRecord record) =>

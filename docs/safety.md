@@ -81,10 +81,12 @@ after showing. Only `y` or `yes` typed at a real terminal counts; piped input is
 with `--no-input`, or with `--json`, the command needs `--yes` and refuses without it.
 
 After the yes it looks again, and stops if anything in the plan moved while the question was on screen: a change,
-a backup, a crash-guard reset, a copy of the saves, a setting taken back. Commands are idempotent: running
-`install` twice is the same as running it once.
+a backup, a crash-guard reset, a copy of the saves, a setting taken back, or (since 1.2.0) what a compatibility
+value the plan names holds now, also one carried over under another name of the folder, whose current value is in
+no step. Commands are idempotent: running `install` twice is the same as running it once.
 
 *Enforced by:* `BehaviourTests.Nothing_is_changed_without_a_yes`,
+`A_carried_compatibility_value_changed_while_the_question_is_on_screen_stops_the_install`,
 `The_question_goes_to_stderr_and_y_or_yes_is_a_yes`, `ChangeTests.Installing_twice_changes_nothing_the_second_time`.
 
 ### 4. Journal before acting
@@ -191,7 +193,7 @@ file beside it. `relight_bink.dll` and the backup are deleted only after that ho
 | Another mod's `binkw32.dll` (one that passes calls on to another file, or any library while Relight's loader sits in the game folder under another name) | Left alone, with `relight_bink.dll` and the backup. Uninstall ends "incomplete" (exit 4) and names the way on: remove that mod, or run Steam's "Verify integrity of game files" |
 | An emptied or cut-short `binkw32.dll` | Replaced by the game's own |
 | Relight's loader, and no copy of the game's file anywhere | Not reported as done: "incomplete", with Steam's file check named |
-| Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`. That removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder. A record set aside is never deleted: a second one in the same second is named `journal.set-aside-<time>-2.json`, then `-3`, and none is overwritten. `restore` refuses with it, because without the record the settings file cannot be restored |
+| Relight's record cannot be read, or was written by a newer Relight | Refused, naming `uninstall --forget-record`. That removes Relight's files by recognising them and sets the record aside as `journal.set-aside-<time>.json` in the data folder. When the record's text still parses (a junction deleted since its install), the high-DPI flag it names is taken off only where the value holds exactly what that install left, only for this game's exe by a full plain path in a record about this game folder, whose folder is this one by another name or no longer exists (never a second copy of the game), and never by writing the record's own earlier value back; the plan names each value taken off, and says so for any other value and a mode the install took off, which are left (since 1.2.0; `StrandedFlagsTests`, `BehaviourTests.Forget_record_after_the_junction_was_deleted_takes_off_only_a_flag_left_exactly_as_installed`). A record set aside is never deleted: a second one in the same second is named `journal.set-aside-<time>-2.json`, then `-3`, and none is overwritten. `restore` refuses with it, because without the record the settings file cannot be restored |
 | The game in two Steam libraries and no `--game-dir` | Refused; neither copy is touched. Two names of one folder (a junction left after Steam was moved) are one game, when Windows can tell (`JunctionTests`) |
 
 `install` repairs a missing `relight_bink.dll` from the backup taken at install. If that repair (or any update)
@@ -226,7 +228,9 @@ kind (a list, a number) is a state Relight does not understand (rule 1). `instal
 nor rewrites it, and says so. Each recorded change is judged by the value it names, which is the exe's path in
 the record and, under a junction, can be another name of the folder. So the plan leaves out exactly the changes
 uninstall leaves alone (`IRegistryStore.ReadValue`; `CompatibilityFlagsKindTests`; the Windows adapter's half,
-`RealRegistryValueTests`, passed in CI on Windows on 2026-12-17).
+`RealRegistryValueTests`, passed in CI on Windows on 2026-12-17). A REG_EXPAND_SZ value, which reads as text through
+`ReadString`, is still another kind and left alone. A key closed to this user stops the command with exit code 1
+and advice, never a crash file (`RegistryRefusal`).
 
 *Enforced by:* `CompatibilityModeTests`, the `OldCompatibilityModes` scenarios of `FaultInjectionTests`, and
 `UndoPropertyTests`: the registry value after uninstall is the one before install, byte for byte.
@@ -252,8 +256,8 @@ nothing is written because of it.
 
 `install`, `uninstall` and `restore` refuse a junction or symbolic link where one of Relight's own folders should
 be: `relight` in the game folder, and every folder in the data folder from the top down (the data folder itself,
-`games`, `games\<id>`, its `backups` folder, and `logs`). Writes and deletes there would land in the folder the
-link points to.
+`games`, `games\<id>`, its `backups` and `kept-logs` folders, and `logs`). Writes and deletes there would land in
+the folder the link points to.
 
 Where Relight deletes a folder of its own (a copy of the saves, its data for a game), a link inside it is deleted
 as a link. Nothing it points to is looked into, changed or deleted, and the tidy of the data folder never looks
@@ -590,8 +594,30 @@ rule.
 running) is a warning the first time and a failure the second time in a row. A guard that has switched Relight
 off is a failure with "run relight install". When `install` resets the guard, it keeps the old log as
 `relight\relight.previous.log` and moves the one kept before to `relight\relight.previous2.log`. These two
-generations, which the loader reads neither of, let the evidence survive the repair and the next one. `report`
-includes both, and uninstall removes them.
+generations, which the loader reads neither of, let the evidence survive the repair and the next one. A third reset
+would overwrite `relight.previous2.log`: that one file goes to the data folder first, as below. `report` includes
+both.
+
+Uninstall, `restore` and `uninstall --forget-record` keep the game's logs too (since 1.2.0; until 1.1.0 they
+deleted them). `relight\relight.log`, the two kept generations, `relight\relight.died.log` (loader 13 writes it)
+and `logs\K1DriverCompat.log` go to `games\<id>\kept-logs\<UTC time>\` in the data folder, one folder per
+removal:
+
+- only the files removal deleted before are kept; one that was there before install stays where it is, as before;
+- a log that is a link (a junction or symbolic link) is deleted as a link and never read;
+- each copy is written like every file Relight writes (staged, flushed, read back and compared with what was read),
+  and only then is the log deleted from the game folder;
+- a log longer than 1 MiB is kept by its last 1 MiB, and the result says so;
+- a copy that fails falls back to deleting the log, as before, with a note that says so and what to check; it never
+  leaves the removal unfinished. A log that cannot be deleted from the game folder still leaves it unfinished, as
+  before, and its checked copy stays;
+- the newest three folders stay, the one just made always among them. Older ones are deleted, and only folders named
+  as such a set, inside `kept-logs`; one that is a link goes as a link. The install plan of such a reset says so, and
+  so does the uninstall plan;
+- `--purge` keeps nothing and removes the folder.
+
+The order of a removal stays the same: every change undone first, then the logs, then the check that the loader is
+not left without the game's file, then the record.
 
 The limits, said plainly:
 
@@ -623,7 +649,8 @@ cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the shared cases i
 says what `rl_guard_died` says, the times included); the scenarios "applying is written
 before the graphics fix is loaded" and "an exit three seconds after applying is a start that died" in
 `eng/loader-run.ps1` (passed in CI since 2026-12-15, and with loader 12 on 2026-12-17);
-`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
+`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`, `KeptLogsTests` (the logs a removal and a
+third reset keep),
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and
 `A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`;
@@ -651,18 +678,26 @@ ask for (60 when offered). `doctor` warns when the saved size is not a mode of t
 
 ### 9b. What Windows recorded is only read
 
-On Windows, `verify` and `report` read two of Windows' logs, newest five entries within seven days:
+On Windows, `verify` and `report` read two of Windows' logs, the newest five entries of each kind (crash, hang,
+refusal) within seven days, so that hangs or crashes never push a refusal out:
 
-- the Application log: event 1000 of "Application Error" naming `swkotor.exe`;
+- the Application log: event 1000 of "Application Error" and event 1002 of "Application Hang" naming
+  `swkotor.exe` (of a hang only the program, the process number, its start and the hang type are kept; the
+  exe's path and the report id are not);
 - the code-integrity log: events 3033 and 3077 naming `binkw32.dll` or the graphics fix.
 
 They only read, through the `System.Diagnostics.EventLog` package, never by starting another program. A log that
 cannot be read, which may be so for an ordinary user, gives an empty answer, never a failure of the command.
 Elsewhere the check says "Not on Windows". What is read goes into the report as `windows-record.txt`, with names
-replaced.
+replaced. Windows' own reports of crashes and of hangs (`AppCrash_` and `AppHang_` folders of `swkotor.exe`) are
+read in the same way, the same checks for both. A hang is never counted as a crash: `run`'s `crash` stays `null`.
+A refusal that is not over stays a `Fail` also when a hang or a crash came after it (the game then ran without the
+refused file); the later record is named in the same row, and a heap-damage crash after the install with the
+save fix on keeps rule 8b's advice to switch it off first.
 
 *Enforced by:* `BehaviourTests.Verify_says_what_windows_recorded_about_a_crash_and_whose_file_it_was`
-against a stand-in record. The real reading has run on one PC only (`verify` there, 2026-12-14).
+against a stand-in record; `HangRecordTests` (the owner's hang event of 2026-12-17, its matching to a start, the
+report's entries). The real reading has run on one PC only (`verify` there, 2026-12-14).
 
 ### 9c. A fault in Relight itself
 
@@ -692,6 +727,8 @@ After `uninstall` or `restore`, these things of Relight's stay on the PC, in `%L
 - the copy of the saves made before the first install, and the one made before the save fix was switched on, if
   it ever was;
 - Relight's own logs and crash files;
+- the game's logs of its last starts, kept by the removal in `games\<id>\kept-logs` (rule 9), the newest three
+  sets;
 - a record set aside by `--forget-record`.
 
 The output says where they are. The copies stay because a copy of someone's saves is not Relight's to delete
@@ -729,10 +766,16 @@ The command lists every file it put in, and tells the user to look before attach
 reports in public, so a report must not name them. What it cannot promise: a game folder path outside the home
 folder is kept as it is.
 
-*Enforced by:* `RemovalTests.Purge_removes_the_record_and_keeps_the_saves_copy_unless_told_otherwise`,
+*Enforced by:* `KeptLogsTests` (the logs kept, by a removal and by the crash guard's reset; a link deleted unread; a
+copy that fails part way; the newest three sets; a purge keeps nothing),
+`RemovalTests.Purge_removes_the_record_and_keeps_the_saves_copy_unless_told_otherwise`,
 `Purge_with_the_saves_copy_leaves_nothing_of_relight_on_the_pc`,
 `Purge_refuses_to_drop_the_record_of_a_game_that_is_still_installed` and
-`Names_are_taken_out_of_a_report`; the snapshots `uninstall.purge.*.txt`.
+`Names_are_taken_out_of_a_report`,
+`HangRecordTests.The_report_takes_only_set_named_folders_and_known_log_names_from_kept_logs_and_follows_no_link`
+(a report takes kept logs only from set-named folders and by their known names, so no name of someone's own
+becomes an entry name, and follows no link there; the `games` folders above `kept-logs` are read as
+`journal.json` is); the snapshots `uninstall.purge.*.txt`.
 
 ## Mistakes this design is built not to repeat
 

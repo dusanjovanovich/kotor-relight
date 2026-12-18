@@ -167,11 +167,14 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
 
     /// <summary>
     /// The folders in Relight's data that its commands write and delete in for one game, every one from the data folder
-    /// down: the data folder, games, the game's folder, its backups and the logs. Each must be a real folder, not a
-    /// junction or link (M5e A3, audit M1; final M5e F4, safety L2).
+    /// down: the data folder, games, the game's folder, its backups, its kept logs and the logs. Each must be a real
+    /// folder, not a junction or link (M5e A3, audit M1; final M5e F4, safety L2; M13 LOG-KEEP).
     /// </summary>
     public IEnumerable<string> DeletedIn(string gamePath) =>
-        [environment.DataFolder, files.Path.Combine(environment.DataFolder, "games"), FolderFor(gamePath), BackupsFolder(gamePath), LogsFolder];
+        [environment.DataFolder, files.Path.Combine(environment.DataFolder, "games"), FolderFor(gamePath), BackupsFolder(gamePath), KeptLogsFolder(gamePath), LogsFolder];
+
+    /// <summary>The folder where a removal keeps the game's logs (<see cref="GameFiles.KeptLogsFolder"/>), one set per removal.</summary>
+    public string KeptLogsFolder(string gamePath) => files.Path.Combine(FolderFor(gamePath), GameFiles.KeptLogsFolder);
 
     /// <summary>Where a backup for a game lives.</summary>
     public string BackupPath(string gamePath, string name) => files.Path.Combine(BackupsFolder(gamePath), name);
@@ -317,6 +320,49 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
         catch (JsonException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// The compatibility-flags changes an unreadable record names, when its text still parses (PR #13 note b: a record
+    /// made through a junction that was deleted since names the exe by a path that no longer leads to the game, so it
+    /// fails the check of its targets, yet the flags under that name are still Relight's). Only changes of the exact
+    /// shape install writes are returned: the high-DPI flag or a compatibility mode, on one line, for the game's exe by a
+    /// full path without control characters, in a record about this game folder; and that exe's folder is this game
+    /// folder by another name, or no longer exists (the junction gone). A folder that exists and is not this game's (a
+    /// second copy of the game) is never named (safety review of M13, part D, finding 1). Nothing for a record of a newer
+    /// Relight, or one that does not parse. The record stays unbelieved for everything else: the caller decides per
+    /// value from what it holds now, and never writes the record's Before.
+    /// </summary>
+    public IReadOnlyList<JournalOp> StrandedFlags(string gamePath)
+    {
+        try
+        {
+            var (folder, _) = Choose(gamePath);
+            var path = files.Path.Combine(folder, "journal.json");
+            if (!files.File.Exists(path) || JsonSerializer.Deserialize(files.File.ReadAllText(path), JournalJsonContext.Default.Journal) is not { Ops: { } ops } journal || journal.Schema > Journal.CurrentSchema)
+            {
+                return [];
+            }
+
+            if (string.IsNullOrWhiteSpace(journal.GamePath) || journal.GamePath.Any(char.IsControl) || !SameFolder(journal.GamePath, gamePath))
+            {
+                return [];
+            }
+
+            static bool OneLine(string? value) => value is null || value.IndexOfAny(['\r', '\n', '\0']) < 0;
+            bool TheGamesExe(string target) => !target.Any(char.IsControl) && files.Path.IsPathFullyQualified(target)
+                && string.Equals(files.Path.GetFileName(target), profiles.Profile.ExeName, StringComparison.OrdinalIgnoreCase)
+                && files.Path.GetDirectoryName(files.Path.GetFullPath(target)) is { Length: > 0 } folder
+                && (SameFolder(folder, gamePath) || !files.Directory.Exists(folder));
+            return [.. ops.Where(o => o is { Target: { } target, After: { } after }
+                && OneLine(after) && OneLine(o.Before) && TheGamesExe(target)
+                && (o is { Kind: OpKind.RegistryToken, Key: GameFiles.DpiToken } && StateReader.HasToken(after, GameFiles.DpiToken) && ChangeEngine.Undoable(o)
+                    || o is { Kind: OpKind.RegistryTokenRemoved, Key: { } mode } && GameFiles.IsCompatibilityMode(mode)))];
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or ArgumentException)
+        {
+            return [];
         }
     }
 

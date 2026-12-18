@@ -41,10 +41,25 @@ public sealed class RealRegistryValueTests
             Assert.Equal(RegistryValue.Absent, registry.ReadValue(keyPath, "missing"));
             Assert.Equal(RegistryValue.Absent, registry.ReadValue(keyPath + @"\no such key", "x"));
             Assert.Null(registry.ReadString(keyPath, "list")); // ReadString is unchanged: another kind reads as null there
+            // ...but REG_EXPAND_SZ as its expanded text, as FakeRegistry.SetExpandString does (M11-N2).
+            Assert.Equal(Environment.ExpandEnvironmentVariables("%WINDIR% WINXPSP3"), registry.ReadString(keyPath, "expand"));
         }
         finally
         {
             Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
         }
+    }
+
+    [Fact]
+    public void Windows_refusing_a_key_comes_out_as_unauthorized_access_naming_the_key()
+    {
+        // M11-N1: a SecurityException from OpenSubKey went past the CLI's "blocked" handling to exit 70 and a crash file.
+        // The translation itself needs no registry, so it runs on every system.
+        var refused = Assert.Throws<UnauthorizedAccessException>(() => RegistryRefusal.Translated<int>(@"Software\Locked", "read", () => throw new System.Security.SecurityException("Requested registry access is not allowed.")));
+
+        Assert.Equal(@"Windows did not let Relight read the registry key HKEY_CURRENT_USER\Software\Locked (Requested registry access is not allowed.). Check that the key is not locked for your user (regedit, Permissions), then run the command again.", refused.Message);
+        Assert.IsType<System.Security.SecurityException>(refused.InnerException);
+        Assert.Throws<IOException>(() => RegistryRefusal.Translated<int>("k", "read", () => throw new IOException("other"))); // anything else as it was
+        Assert.Equal(7, RegistryRefusal.Translated("k", "read", () => 7));
     }
 }

@@ -136,10 +136,10 @@ foreach ($drop in $install) {
     Expect (($found -join '|') -eq "install did not do this: $drop") ("an install without '$drop' gave: " + ($found -join '|'))
 }
 Expect ((Get-InstallProblems @()).Count -eq 5) 'a copy install did not touch did not miss all five changes'
-foreach ($line in 'new: relight\relight.log', 'new: relight\relight.previous.log', 'new: logs\K1DriverCompat.log', 'new: K1DriverCompat.ini', 'new: K1DriverCompat.toml', 'new: K1DriverCompat Troubleshooting.toml', 'NEW: RELIGHT\RELIGHT.LOG') {
+foreach ($line in 'new: relight\relight.log', 'new: relight\relight.previous.log', 'new: relight\relight.previous2.log', 'new: relight\relight.died.log', 'new: logs\K1DriverCompat.log', 'new: K1DriverCompat.ini', 'new: K1DriverCompat.toml', 'new: K1DriverCompat Troubleshooting.toml', 'NEW: RELIGHT\RELIGHT.LOG') {
     Expect (Test-StartFile $line) "'$line' was not recognised as written by a game start"
 }
-foreach ($line in 'changed: binkw32.dll', 'new: relight\relight.cfg', 'changed: relight\relight.log', 'new: logs\other.log', 'new: swkotor.ini', 'missing now: K1DriverCompat.ini') {
+foreach ($line in 'changed: binkw32.dll', 'new: relight\relight.cfg', 'changed: relight\relight.log', 'new: logs\other.log', 'new: swkotor.ini', 'missing now: K1DriverCompat.ini', 'new: relight\relight.previous3.log', 'new: relight\relight.died.log.old') {
     Expect (-not (Test-StartFile $line)) "'$line' was taken for a file a game start writes"
 }
 

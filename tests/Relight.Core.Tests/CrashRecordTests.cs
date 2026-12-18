@@ -24,7 +24,7 @@ public class CrashRecordTests
 
         var record = WindowsEventMapping.ApplicationError(values, When, "SWKOTOR.EXE");
 
-        Assert.Equal(new CrashRecord(When, false, "ntdll.dll", expected) { Offset = "0x000a1b2c" }, record);
+        Assert.Equal(new CrashRecord(When, CrashKind.Crash, "ntdll.dll", expected) { Offset = "0x000a1b2c" }, record);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class CrashRecordTests
     {
         var lines = gate ? new[] { "relight-loader 6 strikes=0 ui=on", "applying t=40", "gate reached", "exit t=480" } : ["relight-loader 6 strikes=0 ui=on", "gate reached", "applying t=40", "exit t=480"];
         var log = new Relight.Core.Games.LoaderRun(true, false, false, null, false, lines);
-        var lifetime = new GameLifetime(TimeSpan.FromSeconds(0.5), code, crashed ? new CrashRecord(When, false, "unknown", "c0000005") : null);
+        var lifetime = new GameLifetime(TimeSpan.FromSeconds(0.5), code, crashed ? new CrashRecord(When, CrashKind.Crash, "unknown", "c0000005") : null);
 
         Assert.Equal(handedOn, lifetime.HandedOn(log, When));
         Assert.False((lifetime with { Lived = TimeSpan.FromSeconds(20) }).HandedOn(log, When)); // not early: nothing to hand on
@@ -134,8 +134,8 @@ public class CrashRecordTests
     public void A_crash_is_placed_in_words_by_whose_file_it_was_in(string module, string offset, string expected)
     {
         // T9: every one of the eight answers, whole.
-        Assert.Equal(expected, Verifier.Place(new CrashRecord(When, false, module, "c0000005") { Offset = offset }, "swkotor.exe"));
-        Assert.Equal(expected + ", code c0000005", GameLifetime.Describe(new CrashRecord(When, false, module, "c0000005") { Offset = offset }, "swkotor.exe"));
+        Assert.Equal(expected, Verifier.Place(new CrashRecord(When, CrashKind.Crash, module, "c0000005") { Offset = offset }, "swkotor.exe"));
+        Assert.Equal(expected + ", code c0000005", GameLifetime.Describe(new CrashRecord(When, CrashKind.Crash, module, "c0000005") { Offset = offset }, "swkotor.exe"));
     }
 
     [Theory]
@@ -167,7 +167,7 @@ public class CrashRecordTests
         Assert.Equal("0xC0000005", new GameLifetime(TimeSpan.FromSeconds(1), 0xC000_0005, null).ExitCodeText);
 
         var crashes = new FakeCrashLog();
-        crashes.Records.Add(new CrashRecord(When.AddSeconds(2), false, "unknown", "c0000005") { ProcessId = 7 });
+        crashes.Records.Add(new CrashRecord(When.AddSeconds(2), CrashKind.Crash, "unknown", "c0000005") { ProcessId = 7 });
         Assert.Null(GameLifetime.Of(null, crashes, "swkotor.exe"));
         Assert.Null(GameLifetime.Of(new FakeWatchedProcess(7, When), crashes, "swkotor.exe"));                                                            // still running
         Assert.Null(GameLifetime.Of(new FakeWatchedProcess(7, When) { Ended = new ProcessEnd(When.AddSeconds(-1), 0) }, crashes, "swkotor.exe"));         // ended before it began
@@ -183,7 +183,7 @@ public class CrashRecordTests
     {
         var started = When;
         var ended = When.AddSeconds(3);
-        var bare = new CrashRecord(When.AddSeconds(4), false, "unknown", "c0000005");
+        var bare = new CrashRecord(When.AddSeconds(4), CrashKind.Crash, "unknown", "c0000005");
 
         Assert.True(bare.IsOf(null, started, ended));                                          // by time: after the start, soon after the end
         Assert.False(bare.IsOf(null, started.AddMinutes(10), ended.AddMinutes(10)));          // before that start
@@ -192,7 +192,7 @@ public class CrashRecordTests
         Assert.True((bare with { ProcessId = 7 }).IsOf(7, started, ended));
         Assert.True((bare with { ProcessStarted = started.AddSeconds(1) }).IsOf(null, started, ended));
         Assert.False((bare with { ProcessId = 7, ProcessStarted = started.AddHours(-1) }).IsOf(7, started, ended)); // the number used again
-        Assert.False((bare with { Blocked = true }).IsOf(null, started, ended));
+        Assert.False((bare with { Kind = CrashKind.Blocked }).IsOf(null, started, ended));
     }
 
     [Fact]
@@ -299,7 +299,7 @@ public class CrashRecordTests
     {
         var record = WindowsEventMapping.CodeIntegrity(text, When, "swkotor.exe", "binkw32.dll");
 
-        Assert.Equal(module is null ? null : new CrashRecord(When, true, module, string.Empty), record);
+        Assert.Equal(module is null ? null : new CrashRecord(When, CrashKind.Blocked, module, string.Empty), record);
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public class CrashRecordTests
         var game = FakeGame.Create();
         var rig = game.Rig();
         rig.Install();
-        game.Crashes.Records.Add(new CrashRecord(DateTimeOffset.UtcNow.AddHours(-1), false, "ntdll.dll", "c0000374"));
+        game.Crashes.Records.Add(new CrashRecord(DateTimeOffset.UtcNow.AddHours(-1), CrashKind.Crash, "ntdll.dll", "c0000374"));
         var verifier = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, TimeProvider.System);
 
         var report = verifier.Verify(rig.Inspector.Inspect(null));

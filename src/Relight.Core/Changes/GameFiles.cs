@@ -42,6 +42,31 @@ public static class GameFiles
     /// </summary>
     public const string PreviousLog2 = "relight/relight.previous2.log";
 
+    /// <summary>
+    /// The loader's log of a start that died, copied aside by the next start before it writes its own log (loader 13
+    /// writes it; M13 T3). The loader never reads it. Added before that loader so that every removal already knows it.
+    /// </summary>
+    public const string DiedLog = "relight/relight.died.log";
+
+    /// <summary>
+    /// The folder, in Relight's data for one game (games\&lt;id&gt;), where a removal and the crash guard's reset keep the
+    /// loader's and the graphics fix's logs instead of deleting them (M13 LOG-KEEP): one folder per removal, named by its
+    /// UTC time, the newest <see cref="KeptLogSets"/> kept.
+    /// </summary>
+    public const string KeptLogsFolder = "kept-logs";
+
+    /// <summary>How many sets of kept logs stay in <see cref="KeptLogsFolder"/>; older ones are deleted when a new one is made.</summary>
+    public const int KeptLogSets = 3;
+
+    /// <summary>The most of one log that is kept (1 MiB): of a longer file, its end.</summary>
+    public const int MaxKeptLogBytes = 1024 * 1024;
+
+    /// <summary>
+    /// The run-time files whose content is evidence of a game start: kept in <see cref="KeptLogsFolder"/> by a removal
+    /// (not a purge) instead of being deleted. The graphics fix's settings files are not logs and are deleted as before.
+    /// </summary>
+    public static readonly IReadOnlyList<string> KeptLogs = [LoaderLog, PreviousLog, PreviousLog2, DiedLog, FixLog];
+
     /// <summary>The export by which Relight recognises its own loader.</summary>
     public const string MarkerExport = "RelightLoader";
 
@@ -115,6 +140,7 @@ public static class GameFiles
         LoaderLog,
         PreviousLog,
         PreviousLog2,
+        DiedLog,
         FixLog,
         "K1DriverCompat.ini",
         "K1DriverCompat.toml",

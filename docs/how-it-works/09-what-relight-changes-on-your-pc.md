@@ -138,6 +138,7 @@ with the user's and the PC's names taken out.
 | same, `backups\` | `binkw32.dll`, `swkotor.ini` | copies made before the first change | deleted with the journal |
 | same, `backups\` | `saves-<date>-<time>\` | a copy of your `saves` folder, made before the first install. It is made as `incomplete-saves-<date>-<time>` and renamed when complete, so a copy cut short is never taken for a backup | **kept**, unless you ask for `--purge --delete-saves-backup` |
 | same, `backups\` | `saves-<date>-<time>-before-save-fix\` | a fresh copy of your saves, made when the save fix is switched on | **kept**, the same rule |
+| same, `kept-logs\` | `<UTC time>\relight.log`, `K1DriverCompat.log`, ... | not made by install: an uninstall or `restore` keeps the game's logs of its last starts here, and a third reset of the crash guard keeps the oldest kept log (below). The newest three folders stay | **kept**, unless you ask for `--purge` |
 | `%LOCALAPPDATA%\Relight\logs\` | `relight-<date>.log` | the tool's own log, one file per day | **kept**, unless you ask for `--purge` (below) |
 
 `<id>` is a short code made from the game folder's path, so two copies of the game get two records.
@@ -146,9 +147,16 @@ Written later, when the game runs, not by the tool:
 
 | File | Written by | On uninstall |
 |------|-----------|--------------|
-| `relight\relight.log` | Relight's loader, at every game start. It is "version 10" in 1.0.0: it starts with `relight-loader 10 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the HUD's lines and the counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | removed |
-| `relight\relight.previous.log` | not the loader: `relight install` renames `relight.log` to this when it resets the crash guard, so the log of the start that went wrong survives the repair; the one kept before becomes `relight\relight.previous2.log` (two generations; the loader reads neither) | removed |
-| `logs\K1DriverCompat.log`, `K1DriverCompat.ini` (and `.toml` files of the same name, if any) | the graphics fix | removed, unless the file was already there before install |
+| `relight\relight.log` | Relight's loader, at every game start. It is "version 10" in 1.0.0: it starts with `relight-loader 10 strikes=N ui=on\|off`, and the loader keeps it open while the game runs so it can add `healthy` after 30 seconds, the HUD's lines and the counts every few seconds, and `exit` when the game closes. If it cannot be created, the loader applies nothing on that start | moved to the data folder's `kept-logs` |
+| `relight\relight.previous.log` | not the loader: `relight install` renames `relight.log` to this when it resets the crash guard, so the log of the start that went wrong survives the repair; the one kept before becomes `relight\relight.previous2.log` (two generations; the loader reads neither). At a third reset the oldest goes to `kept-logs` first | moved to `kept-logs` |
+| `relight\relight.died.log` | loader 13 (not yet in 1.1.0): the log of a start that died, copied aside by the next start | moved to `kept-logs` |
+| `logs\K1DriverCompat.log` | the graphics fix | moved to `kept-logs`, unless the file was already there before install (then it stays) |
+| `K1DriverCompat.ini` (and `.toml` files of the same name, if any) | the graphics fix | removed, unless the file was already there before install |
+
+"Moved" means copied into a new folder `games\<id>\kept-logs\<UTC time>\`, checked, and only then deleted from
+the game folder (since 1.2.0; 1.1.0 deleted them). A log longer than 1 MiB is kept by its end. When the copy fails,
+the log is deleted as before and the output says so; the uninstall still finishes. A log that is a link is deleted
+as a link, never read. `--purge` keeps nothing.
 
 The graphics fix also turns on Soft Shadows and Frame Buffer in the game's settings on its first run. That
 change is the fix's, made while the game runs, so `uninstall` does not see it. `relight restore` puts the
@@ -159,13 +167,13 @@ or remove files in it. It does not look in `%LOCALAPPDATA%\Relight`, so the reco
 
 ## Removing everything: `--purge`
 
-A plain `uninstall` or `restore` leaves two things of Relight's in `%LOCALAPPDATA%\Relight`: the copy of
-your saves made before install, and the tool's logs. The output says where they are.
+A plain `uninstall` or `restore` leaves three things of Relight's in `%LOCALAPPDATA%\Relight`: the copy of
+your saves made before install, the game's logs it kept, and the tool's logs. The output says where they are.
 
 | Command | Also removed | Left on the PC |
 |---------|--------------|----------------|
-| `relight uninstall` / `restore` | - | the copy of the saves; Relight's logs |
-| `... --purge` | Relight's record and logs for this game | the copy of the saves (the output says where) and, as long as that copy is there, the tool's own daily logs |
+| `relight uninstall` / `restore` | - | the copy of the saves; the game's kept logs; Relight's logs |
+| `... --purge` | Relight's record and logs for this game, the kept game logs included | the copy of the saves (the output says where) and, as long as that copy is there, the tool's own daily logs |
 | `... --purge --delete-saves-backup` | and the copy of the saves made before install | nothing of Relight |
 
 Each of these is a numbered step of the plan you are shown before you say yes. `--delete-saves-backup` is
@@ -184,9 +192,11 @@ overwritten.
 |------------|------|
 | `about.txt` | the tool: its version and what is bundled in it |
 | `status.json`, `doctor.json`, `verify.json` | what those commands show |
-| `game/relight.log`, `game/relight.previous.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | the game folder |
+| `game/relight.log`, `game/relight.previous.log`, `game/relight.previous2.log`, `game/relight.died.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | the game folder |
 | `relight/journal.json` | Relight's record of the install |
-| `windows-record.txt` | Windows' event logs, the last seven days (on Windows only) |
+| `kept-logs/<time>/...` | the game's logs that an uninstall or a reset of the crash guard kept in Relight's data folder |
+| `windows-record.txt` | Windows' event logs, the last seven days (on Windows only): crashes, hangs and refusals |
+| `windows/AppCrash_...`, `windows/AppHang_...` | Windows' own reports of crashes and hangs of the game |
 | `relight/relight-<date>.log` | the tool's own logs, the last five |
 
 Before anything is written, your user name, your home folder and the PC's name are replaced by `<user>`,

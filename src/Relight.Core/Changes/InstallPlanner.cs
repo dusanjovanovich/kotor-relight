@@ -84,6 +84,12 @@ public sealed record PlanStep(string Text, bool AlreadyDone);
 /// True when an earlier install never changed the game's settings file and this one will: the file is backed
 /// up first, so `restore` can put it back (the game wrote it after the first install).
 /// </param>
+/// <param name="RegistryNow">
+/// Each registry value the plan's changes name, with what it held when the plan was made ("name=text", "name=(absent)",
+/// "name=(other kind)"). A change carried over from an earlier install under another name of the folder is applied
+/// with its recorded value, so its current value is in no step: this lets the look after the yes stop when the player
+/// changed such a value while the question was on screen (PR #13 note a).
+/// </param>
 public sealed record InstallPlan(
     Journal? Journal,
     IReadOnlyList<PlanStep> Steps,
@@ -94,7 +100,8 @@ public sealed record InstallPlan(
     IReadOnlyList<JournalOp>? Retired = null,
     bool ClearGuard = false,
     string? CopySavesAs = null,
-    bool BackUpSettingsFile = false)
+    bool BackUpSettingsFile = false,
+    IReadOnlyList<string>? RegistryNow = null)
 {
     /// <summary>True when the game is already exactly as an install would leave it.</summary>
     public bool NothingToDo => Journal is { Phase: JournalPhase.Installed } && !Fresh && Steps.All(s => s.AlreadyDone);
@@ -367,11 +374,23 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             || state.Relight.LastRun.NextStart() is { Skip: true } or { InterfaceOff: true }; // whatever else the guard would hold back
         if (clearGuard)
         {
-            steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)", false));
+            // A third reset would overwrite relight.previous2.log: that log goes to the data folder first (M13 LOG-KEEP), and an
+            // older set kept there may then be deleted, so the plan says both (safety review of M13, finding 4).
+            var third = new[] { GameFiles.LoaderLog, GameFiles.PreviousLog, GameFiles.PreviousLog2 }.All(f => files.File.Exists(reader.InGame(game, f)));
+            steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)"
+                + (third ? $"; the oldest log it kept, relight\\relight.previous2.log, goes to Relight's data folder ({journals.KeptLogsFolder(game)}; the newest {GameFiles.KeptLogSets} sets stay, older ones are deleted)" : string.Empty), false));
         }
 
         steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || kept.Contains(op))));
-        return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard, existing is null ? null : copySavesAs, backUpSettings);
+        var registryNow = journal.Ops.Where(o => o.Kind is OpKind.RegistryToken or OpKind.RegistryTokenRemoved).Select(o => o.Target).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(name => registry.ReadValue(GameFiles.LayersKey, name) switch
+            {
+                { Exists: false } => name + "=(absent)",
+                { Text: { } text } => name + "=" + text,
+                _ => name + "=(other kind)",
+            })
+            .ToList();
+        return new InstallPlan(journal, steps, [], notes, content, existing is null, retired, clearGuard, existing is null ? null : copySavesAs, backUpSettings, registryNow);
     }
 
     /// <summary>

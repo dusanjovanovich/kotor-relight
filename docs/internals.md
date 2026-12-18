@@ -130,8 +130,8 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7 and later) the lines of the workaround for Intel's driver, with and without version 10's `declined=`, and (version 8 and later) the `hud` lines |
 | `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. How it treats the exe's compatibility flags is described below the list of steps |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
-| `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
-| `Verifier`, `LastRun` | What `relight verify` checks, including the Windows crash record (`ICrashLog`) |
+| `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`, and at a third reset first keeps the old `relight.previous2.log` in `kept-logs`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done; with `keepLogs`, every removal but a purge, the logs it used to delete go to `games\<id>\kept-logs\<UTC time>\` by `KeepLog`: staged, checked, then deleted from the game folder, a link deleted unread, a failed copy falling back to the delete with a note, the newest three sets kept by `PruneKeptLogs`), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
+| `Verifier`, `LastRun` | What `relight verify` checks, including the Windows crash record (`ICrashLog`: crashes, hangs and refusals, `CrashKind`). After a start that died, or the skipped start after it, `last-run` adds that start's hang (newer than the install, not newer than the skipped start's beginning) and, after a skipped start, that the graphics fix's log is still the earlier start's |
 | `IniEditor` | The one reader and writer of `swkotor.ini` (status reads with it too): the first section of a name, the first key in it. Changes one value and keeps every other byte: handled as bytes, line endings and the spaces around a value kept, no final line end added |
 
 The steps of an install, in order: the graphics fix, the settings file, the licences, the game's
@@ -168,7 +168,10 @@ from the value without them. A record with such a step is written as format 2 (`
 It refuses when the per-user flags are of another kind than plain text
 (`GameState.CompatibilityFlagsOfOtherKind`). They are read with `IRegistryStore.ReadValue`, which
 tells a value that is absent from one that is a list, a number, binary data or REG_EXPAND_SZ;
-`ReadString` reads a list, a number or binary data as null, as before. Such a value counts as
+`ReadString` reads a list, a number or binary data as null, as before, and REG_EXPAND_SZ as its expanded text
+(the fake does the same since 1.2.0: `FakeRegistry.SetExpandString`). A per-user key Windows does not let this
+user open (a SecurityException) comes out of every per-user call as an `UnauthorizedAccessException`
+(`RegistryRefusal`): exit code 1 "blocked" with advice, not exit 70. Such a value counts as
 `Other` in `StateReader`. The engine never writes over it (a change between plan and apply stops
 the install) and never deletes it at undo (it says so). `doctor`'s `compat-mode`, `verify`'s
 settings check and `status` say what it is (docs/safety.md rules 1 and 5). `compat-mode` still
@@ -193,8 +196,8 @@ before. So uninstall puts both values back after a reinstall under the other nam
 other, where the player may have chosen it since.
 
 **Removal.** `uninstall` and `restore` take `--purge` and, only with it,
-`--delete-saves-backup`. Without `--purge` the copy of the saves and Relight's logs stay in the
-data folder, and the plan's notes say where. With `--purge` alone only the saves copy stays. After a
+`--delete-saves-backup`. Without `--purge` the copy of the saves, the game's logs kept in
+`kept-logs` and Relight's logs stay in the data folder, and the plan's notes say where. With `--purge` alone only the saves copy stays. After a
 purge that was confirmed and carried out, `TidyDataFolder` deletes the tool's daily logs and crash
 files (`relight-*.log` and `crash-*.txt`, nothing else) and then each of its folders that is empty,
 unless another game still has a record; the data folder itself goes after the lock is let go
@@ -257,9 +260,11 @@ list.
 |---|---|
 | `about.txt` | The version, whether this is a developer build, each bundled file with its SHA-256 |
 | `status.json`, `doctor.json`, `verify.json` | The same JSON as `--json` prints |
-| `game/relight.log`, `game/relight.previous.log`, `game/relight.previous2.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | The game folder |
+| `game/relight.log`, `game/relight.previous.log`, `game/relight.previous2.log`, `game/relight.died.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | The game folder |
 | `relight/journal.json` | The data folder for this game |
-| `windows-record.txt` | `ICrashLog`, the last seven days (only where it is available: Windows) |
+| `kept-logs/<set>/<file>` | The data folder for this game: the newest three sets that removals and crash-guard resets kept (links not followed, staged copies left out) |
+| `windows-record.txt` | `ICrashLog`, the last seven days (only where it is available: Windows): crashes, hangs (event 1002) and refusals |
+| `windows/AppCrash_*.wer.txt`, `windows/AppHang_*.wer.txt` | Windows' report folders of the game, the newest five |
 | `relight/relight-YYYYMMDD.log` | The tool's own logs, the last five |
 | `relight/crash-YYYYMMDD-HHMMSS.txt` | The tool's crash files (exit code 70), the newest three |
 

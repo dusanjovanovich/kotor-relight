@@ -34,7 +34,7 @@ public sealed record ChangeResult(ChangeOutcome Outcome, IReadOnlyList<string> D
 /// on removal, so at every moment the game can start; undo steps do not depend on each other, and
 /// whatever cannot be put back is reported, never guessed at.
 /// </summary>
-public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles, TimeProvider clock)
+public sealed partial class ChangeEngine(IFileSystem files, IRegistryStore registry, IPayloadStore payload, JournalStore journals, StateReader reader, IGameProfileProvider profiles, TimeProvider clock)
 {
     /// <summary>Called after each step with its name. Tests throw from here to imitate a crash or power cut.</summary>
     public Action<string>? Checkpoint { get; set; }
@@ -124,7 +124,17 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
                 var older = files.File.Exists(log) && files.File.Exists(previous);
                 if (older)
                 {
-                    AtomicFile.Move(files, previous, reader.InGame(journal.GamePath, GameFiles.PreviousLog2));
+                    // The in-game rotation stays as it is; only the log this move would overwrite goes to the data
+                    // folder first (M13 LOG-KEEP), so a third reset no longer loses the oldest evidence.
+                    var oldest = reader.InGame(journal.GamePath, GameFiles.PreviousLog2);
+                    if (files.File.Exists(oldest))
+                    {
+                        string? set = null;
+                        done.Add(KeepLog(journal.GamePath, GameFiles.PreviousLog2, oldest, ref set));
+                        PruneKeptLogs(journal.GamePath, set, done);
+                    }
+
+                    AtomicFile.Move(files, previous, oldest);
                 }
 
                 if (files.File.Exists(log))
@@ -207,9 +217,10 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
     /// <summary>
     /// Undoes a journal, newest change first. With restoreSettingsFile the game's ini is also put back
-    /// byte for byte from the backup taken at install.
+    /// byte for byte from the backup taken at install. With keepLogs (every removal but a purge) the loader's and the
+    /// graphics fix's logs go to Relight's data folder (<see cref="GameFiles.KeptLogsFolder"/>) instead of being deleted.
     /// </summary>
-    public ChangeResult Remove(Journal journal, bool restoreSettingsFile)
+    public ChangeResult Remove(Journal journal, bool restoreSettingsFile, bool keepLogs = false)
     {
         var done = new List<string>();
         var problems = new List<string>();
@@ -262,7 +273,7 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
 
             if (problems.Count == 0)
             {
-                RemoveRuntimeFiles(journal, done);
+                RemoveRuntimeFiles(journal, done, keepLogs);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -509,6 +520,16 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             ops.Add(new JournalOp(OpKind.File, target, null, reader.Fingerprint(reader.InGame(game, target))));
         }
 
+        // An unreadable record that still parses (a junction deleted since its install, PR #13 note b): the high-DPI flag
+        // it names is undone only where the value holds exactly what that install left, so nothing of the player's is
+        // taken; any other value, and every mode the install took off, is left, and the plan says so (RemovalPlanner).
+        // Its Before is dropped: undo then only deletes the value or takes the word out, and no text of an unbelieved
+        // record ever reaches the registry (safety review of M13, part D, finding 2).
+        if (recordSetAside)
+        {
+            ops.AddRange(StrandedFlagsToUndo(game));
+        }
+
         // The game's own video library: the kept copy in the game folder, or failing that the
         // backup taken at install, if that folder still exists.
         var original = kept.HasOwnCode() ? kept : reader.Describe(journals.BackupPath(game, GameFiles.Proxy));
@@ -526,10 +547,20 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
 
         // Without a record there is no telling which run-time files were the player's own: only the
-        // loader's log, inside Relight's folder, is removed.
-        string[] keep = [.. GameFiles.RuntimeFiles.Where(f => f is not (GameFiles.LoaderLog or GameFiles.PreviousLog or GameFiles.PreviousLog2)), "logs"];
+        // loader's logs, inside Relight's own folder, are removed (kept in the data folder), every one of them, so that
+        // folder is emptied and goes too (M13 design review, finding 3).
+        string[] keep = [.. GameFiles.RuntimeFiles.Where(f => !f.StartsWith(GameFiles.Folder + "/", StringComparison.Ordinal)), "logs"];
         return new Journal(Journal.SchemaFor(ops), toolVersion, game, state.Exe.Sha256 ?? string.Empty, JournalPhase.Installed, original.Sha256 ?? string.Empty, null, keep, ops);
     }
+
+    /// <summary>The high-DPI flags an unreadable record names that hold exactly what its install left, without the record's Before.</summary>
+    public IReadOnlyList<JournalOp> StrandedFlagsToUndo(string game) =>
+        [.. journals.StrandedFlags(game)
+            .Where(o => o.Kind == OpKind.RegistryToken && registry.ReadValue(GameFiles.LayersKey, o.Target) is { Text: { } now } && now == o.After)
+            .Select(o => o with { Before = null })];
+
+    /// <summary>Whether the per-user value of this name holds the given word now (plain text only).</summary>
+    public bool FlagHolds(string target, string word) => registry.ReadValue(GameFiles.LayersKey, target) is { Text: { } now } && StateReader.HasToken(now, word);
 
     /// <summary>
     /// The order a removal goes through a record: newest change first. <c>SettingsSlot</c> marks the one place where
@@ -1173,18 +1204,29 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
         }
     }
 
-    private void RemoveRuntimeFiles(Journal journal, List<string> done)
+    private void RemoveRuntimeFiles(Journal journal, List<string> done, bool keepLogs)
     {
         var game = journal.GamePath;
+        string? set = null;
         foreach (var name in GameFiles.RuntimeFiles.Where(f => !journal.Preexisting.Contains(f)))
         {
             var path = reader.InGame(game, name);
-            if (files.File.Exists(path))
+            if (!files.File.Exists(path))
             {
-                AtomicFile.Delete(files, path);
-                done.Add($"Removed {name.Replace('/', '\\')} (written while the game ran)");
+                continue;
             }
+
+            if (keepLogs && GameFiles.KeptLogs.Contains(name))
+            {
+                done.Add(KeepLog(game, name, path, ref set));
+                continue;
+            }
+
+            AtomicFile.Delete(files, path);
+            done.Add($"Removed {name.Replace('/', '\\')} (written while the game ran)");
         }
+
+        PruneKeptLogs(game, set, done);
 
         // A temporary file left by a write that was cut short.
         foreach (var op in journal.Ops.Where(o => o.Kind is OpKind.File or OpKind.IniKey))
@@ -1199,6 +1241,162 @@ public sealed class ChangeEngine(IFileSystem files, IRegistryStore registry, IPa
             {
                 AtomicFile.DeleteEmptyFolder(files, path);
             }
+        }
+    }
+    /// <summary>The name of one set of kept logs: its UTC time, and -2, -3, ... for a second set in the same second.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^([0-9]{8}-[0-9]{6})(?:-([0-9]{1,9}))?$")]
+    private static partial System.Text.RegularExpressions.Regex KeptSetName();
+
+    /// <summary>
+    /// Of the given folders, those named as a set of kept logs, oldest first: by time, then "-2" before "-10". What the
+    /// prune keeps and what a report takes are chosen by the same order; any other folder is never either's.
+    /// </summary>
+    internal static List<string> KeptSetsOldestFirst(IFileSystem files, IEnumerable<string> folders) =>
+    [
+        .. folders
+            .Select(d => (Folder: d, Name: KeptSetName().Match(files.Path.GetFileName(d))))
+            .Where(s => s.Name.Success)
+            .OrderBy(s => s.Name.Groups[1].Value, StringComparer.Ordinal)
+            .ThenBy(s => s.Name.Groups[2].Success ? int.Parse(s.Name.Groups[2].Value, CultureInfo.InvariantCulture) : 1)
+            .Select(s => s.Folder),
+    ];
+
+    /// <summary>
+    /// Moves one of the game's logs into a set of kept logs in Relight's data folder (M13 LOG-KEEP, design review finding
+    /// 4), then deletes it from the game folder; returns what was done, in words. The copy is written as every file is
+    /// (staged, flushed, read back and checked against the bytes read), and only then is the log deleted. A log longer
+    /// than <see cref="GameFiles.MaxKeptLogBytes"/> is kept by its end. A log that is a link (a junction or symbolic link)
+    /// is deleted as a link and never read: what it points to is not Relight's. When the copy fails, the log is deleted
+    /// as before and that is said: keeping is a help, never a reason for a removal to stay unfinished. A delete that
+    /// fails throws, as it always did. <paramref name="set"/> is the set folder, made on the first copy.
+    /// </summary>
+    private string KeepLog(string gamePath, string name, string path, ref string? set)
+    {
+        var shown = name.Replace('/', '\\');
+        if (AtomicFile.IsLink(files, path))
+        {
+            files.File.Delete(path); // the link itself; its flags may be its target's, so they are left alone
+            return $"Removed {shown} (a link to another file: deleted as a link, not kept)";
+        }
+
+        string? copy = null;
+        string kept;
+        try
+        {
+            var (bytes, size) = ReadEnd(path, GameFiles.MaxKeptLogBytes);
+            set ??= NewKeptSet(gamePath);
+            copy = files.Path.Combine(set, files.Path.GetFileName(path));
+            if (AtomicFile.Write(files, copy, bytes) != GameFiles.Fingerprint(bytes))
+            {
+                throw new IOException($"{files.Path.GetFileName(path)}: the copy is not what was read.");
+            }
+
+            kept = $"Kept {shown} in Relight's data folder ({copy})"
+                + (size > bytes.Length ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $": its last {bytes.Length / 1024} KB of {size / 1024} KB") : string.Empty);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ForgetCopy(copy);
+            kept = $"Removed {shown} (written while the game ran); it could not be kept in Relight's data folder ({e.Message}), so that log is lost. Check that the drive of Relight's data folder has room and that no antivirus program holds files there; the next uninstall keeps the logs again.";
+        }
+
+        // Only a copy that failed leads to the fallback: a delete that fails throws, as it always did, and a copy already
+        // made and checked stays (safety review of M13 LOG-KEEP, finding 2).
+        AtomicFile.Delete(files, path);
+        return kept;
+    }
+
+    /// <summary>The end of a file, at most <paramref name="most"/> bytes of it, and its whole length. Read while others may write it.</summary>
+    private (byte[] Bytes, long Size) ReadEnd(string path, int most)
+    {
+        using var stream = files.FileStream.New(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var size = stream.Length;
+        var take = (int)Math.Min(size, most);
+        stream.Seek(size - take, SeekOrigin.Begin);
+        var bytes = new byte[take];
+        stream.ReadExactly(bytes);
+        return (bytes, size);
+    }
+
+    /// <summary>After a copy that failed: its staged file and a copy that was swapped in but not confirmed go; a failure here changes nothing.</summary>
+    private void ForgetCopy(string? copy)
+    {
+        if (copy is null)
+        {
+            return;
+        }
+
+        foreach (var left in new[] { copy + AtomicFile.StagingSuffix, copy })
+        {
+            try
+            {
+                AtomicFile.Delete(files, left);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // A leftover in Relight's own data folder harms nothing; the pruning of older sets removes it later.
+            }
+        }
+    }
+
+    /// <summary>A new, empty set folder for kept logs, named by the UTC time; a name already taken (by anything) is never reused.</summary>
+    private string NewKeptSet(string gamePath)
+    {
+        var root = journals.KeptLogsFolder(gamePath);
+        var stamp = clock.GetUtcNow().UtcDateTime.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var set = files.Path.Combine(root, stamp);
+        for (var n = 2; files.Directory.Exists(set) || files.File.Exists(set); n++)
+        {
+            set = files.Path.Combine(root, string.Create(CultureInfo.InvariantCulture, $"{stamp}-{n}"));
+        }
+
+        files.Directory.CreateDirectory(set);
+        return set;
+    }
+
+    /// <summary>
+    /// After a set of kept logs was made: an empty one (every copy failed) goes, and of the sets only the newest
+    /// <see cref="GameFiles.KeptLogSets"/> stay. Only folders named as sets, inside the kept-logs folder, are deleted; a
+    /// link among them goes as a link. A failure here is said and changes nothing else.
+    /// </summary>
+    private void PruneKeptLogs(string gamePath, string? set, List<string> done)
+    {
+        if (set is null)
+        {
+            return;
+        }
+
+        var root = journals.KeptLogsFolder(gamePath);
+        try
+        {
+            if (files.Directory.Exists(set) && !files.Directory.EnumerateFileSystemEntries(set).Any())
+            {
+                AtomicFile.DeleteEmptyFolder(files, set);
+            }
+
+            if (!files.Directory.Exists(root) || AtomicFile.IsLink(files, root))
+            {
+                return;
+            }
+
+            // The set just made always stays, whatever the names of the others (a clock that was ahead, a folder someone
+            // named so): of the others the newest by name stay, a "-10" after a "-2" (safety review of M13, finding 1).
+            var made = files.Directory.Exists(set) ? set : null;
+            var others = KeptSetsOldestFirst(files, files.Directory.EnumerateDirectories(root).Where(d => !string.Equals(d, made, StringComparison.Ordinal)));
+            var stay = GameFiles.KeptLogSets - (made is null ? 0 : 1);
+            foreach (var old in others.Take(Math.Max(0, others.Count - stay)))
+            {
+                AtomicFile.DeleteFolder(files, old);
+            }
+
+            if (!files.Directory.EnumerateFileSystemEntries(root).Any())
+            {
+                AtomicFile.DeleteEmptyFolder(files, root);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            done.Add($"Older logs kept in {root} could not all be removed ({e.Message}); they stay there, and 'relight uninstall --purge' removes them.");
         }
     }
 }

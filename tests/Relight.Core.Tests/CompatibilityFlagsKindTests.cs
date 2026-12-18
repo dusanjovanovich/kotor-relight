@@ -99,6 +99,27 @@ public class CompatibilityFlagsKindTests
     }
 
     [Fact]
+    public void A_value_that_became_reg_expand_sz_reads_as_text_yet_is_left_alone_by_uninstall()
+    {
+        // M11-N2: Windows' ReadString gives a REG_EXPAND_SZ value as its expanded text, which the fake used to read as
+        // null. With text there, every decision still goes by ReadValue: another kind, left alone.
+        var game = FakeGame.Create();
+        var rig = game.Rig();
+        Assert.Equal(ChangeOutcome.Done, rig.Install().Outcome);
+        game.Registry.SetExpandString(Layers, Exe(game), "~ HIGHDPIAWARE %NOTHING%", "~ HIGHDPIAWARE %NOTHING%");
+
+        Assert.Equal("~ HIGHDPIAWARE %NOTHING%", game.Registry.ReadString(Layers, Exe(game)));
+        Assert.True(game.Registry.ReadValue(Layers, Exe(game)).IsOtherKind);
+        var result = rig.Uninstall();
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Single(result.Done, d => d == LeftAlone);
+        Assert.Equal("(other kind) REG_EXPAND_SZ: ~ HIGHDPIAWARE %NOTHING%", Flags(game));
+        var again = rig.Planner.Plan(rig.Inspector.Inspect(null), new InstallOptions(), "t");
+        Assert.Equal(Refusal, Assert.Single(again.Refusals)); // and a new install refuses, as for any other kind
+    }
+
+    [Fact]
     public void Verify_and_status_say_the_value_is_of_another_kind()
     {
         var game = FakeGame.Create();

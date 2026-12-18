@@ -385,7 +385,7 @@ from Steam or from a normal terminal instead.
 ### What Windows recorded
 
 On Windows, `verify` also reads what Windows itself wrote down in the last seven days: a crash of `swkotor.exe`
-(the Application log, event 1000), or Windows refusing to load Relight's loader or the graphics fix it loads
+(the Application log, event 1000), the game not responding and Windows closing it (event 1002, a hang), or Windows refusing to load Relight's loader or the graphics fix it loads
 (code-integrity events 3033 and 3077). The line "Windows crash record" names the file the crash happened in and
 whose it is:
 
@@ -405,8 +405,16 @@ may have been different then, and verify says "before the current install". A cr
 start that ended well (`healthy` in a newer loader log) is in the past. It is an `[ok]` with a short note ("N older
 crash records from before the last good start"), not a warning.
 
+A hang is a `[warn]` too: "Windows recorded the game as not responding at 15:25 and it was closed, 24 s after its
+start". The game's window froze (a black screen, for example); it did not crash. Run `.\relight report` before
+you start the game again: the next start writes over the logs of the start that froze. If it happens again, try
+Alt+Tab first, then Win+Ctrl+Shift+B (Windows restarts the graphics driver; the screen blinks), before you close
+the game, and say in the report whether the picture came back. After such a start, the line "Last game start"
+also names the hang. After the start the crash guard skipped, it also says that the graphics fix's log in the game
+folder is still that of the start that froze, and to run `.\relight report` now.
+
 Windows refusing the loader or the graphics fix is a `[FAIL]` (see "Windows blocks the loader" below) until it is
-over. For the loader, that is once the loader has started after it; for the graphics fix, once a later start's
+over, also when a hang or a crash came after it (the game then ran without the refused file). For the loader, that is once the loader has started after it; for the graphics fix, once a later start's
 log says the fix loaded. From then on it is named as over. Relight only reads this record.
 
 The game's own runtime closes the game in an orderly way after a crash, so the loader's log can end in `exit` for
@@ -670,7 +678,11 @@ the next start writes a new log over the one that shows what happened.
 
 When `install` resets the guard, it keeps the old log as `relight\relight.previous.log`, and the one kept at the
 reset before as `relight\relight.previous2.log`, so the evidence survives the repair. `relight report` includes
-both.
+both. At a third reset, the oldest of them goes to Relight's data folder (below) instead of being overwritten.
+
+`uninstall` and `restore` keep the game's logs too: `relight.log`, the kept generations, `relight.died.log` and the
+graphics fix's `logs\K1DriverCompat.log` go to `%LOCALAPPDATA%\Relight\games\<id>\kept-logs\<time>\`, the
+newest three sets. The output names the folder. `relight report` includes them. `--purge` removes them.
 
 The guard does not notice a crash after the first half minute (while saving, for example); verify's Windows crash
 record covers that case. There is one exception: a game that ends within five seconds of the HUD's first change,
@@ -726,11 +738,13 @@ it), and otherwise to the current folder. It prints where, and lists what is ins
 | `status.json`, `doctor.json`, `verify.json` | What those three commands show |
 | `game/relight.log`, `game/relight.cfg` | The loader's log of the last game start, and its settings |
 | `game/relight.previous.log`, `game/relight.previous2.log` | The loader's logs kept at the last two resets of the crash guard, if there are any |
+| `game/relight.died.log` | The loader's log of a start that died, kept by the start after it (loader 13 and later) |
 | `game/swkotor.ini-sections.txt` | The `[Graphics Options]` and `[Game Options]` sections of the game's settings file, whole |
-| `game/K1DriverCompat.log` | The graphics fix's log of the last game start (the end of it, past a million characters) |
+| `game/K1DriverCompat.log` | The graphics fix's log of the last start that loaded the fix (the end of it, past a million characters). After a start the crash guard skipped, that is the start before it |
 | `relight/journal.json` | Relight's record of what it changed |
-| `windows-record.txt` | What Windows recorded about crashes of the game in the last seven days (on Windows only) |
-| `windows/AppCrash_swkotor.exe_<...>.wer.txt` | Windows' own reports of the newest five crashes of the game (`Report.wer` from `ReportArchive` and `ReportQueue` under `%ProgramData%\Microsoft\Windows\WER` and `%LocalAppData%\Microsoft\Windows\WER`, the newest five of all four): the modules loaded and where; left out where Windows does not let a normal user read them |
+| `kept-logs/<time>/<file>` | The game's logs that `uninstall`, `restore` or a reset of the crash guard kept in Relight's data folder, the newest three sets |
+| `windows-record.txt` | What Windows recorded about crashes and hangs of the game in the last seven days (on Windows only) |
+| `windows/AppCrash_swkotor.exe_<...>.wer.txt`, `windows/AppHang_swkotor.exe_<...>.wer.txt` | Windows' own reports of the newest five crashes and hangs of the game (`Report.wer` from `ReportArchive` and `ReportQueue` under `%ProgramData%\Microsoft\Windows\WER` and `%LocalAppData%\Microsoft\Windows\WER`, the newest five of all four): the modules loaded and where; left out where Windows does not let a normal user read them |
 | `relight/relight-<date>.log` | Relight's own logs, the last five days |
 | `relight/crash-<date>-<time>.txt` | Relight's crash files (after an exit code 70), the newest three |
 
@@ -754,7 +768,10 @@ graphics fix switches on by itself. A read-only flag you set on `swkotor.ini` st
 build before 1.0.0-rc.3). `uninstall` then still takes Relight's settings out one by one.
 
 Afterwards, Relight's logs and the copies of your saves are still in `%LOCALAPPDATA%\Relight`: the copy made
-before install, and the one made before the save fix was switched on, if any. The output says where.
+before install, and the one made before the save fix was switched on, if any. So are the game's logs of its last
+starts (`relight\relight.log`, `logs\K1DriverCompat.log` and the logs the crash guard kept), moved from the game
+folder to `games\<id>\kept-logs\<time>\` so that the evidence of a start that went wrong outlives the uninstall. The newest three
+such folders stay. The output says where all of them are.
 
 To leave nothing behind:
 
@@ -762,7 +779,8 @@ To leave nothing behind:
 .\relight restore --purge --delete-saves-backup
 ```
 
-`--purge` also removes Relight's record and logs for this game. `--delete-saves-backup`, only together with
+`--purge` also removes Relight's record and logs for this game, the kept game logs included, and keeps no new
+ones. `--delete-saves-backup`, only together with
 `--purge`, also deletes the copies of your saves. Your saves in the game folder are never touched. The last line
 then reads "Nothing of Relight is left for this game." Delete the folder with `relight.exe` yourself, and that is
 all there is.

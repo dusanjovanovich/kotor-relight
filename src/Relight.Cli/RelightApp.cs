@@ -216,7 +216,7 @@ public static partial class RelightApp
         plan.NothingToDo ? "Relight is already installed and up to date. Nothing to do." : null,
         "The game's exe is not touched. 'relight uninstall' undoes every step.",
         success,
-        Signature(plan.Journal) + Whole(plan.Steps) + $"|fresh:{plan.Fresh}|guard:{plan.ClearGuard}|copy:{plan.CopySavesAs}|ini-backup:{plan.BackUpSettingsFile}|retired:{Signature(plan.Retired)}",
+        Signature(plan.Journal) + Whole(plan.Steps) + $"|fresh:{plan.Fresh}|guard:{plan.ClearGuard}|copy:{plan.CopySavesAs}|ini-backup:{plan.BackUpSettingsFile}|retired:{Signature(plan.Retired)}|registry-now:{string.Join('|', plan.RegistryNow ?? [])}",
         Details(plan.Journal));
 
     /// <summary>A short text that changes whenever the planned changes do.</summary>

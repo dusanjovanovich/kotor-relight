@@ -306,7 +306,8 @@ function Get-InstallProblems {
 # the fix's settings files (GameFiles.RuntimeFiles; uninstall removes those it did not find).
 function Test-StartFile {
     param([string]$Difference)
-    return $Difference -match '^new: (relight\\relight(\.previous)?\.log|logs\\K1DriverCompat\.log|K1DriverCompat( Troubleshooting)?\.(ini|toml))$'
+    # relight.previous2.log: the second reset of the crash guard; relight.died.log: loader 13 keeps a dead start's log.
+    return $Difference -match '^new: (relight\\relight(\.previous2?|\.died)?\.log|logs\\K1DriverCompat\.log|K1DriverCompat( Troubleshooting)?\.(ini|toml))$'
 }
 
 # H-C31: each stage is its own process; Finish reads what the earlier ones found.

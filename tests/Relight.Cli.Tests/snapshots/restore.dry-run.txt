@@ -9,13 +9,16 @@ PLAN
    4 Remove relight\LICENSES.txt
    5 Remove relight\relight.cfg
    6 Remove relight\k1-modern-driver-compatibility.asi
-   7 Remove the log and settings files that were written while the game ran
+   7 Keep the game's logs of its last starts in Relight's data folder
+     ({PC}/RelightData/games/{id}/kept-logs; the newest 3 sets stay, older ones are
+     deleted), and remove them and the other files that were written while the game ran
    8 Put swkotor.ini back as it was before Relight changed it (settings changed since are lost)
 
 GOOD TO KNOW
   - Your saves in the game folder are not touched. The copy Relight made stays at
     {PC}/RelightData/games/{id}/backups/saves-{time}
-  - Relight's own logs stay in its data folder. 'relight uninstall --purge' removes them as well.
+  - Relight's own logs, and the game's logs it keeps, stay in its data folder. 'relight uninstall
+    --purge' removes them as well.
 
 Afterwards the game folder is as it was before Relight.
 

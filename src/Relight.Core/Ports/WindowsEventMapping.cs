@@ -34,7 +34,7 @@ public static class WindowsEventMapping
         };
         var created = values.Count > 9 ? Number(values[9]) : null;
         var module = Printable(values[3] as string);
-        return new CrashRecord(when, false, module.Length == 0 ? "?" : module, Printable(code))
+        return new CrashRecord(when, CrashKind.Crash, module.Length == 0 ? "?" : module, Printable(code))
         {
             Offset = values.Count > 7 && values[7] is { } offset ? Printable(Convert.ToString(offset, CultureInfo.InvariantCulture)) : string.Empty,
             ProcessId = values.Count > 8 && Number(values[8]) is { } id and > 0 and <= int.MaxValue ? (int)id : null,
@@ -43,6 +43,47 @@ public static class WindowsEventMapping
             ProcessStarted = created is > 0 and < LastFileTime ? new DateTimeOffset(DateTime.FromFileTimeUtc((long)created.Value), TimeSpan.Zero) : null,
         };
     }
+
+    /// <summary>
+    /// Event 1002 of "Application Hang": "The program (exe) version (n) stopped interacting with Windows and was closed".
+    /// Its data, in order: the program, its version, the process number and the process's creation time as a FILETIME
+    /// (both hex numbers: an integer from the event's template, or hex text with or without "0x" in an older form),
+    /// the termination time, the exe's path, the report id, two package names and the hang type. Null when it is about
+    /// another program or too short. Only the program, the process, its start and the hang type are kept: the path and
+    /// the report id say nothing Relight needs (and a path may name the user). Event 1001's AppHangB1 says the same
+    /// again and is not read (M13 design review, finding 5).
+    /// </summary>
+    public static CrashRecord? ApplicationHang(IReadOnlyList<object?> values, DateTimeOffset when, string exeName)
+    {
+        if (values is null || values.Count <= 3 || !string.Equals(values[0] as string, exeName, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var created = Hex(values[3]);
+        return new CrashRecord(when, CrashKind.Hang, Printable(values[0] as string), values.Count > 9 ? Printable(Convert.ToString(values[9], CultureInfo.InvariantCulture)) : string.Empty)
+        {
+            ProcessId = Hex(values[2]) is { } id and > 0 and <= int.MaxValue ? (int)id : null,
+            ProcessStarted = created is > 0 and < LastFileTime ? new DateTimeOffset(DateTime.FromFileTimeUtc((long)created.Value), TimeSpan.Zero) : null,
+        };
+    }
+
+    /// <summary>
+    /// What a read of the logs hands on: the newest <paramref name="most"/> records of each kind, newest first, so that
+    /// hangs or crashes never push a refusal out of the list (safety review of M13, finding 1: a refused graphics fix is
+    /// the likely cause of a hang after it).
+    /// </summary>
+    public static IReadOnlyList<CrashRecord> Newest(IEnumerable<CrashRecord> found, int most) =>
+        [.. found.GroupBy(r => r.Kind).SelectMany(g => g.OrderByDescending(r => r.When).Take(most)).OrderByDescending(r => r.When)];
+
+    /// <summary>A number the event gives in hex: an integer as it is, text as hex digits with or without "0x"; null for anything else.</summary>
+    private static ulong? Hex(object? value) => value switch
+    {
+        string text when text.Trim() is var t && (t.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? t[2..] : t) is { Length: > 0 and <= 16 } digits
+            && ulong.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var hex) => hex,
+        string => null,
+        _ => Number(value),
+    };
 
     /// <summary>The longest text taken from an event: a module name, an offset and a code are far shorter.</summary>
     private const int MaxText = 64;
@@ -89,7 +130,7 @@ public static class WindowsEventMapping
         {
             if (text.Contains(file, StringComparison.OrdinalIgnoreCase))
             {
-                return new CrashRecord(when, true, file, string.Empty);
+                return new CrashRecord(when, CrashKind.Blocked, file, string.Empty);
             }
         }
 

@@ -384,6 +384,75 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_carried_compatibility_value_changed_while_the_question_is_on_screen_stops_the_install()
+    {
+        // PR #13 note a: a change carried over from an install under another name of the folder (a junction) is applied
+        // with its recorded value, so the player's edit of that value while the question was open went unseen: here a mode
+        // is added beside the flag, so every step still reads "already so" and only the value itself tells.
+        var game = FakeGame.Create();
+        var junction = game.Files.Path.Combine(game.Root, "Games", "swkotor");
+        game.Folders.Links[junction] = game.GameFolder;
+        var rig = game.Rig();
+        Assert.Equal(Relight.Core.Changes.ChangeOutcome.Done, rig.Install().Outcome);
+        var name = game.Files.Path.Combine(junction, "swkotor.exe");
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        rig.Journals.Write(journal with { Ops = [.. journal.Ops.Select(o => o.Kind is Relight.Core.Changes.OpKind.RegistryToken or Relight.Core.Changes.OpKind.RegistryTokenRemoved ? o with { Target = name } : o)] });
+        game.Registry.Set(Relight.Core.Changes.GameFiles.LayersKey, name, game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, game.InGame("swkotor.exe"))!);
+        game.Lock.OnAcquire = () => game.Registry.Set(Relight.Core.Changes.GameFiles.LayersKey, name, "~ HIGHDPIAWARE RUNASADMIN");
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["install", "--save-fix", "observe", "--yes"]);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("changed while the question was on screen", result.Out, StringComparison.Ordinal);
+        Assert.Equal("~ HIGHDPIAWARE RUNASADMIN", game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, name)); // the player's, untouched
+        Assert.Equal(before.Where(f => !f.Key.StartsWith("registry:", StringComparison.Ordinal)), game.Snapshot().Where(f => !f.Key.StartsWith("registry:", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("~ HIGHDPIAWARE", true)]              // exactly as the install left it: Relight's, taken off
+    [InlineData("~ HIGHDPIAWARE RUNASADMIN", false)]  // changed since: left, and the plan says so
+    public async Task Forget_record_after_the_junction_was_deleted_takes_off_only_a_flag_left_exactly_as_installed(string now, bool undone)
+    {
+        // PR #13 note b: the record names the exe through a junction deleted since, so it no longer reads and
+        // --forget-record used to leave the flag under that name behind for good.
+        var game = FakeGame.Create();
+        var junction = game.Files.Path.Combine(game.Root, "Games", "swkotor");
+        game.Folders.Links[junction] = game.GameFolder;
+        var rig = game.Rig();
+        Assert.Equal(Relight.Core.Changes.ChangeOutcome.Done, rig.Install().Outcome);
+        var name = game.Files.Path.Combine(junction, "swkotor.exe");
+        var journal = rig.Journals.Read(game.GameFolder)!;
+        rig.Journals.Write(journal with { Ops = [.. journal.Ops.Select(o => o.Kind is Relight.Core.Changes.OpKind.RegistryToken or Relight.Core.Changes.OpKind.RegistryTokenRemoved ? o with { Target = name } : o)] });
+        game.Registry.Set(Relight.Core.Changes.GameFiles.LayersKey, name, now);
+        game.Folders.Links.Remove(junction);
+        Assert.Contains("cannot be read", (await CliRunner.Run(game, ["uninstall", "--yes"])).Out + string.Empty, StringComparison.Ordinal);
+
+        var result = await CliRunner.Run(game, ["uninstall", "--forget-record", "--yes", "--json"]);
+
+        Assert.Equal(0, result.ExitCode);
+        using var json = System.Text.Json.JsonDocument.Parse(result.Out);
+        var notes = json.RootElement.GetProperty("result").GetProperty("notes").EnumerateArray().Select(n => n.GetString()!).ToList();
+        var done = json.RootElement.GetProperty("result").GetProperty("done").EnumerateArray().Select(n => n.GetString()!).ToList();
+        if (undone)
+        {
+            Assert.Null(game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, name));
+            Assert.Contains("Removed the compatibility flag HIGHDPIAWARE", done);
+            Assert.DoesNotContain(notes, n => n.Contains("is left as it is", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Equal(now, game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, name));
+            Assert.DoesNotContain("Removed the compatibility flag HIGHDPIAWARE", done);
+            // JSON writes a Windows path with doubled backslashes, which the runner's {PC} cleaning does not see: each
+            // note is cleaned here, as the game-found test does (seen failing on CI's Windows runner, 2026-12-18).
+            var cleaned = notes.Select(n => n.Replace(game.Root, "{PC}", StringComparison.Ordinal).Replace('\\', '/')).ToList();
+            Assert.Contains(cleaned, n => n.StartsWith("The per-user compatibility flag HIGHDPIAWARE that the record names for {PC}/Games/swkotor/swkotor.exe is left as it is: that value no longer holds exactly what the install left", StringComparison.Ordinal)
+                && n.Contains("Remove it in the Registry Editor (HKEY_CURRENT_USER", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task Uninstall_refuses_while_the_game_runs_and_reports_what_it_could_not_put_back()
     {
         var running = FakeGame.Create();
@@ -1090,6 +1159,24 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_registry_key_closed_to_the_user_is_blocked_with_advice_not_a_fault_in_relight()
+    {
+        // M11-N1: the Windows adapter turns Windows' SecurityException into this; the fake throws it as it would.
+        var game = FakeGame.Create();
+        game.Registry.Fault = new UnauthorizedAccessException(@"Windows did not let Relight read the registry key HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers (Requested registry access is not allowed.). Check that the key is not locked for your user (regedit, Permissions), then run the command again.");
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Relight could not go on: Windows did not let Relight read the registry key", result.Error, StringComparison.Ordinal);
+        Assert.Contains("relight doctor", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("not something you did", result.Error + result.Out, StringComparison.Ordinal); // not exit 70's sentence
+        Assert.DoesNotContain(game.Files.AllFiles, f => game.Files.Path.GetFileName(f).StartsWith("crash-", StringComparison.Ordinal));
+        Assert.Equal(before.Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)), game.Snapshot().Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task A_fault_in_relight_itself_writes_a_crash_file_without_names_and_exits_70()
     {
         var game = FakeGame.Create();
@@ -1299,21 +1386,21 @@ public class BehaviourTests
         Assert.Equal(0, none.ExitCode);
         Assert.Contains("no crash of the game", none.Out, StringComparison.Ordinal);
 
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-2), false, "ig9icd32.dll", "c0000005"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-2), Relight.Core.Ports.CrashKind.Crash, "ig9icd32.dll", "c0000005"));
         var driver = await CliRunner.Run(game, ["verify", "--json"]);
         Assert.Contains("ig9icd32.dll (the graphics driver)", driver.Out, StringComparison.Ordinal);
         Assert.Equal(0, driver.ExitCode); // a warning, not a failure of the install
 
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), false, "binkw32.dll", "c0000005"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), Relight.Core.Ports.CrashKind.Crash, "binkw32.dll", "c0000005"));
         Assert.Contains("crashed in binkw32.dll (Relight", (await CliRunner.Run(game, ["verify", "--json"])).Out, StringComparison.Ordinal);
 
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-1), true, "binkw32.dll", string.Empty));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-1), Relight.Core.Ports.CrashKind.Blocked, "binkw32.dll", string.Empty));
         var blocked = await CliRunner.Run(game, ["verify", "--json"]);
         Assert.Equal(1, blocked.ExitCode);
         Assert.Contains("Windows refused to load binkw32.dll", blocked.Out, StringComparison.Ordinal);
 
         game.Crashes.Records.Clear();
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-30), false, "swkotor.exe", "c0000005"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-30), Relight.Core.Ports.CrashKind.Crash, "swkotor.exe", "c0000005"));
         Assert.Contains("no crash of the game", (await CliRunner.Run(game, ["verify", "--json"])).Out, StringComparison.Ordinal); // too old to matter
     }
 
@@ -1470,7 +1557,7 @@ public class BehaviourTests
         InstalledAt(game, DateTime.UtcNow.AddDays(-3));
         game.Played(GoodLog);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddHours(-1));
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "binkw32.dll", string.Empty));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), Relight.Core.Ports.CrashKind.Blocked, "binkw32.dll", string.Empty));
 
         var over = await CliRunner.Run(game, ["verify", "--json"]);
 
@@ -1483,7 +1570,7 @@ public class BehaviourTests
             Assert.EndsWith(" it refused to load binkw32.dll, but the loader has started since then, so that is over.", record.GetProperty("detail").GetString(), StringComparison.Ordinal);
         }
 
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), true, "binkw32.dll", string.Empty));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), Relight.Core.Ports.CrashKind.Blocked, "binkw32.dll", string.Empty));
         Assert.Equal(1, (await CliRunner.Run(game, ["verify", "--json"])).ExitCode); // refused after the loader last ran: still in force
     }
 
@@ -1496,7 +1583,7 @@ public class BehaviourTests
         game.Rig().Install();
         InstalledAt(game, DateTime.UtcNow.AddDays(-3));
         game.Add("logs/K1DriverCompat.log", LoaderLogBuilder.FixLog);
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "k1-modern-driver-compatibility.asi", string.Empty));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), Relight.Core.Ports.CrashKind.Blocked, "k1-modern-driver-compatibility.asi", string.Empty));
         async Task<JsonElement> Record()
         {
             game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddHours(-1));
@@ -1522,7 +1609,7 @@ public class BehaviourTests
         game.Rig().Install();
         await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
         InstalledAt(game, DateTime.UtcNow.AddMinutes(-1)); // installed (the fix switched on) after the crash below
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-5), false, "ntdll.dll", "c0000374"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-5), Relight.Core.Ports.CrashKind.Crash, "ntdll.dll", "c0000374"));
 
         var result = await CliRunner.Run(game, ["verify", "--json"]);
 
@@ -1537,7 +1624,7 @@ public class BehaviourTests
         // Event 1000 says "unknown" when the address was in no module it could name (M5f: 0x10020d52, 0.94 s in).
         var game = FakeGame.Create();
         game.Rig().Install();
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), false, "unknown", "c0000005") { Offset = "0x10020d52" });
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), Relight.Core.Ports.CrashKind.Crash, "unknown", "c0000005") { Offset = "0x10020d52" });
 
         var result = await CliRunner.Run(game, ["verify", "--json"]);
 
@@ -1655,7 +1742,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         game.Rig().Install();
         var closed = DateTime.UtcNow.AddMinutes(-5);
-        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" };
+        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), Relight.Core.Ports.CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" };
 
         var (status, detail) = await LastRunAfter(game, TimedLog, closed, crash);
 
@@ -1671,7 +1758,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         game.Rig().Install();
         var closed = DateTime.UtcNow.AddMinutes(-5);
-        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "swkotor.exe", "c0000005");
+        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), Relight.Core.Ports.CrashKind.Crash, "swkotor.exe", "c0000005");
         var log = TimedLog.Replace("k1dc loaded", "k1dc refused: fingerprint mismatch, file is 00", StringComparison.Ordinal);
 
         var (status, detail) = await LastRunAfter(game, log, closed, crash);
@@ -1685,9 +1772,9 @@ public class BehaviourTests
     public async Task A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was()
     {
         var closed = DateTime.UtcNow.AddMinutes(-5);
-        var earlier = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddHours(-1)), false, "igxe2lpgicd32.dll", "c0000005");
-        var otherProcess = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005") { ProcessStarted = new DateTimeOffset(closed.AddMinutes(-30)) };
-        var inside = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005");
+        var earlier = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddHours(-1)), Relight.Core.Ports.CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005");
+        var otherProcess = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), Relight.Core.Ports.CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005") { ProcessStarted = new DateTimeOffset(closed.AddMinutes(-30)) };
+        var inside = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), Relight.Core.Ports.CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005");
 
         var first = FakeGame.Create();
         first.Rig().Install();
@@ -1709,7 +1796,7 @@ public class BehaviourTests
         game.Rig().Install();
         await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
         InstalledAt(game, DateTime.UtcNow.AddHours(-1)); // the crash below came after the install
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), false, "ntdll.dll", "c0000374"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), Relight.Core.Ports.CrashKind.Crash, "ntdll.dll", "c0000374"));
 
         var result = await CliRunner.Run(game, ["verify", "--json"]);
 
@@ -1762,7 +1849,7 @@ public class BehaviourTests
         var started = DateTimeOffset.UtcNow.AddMinutes(-1);
         var process = new FakeWatchedProcess(4242, started);
         game.Processes.Game = process;
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddHours(-2), false, "other.dll", "c0000005") { ProcessId = 99 }); // an earlier start
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddHours(-2), Relight.Core.Ports.CrashKind.Crash, "other.dll", "c0000005") { ProcessId = 99 }); // an earlier start
         var waits = 0;
         game.OnWait = () =>
         {
@@ -1776,7 +1863,7 @@ public class BehaviourTests
                 process.Ended = new Relight.Core.Ports.ProcessEnd(started.AddMilliseconds(940), 0xC0000005);
                 game.Processes.Running.Clear();
                 game.Add("relight/relight.log", "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n\r\nexit t=930\r\n");
-                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), false, "unknown", "c0000005") { ProcessId = 4242, Offset = "0x10020d52" });
+                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), Relight.Core.Ports.CrashKind.Crash, "unknown", "c0000005") { ProcessId = 4242, Offset = "0x10020d52" });
             }
         };
 
@@ -1812,7 +1899,7 @@ public class BehaviourTests
             game.Processes.Running.Clear();
             if (game.Crashes.Records.Count == 0)
             {
-                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), false, module, "c0000005") { ProcessId = 4242, Offset = offset });
+                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), Relight.Core.Ports.CrashKind.Crash, module, "c0000005") { ProcessId = 4242, Offset = offset });
             }
         };
 

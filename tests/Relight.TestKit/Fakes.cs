@@ -20,16 +20,32 @@ public sealed class FakeRegistry : IRegistryStore
 
     private readonly Dictionary<string, string> others = new(StringComparer.OrdinalIgnoreCase);
 
-    public string? ReadString(string keyPath, string valueName) =>
-        values.TryGetValue(keyPath + "|" + valueName, out var value) ? value : null;
+    /// <summary>Values of another kind that <see cref="ReadString"/> still reads as text: REG_EXPAND_SZ, expanded.</summary>
+    private readonly Dictionary<string, string> expanded = new(StringComparer.OrdinalIgnoreCase);
 
-    public RegistryValue ReadValue(string keyPath, string valueName) =>
-        others.ContainsKey(keyPath + "|" + valueName) ? RegistryValue.OtherKind
-            : ReadString(keyPath, valueName) is { } text ? RegistryValue.Of(text) : RegistryValue.Absent;
+    /// <summary>
+    /// Thrown by every per-user call when set: a key closed to this user, as the Windows adapter reports it
+    /// (an <see cref="UnauthorizedAccessException"/>, M11-N1).
+    /// </summary>
+    public Exception? Fault { get; set; }
+
+    public string? ReadString(string keyPath, string valueName)
+    {
+        ThrowFault();
+        return values.TryGetValue(keyPath + "|" + valueName, out var value) ? value : expanded.GetValueOrDefault(keyPath + "|" + valueName);
+    }
+
+    public RegistryValue ReadValue(string keyPath, string valueName)
+    {
+        ThrowFault();
+        return others.ContainsKey(keyPath + "|" + valueName) ? RegistryValue.OtherKind
+            : values.TryGetValue(keyPath + "|" + valueName, out var text) ? RegistryValue.Of(text) : RegistryValue.Absent;
+    }
 
     public void Set(string keyPath, string valueName, string value)
     {
         others.Remove(keyPath + "|" + valueName);
+        expanded.Remove(keyPath + "|" + valueName);
         values[keyPath + "|" + valueName] = value;
     }
 
@@ -40,15 +56,41 @@ public sealed class FakeRegistry : IRegistryStore
     public void SetOtherKind(string keyPath, string valueName, string data = "REG_MULTI_SZ: ~|WINXPSP3")
     {
         values.Remove(keyPath + "|" + valueName);
+        expanded.Remove(keyPath + "|" + valueName);
         others[keyPath + "|" + valueName] = data;
     }
 
-    public void WriteString(string keyPath, string valueName, string value) => Set(keyPath, valueName, value);
+    /// <summary>
+    /// A REG_EXPAND_SZ value, as the Windows adapter reads it (M11-N2): <see cref="ReadValue"/> says another kind, and
+    /// <see cref="ReadString"/> gives its text with the variables expanded (Windows' GetValue expands by default).
+    /// </summary>
+    public void SetExpandString(string keyPath, string valueName, string raw, string expandedText)
+    {
+        values.Remove(keyPath + "|" + valueName);
+        others[keyPath + "|" + valueName] = "REG_EXPAND_SZ: " + raw;
+        expanded[keyPath + "|" + valueName] = expandedText;
+    }
+
+    public void WriteString(string keyPath, string valueName, string value)
+    {
+        ThrowFault();
+        Set(keyPath, valueName, value);
+    }
 
     public void DeleteValue(string keyPath, string valueName)
     {
+        ThrowFault();
         values.Remove(keyPath + "|" + valueName);
         others.Remove(keyPath + "|" + valueName);
+        expanded.Remove(keyPath + "|" + valueName);
+    }
+
+    private void ThrowFault()
+    {
+        if (Fault is not null)
+        {
+            throw Fault;
+        }
     }
 
     /// <summary>Everything in the registry, for "nothing changed" checks; a value of another kind as "(other kind) " and its data.</summary>
@@ -445,7 +487,7 @@ public sealed class Rig
         return Engine.Install(plan with { Journal = journal, Content = new Dictionary<string, byte[]>(plan.Content) { [GameFiles.Config] = bytes } });
     }
 
-    /// <summary>Uninstalls from the journal.</summary>
+    /// <summary>Uninstalls from the journal, keeping the game's logs as the command does without --purge.</summary>
     public ChangeResult Uninstall(bool restoreSettingsFile = false, string? gameDir = null) =>
-        Engine.Remove(Journals.Read(Inspector.Inspect(gameDir).Location.Path!)!, restoreSettingsFile);
+        Engine.Remove(Journals.Read(Inspector.Inspect(gameDir).Location.Path!)!, restoreSettingsFile, keepLogs: true);
 }
