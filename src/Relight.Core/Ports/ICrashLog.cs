@@ -1,16 +1,38 @@
 namespace Relight.Core.Ports;
 
-/// <summary>What Windows itself wrote down about a crash of the game, or about refusing to load a file.</summary>
-/// <param name="When">When it happened.</param>
-/// <param name="Blocked">True when Windows refused to load a file (Smart App Control and its kin); false for a crash.</param>
-/// <param name="Module">The file named: for a crash, the module the fault was in.</param>
-/// <param name="Code">For a crash, the exception code as Windows prints it (for example c0000005).</param>
-public sealed record CrashRecord(DateTimeOffset When, bool Blocked, string Module, string Code)
+/// <summary>What kind of trouble Windows recorded.</summary>
+public enum CrashKind
 {
-    /// <summary>For a crash: Windows' number for the process that crashed; null when the record does not give it.</summary>
+    /// <summary>The game crashed ("Application Error", event 1000).</summary>
+    Crash,
+
+    /// <summary>Windows refused to load a file into the game (code integrity, events 3033 and 3077).</summary>
+    Blocked,
+
+    /// <summary>
+    /// The game stopped answering Windows and was closed ("Application Hang", event 1002): its window froze. Not a crash;
+    /// what the 2026-12-17 black first start turned out to be (M13 design review, finding 5).
+    /// </summary>
+    Hang,
+}
+
+/// <summary>What Windows itself wrote down about a crash of the game, about it not responding, or about refusing to load a file.</summary>
+/// <param name="When">When it was recorded: for a hang, when the game was closed.</param>
+/// <param name="Kind">A crash, a refusal to load a file, or a hang.</param>
+/// <param name="Module">The file named: for a crash, the module the fault was in; for a hang, the game's exe.</param>
+/// <param name="Code">For a crash, the exception code as Windows prints it (for example c0000005); for a hang, Windows' hang type (often "Unknown").</param>
+public sealed record CrashRecord(DateTimeOffset When, CrashKind Kind, string Module, string Code)
+{
+    /// <summary>True when Windows refused to load a file (Smart App Control and its kin).</summary>
+    public bool Blocked => Kind == CrashKind.Blocked;
+
+    /// <summary>True when the game stopped answering Windows and was closed.</summary>
+    public bool Hang => Kind == CrashKind.Hang;
+
+    /// <summary>For a crash or a hang: Windows' number for that process; null when the record does not give it.</summary>
     public int? ProcessId { get; init; }
 
-    /// <summary>For a crash: when that process was created; null when the record does not give it.</summary>
+    /// <summary>For a crash or a hang: when that process was created; null when the record does not give it.</summary>
     public DateTimeOffset? ProcessStarted { get; init; }
 
     /// <summary>For a crash: where in the module it happened, as Windows prints it (0x000e10ed); empty when not given.</summary>
@@ -23,12 +45,13 @@ public sealed record CrashRecord(DateTimeOffset When, bool Blocked, string Modul
     /// True when this crash is of the process that ran from <paramref name="started"/> to <paramref name="ended"/>:
     /// the same process number when both are known (and the same start, against a number used again), else the
     /// same start within five seconds when the record gives it, else a time between the start and two minutes after
-    /// the end (Windows writes the record when its report is done). A refusal to load a file is never a crash.
+    /// the end (Windows writes the record when its report is done). A refusal to load a file is never a crash, and
+    /// neither is a hang: only a crash is ever matched here (run's "crash", verify's "the last start crashed").
     /// </summary>
     public bool IsOf(int? processId, DateTimeOffset started, DateTimeOffset ended)
     {
         var close = TimeSpan.FromSeconds(5);
-        if (Blocked)
+        if (Kind != CrashKind.Crash)
         {
             return false;
         }
@@ -48,7 +71,7 @@ public sealed record CrashRecord(DateTimeOffset When, bool Blocked, string Modul
 }
 
 /// <summary>
-/// Windows' own record of recent trouble with one program: its Application log (crashes) and its
+/// Windows' own record of recent trouble with one program: its Application log (crashes and hangs) and its
 /// code-integrity log (files it refused to load). Reading only. Where the logs cannot be read,
 /// there is simply nothing to report: that is never an error.
 /// </summary>

@@ -674,18 +674,26 @@ ask for (60 when offered). `doctor` warns when the saved size is not a mode of t
 
 ### 9b. What Windows recorded is only read
 
-On Windows, `verify` and `report` read two of Windows' logs, newest five entries within seven days:
+On Windows, `verify` and `report` read two of Windows' logs, the newest five entries of each kind (crash, hang,
+refusal) within seven days, so that hangs or crashes never push a refusal out:
 
-- the Application log: event 1000 of "Application Error" naming `swkotor.exe`;
+- the Application log: event 1000 of "Application Error" and event 1002 of "Application Hang" naming
+  `swkotor.exe` (of a hang only the program, the process number, its start and the hang type are kept; the
+  exe's path and the report id are not);
 - the code-integrity log: events 3033 and 3077 naming `binkw32.dll` or the graphics fix.
 
 They only read, through the `System.Diagnostics.EventLog` package, never by starting another program. A log that
 cannot be read, which may be so for an ordinary user, gives an empty answer, never a failure of the command.
 Elsewhere the check says "Not on Windows". What is read goes into the report as `windows-record.txt`, with names
-replaced.
+replaced. Windows' own reports of crashes and of hangs (`AppCrash_` and `AppHang_` folders of `swkotor.exe`) are
+read in the same way, the same checks for both. A hang is never counted as a crash: `run`'s `crash` stays `null`.
+A refusal that is not over stays a `Fail` also when a hang or a crash came after it (the game then ran without the
+refused file); the later record is named in the same row, and a heap-damage crash after the install with the
+save fix on keeps rule 8b's advice to switch it off first.
 
 *Enforced by:* `BehaviourTests.Verify_says_what_windows_recorded_about_a_crash_and_whose_file_it_was`
-against a stand-in record. The real reading has run on one PC only (`verify` there, 2026-12-14).
+against a stand-in record; `HangRecordTests` (the owner's hang event of 2026-12-17, its matching to a start, the
+report's entries). The real reading has run on one PC only (`verify` there, 2026-12-14).
 
 ### 9c. A fault in Relight itself
 
@@ -759,7 +767,11 @@ copy that fails part way; the newest three sets; a purge keeps nothing),
 `RemovalTests.Purge_removes_the_record_and_keeps_the_saves_copy_unless_told_otherwise`,
 `Purge_with_the_saves_copy_leaves_nothing_of_relight_on_the_pc`,
 `Purge_refuses_to_drop_the_record_of_a_game_that_is_still_installed` and
-`Names_are_taken_out_of_a_report`; the snapshots `uninstall.purge.*.txt`.
+`Names_are_taken_out_of_a_report`,
+`HangRecordTests.The_report_takes_only_set_named_folders_and_known_log_names_from_kept_logs_and_follows_no_link`
+(a report takes kept logs only from set-named folders and by their known names, so no name of someone's own
+becomes an entry name, and follows no link there; the `games` folders above `kept-logs` are read as
+`journal.json` is); the snapshots `uninstall.purge.*.txt`.
 
 ## Mistakes this design is built not to repeat
 

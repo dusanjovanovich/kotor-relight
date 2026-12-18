@@ -61,7 +61,7 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
     /// </summary>
     private CheckResult LastRunWithWindowsRecord(GameState state)
     {
-        var check = LastRun.Check(state);
+        var check = AfterAStartThatDied(state, LastRun.Check(state));
         if (CrashedDespiteExit(state) is not { } crash)
         {
             return check;
@@ -73,6 +73,102 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
             Detail = crash.Detail + " The loader's log: " + check.Detail,
             Advice = string.IsNullOrEmpty(check.Advice) ? crash.Advice : crash.Advice + " " + check.Advice,
         };
+    }
+
+    /// <summary>What to do first after a hang, and the next time one comes: said wherever a hang is reported.</summary>
+    public const string HangAdvice = "Run 'relight report' before you start the game again: the next start writes over the logs of the start that froze. If it happens again, try Alt+Tab first, then Win+Ctrl+Shift+B (it restarts the graphics driver), before you close the game, and say in the report whether the picture came back.";
+
+    /// <summary>
+    /// After a start that died, or the start the crash guard skipped after one (2026-12-17: a black first start, then a
+    /// skipped start, then verify): what else is known of that start, added to the log's own words (M13 design review,
+    /// findings 5 and 7). Windows' record of the game not responding in that start, when one matches; and, after a
+    /// skipped start, that the graphics fix's log in the game folder is still that of an earlier start (the skipped one
+    /// does not load the fix), so 'relight report' should be run now. The log's own words stay.
+    /// </summary>
+    private CheckResult AfterAStartThatDied(GameState state, CheckResult check)
+    {
+        var run = state.Relight.LastRun;
+        var game = state.Location.Path;
+        var skipped = run.Stopped() is { } stopped && stopped.Contains("did not finish", StringComparison.Ordinal);
+        if (game is null || state.GameRunning || !(skipped || run.DiedAfterApplying()))
+        {
+            return check;
+        }
+
+        var said = new List<string>();
+        var hang = HangOfThatStart(state, skipped);
+        if (hang is not null)
+        {
+            said.Add((skipped ? "In the start before it, " : string.Empty) + HangSentence(hang, withDate: false));
+        }
+
+        if (skipped && files.File.Exists(reader.InGame(game, GameFiles.FixLog)))
+        {
+            said.Add("The graphics fix's log in the game folder (logs\\K1DriverCompat.log) is still that of an earlier start, most likely the one that did not finish: the skipped start did not load the fix.");
+        }
+
+        if (said.Count == 0)
+        {
+            return check;
+        }
+
+        var first = hang is not null ? HangAdvice : "Run 'relight report' now, before the next start of the game: it keeps these logs, which the next start writes over.";
+        return check with
+        {
+            Detail = check.Detail + " " + string.Join(" ", said),
+            Advice = string.IsNullOrEmpty(check.Advice) ? first : first + " " + check.Advice,
+        };
+    }
+
+    /// <summary>
+    /// Windows' hang record of the start that died (M13 design review, finding 5). After a skipped start: the newest
+    /// record of any kind newer than the install (a start that died resets nothing, and install resets the guard, so that
+    /// start came after it) and not newer than the skipped start's beginning, when that newest record is a hang: an older
+    /// hang with a crash after it is not the start before's (safety review of M13, finding 4). With the log of the start
+    /// that died kept (relight.died.log, loader 13), the hang must also come after that log's last line, of a process
+    /// that began before it. After a start that died, whose log this is: the same, against this log. Null when there is
+    /// none, or no log to go by.
+    /// </summary>
+    private CrashRecord? HangOfThatStart(GameState state, bool skipped)
+    {
+        var game = state.Location.Path!;
+        if (!crashes.Available || LastWrite(reader.InGame(game, GameFiles.LoaderLog)) is not { } logTime)
+        {
+            return null;
+        }
+
+        var slack = TimeSpan.FromSeconds(5);
+        var installed = LastWrite(files.Path.Combine(journals.FolderFor(game), "journal.json"));
+        bool AfterInstall(CrashRecord r) => installed is not { } at || (r.ProcessStarted ?? r.When) >= at - slack;
+        var records = crashes.Recent(profiles.Profile.ExeName, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7)).Where(AfterInstall);
+        bool OfTheLog(CrashRecord r, DateTimeOffset written) => r.When >= written - slack && (r.ProcessStarted is not { } start || start <= written + slack);
+        if (!skipped)
+        {
+            return records.FirstOrDefault(r => r.Hang && OfTheLog(r, logTime));
+        }
+
+        var began = LogStartAt(state.Relight.LastRun, logTime) ?? logTime;
+        var newest = records.FirstOrDefault(r => r.When <= began + slack);
+        if (newest is not { Hang: true })
+        {
+            return null;
+        }
+
+        return LastWrite(reader.InGame(game, GameFiles.DiedLog)) is not { } died || OfTheLog(newest, died) ? newest : null;
+    }
+
+    /// <summary>
+    /// A hang in words: "Windows recorded the game as not responding at 15:25 and it was closed, 24 s after its start (a
+    /// hang, not a crash)." The time is the PC's, as Event Viewer shows it; with the date for the Windows record's row.
+    /// </summary>
+    private string HangSentence(CrashRecord hang, bool withDate)
+    {
+        var local = TimeZoneInfo.ConvertTime(hang.When, clock.LocalTimeZone);
+        var at = local.ToString(withDate ? "'on 'yyyy-MM-dd' at 'HH:mm" : "'at 'HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var after = hang.ProcessStarted is { } began && hang.When >= began
+            ? ", " + ((int)(hang.When - began).TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture) + " s after its start"
+            : string.Empty;
+        return $"Windows recorded the game as not responding {at} and it was closed{after} (a hang, not a crash: the game's window stopped answering).";
     }
 
     /// <summary>
@@ -154,7 +250,9 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         var recent = all.Except(over).Except(past).ToList();
         // In the time of the PC's clock, as Event Viewer shows it (the injected clock's zone, so a test can say which).
         string When(CrashRecord record) => TimeZoneInfo.ConvertTime(record.When, clock.LocalTimeZone).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        var earlier = past.Count == 0 ? string.Empty : $" {past.Count} older crash record(s) from before the last good start (the newest on {When(past[0])}, in {Place(past[0], exe)}).";
+        var earlier = past.Count == 0 ? string.Empty
+            : past.Any(r => r.Hang) ? $" {past.Count} older record(s) of crashes or hangs from before the last good start (the newest on {When(past[0])}, {(past[0].Hang ? "the game not responding" : "in " + Place(past[0], exe))})."
+            : $" {past.Count} older crash record(s) from before the last good start (the newest on {When(past[0])}, in {Place(past[0], exe)}).";
         if (recent.Count == 0)
         {
             return new CheckResult(id, title, CheckStatus.Pass, (past.Count > 0
@@ -168,10 +266,27 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         var last = recent[0];
         var when = When(last);
         var more = recent.Count > 1 ? $" ({recent.Count} records in seven days.)" : string.Empty;
-        if (last.Blocked)
+
+        // A refusal not yet over comes first, also when a hang or a crash came after it: the game ran without the file
+        // Windows refused (a hang is the likely result of a refused graphics fix), and the rule stays on (safety review
+        // of M13, finding 1).
+        if (recent.FirstOrDefault(r => r.Blocked) is { } refused)
         {
-            return new CheckResult(id, title, CheckStatus.Fail, $"On {when} Windows refused to load {last.Module} into the game: it is not signed and Windows does not know it yet (Smart App Control or a similar rule).{more}",
-                "Relight cannot work on this PC while that rule is on. 'relight uninstall' puts the game back as it was. See the user guide, \"Windows blocks the loader\".");
+            var since = ReferenceEquals(refused, last) ? string.Empty
+                : last.Hang ? " After it, " + HangSentence(last, withDate: true)
+                : $" After it, on {when}, the game crashed in {Place(last, exe)}, code {last.Code}.";
+            // Heap damage after the install with the save fix on keeps its own advice first (rule 8b): with the graphics
+            // fix refused the loader still ran, and so did the save fix (safety review of M13, second pass).
+            var saveFixFirst = last is { Kind: CrashKind.Crash, Code: "c0000374" } && state.Relight.SaveFix == 1 && !(installed is { } then && last.When < then)
+                ? "The save fix is ON and the crash after it is the kind of damage a wrong save fix would do. Switch it off now ('relight install --save-fix off'), check your newest saves, and send 'relight report'. "
+                : string.Empty;
+            return new CheckResult(id, title, CheckStatus.Fail, $"On {When(refused)} Windows refused to load {refused.Module} into the game: it is not signed and Windows does not know it yet (Smart App Control or a similar rule).{since}{more}",
+                saveFixFirst + "Relight cannot work on this PC while that rule is on. 'relight uninstall' puts the game back as it was. See the user guide, \"Windows blocks the loader\".");
+        }
+
+        if (last.Hang)
+        {
+            return new CheckResult(id, title, CheckStatus.Warn, HangSentence(last, withDate: true) + more, HangAdvice);
         }
 
         var module = last.Module.ToLowerInvariant();

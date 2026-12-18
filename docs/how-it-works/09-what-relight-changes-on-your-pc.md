@@ -192,9 +192,11 @@ overwritten.
 |------------|------|
 | `about.txt` | the tool: its version and what is bundled in it |
 | `status.json`, `doctor.json`, `verify.json` | what those commands show |
-| `game/relight.log`, `game/relight.previous.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | the game folder |
+| `game/relight.log`, `game/relight.previous.log`, `game/relight.previous2.log`, `game/relight.died.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | the game folder |
 | `relight/journal.json` | Relight's record of the install |
-| `windows-record.txt` | Windows' event logs, the last seven days (on Windows only) |
+| `kept-logs/<time>/...` | the game's logs that an uninstall or a reset of the crash guard kept in Relight's data folder |
+| `windows-record.txt` | Windows' event logs, the last seven days (on Windows only): crashes, hangs and refusals |
+| `windows/AppCrash_...`, `windows/AppHang_...` | Windows' own reports of crashes and hangs of the game |
 | `relight/relight-<date>.log` | the tool's own logs, the last five |
 
 Before anything is written, your user name, your home folder and the PC's name are replaced by `<user>`,

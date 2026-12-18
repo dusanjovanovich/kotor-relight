@@ -309,8 +309,8 @@ public class HudTests
     {
         var now = Now;
         var (game, verifier, rig) = Installed(GoodStart, now.AddHours(-1));       // that start ran from 70 to 60 minutes ago
-        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" });
-        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-3), false, "swkotor.exe", "c0000005"));
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" });
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-3), CrashKind.Crash, "swkotor.exe", "c0000005"));
 
         var check = verifier.WindowsRecord(rig.Inspector.Inspect(null));
 
@@ -328,20 +328,20 @@ public class HudTests
         string running = LoaderLogBuilder.V8().Healthy();
 
         var (old, verifier, rig) = Installed(running, Now.AddHours(-1));
-        old.Crashes.Records.Add(new CrashRecord(Now.AddDays(-2), false, "swkotor.exe", "c0000005"));
+        old.Crashes.Records.Add(new CrashRecord(Now.AddDays(-2), CrashKind.Crash, "swkotor.exe", "c0000005"));
         var past = verifier.WindowsRecord(rig.Inspector.Inspect(null));
         Assert.Equal(CheckStatus.Pass, past.Status);
         Assert.Equal("Windows has recorded no crash of the game since the last good start. 1 older crash record(s) from before the last good start (the newest on 2026-12-11 17:30, in swkotor.exe (the game's own code)).", past.Detail);
 
         var (ended, verifier2, rig2) = Installed(running, Now.AddHours(-1));
-        ended.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-30), false, "swkotor.exe", "c0000005"));
+        ended.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-30), CrashKind.Crash, "swkotor.exe", "c0000005"));
         var crashed = verifier2.WindowsRecord(rig2.Inspector.Inspect(null));
         Assert.Equal(CheckStatus.Warn, crashed.Status);
         Assert.StartsWith("On 2026-12-13 17:00 the game crashed in swkotor.exe (the game's own code), code c0000005", crashed.Detail, StringComparison.Ordinal);
 
         // At the very moment of the last write: not older than it, so not past.
         var (edge, verifier3, rig3) = Installed(running, Now.AddHours(-1));
-        edge.Crashes.Records.Add(new CrashRecord(Now.AddHours(-1), false, "swkotor.exe", "c0000005"));
+        edge.Crashes.Records.Add(new CrashRecord(Now.AddHours(-1), CrashKind.Crash, "swkotor.exe", "c0000005"));
         Assert.Equal(CheckStatus.Warn, verifier3.WindowsRecord(rig3.Inspector.Inspect(null)).Status);
     }
 
@@ -363,7 +363,7 @@ public class HudTests
         game.Crashes.Available = kind != "no record";
         game.Played(kind == "quick exit" ? LoaderLogBuilder.V9().Exit(3000) : LoaderLogBuilder.V9().Healthy().Exit(600000));
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), Now.AddHours(-1).UtcDateTime);
-        game.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-65), false, "swkotor.exe", "c0000005"));
+        game.Crashes.Records.Add(new CrashRecord(Now.AddMinutes(-65), CrashKind.Crash, "swkotor.exe", "c0000005"));
 
         var lastRun = new Verifier(game.Files, game.Payload, rig.Journals, rig.Reader, game.Profiles, game.Crashes, Clock).Verify(rig.Inspector.Inspect(null)).Checks.Single(c => c.Id == "last-run");
 
@@ -379,8 +379,8 @@ public class HudTests
     {
         var now = Now;
         var (game, verifier, rig) = Installed(GoodStart, now.AddHours(-1));
-        game.Crashes.Records.Add(new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005"));  // during it
-        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "ntdll.dll", "c0000374"));
+        game.Crashes.Records.Add(new CrashRecord(now.AddMinutes(-65), CrashKind.Crash, "swkotor.exe", "c0000005"));  // during it
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), CrashKind.Crash, "ntdll.dll", "c0000374"));
 
         var check = verifier.WindowsRecord(rig.Inspector.Inspect(null));
 
@@ -433,7 +433,7 @@ public class HudTests
         // The start ran from 70 to 60 minutes ago and its log ends in "exit" (the game's runtime closes it that way
         // after a crash); Windows recorded a crash of the game in between.
         var now = Now;
-        var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005") { Offset = "0x0012ab34" };
+        var crash = new CrashRecord(now.AddMinutes(-65), CrashKind.Crash, "swkotor.exe", "c0000005") { Offset = "0x0012ab34" };
 
         var log = Start9.HudPinned().Healthy().Exit(600000).Text();
         Assert.Contains("\r\napplying hud t=41250\r\n", log, StringComparison.Ordinal);
@@ -454,7 +454,7 @@ public class HudTests
         // No "exit": the game was gone at once, long after "healthy". The log was last written an hour ago; the crash
         // record is newer than that, so it is this start's.
         var now = Now;
-        var crash = new CrashRecord(now.AddMinutes(-59), false, "swkotor.exe", "c0000005");
+        var crash = new CrashRecord(now.AddMinutes(-59), CrashKind.Crash, "swkotor.exe", "c0000005");
 
         var (_, windows) = VerifyWide(Start9.HudChangedAt(41250).HudPinned().Healthy(), now.AddHours(-1), null, crash);
 
@@ -466,7 +466,7 @@ public class HudTests
     public void A_crash_in_a_start_without_the_hud_pinned_keeps_the_advice_it_had()
     {
         var now = Now;
-        var crash = new CrashRecord(now.AddMinutes(-65), false, "swkotor.exe", "c0000005");
+        var crash = new CrashRecord(now.AddMinutes(-65), CrashKind.Crash, "swkotor.exe", "c0000005");
         var noHud = Start9.HudOff().Healthy().Exit(600000);
 
         var (lastRun, windows) = VerifyWide(noHud, now.AddHours(-1), Wide with { Hud = HudChoice.Original }, crash);
@@ -485,7 +485,7 @@ public class HudTests
         // The last start (HUD pinned) never got "healthy", so the older record still warns; but it is from before that
         // start, and says nothing about the HUD.
         var now = Now;
-        var crash = new CrashRecord(now.AddDays(-2), false, "swkotor.exe", "c0000005");
+        var crash = new CrashRecord(now.AddDays(-2), CrashKind.Crash, "swkotor.exe", "c0000005");
 
         var (_, windows) = VerifyWide(Start9.HudChangedAt(20250).HudPinned().Exit(25000), now.AddHours(-1), null, crash);
 
@@ -507,7 +507,7 @@ public class HudTests
             _ => LoaderLogBuilder.For(5).Healthy().Exit(0),
         };
         var (game, verifier, rig) = Installed(log, now.AddHours(-1));
-        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), false, "ntdll.dll", "c0000005"));
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), CrashKind.Crash, "ntdll.dll", "c0000005"));
 
         Assert.Equal(CheckStatus.Warn, verifier.WindowsRecord(rig.Inspector.Inspect(null)).Status);
     }
@@ -517,7 +517,7 @@ public class HudTests
     {
         var now = Now;
         var (game, verifier, rig) = Installed(LoaderLogBuilder.V8().GraphicsFixRefused("Windows could not load it (error 1455)").Healthy().Exit(600000), now.AddHours(-1));
-        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), true, "k1-modern-driver-compatibility.asi", string.Empty));
+        game.Crashes.Records.Add(new CrashRecord(now.AddDays(-2), CrashKind.Blocked, "k1-modern-driver-compatibility.asi", string.Empty));
 
         Assert.Equal(CheckStatus.Fail, verifier.WindowsRecord(rig.Inspector.Inspect(null)).Status);
     }

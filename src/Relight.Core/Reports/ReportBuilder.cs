@@ -162,25 +162,34 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
             Add(entries, redactor, "game/relight.log", reader.InGame(game, GameFiles.LoaderLog), "the loader's log of the last game start");
             Add(entries, redactor, "game/relight.previous.log", reader.InGame(game, GameFiles.PreviousLog), "the loader's log of the start before the crash guard was last reset");
             Add(entries, redactor, "game/relight.previous2.log", reader.InGame(game, GameFiles.PreviousLog2), "the loader's log kept at the reset of the crash guard before that");
+            Add(entries, redactor, "game/relight.died.log", reader.InGame(game, GameFiles.DiedLog), "the loader's log of a start that died, kept by the start after it");
             Add(entries, redactor, "game/relight.cfg", reader.InGame(game, GameFiles.Config), "the loader's settings");
             AddSettings(entries, redactor, files.Path.Combine(game, profiles.Profile.IniName));
-            Add(entries, redactor, "game/K1DriverCompat.log", reader.InGame(game, GameFiles.FixLog), "the graphics fix's log of the last game start");
+            // Written only by a start that loaded the fix: after a start the crash guard skipped, it is the start's before (M13, finding 7).
+            Add(entries, redactor, "game/K1DriverCompat.log", reader.InGame(game, GameFiles.FixLog), "the graphics fix's log of the last start that loaded the fix (after a start the crash guard skipped: an earlier one)");
             var folder = journals.FolderFor(game);
             Add(entries, redactor, "relight/journal.json", files.Path.Combine(folder, "journal.json"), "Relight's record of what it changed");
+            AddKeptLogs(entries, redactor, game);
         }
 
         if (crashes.Available)
         {
             var records = crashes.Recent(profiles.Profile.ExeName, GameFiles.Proxy, clock.GetUtcNow().AddDays(-7));
             var text = new StringBuilder();
-            text.AppendLine("What Windows recorded about the game in the last seven days (Application log event 1000; code-integrity events 3033/3077):");
+            text.AppendLine("What Windows recorded about the game in the last seven days (Application log events 1000, crashes, and 1002, hangs; code-integrity events 3033/3077):");
             foreach (var record in records)
             {
                 // A crash with where in the module, which process and when that started (IMP-06): what told two
                 // different crashes apart in M5f. The record's texts are cleaned where they are read (WindowsEventMapping).
                 var process = record.ProcessId is { } id ? string.Create(CultureInfo.InvariantCulture, $", process {id}") : string.Empty;
                 var started = record.ProcessStarted is { } start ? string.Create(CultureInfo.InvariantCulture, $", started {start.UtcDateTime:HH:mm:ss} UTC ({(record.When - start).TotalSeconds:0.0} s before the record)") : string.Empty;
-                text.AppendLine(CultureInfo.InvariantCulture, $"{record.When.UtcDateTime:yyyy-MM-dd HH:mm} UTC  {(record.Blocked ? "Windows refused to load " + record.Module : "crash in " + Verifier.Place(record, profiles.Profile.ExeName) + ", code " + record.Code + process + started)}");
+                var what = record.Kind switch
+                {
+                    CrashKind.Blocked => "Windows refused to load " + record.Module,
+                    CrashKind.Hang => "not responding: Windows closed the game (a hang)" + (record.Code.Length > 0 ? ", hang type " + record.Code : string.Empty) + process + started,
+                    _ => "crash in " + Verifier.Place(record, profiles.Profile.ExeName) + ", code " + record.Code + process + started,
+                };
+                text.AppendLine(CultureInfo.InvariantCulture, $"{record.When.UtcDateTime:yyyy-MM-dd HH:mm} UTC  {what}");
             }
 
             if (records.Count == 0)
@@ -188,7 +197,7 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
                 text.AppendLine("nothing");
             }
 
-            entries.Add(new ReportEntry("windows-record.txt", redactor.Clean(text.ToString()), "what Windows itself recorded about crashes of the game"));
+            entries.Add(new ReportEntry("windows-record.txt", redactor.Clean(text.ToString()), "what Windows itself recorded about crashes and hangs of the game"));
         }
 
         AddWindowsReports(entries, redactor);
@@ -209,6 +218,44 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
         }
 
         return entries;
+    }
+
+    /// <summary>
+    /// The game's logs that removals and the crash guard's resets kept in the data folder (M13 LOG-KEEP): of the newest
+    /// <see cref="GameFiles.KeptLogSets"/> folders named as a set (ordered as the prune orders them), the files named as
+    /// one of <see cref="GameFiles.KeptLogs"/>, newest set first, as kept-logs/&lt;set&gt;/&lt;name&gt;, through the redactor as
+    /// every file is. A folder or file of another name is never taken, so no name of someone's own goes into the zip's
+    /// entry names. A kept-logs folder, set or file that is a link is not followed.
+    /// </summary>
+    private void AddKeptLogs(List<ReportEntry> entries, Redactor redactor, string game)
+    {
+        var root = journals.KeptLogsFolder(game);
+        try
+        {
+            if (!files.Directory.Exists(root) || AtomicFile.IsLink(files, root))
+            {
+                return;
+            }
+
+            var names = GameFiles.KeptLogs.Select(n => n[(n.LastIndexOf('/') + 1)..]).ToList();
+            var sets = ChangeEngine.KeptSetsOldestFirst(files, files.Directory.EnumerateDirectories(root).Where(d => !AtomicFile.IsLink(files, d)));
+            foreach (var set in Enumerable.Reverse(sets).Take(GameFiles.KeptLogSets))
+            {
+                var stamp = files.Path.GetFileName(set);
+                foreach (var name in names)
+                {
+                    var log = files.Path.Combine(set, name);
+                    if (files.File.Exists(log) && !AtomicFile.IsLink(files, log))
+                    {
+                        Add(entries, redactor, $"kept-logs/{stamp}/{name}", log, $"a game log kept in Relight's data folder by an uninstall or a reset of the crash guard ({stamp} UTC)");
+                    }
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A folder closed to this user is left out without a word, as Windows' report folders are.
+        }
     }
 
     /// <summary>The sections of the game's settings file that hold no personal data and say most about a start.</summary>
@@ -288,7 +335,11 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
                     var place = files.Path.Combine(root, "Microsoft", "Windows", "WER", kind);
                     if (files.Directory.Exists(place) && !AtomicFile.IsLink(files, place))
                     {
-                        found.AddRange(files.Directory.EnumerateDirectories(place, "AppCrash_" + profiles.Profile.ExeName + "_*").Select(f => (f, files.Directory.GetLastWriteTimeUtc(f))));
+                        // A hang's report (AppHang_) as well as a crash's (M13, finding 6): the same checks for both.
+                        foreach (var prefix in new[] { "AppCrash_", "AppHang_" })
+                        {
+                            found.AddRange(files.Directory.EnumerateDirectories(place, prefix + profiles.Profile.ExeName + "_*").Select(f => (f, files.Directory.GetLastWriteTimeUtc(f))));
+                        }
                     }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -311,7 +362,8 @@ public sealed class ReportBuilder(IFileSystem files, IEnvironment environment, I
                 }
 
                 taken.Add(name);
-                entries.Add(new ReportEntry(name, text.Contains('\0', StringComparison.Ordinal) ? NotText : redactor.Clean(text), "Windows' own report of a crash of the game: the modules loaded and where"));
+                var hang = files.Path.GetFileName(folder).StartsWith("AppHang_", StringComparison.OrdinalIgnoreCase);
+                entries.Add(new ReportEntry(name, text.Contains('\0', StringComparison.Ordinal) ? NotText : redactor.Clean(text), hang ? "Windows' own report of the game not responding: the modules loaded and what it was waiting on" : "Windows' own report of a crash of the game: the modules loaded and where"));
             }
         }
     }

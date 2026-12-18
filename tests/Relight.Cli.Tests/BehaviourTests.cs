@@ -1299,21 +1299,21 @@ public class BehaviourTests
         Assert.Equal(0, none.ExitCode);
         Assert.Contains("no crash of the game", none.Out, StringComparison.Ordinal);
 
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-2), false, "ig9icd32.dll", "c0000005"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-2), Relight.Core.Ports.CrashKind.Crash, "ig9icd32.dll", "c0000005"));
         var driver = await CliRunner.Run(game, ["verify", "--json"]);
         Assert.Contains("ig9icd32.dll (the graphics driver)", driver.Out, StringComparison.Ordinal);
         Assert.Equal(0, driver.ExitCode); // a warning, not a failure of the install
 
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), false, "binkw32.dll", "c0000005"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), Relight.Core.Ports.CrashKind.Crash, "binkw32.dll", "c0000005"));
         Assert.Contains("crashed in binkw32.dll (Relight", (await CliRunner.Run(game, ["verify", "--json"])).Out, StringComparison.Ordinal);
 
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-1), true, "binkw32.dll", string.Empty));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-1), Relight.Core.Ports.CrashKind.Blocked, "binkw32.dll", string.Empty));
         var blocked = await CliRunner.Run(game, ["verify", "--json"]);
         Assert.Equal(1, blocked.ExitCode);
         Assert.Contains("Windows refused to load binkw32.dll", blocked.Out, StringComparison.Ordinal);
 
         game.Crashes.Records.Clear();
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-30), false, "swkotor.exe", "c0000005"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-30), Relight.Core.Ports.CrashKind.Crash, "swkotor.exe", "c0000005"));
         Assert.Contains("no crash of the game", (await CliRunner.Run(game, ["verify", "--json"])).Out, StringComparison.Ordinal); // too old to matter
     }
 
@@ -1470,7 +1470,7 @@ public class BehaviourTests
         InstalledAt(game, DateTime.UtcNow.AddDays(-3));
         game.Played(GoodLog);
         game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddHours(-1));
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "binkw32.dll", string.Empty));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), Relight.Core.Ports.CrashKind.Blocked, "binkw32.dll", string.Empty));
 
         var over = await CliRunner.Run(game, ["verify", "--json"]);
 
@@ -1483,7 +1483,7 @@ public class BehaviourTests
             Assert.EndsWith(" it refused to load binkw32.dll, but the loader has started since then, so that is over.", record.GetProperty("detail").GetString(), StringComparison.Ordinal);
         }
 
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), true, "binkw32.dll", string.Empty));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-5), Relight.Core.Ports.CrashKind.Blocked, "binkw32.dll", string.Empty));
         Assert.Equal(1, (await CliRunner.Run(game, ["verify", "--json"])).ExitCode); // refused after the loader last ran: still in force
     }
 
@@ -1496,7 +1496,7 @@ public class BehaviourTests
         game.Rig().Install();
         InstalledAt(game, DateTime.UtcNow.AddDays(-3));
         game.Add("logs/K1DriverCompat.log", LoaderLogBuilder.FixLog);
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), true, "k1-modern-driver-compatibility.asi", string.Empty));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddDays(-2), Relight.Core.Ports.CrashKind.Blocked, "k1-modern-driver-compatibility.asi", string.Empty));
         async Task<JsonElement> Record()
         {
             game.Files.File.SetLastWriteTimeUtc(game.InGame("relight/relight.log"), DateTime.UtcNow.AddHours(-1));
@@ -1522,7 +1522,7 @@ public class BehaviourTests
         game.Rig().Install();
         await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
         InstalledAt(game, DateTime.UtcNow.AddMinutes(-1)); // installed (the fix switched on) after the crash below
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-5), false, "ntdll.dll", "c0000374"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddHours(-5), Relight.Core.Ports.CrashKind.Crash, "ntdll.dll", "c0000374"));
 
         var result = await CliRunner.Run(game, ["verify", "--json"]);
 
@@ -1537,7 +1537,7 @@ public class BehaviourTests
         // Event 1000 says "unknown" when the address was in no module it could name (M5f: 0x10020d52, 0.94 s in).
         var game = FakeGame.Create();
         game.Rig().Install();
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), false, "unknown", "c0000005") { Offset = "0x10020d52" });
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), Relight.Core.Ports.CrashKind.Crash, "unknown", "c0000005") { Offset = "0x10020d52" });
 
         var result = await CliRunner.Run(game, ["verify", "--json"]);
 
@@ -1655,7 +1655,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         game.Rig().Install();
         var closed = DateTime.UtcNow.AddMinutes(-5);
-        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" };
+        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), Relight.Core.Ports.CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005") { Offset = "0x000e10ed" };
 
         var (status, detail) = await LastRunAfter(game, TimedLog, closed, crash);
 
@@ -1671,7 +1671,7 @@ public class BehaviourTests
         var game = FakeGame.Create();
         game.Rig().Install();
         var closed = DateTime.UtcNow.AddMinutes(-5);
-        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "swkotor.exe", "c0000005");
+        var crash = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), Relight.Core.Ports.CrashKind.Crash, "swkotor.exe", "c0000005");
         var log = TimedLog.Replace("k1dc loaded", "k1dc refused: fingerprint mismatch, file is 00", StringComparison.Ordinal);
 
         var (status, detail) = await LastRunAfter(game, log, closed, crash);
@@ -1685,9 +1685,9 @@ public class BehaviourTests
     public async Task A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was()
     {
         var closed = DateTime.UtcNow.AddMinutes(-5);
-        var earlier = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddHours(-1)), false, "igxe2lpgicd32.dll", "c0000005");
-        var otherProcess = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005") { ProcessStarted = new DateTimeOffset(closed.AddMinutes(-30)) };
-        var inside = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), false, "igxe2lpgicd32.dll", "c0000005");
+        var earlier = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddHours(-1)), Relight.Core.Ports.CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005");
+        var otherProcess = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), Relight.Core.Ports.CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005") { ProcessStarted = new DateTimeOffset(closed.AddMinutes(-30)) };
+        var inside = new Relight.Core.Ports.CrashRecord(new DateTimeOffset(closed.AddSeconds(-1)), Relight.Core.Ports.CrashKind.Crash, "igxe2lpgicd32.dll", "c0000005");
 
         var first = FakeGame.Create();
         first.Rig().Install();
@@ -1709,7 +1709,7 @@ public class BehaviourTests
         game.Rig().Install();
         await game.Files.File.WriteAllTextAsync(game.InGame("relight/relight.cfg"), "enabled=1\r\nk1dc=1\r\nmemfix=1\r\nsavefix=1\r\n", TestContext.Current.CancellationToken);
         InstalledAt(game, DateTime.UtcNow.AddHours(-1)); // the crash below came after the install
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), false, "ntdll.dll", "c0000374"));
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(DateTimeOffset.UtcNow.AddMinutes(-3), Relight.Core.Ports.CrashKind.Crash, "ntdll.dll", "c0000374"));
 
         var result = await CliRunner.Run(game, ["verify", "--json"]);
 
@@ -1762,7 +1762,7 @@ public class BehaviourTests
         var started = DateTimeOffset.UtcNow.AddMinutes(-1);
         var process = new FakeWatchedProcess(4242, started);
         game.Processes.Game = process;
-        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddHours(-2), false, "other.dll", "c0000005") { ProcessId = 99 }); // an earlier start
+        game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddHours(-2), Relight.Core.Ports.CrashKind.Crash, "other.dll", "c0000005") { ProcessId = 99 }); // an earlier start
         var waits = 0;
         game.OnWait = () =>
         {
@@ -1776,7 +1776,7 @@ public class BehaviourTests
                 process.Ended = new Relight.Core.Ports.ProcessEnd(started.AddMilliseconds(940), 0xC0000005);
                 game.Processes.Running.Clear();
                 game.Add("relight/relight.log", "relight-loader 6 strikes=0 ui=on\r\napplying t=31\r\nk1dc loaded\r\ndone\r\n\r\nexit t=930\r\n");
-                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), false, "unknown", "c0000005") { ProcessId = 4242, Offset = "0x10020d52" });
+                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), Relight.Core.Ports.CrashKind.Crash, "unknown", "c0000005") { ProcessId = 4242, Offset = "0x10020d52" });
             }
         };
 
@@ -1812,7 +1812,7 @@ public class BehaviourTests
             game.Processes.Running.Clear();
             if (game.Crashes.Records.Count == 0)
             {
-                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), false, module, "c0000005") { ProcessId = 4242, Offset = offset });
+                game.Crashes.Records.Add(new Relight.Core.Ports.CrashRecord(started.AddSeconds(2), Relight.Core.Ports.CrashKind.Crash, module, "c0000005") { ProcessId = 4242, Offset = offset });
             }
         };
 

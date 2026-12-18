@@ -107,10 +107,18 @@ public sealed record GameLifetime(TimeSpan Lived, uint? ExitCode, CrashRecord? C
         return !OwnLog(logWritten) || (log.Stopped() is null && !log.GateReachedAfterApplying());
     }
 
-    /// <summary>A crash in words, as verify words it: where, then the code.</summary>
+    /// <summary>
+    /// A crash in words, as verify words it: where, then the code. A hang or a refusal is never a crash of a start (they
+    /// are not matched to one: <see cref="CrashRecord.IsOf"/>), and is worded as what it is should one be passed.
+    /// </summary>
     public static string Describe(CrashRecord crash, string exe)
     {
         ArgumentNullException.ThrowIfNull(crash);
-        return $"{Verifier.Place(crash, exe)}, code {crash.Code}";
+        return crash.Kind switch
+        {
+            CrashKind.Hang => $"{exe} not responding (Windows closed it; a hang, not a crash)",
+            CrashKind.Blocked => $"{crash.Module} refused by Windows (not a crash)",
+            _ => $"{Verifier.Place(crash, exe)}, code {crash.Code}",
+        };
     }
 }

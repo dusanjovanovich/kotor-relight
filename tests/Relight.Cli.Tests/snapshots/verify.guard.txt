@@ -7,11 +7,15 @@ VERIFY
   [ok]   Game exe               Unchanged since install.
   [ok]   Settings               As Relight set them.
   [FAIL] Last game start        The loader stopped: two starts in a row did not finish; switched off
-                                until 'relight install' is run.
-                                The game died early twice in a row with Relight's changes in, so
-                                they are off. Run 'relight install' to try again, or 'relight
-                                install --resolution off' / 'relight uninstall' if it keeps
-                                happening.
+                                until 'relight install' is run. The graphics fix's log in the game
+                                folder (logs\K1DriverCompat.log) is still that of an earlier start,
+                                most likely the one that did not finish: the skipped start did not
+                                load the fix.
+                                Run 'relight report' now, before the next start of the game: it
+                                keeps these logs, which the next start writes over. The game died
+                                early twice in a row with Relight's changes in, so they are off. Run
+                                'relight install' to try again, or 'relight install --resolution
+                                off' / 'relight uninstall' if it keeps happening.
   [ok]   Windows crash record   Windows has recorded no crash of the game in the last seven days (as
                                 far as its log can be read).
 

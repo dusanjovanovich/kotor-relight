@@ -1229,6 +1229,20 @@ public sealed partial class ChangeEngine(IFileSystem files, IRegistryStore regis
     private static partial System.Text.RegularExpressions.Regex KeptSetName();
 
     /// <summary>
+    /// Of the given folders, those named as a set of kept logs, oldest first: by time, then "-2" before "-10". What the
+    /// prune keeps and what a report takes are chosen by the same order; any other folder is never either's.
+    /// </summary>
+    internal static List<string> KeptSetsOldestFirst(IFileSystem files, IEnumerable<string> folders) =>
+    [
+        .. folders
+            .Select(d => (Folder: d, Name: KeptSetName().Match(files.Path.GetFileName(d))))
+            .Where(s => s.Name.Success)
+            .OrderBy(s => s.Name.Groups[1].Value, StringComparer.Ordinal)
+            .ThenBy(s => s.Name.Groups[2].Success ? int.Parse(s.Name.Groups[2].Value, CultureInfo.InvariantCulture) : 1)
+            .Select(s => s.Folder),
+    ];
+
+    /// <summary>
     /// Moves one of the game's logs into a set of kept logs in Relight's data folder (M13 LOG-KEEP, design review finding
     /// 4), then deletes it from the game folder; returns what was done, in words. The copy is written as every file is
     /// (staged, flushed, read back and checked against the bytes read), and only then is the log deleted. A log longer
@@ -1349,14 +1363,7 @@ public sealed partial class ChangeEngine(IFileSystem files, IRegistryStore regis
             // The set just made always stays, whatever the names of the others (a clock that was ahead, a folder someone
             // named so): of the others the newest by name stay, a "-10" after a "-2" (safety review of M13, finding 1).
             var made = files.Directory.Exists(set) ? set : null;
-            var others = files.Directory.EnumerateDirectories(root)
-                .Where(d => !string.Equals(d, made, StringComparison.Ordinal))
-                .Select(d => (Folder: d, Name: KeptSetName().Match(files.Path.GetFileName(d))))
-                .Where(s => s.Name.Success)
-                .OrderBy(s => s.Name.Groups[1].Value, StringComparer.Ordinal)
-                .ThenBy(s => s.Name.Groups[2].Success ? int.Parse(s.Name.Groups[2].Value, CultureInfo.InvariantCulture) : 1)
-                .Select(s => s.Folder)
-                .ToList();
+            var others = KeptSetsOldestFirst(files, files.Directory.EnumerateDirectories(root).Where(d => !string.Equals(d, made, StringComparison.Ordinal)));
             var stay = GameFiles.KeptLogSets - (made is null ? 0 : 1);
             foreach (var old in others.Take(Math.Max(0, others.Count - stay)))
             {
