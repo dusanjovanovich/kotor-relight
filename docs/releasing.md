@@ -174,7 +174,9 @@ repository's code can write nothing, and the job that can write runs none of it:
   `security.yml`'s jobs. **On the Windows and macOS jobs it only records** (audit): Harden-Runner offers block
   mode on GitHub's Linux runners only. The release's `build` job runs on Windows, so it records and blocks
   nothing. A job that fails with a blocked connection needs that host added to its list in a pull request, after
-  checking why it is needed.
+  checking why it is needed. Every host on a list must resolve: when one does not, Harden-Runner undoes its rules and the
+  job runs unblocked (seen 2026-12-18 with a made-up host). GitHub's own domains (`github.com`, `*.github.com`,
+  `*.githubapp.com`) are always allowed by Harden-Runner itself.
 - `actionlint` and `zizmor` check the workflows on every pull request: the `workflows` job of `ci.yml`, and
   the `workflows` step of `eng/verify.ps1` when the tools are installed
   (`pwsh eng/tools.ps1 -Name actionlint,zizmor`).

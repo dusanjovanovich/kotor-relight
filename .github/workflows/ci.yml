@@ -333,12 +333,14 @@ jobs:
         with:
           egress-policy: block
           allowed-endpoints: >
-            example.invalid:443
+            github.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check the docs
         run: ./eng/docs-check.ps1
+      - name: TEMPORARY, to be reverted - a host not on the list must be blocked
+        run: curl -sS --max-time 20 -o /dev/null https://www.example.com/
 
   # The one check the main ruleset requires. Skipped with everything else on a draft.
   passed:
