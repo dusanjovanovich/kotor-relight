@@ -243,8 +243,9 @@ Two ways to try the release workflow before the real tag. Both start from `main`
 - [ ] **The version in the user-facing pages:** `README.md` (the latest release), `SUPPORT.md`, `ARCHITECTURE.md`
       (State), the known-limits heading in `docs/known-issues.md` and every link to its anchor, the status lines of
       the other docs, and the three guides (the titles and the tick-box key in `eng/guides.ps1`, the text in
-      `docs/guides/src/*.md`, then `pwsh eng/guides.ps1`). Nothing checks them: when 1.1.0 was prepared, every
-      guide still named 1.0.0.
+      `docs/guides/src/*.md`, then `pwsh eng/guides.ps1`). `eng/docs-check.ps1` (the docs job and `verify`) fails
+      while any of these names another version than CHANGELOG's newest numbered section (since 2026-12-18; when
+      1.1.0 was prepared, every guide still named 1.0.0 and nothing noticed).
 - [ ] **Placeholders for the release day.** A release pull request may be prepared ahead. What only the day can
       fill in is marked with an HTML comment that starts with `RELEASE-DAY:` (for example a scan result), and
       the CHANGELOG date ends in `-XX` until then. The release workflow lists
