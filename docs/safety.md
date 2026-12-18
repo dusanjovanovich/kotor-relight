@@ -626,7 +626,8 @@ the first MiB and uses no Windows function it did not import already. A copy tha
 goes on and the new log is written, and it says what became of the copy. The guard's decision is unchanged: the
 copy is made after it, from the same path reopened on the loader's thread, and is never read by the loader.
 Checked by host tests and the `guard` fuzz target; stand-in scenarios are written and run in CI on Windows; not yet
-run on a real PC. Until the tool's side of M13 lands, `report` and uninstall do not know this file.
+run on a real PC. `relight report` takes the file (names replaced), and uninstall moves it to the data folder's
+`kept-logs` with the other logs; `--purge` deletes it.
 
 The limits, said plainly:
 

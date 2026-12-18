@@ -426,7 +426,7 @@ The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `s
 portable C with unit tests in `native/tests/host_tests.c`; `glwrap.c` also through a simulated end-to-end
 run (a made-up graphics fix image, the real slot search and write, a fake `GetProcAddress` and
 `wglGetProcAddress`, and a fake driver that ignores the length, as Intel's does). The built loader is
-50,176 bytes (loader 12) and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
+52,224 bytes (loader 13; 50,176 for loader 12) and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
 The log, `relight\relight.log`, is what `StateReader` parses. Its version is 13 from M13 (built and checked by
@@ -584,7 +584,8 @@ host tests and by the `guard` fuzz target. Four stand-in scenarios are written f
 byte, one longer than a MiB, the switched-off start and a previous log that cannot be read through; they run in
 CI on Windows only and have not yet run. The copy has not yet run on a real PC. The copy reopens the log by its
 path on the loader's thread; what it holds is evidence only, the guard's decision was made in `DllEntry`. The
-tool's uninstall and `report` must know the file too (M13, the tool's side).
+tool knows the file: `report` takes it through the redaction, uninstall keeps it in `kept-logs` and `--purge`
+deletes it (`GameFiles.DiedLog`).
 
 The time lines of version 13 (`k1dc t=`, `gate t=`, `alive t=`) are lines of their own, because the crash guard
 (`guard.c`) and the tool read `k1dc loaded` and `gate reached` as whole lines. The crash guard takes none of them
