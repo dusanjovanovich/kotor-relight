@@ -252,8 +252,8 @@ nothing is written because of it.
 
 `install`, `uninstall` and `restore` refuse a junction or symbolic link where one of Relight's own folders should
 be: `relight` in the game folder, and every folder in the data folder from the top down (the data folder itself,
-`games`, `games\<id>`, its `backups` folder, and `logs`). Writes and deletes there would land in the folder the
-link points to.
+`games`, `games\<id>`, its `backups` and `kept-logs` folders, and `logs`). Writes and deletes there would land in
+the folder the link points to.
 
 Where Relight deletes a folder of its own (a copy of the saves, its data for a game), a link inside it is deleted
 as a link. Nothing it points to is looked into, changed or deleted, and the tidy of the data folder never looks
@@ -590,8 +590,30 @@ rule.
 running) is a warning the first time and a failure the second time in a row. A guard that has switched Relight
 off is a failure with "run relight install". When `install` resets the guard, it keeps the old log as
 `relight\relight.previous.log` and moves the one kept before to `relight\relight.previous2.log`. These two
-generations, which the loader reads neither of, let the evidence survive the repair and the next one. `report`
-includes both, and uninstall removes them.
+generations, which the loader reads neither of, let the evidence survive the repair and the next one. A third reset
+would overwrite `relight.previous2.log`: that one file goes to the data folder first, as below. `report` includes
+both.
+
+Uninstall, `restore` and `uninstall --forget-record` keep the game's logs too (since 1.2.0; until 1.1.0 they
+deleted them). `relight\relight.log`, the two kept generations, `relight\relight.died.log` (loader 13 writes it)
+and `logs\K1DriverCompat.log` go to `games\<id>\kept-logs\<UTC time>\` in the data folder, one folder per
+removal:
+
+- only the files removal deleted before are kept; one that was there before install stays where it is, as before;
+- a log that is a link (a junction or symbolic link) is deleted as a link and never read;
+- each copy is written like every file Relight writes (staged, flushed, read back and compared with what was read),
+  and only then is the log deleted from the game folder;
+- a log longer than 1 MiB is kept by its last 1 MiB, and the result says so;
+- a copy that fails falls back to deleting the log, as before, with a note that says so and what to check; it never
+  leaves the removal unfinished. A log that cannot be deleted from the game folder still leaves it unfinished, as
+  before, and its checked copy stays;
+- the newest three folders stay, the one just made always among them. Older ones are deleted, and only folders named
+  as such a set, inside `kept-logs`; one that is a link goes as a link. The install plan of such a reset says so, and
+  so does the uninstall plan;
+- `--purge` keeps nothing and removes the folder.
+
+The order of a removal stays the same: every change undone first, then the logs, then the check that the loader is
+not left without the game's file, then the record.
 
 The limits, said plainly:
 
@@ -623,7 +645,8 @@ cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the shared cases i
 says what `rl_guard_died` says, the times included); the scenarios "applying is written
 before the graphics fix is loaded" and "an exit three seconds after applying is a start that died" in
 `eng/loader-run.ps1` (passed in CI since 2026-12-15, and with loader 12 on 2026-12-17);
-`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`,
+`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`, `KeptLogsTests` (the logs a removal and a
+third reset keep),
 `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and
 `A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`;
@@ -692,6 +715,8 @@ After `uninstall` or `restore`, these things of Relight's stay on the PC, in `%L
 - the copy of the saves made before the first install, and the one made before the save fix was switched on, if
   it ever was;
 - Relight's own logs and crash files;
+- the game's logs of its last starts, kept by the removal in `games\<id>\kept-logs` (rule 9), the newest three
+  sets;
 - a record set aside by `--forget-record`.
 
 The output says where they are. The copies stay because a copy of someone's saves is not Relight's to delete
@@ -729,7 +754,9 @@ The command lists every file it put in, and tells the user to look before attach
 reports in public, so a report must not name them. What it cannot promise: a game folder path outside the home
 folder is kept as it is.
 
-*Enforced by:* `RemovalTests.Purge_removes_the_record_and_keeps_the_saves_copy_unless_told_otherwise`,
+*Enforced by:* `KeptLogsTests` (the logs kept, by a removal and by the crash guard's reset; a link deleted unread; a
+copy that fails part way; the newest three sets; a purge keeps nothing),
+`RemovalTests.Purge_removes_the_record_and_keeps_the_saves_copy_unless_told_otherwise`,
 `Purge_with_the_saves_copy_leaves_nothing_of_relight_on_the_pc`,
 `Purge_refuses_to_drop_the_record_of_a_game_that_is_still_installed` and
 `Names_are_taken_out_of_a_report`; the snapshots `uninstall.purge.*.txt`.

@@ -58,6 +58,10 @@ public static partial class CliRunner
     [System.Text.RegularExpressions.GeneratedRegex("saves-[0-9]{8}-[0-9]{6}")]
     private static partial System.Text.RegularExpressions.Regex StampPattern();
 
+    // A set of logs kept by a removal is named by its UTC time (M13 LOG-KEEP).
+    [System.Text.RegularExpressions.GeneratedRegex("kept-logs/[0-9]{8}-[0-9]{6}")]
+    private static partial System.Text.RegularExpressions.Regex KeptStampPattern();
+
     /// <summary>Makes output the same on every OS: one name for the fake disk, forward slashes, no trailing spaces.</summary>
     private static string Clean(string text, FakeGame game)
     {
@@ -67,6 +71,7 @@ public static partial class CliRunner
             .Select(line => line.Contains("{PC}", StringComparison.Ordinal) ? line.Replace('\\', '/') : line)
             .Select(line => IdPattern().Replace(line, "games/{id}"))
             .Select(line => StampPattern().Replace(line, "saves-{time}"))
+            .Select(line => KeptStampPattern().Replace(line, "kept-logs/{time}"))
             .Select(line => line.TrimEnd());
         return string.Join('\n', lines);
     }

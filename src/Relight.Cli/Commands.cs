@@ -141,7 +141,7 @@ public static partial class RelightApp
                         journals.SetAside(plan.GamePath!, host.Clock.GetLocalNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
                     }
 
-                    var result = plan.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : engine.Remove(plan.Journal, restore);
+                    var result = plan.Journal is null ? new ChangeResult(ChangeOutcome.Done, [], []) : engine.Remove(plan.Journal, restore, keepLogs: !options.Purge); // a purge clears them anyway; the rollback of an install keeps none
                     if (result.Outcome != ChangeOutcome.Done || !options.Purge)
                     {
                         return result;

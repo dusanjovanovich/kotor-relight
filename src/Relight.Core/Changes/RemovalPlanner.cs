@@ -164,7 +164,9 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
 
         if (journal is not null)
         {
-            steps.Add(new PlanStep("Remove the log and settings files that were written while the game ran", false));
+            steps.Add(new PlanStep(options.Purge
+                ? "Remove the log and settings files that were written while the game ran"
+                : $"Keep the game's logs of its last starts in Relight's data folder ({journals.KeptLogsFolder(game)}; the newest {GameFiles.KeptLogSets} sets stay, older ones are deleted), and remove them and the other files that were written while the game ran", false));
             if (options.RestoreSettingsFile)
             {
                 steps.Add(new PlanStep($"Put {profiles.Profile.IniName} back as it was before Relight changed it (settings changed since are lost)", false));
@@ -208,7 +210,7 @@ public sealed class RemovalPlanner(IFileSystem files, JournalStore journals, Cha
                 notes.Add($"Your saves in the game folder are not touched. The copy Relight made stays at {copy}");
             }
 
-            notes.Add("Relight's own logs stay in its data folder. 'relight uninstall --purge' removes them as well.");
+            notes.Add("Relight's own logs, and the game's logs it keeps, stay in its data folder. 'relight uninstall --purge' removes them as well.");
         }
 
         // A record set aside by --forget-record is never deleted, not even by purge (rule 4a, H-C21).

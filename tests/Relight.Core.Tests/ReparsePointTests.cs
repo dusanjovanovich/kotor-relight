@@ -98,12 +98,19 @@ public class ReparsePointTests
     [Theory]
     [InlineData("backups")]
     [InlineData("logs")]
+    [InlineData("kept-logs")]
     public void Install_and_removal_refuse_when_relights_backups_or_logs_folder_is_a_link(string which)
     {
         // M5e audit M1: a junction where the backups or the logs should be would send purge's deletes to its target.
+        // M13: the kept logs too, where a removal writes the game's logs and prunes older sets.
         var game = FakeGame.Create();
         game.Rig().Install();
-        var folder = which == "backups" ? game.Rig().Journals.BackupsFolder(game.GameFolder) : game.Files.Path.Combine(game.Environment.DataFolder, "logs");
+        var folder = which switch
+        {
+            "backups" => game.Rig().Journals.BackupsFolder(game.GameFolder),
+            "kept-logs" => game.Rig().Journals.KeptLogsFolder(game.GameFolder),
+            _ => game.Files.Path.Combine(game.Environment.DataFolder, "logs"),
+        };
         game.Files.Directory.CreateDirectory(folder);
         var faults = new Faults();
         faults.Links.Add(folder);

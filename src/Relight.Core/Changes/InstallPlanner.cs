@@ -367,7 +367,11 @@ public sealed class InstallPlanner(IFileSystem files, IRegistryStore registry, I
             || state.Relight.LastRun.NextStart() is { Skip: true } or { InterfaceOff: true }; // whatever else the guard would hold back
         if (clearGuard)
         {
-            steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)", false));
+            // A third reset would overwrite relight.previous2.log: that log goes to the data folder first (M13 LOG-KEEP), and an
+            // older set kept there may then be deleted, so the plan says both (safety review of M13, finding 4).
+            var third = new[] { GameFiles.LoaderLog, GameFiles.PreviousLog, GameFiles.PreviousLog2 }.All(f => files.File.Exists(reader.InGame(game, f)));
+            steps.Add(new PlanStep("Reset the crash guard (the game did not survive a recent start with Relight in it)"
+                + (third ? $"; the oldest log it kept, relight\\relight.previous2.log, goes to Relight's data folder ({journals.KeptLogsFolder(game)}; the newest {GameFiles.KeptLogSets} sets stay, older ones are deleted)" : string.Empty), false));
         }
 
         steps.AddRange(ops.Select((op, i) => new PlanStep(text[i], reader.StateOf(journal, op) == OpState.After || kept.Contains(op))));

@@ -445,7 +445,7 @@ public sealed class Rig
         return Engine.Install(plan with { Journal = journal, Content = new Dictionary<string, byte[]>(plan.Content) { [GameFiles.Config] = bytes } });
     }
 
-    /// <summary>Uninstalls from the journal.</summary>
+    /// <summary>Uninstalls from the journal, keeping the game's logs as the command does without --purge.</summary>
     public ChangeResult Uninstall(bool restoreSettingsFile = false, string? gameDir = null) =>
-        Engine.Remove(Journals.Read(Inspector.Inspect(gameDir).Location.Path!)!, restoreSettingsFile);
+        Engine.Remove(Journals.Read(Inspector.Inspect(gameDir).Location.Path!)!, restoreSettingsFile, keepLogs: true);
 }

@@ -670,7 +670,11 @@ the next start writes a new log over the one that shows what happened.
 
 When `install` resets the guard, it keeps the old log as `relight\relight.previous.log`, and the one kept at the
 reset before as `relight\relight.previous2.log`, so the evidence survives the repair. `relight report` includes
-both.
+both. At a third reset, the oldest of them goes to Relight's data folder (below) instead of being overwritten.
+
+`uninstall` and `restore` keep the game's logs too: `relight.log`, the kept generations, `relight.died.log` and the
+graphics fix's `logs\K1DriverCompat.log` go to `%LOCALAPPDATA%\Relight\games\<id>\kept-logs\<time>\`, the
+newest three sets. The output names the folder. `--purge` removes them.
 
 The guard does not notice a crash after the first half minute (while saving, for example); verify's Windows crash
 record covers that case. There is one exception: a game that ends within five seconds of the HUD's first change,
@@ -754,7 +758,10 @@ graphics fix switches on by itself. A read-only flag you set on `swkotor.ini` st
 build before 1.0.0-rc.3). `uninstall` then still takes Relight's settings out one by one.
 
 Afterwards, Relight's logs and the copies of your saves are still in `%LOCALAPPDATA%\Relight`: the copy made
-before install, and the one made before the save fix was switched on, if any. The output says where.
+before install, and the one made before the save fix was switched on, if any. So are the game's logs of its last
+starts (`relight\relight.log`, `logs\K1DriverCompat.log` and the logs the crash guard kept), moved from the game
+folder to `games\<id>\kept-logs\<time>\` so that the evidence of a start that went wrong outlives the uninstall. The newest three
+such folders stay. The output says where all of them are.
 
 To leave nothing behind:
 
@@ -762,7 +769,8 @@ To leave nothing behind:
 .\relight restore --purge --delete-saves-backup
 ```
 
-`--purge` also removes Relight's record and logs for this game. `--delete-saves-backup`, only together with
+`--purge` also removes Relight's record and logs for this game, the kept game logs included, and keeps no new
+ones. `--delete-saves-backup`, only together with
 `--purge`, also deletes the copies of your saves. Your saves in the game folder are never touched. The last line
 then reads "Nothing of Relight is left for this game." Delete the folder with `relight.exe` yourself, and that is
 all there is.
