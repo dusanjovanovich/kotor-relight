@@ -30,6 +30,9 @@ Step 'eng scripts' {
     if ($LASTEXITCODE -ne 0) { throw 'guides-test failed' }
     pwsh -NoProfile -File "$PSScriptRoot/guides.ps1" -Check
     if ($LASTEXITCODE -ne 0) { throw 'the guides are not what their sources build' }
+    # The docs check's release-version part (the pages name CHANGELOG.md's newest release) still sees an old version.
+    pwsh -NoProfile -File "$PSScriptRoot/docs-check-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'docs-check-test failed' }
 }
 if ($Failures.Count -gt 0) { Complete 'check' } # stop before a test could overwrite an accepted snapshot
 
