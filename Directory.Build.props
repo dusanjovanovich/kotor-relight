@@ -37,6 +37,12 @@
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- Every restore keeps to packages.lock.json where RELIGHT_LOCKED_RESTORE=1: the CI and release jobs set it.
+       It used to follow GITHUB_ACTIONS, which Dependabot's updater also sets, so Dependabot could not
+       rewrite a lock file and opened no NuGet pull request (NU1004, 2026-12-17). -->
+  <PropertyGroup Condition="'$(RELIGHT_LOCKED_RESTORE)' == '1'">
     <RestoreLockedMode>true</RestoreLockedMode>
   </PropertyGroup>
 

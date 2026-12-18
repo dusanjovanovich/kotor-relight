@@ -533,7 +533,9 @@ The first scans (2026-12-17) raised one CodeQL alert and seven Scorecard ones.
 - **CodeQL, `cpp/overflowing-snprintf`**, in a host test (`native/tests/host_tests.c`). A test log was built with
   `len += snprintf(...)`, which would move past the buffer if a write were ever cut short. At those sizes it could
   not be. The test now appends through a helper that fails the test instead. Fixed.
-- **Scorecard** rates habits, not code. These alerts stay as they are, on purpose:
+- **Scorecard** rates habits, not code. Three alerts were dismissed on GitHub as "won't fix" on 2026-12-18, each
+  with the reason below (code review, branch protection, binary artifacts). The others clear by themselves as the
+  repository ages and new merges are counted, or wait for the badge:
 
 | Check | Why it stays |
 |---|---|

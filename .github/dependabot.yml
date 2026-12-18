@@ -1,6 +1,5 @@
 # Monthly update proposals (the maintainer's choice, 2026-12-15). Minor and patch updates of one kind
-# arrive as one pull request; a major update arrives on its own. Each proposal runs CI like any other
-# pull request (docs/releasing.md, "CI minutes").
+# arrive as one pull request. Each proposal runs CI like any other pull request.
 #
 # Version updates were paused ("open-pull-requests-limit: 0" on each entry) from 2026-12-15 until the
 # repository was made public on 2026-12-17; security updates arrived all along.
@@ -15,6 +14,11 @@ updates:
     groups:
       nuget-minor-and-patch:
         update-types: [minor, patch]
+    # The packages follow the .NET 10 line the tool runs on (the maintainer's choice, 2026-12-18): a new
+    # major (Microsoft.Extensions.* 11, for .NET 11) is a decision of its own, not a monthly update.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

@@ -17,7 +17,7 @@
 # plan made for one kind is never applied to the other.
 #
 # What it sets: the description, homepage and topics; wiki and projects off, discussions on; squash
-# merges only; secret scanning with push protection, private vulnerability reporting, Dependabot alerts
+# merges only; secret scanning with push protection, generic patterns and validity checks, private vulnerability reporting, Dependabot alerts
 # and security updates, immutable releases; Actions with a read-only token by default, SHA-pinned
 # actions from a short list only, approval for outside contributors' runs; the rulesets for main and for
 # version tags; the "release" environment with the maintainer as its required reviewer, for v* tags only;
@@ -136,10 +136,14 @@ Invoke-Api PATCH "repos/$slug" -What 'repository settings' -Body ([ordered]@{
 Invoke-Api PUT "repos/$slug/topics" -What 'topics' -Body ([ordered]@{ names = $topics })
 
 Write-Output '== security: secret scanning and push protection, private reporting, Dependabot, immutable releases'
+# Since 2026-12-18 also the generic patterns (private keys, passwords in URLs: "non-provider patterns") and a
+# check with the provider whether a found secret is still valid ("validity checks").
 Invoke-Api PATCH "repos/$slug" -What 'secret scanning and push protection' -PublicOnly -Body ([ordered]@{
         security_and_analysis = [ordered]@{
-            secret_scanning                 = @{ status = 'enabled' }
-            secret_scanning_push_protection = @{ status = 'enabled' }
+            secret_scanning                       = @{ status = 'enabled' }
+            secret_scanning_push_protection       = @{ status = 'enabled' }
+            secret_scanning_non_provider_patterns = @{ status = 'enabled' }
+            secret_scanning_validity_checks       = @{ status = 'enabled' }
         }
     })
 Invoke-Api PUT "repos/$slug/private-vulnerability-reporting" -What 'private vulnerability reporting' -PublicOnly

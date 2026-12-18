@@ -61,6 +61,13 @@ jobs:
     outputs:
       docs-only: ${{ steps.files.outputs.docs-only }}
     steps:
+      - name: Harden the runner (block mode, only the hosts listed)
+        if: ${{ !github.event.repository.private }}
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
       - name: Changed files
         id: files
         env:
@@ -95,7 +102,9 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1' # no usage data from dotnet (eng/lib.ps1 sets the same for every gate)
       TESTINGPLATFORM_TELEMETRY_OPTOUT: '1' # nor from the test platform xunit.v3 brings
       DOTNET_NOLOGO: '1'
+      RELIGHT_LOCKED_RESTORE: '1' # every restore keeps to packages.lock.json (Directory.Build.props)
     steps:
+      # Audit only: Harden-Runner offers block mode on GitHub's Linux runners only (docs/releasing.md).
       - name: Harden the runner (audit only)
         if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -131,6 +140,26 @@ jobs:
         run: dotnet restore Relight.slnx --locked-mode
       - name: Verify
         run: ./eng/verify.ps1
+      # The guides tell testers to run first-test.ps1 with `powershell`, which is Windows PowerShell
+      # 5.1, not the PowerShell 7 the gates use. Its tests run here under 5.1 as well.
+      - name: first-test.ps1 under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          Write-Output "Windows PowerShell $($PSVersionTable.PSVersion)"
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw 'This step must run in Windows PowerShell 5.1.' }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File eng/first-test-test.ps1
+          if ($LASTEXITCODE -ne 0) { throw "first-test-test.ps1 failed under Windows PowerShell 5.1 ($LASTEXITCODE)." }
+      # The guides' optional crash-dump steps (docs/guides/src/*.md) change HKLM, which needs an
+      # administrator; this runner is one. The commands are read from the guide itself, run, checked,
+      # and the key is removed again by the guide's own removal command.
+      - name: The guides' crash-dump steps
+        env:
+          RELIGHT_REQUIRE_ADMIN: '1' # this runner is an administrator; not being one is a failure here
+        run: ./eng/guides-dump-test.ps1
+      - name: No lock file changed
+        run: |
+          git diff --exit-code -- '*packages.lock.json'
+          if ($LASTEXITCODE -ne 0) { throw 'A packages.lock.json changed during the build: restore it with the lock in step.' }
       # The zips are made here too, so that packing is proven before a tag is pushed and the
       # self-test can be downloaded and run on a real PC. These files are not a release: they
       # are not attested and are deleted after two weeks.
@@ -179,7 +208,9 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1' # no usage data from dotnet (eng/lib.ps1 sets the same for every gate)
       TESTINGPLATFORM_TELEMETRY_OPTOUT: '1' # nor from the test platform xunit.v3 brings
       DOTNET_NOLOGO: '1'
+      RELIGHT_LOCKED_RESTORE: '1' # every restore keeps to packages.lock.json (Directory.Build.props)
     steps:
+      # Audit only: Harden-Runner offers block mode on GitHub's Linux runners only (docs/releasing.md).
       - name: Harden the runner (audit only)
         if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -215,6 +246,7 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Audit only: Harden-Runner offers block mode on GitHub's Linux runners only (docs/releasing.md).
       - name: Harden the runner (audit only)
         if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -262,11 +294,16 @@ jobs:
     env:
       RELIGHT_REQUIRE_TOOLS: actionlint,zizmor # a missing tool fails instead of skipping
     steps:
-      - name: Harden the runner (audit only)
+      - name: Harden the runner (block mode, only the hosts listed)
         if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            release-assets.githubusercontent.com:443
+            objects.githubusercontent.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -290,11 +327,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Harden the runner (audit only)
+      - name: Harden the runner (block mode, only the hosts listed)
         if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -310,11 +349,13 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Harden the runner (audit only)
+      - name: Harden the runner (block mode, only the hosts listed)
         if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
       # Every job this change needs must have succeeded. A job may be skipped only on purpose: the
       # Windows and MSVC jobs on a docs-only change, the macOS job when it was not asked for (see the
       # top of this file).

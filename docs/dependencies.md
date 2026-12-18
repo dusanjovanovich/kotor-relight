@@ -81,10 +81,10 @@ Fetched by `eng/tools.ps1` (pinned, SHA-256 checked, into `artifacts/tools/`):
 | actions/checkout | v7.0.1 | GitHub | every job |
 | actions/setup-dotnet | v6.1.0 | GitHub | ci, release |
 | actions/upload-artifact, download-artifact | v7.0.2, v8.0.2 | GitHub | upload: ci, release, security; download: release |
-| actions/attest-build-provenance, attest-sbom | v4.2.2, v4.1.0 | GitHub | release (public repository only) |
+| actions/attest-build-provenance, actions/attest | v4.2.2, v4.2.2 | GitHub | release (public repository only); `actions/attest` replaced the deprecated `attest-sbom` on 2026-12-18 |
 | actions/dependency-review-action | v5.0.1 | GitHub | security (public repository only) |
 | github/codeql-action (init, analyze, upload-sarif) | v4.39.7 | GitHub | security (public repository only) |
-| step-security/harden-runner | v2.24.0 | StepSecurity | every job, in audit mode (skipped while the repository was private, until 2026-12-17); block mode after the first green release run |
+| step-security/harden-runner | v2.24.0 | StepSecurity | every job: block mode on the Linux jobs (since 2026-12-18), audit mode on the Windows and macOS jobs, where block mode is not offered |
 | anchore/sbom-action | v0.24.4 | Anchore | release: the SPDX SBOM |
 | ossf/scorecard-action | v2.6.0 | OpenSSF | security (public repository only) |
 
