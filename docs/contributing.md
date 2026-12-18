@@ -15,13 +15,17 @@ else the project uses without installing it, and who publishes it.
 
 ```bash
 xcode-select --install                       # Apple's command line tools: git, cc (host tests), xcrun (fuzzing)
-brew install powershell llvm lld gh          # pwsh for eng/, LLVM for the loader, gh for pull requests
-brew install --cask dotnet-sdk@10            # must be the version in global.json (rollForward is off)
-pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked, into artifacts/tools
+brew bundle                                  # the Brewfile: pwsh for eng/, LLVM for the loader, gh, the .NET SDK
+pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked at each use, into artifacts/tools
 pwsh eng/install-hooks.ps1                   # the pre-push guard
+pwsh eng/mac.ps1                             # says what is still missing; changes nothing
 ```
 
-- .NET SDK: the exact version pinned in `global.json`. Another SDK alongside is fine.
+The `Brewfile` at the root is the one list of what comes from Homebrew. A gate's own tool never does: gitleaks,
+actionlint and zizmor are pinned downloads, and a copy of them on PATH is not used outside CI.
+
+- .NET SDK: the exact version pinned in `global.json` (the `dotnet-sdk@10` cask; when Homebrew has moved past
+  that version, install the pinned one from Microsoft). Another SDK alongside is fine.
 - LLVM (clang, lld-link and the llvm tools) builds the loader and runs the fuzzing; Apple's clang has no
   libFuzzer. LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts
   at another folder and wins over Homebrew's. clang and lld-link must be the same LLVM version: `native.ps1`
