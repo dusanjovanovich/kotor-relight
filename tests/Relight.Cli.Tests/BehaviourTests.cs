@@ -444,8 +444,10 @@ public class BehaviourTests
         {
             Assert.Equal(now, game.Registry.ReadString(Relight.Core.Changes.GameFiles.LayersKey, name));
             Assert.DoesNotContain("Removed the compatibility flag HIGHDPIAWARE", done);
-            // The output names folders from the pretend PC's root as {PC}, and the JSON escapes quotes and backslashes.
-            Assert.Contains(notes, n => n.StartsWith("The per-user compatibility flag HIGHDPIAWARE that the record names for {PC}/Games/swkotor/swkotor.exe is left as it is: that value no longer holds exactly what the install left", StringComparison.Ordinal)
+            // JSON writes a Windows path with doubled backslashes, which the runner's {PC} cleaning does not see: each
+            // note is cleaned here, as the game-found test does (seen failing on CI's Windows runner, 2026-12-18).
+            var cleaned = notes.Select(n => n.Replace(game.Root, "{PC}", StringComparison.Ordinal).Replace('\\', '/')).ToList();
+            Assert.Contains(cleaned, n => n.StartsWith("The per-user compatibility flag HIGHDPIAWARE that the record names for {PC}/Games/swkotor/swkotor.exe is left as it is: that value no longer holds exactly what the install left", StringComparison.Ordinal)
                 && n.Contains("Remove it in the Registry Editor (HKEY_CURRENT_USER", StringComparison.Ordinal));
         }
     }

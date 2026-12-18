@@ -73,7 +73,7 @@ public sealed class ReportTests : IDisposable
     {
         if (OperatingSystem.IsWindows())
         {
-            Assert.StartsWith("What Windows recorded about the game in the last seven days (Application log event 1000; code-integrity events 3033/3077):", entries["windows-record.txt"], StringComparison.Ordinal);
+            Assert.StartsWith("What Windows recorded about the game in the last seven days (Application log events 1000, crashes, and 1002, hangs; code-integrity events 3033/3077):", entries["windows-record.txt"], StringComparison.Ordinal);
         }
         else
         {
