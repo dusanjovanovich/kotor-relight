@@ -54,8 +54,9 @@ down only say more about the same points.
 - **The loader of 1.1.0 (version 12) has run in the real game on one PC only.** It is loader 11, which ran on the
   PC with 1.1.0-rc.1, without the interface scaler and with one more check. Unit tests check it on the build
   machine, it ran in the stand-in game in CI on 2026-12-17 (54 scenarios), and the same day it passed the PC check
-  of loader 12 on the one test PC (Intel Arc, Windows 11), as 1.1.0-rc.2. One start there stayed black
-  ([below](#movies-are-black-with-widescreen); [testing.md](testing.md#what-was-tested-where-for-110)).
+  of loader 12 on the one test PC (Intel Arc, Windows 11), as 1.1.0-rc.2. One start there stayed black; Windows recorded the game as hung ("Application Hang") 25 s after
+  it started, and the cause is not proven ([below](#movies-are-black-with-widescreen);
+  [testing.md](testing.md#what-was-tested-where-for-110)).
 - **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game, on
   Windows only. It first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690),
   with all 41 scenarios of that time passing; all 50 passed with loader 11 on 2026-12-16, and all 54 with loader
@@ -265,11 +266,22 @@ on an AMD card). With Relight it was seen once, on the test PC with Intel Arc gr
 3840x2160 desktop (1.1.0-rc.2, 2026-12-17): on the first start after a fresh install the movies and music played
 but the screen stayed black, and the game was ended. The crash guard counted that start and ran the next one
 without Relight's changes, as it should. After uninstall and a new install, every start at the same settings was
-normal. The loader's log of that start was not kept, so the cause is not proven; it looks like the game's own
-black screen around the switch for movies ([below](#the-movie-fullscreen-bug)). If it happens to you, run
-`relight report` before you start the game again: the next start writes over the log. What players report helps:
+normal. The loader's log of that start was not kept.
 
-- Alt-Tab out of the game and back once while the movie is black.
+On 2026-12-18 the PC's own records of that start were read. Windows recorded an "Application Hang" for
+`swkotor.exe` 25 seconds after it started: the program "stopped interacting with Windows and was closed". So the
+game's window stopped answering while its sound went on. The cause is still not proven. It looks like the game's
+own black screen around the switch for movies ([below](#the-movie-fullscreen-bug)). Relight's own changes do not
+touch that switch: the game's code changes the screen mode for each movie, and the loader has no patch there.
+
+If it happens to you, in this order:
+
+1. Alt-Tab out of the game and back once while the movie is black.
+2. If the picture stays black, press Win+Ctrl+Shift+B: it resets the graphics driver.
+3. Before you start the game again, run `relight report`: the next start writes over the loader's log.
+
+What players report helps too:
+
 - On a laptop with two graphics chips, run the game on the dedicated one (Windows Settings > System > Display >
   Graphics, or the graphics driver's own settings).
 - If it keeps happening, play at the original size (`relight install --resolution off`) or skip the intro movies
@@ -415,8 +427,12 @@ library, loads the graphics fix and changes the game's code in memory. Malware d
 programs sometimes flag such a file, for any game mod built that way. Vendors that have flagged such files in
 public reports include McAfee, Trapmine and Arctic Wolf.
 
-On VirusTotal on 2026-12-15, the files of the last candidate, 1.0.0-rc.11 (the code and the loader of 1.0.0), were
-flagged as follows: `relight.exe` by 0 of 67 engines, and the loader (version 10) by 0 of 69. The loader of an
+On VirusTotal on 2026-12-17, the files of 1.1.0, the latest release, were flagged by no engine: the loader
+(version 12) by 0 of 69, and `relight.exe` and the zip of the release by none. The loader of the candidate
+1.1.0-rc.1 (version 11) had been flagged by 1 of 69 the day before (Cynet, without a family name).
+
+Before that, on 2026-12-15, the files of 1.0.0's last candidate, 1.0.0-rc.11 (the code and the loader of 1.0.0),
+were flagged as follows: `relight.exe` by 0 of 67 engines, and the loader (version 10) by 0 of 69. The loader of an
 earlier candidate (version 9) was flagged by 3 of 69: Microsoft, Symantec and Cynet. Their labels came from
 machine-learning models, which judge a file by its shape, and none named a known malware family. Loader version
 10, with version information and hardening, was not flagged; which change made the difference is not known.
@@ -432,7 +448,8 @@ that name. Nothing else is damaged. Any of these brings the game back:
 - Restore the file from the quarantine, or allow it there, and run `relight install`. Whether to allow a file is
   your decision: Relight never asks you to switch protection off or to add an exclusion.
 - `relight uninstall` puts the game back as it was.
-- Steam's "Verify integrity of game files" puts the game's own file back.
+- Steam's "Verify integrity of game files" is expected to put the game's own file back. Other projects' notes say
+  so; we have not observed it ourselves.
 
 Then please tell us (label "false-positive"): the product's name, the exact label it gave, and the file's name.
 Check first that your download is genuine, by comparing its SHA-256 with `SHA256SUMS.txt` (see the

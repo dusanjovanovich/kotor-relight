@@ -236,9 +236,10 @@ antivirus program (your decision) and run `relight install`, or run `relight uni
 integrity of game files". Please tell us the product's name and the exact label ([SUPPORT.md](SUPPORT.md)). The
 full account: [what antivirus scanners say about Relight](docs/security.md#what-antivirus-scanners-say-about-relight).
 
-**Steam's "Verify integrity of game files" undid it.** That is expected. Steam puts its own `binkw32.dll` back,
-and Relight's loader no longer loads. `relight status` says so, and `relight install` puts the loader back.
-Nothing breaks either way.
+**Steam's "Verify integrity of game files" undid it.** That is expected: Steam's check should put the game's own
+`binkw32.dll` back, and Relight's loader then no longer loads. (Other projects' notes say so; we have not observed
+it ourselves.) `relight status` says what it finds, and `relight install` puts the loader back. Nothing breaks
+either way.
 
 **Does it touch my saves or Steam Cloud?** It never writes into your saves. Before the first install, and before
 the save fix is switched on, it copies them to its data folder. Steam Cloud keeps working as before, but it is not

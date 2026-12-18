@@ -60,6 +60,7 @@ What Relight does that they do not:
 
 Relight is made for Windows 11 (64-bit), where it has been tried on one PC so far. It is built to run on Windows 10
 (64-bit) as well: nothing in it needs Windows 11, but it has not been tried there. Windows 11 26H2 is delivered as
-an enablement package on top of 25H2 and 24H2. As of 2026-12-14, nothing specific to it was found that affects
-Relight or the game. Windows 11's Administrator protection and Smart App Control are covered in
+an enablement package on top of 24H2 and 25H2 (Microsoft's KB5121794). The one PC tried ran 26H2 (noted on
+2026-12-14). As of 2026-12-14, nothing specific to 26H2 was found that affects Relight or the game; this was not
+searched again since. Windows 11's Administrator protection and Smart App Control are covered in
 [known issues](known-issues.md#windows-security-and-steam).

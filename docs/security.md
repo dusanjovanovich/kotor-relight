@@ -214,13 +214,28 @@ Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.m
 
 ## What antivirus scanners say about Relight
 
-No engine flagged the files of the last candidate, 1.0.0-rc.11, which has the code and the loader of 1.0.0. An
-earlier version of Relight's loader was flagged by three engines. (The loader is the small `binkw32.dll` that
-Relight puts into the game folder.) A scanner's verdict can also change with its next update. This section gives
-the numbers, the history, the reason, a way to check the file yourself, and what to do.
+The latest scan is of 1.1.0, the latest release (2026-12-17): no engine flagged its `relight.exe`, its zip or its
+loader (version 12, 0 of 69). Earlier, no engine flagged the files of 1.0.0's last candidate, 1.0.0-rc.11
+(2026-12-15); one engine flagged the loader of the candidate 1.1.0-rc.1, and three the loader of an earlier
+candidate of 1.0.0. (The loader is the small `binkw32.dll` that Relight puts into the game folder.) A scanner's
+verdict can also change with its next update. This section gives the numbers of 1.1.0 first, then the history, the
+reason, a way to check the file yourself, and what to do.
 
-**What was scanned.** On 2026-12-15 the files of the last candidate, 1.0.0-rc.11, were uploaded one by one to
-VirusTotal (https://www.virustotal.com). Its code is the code of 1.0.0, and its loader is the loader of 1.0.0.
+**1.1.0, the latest release.** The loader of 1.1.0 is version 12 (SHA-256 `03140dfa…`, the value in
+`native/LOADER.lock`; 50,176 bytes, without the interface scaler). On 2026-12-17 the maintainer uploaded it to
+VirusTotal (https://www.virustotal.com), and then the exe and the zip of the release:
+
+| File | Engines that flagged it | Labels |
+|---|---|---|
+| `binkw32.dll`, the loader of 1.1.0 (version 12, SHA-256 `03140DFA84BFF1B7A12956D5632D728FECEFC800213586B1D33424D6D6541F58`, the value in `native/LOADER.lock`) | 0 of 69 | None |
+| `relight.exe` of 1.1.0, as GitHub built it for the release (SHA-256 `C56CF629CB111CAE22B9FAB9FFF94D84E3224CEE21F58E084E683F147F90F5B6`) | None | None |
+| `relight-1.1.0-win-x64.zip`, the release download (SHA-256 `B433433E16B3FF08EFA3590E81DBE66E22BE52D3F1F3FC2C666E5027EA3A82D0`) | None | None |
+
+The loader is the same file that 1.1.0 ships and that ran in the PC check of loader 12. The exe and the zip were
+scanned on the same day, from the draft release, before it was published; the release notes say the same.
+
+**1.0.0.** On 2026-12-15 the files of the last candidate, 1.0.0-rc.11, were uploaded one by one to VirusTotal. Its
+code is the code of 1.0.0, and its loader is the loader of 1.0.0.
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
@@ -239,18 +254,7 @@ VirusTotal (https://www.virustotal.com). Its code is the code of 1.0.0, and its 
 The one label on loader 11 is again a model's score, like those on version 9; what moved it is not known. The
 installed loader ran through the whole test walk on the tested PC.
 
-The loader of 1.1.0 is version 12 (SHA-256 `03140dfa…`, the value in `native/LOADER.lock`; 50,176 bytes, without
-the interface scaler). On 2026-12-17 the maintainer uploaded it to VirusTotal, and then the exe and the zip of the release:
-
-| File | Engines that flagged it | Labels |
-|---|---|---|
-| `binkw32.dll`, the loader of 1.1.0 (version 12, SHA-256 `03140DFA84BFF1B7A12956D5632D728FECEFC800213586B1D33424D6D6541F58`, the value in `native/LOADER.lock`) | 0 of 69 | None |
-| `relight.exe` of 1.1.0, as GitHub built it for the release (SHA-256 `C56CF629CB111CAE22B9FAB9FFF94D84E3224CEE21F58E084E683F147F90F5B6`) | None | None |
-| `relight-1.1.0-win-x64.zip`, the release download (SHA-256 `B433433E16B3FF08EFA3590E81DBE66E22BE52D3F1F3FC2C666E5027EA3A82D0`) | None | None |
-
-It is the same file that 1.1.0 ships and that ran in the PC check of loader 12. The exe and the zip were scanned on the same day, from the draft release, before it was published; the release notes say the same.
-
-**The history.** Files of earlier candidates, scanned on the same day:
+**The history.** Files of earlier candidates of 1.0.0, scanned on 2026-12-15:
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
@@ -301,8 +305,8 @@ of these three ways brings the game back:
   `relight install`. Whether to allow a file is your decision. Relight never asks you to switch protection off or
   to add an exclusion.
 - To remove Relight: `relight uninstall`. It puts the game's own video library back.
-- Without the tool: Steam > the game > Properties > Installed Files > "Verify integrity of game files". Steam puts
-  the game's own file back.
+- Without the tool: Steam > the game > Properties > Installed Files > "Verify integrity of game files". Steam's
+  check is expected to put the game's own file back; other projects' notes say so, and we have not observed it.
 
 **Reports to the vendors.** The project has sent no false-positive report: the scan of 1.0.0's loader was clean, so
 none was needed. If a scanner flags a file of Relight on your PC, you can help in two steps:
@@ -458,7 +462,9 @@ Closed in the tool in the last pass before 1.0.0:
 
 - Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) ran in the stand-in game
   in CI on GitHub's Windows machine, first on 2026-12-15, after these reviews. The loader itself has run in the
-  real game on one PC, up to version 10 ([testing](testing.md)).
+  real game on one PC only, a laptop with Intel Arc graphics and Windows 11: versions up to 10 with the
+  candidates of 1.0.0 (the last, 1.0.0-rc.11, on 2026-12-15), version 11 with 1.1.0-rc.1 (2026-12-16), and version 12, the loader of 1.1.0, which passed the
+  owner's PC check on 2026-12-17 with the test build 1.1.0-rc.2 ([testing](testing.md#the-pc-check-of-loader-12)).
 - The loader's refusal paths that play cannot trigger, some of them new in version 10. Two of them (a log that
   cannot be created, a missed start gate with widescreen on) were checked by those scenarios in the stand-in game.
   The rest (a previous log that cannot be read, a log that is created but cannot be written, a graphics-fix file

@@ -294,8 +294,11 @@ One problem, once: on the very first start after the fresh install the movies an
 stayed black, and the game was ended. The crash guard counted that start as one that died and ran the next start
 without Relight's changes, as designed. After `uninstall` and a new `install` (which reset the guard) every start
 was normal at the same settings. The loader's log of that start was not kept (uninstall removes it, and the next
-start had written over it), so the cause is not proven. It matches the game's own black screen around the switch
-of screen mode for movies ([known issues](known-issues.md#movies-are-black-with-widescreen)).
+start had written over it). On 2026-12-18 the PC's own records of that start were read: Windows recorded an
+"Application Hang" for `swkotor.exe` 25 seconds after it started ("stopped interacting with Windows and was
+closed"). So the game's window stopped answering while its sound went on. The cause is still not proven. It
+matches the game's own black screen around the switch of screen mode for movies, which Relight's changes do not
+touch ([known issues](known-issues.md#movies-are-black-with-widescreen)).
 
 Not walked in this check: the guides' optional crash-dump steps (step 8 ran only `doctor`), and `first-test.ps1`
 under Windows PowerShell 5.1. Whether Administrator protection was on was not noted.
