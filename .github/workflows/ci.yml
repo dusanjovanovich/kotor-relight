@@ -339,8 +339,6 @@ jobs:
           persist-credentials: false
       - name: Check the docs
         run: ./eng/docs-check.ps1
-      - name: TEMPORARY, to be reverted - a host not on the list must be blocked
-        run: curl -sS --max-time 20 -o /dev/null https://www.example.com/
 
   # The one check the main ruleset requires. Skipped with everything else on a draft.
   passed:
