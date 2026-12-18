@@ -5,32 +5,28 @@
 #                     3 days ago (a fresh, possibly hijacked release gets time to be noticed)
 #   -Check secrets    gitleaks over the whole git history
 #   -Check workflows  actionlint and zizmor over .github (zizmor's online audits too when GH_TOKEN is set)
-# Each tool is taken from artifacts/tools/<name>/ first (the pinned, checksum-checked copy that
-# `pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor` unpacks), then from PATH.
+# Each tool is the pinned copy in artifacts/tools/<name>/ (`pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor`),
+# its download hashed against the pin again before each use; a copy on PATH only in CI, at the pinned version
+# (eng/pinned-tools.ps1).
 #   $env:RELIGHT_REQUIRE_TOOLS      tools that must be found (comma-separated, e.g. gitleaks): a missing
 #                                   one fails instead of SKIPPED. CI sets it.
+#   $env:RELIGHT_REQUIRE_NUGET_AGE  1: the age check fails when nuget.org cannot be asked, instead of SKIPPED.
+#                                   CI and the release build set it.
 #   $env:RELIGHT_PACKAGE_MIN_DAYS   another minimum, for proving the age check fails
 param([Parameter(Mandatory)][ValidateSet('age', 'secrets', 'workflows')][string]$Check)
 . "$PSScriptRoot/lib.ps1"
+. "$PSScriptRoot/pinned-tools.ps1"
 Set-Location $RepoRoot
 
-function Find-Tool([string]$Tool) {
-    $file = if ($IsWindows) { "$Tool.exe" } else { $Tool }
-    $pinned = Join-Path $RepoRoot "artifacts/tools/$Tool"
-    if (Test-Path -LiteralPath $pinned) {
-        $found = Get-ChildItem -LiteralPath $pinned -Recurse -File -Filter $file | Select-Object -First 1
-        if ($found) { return $found.FullName }
-    }
-    $command = Get-Command $Tool -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($command) { return $command.Source }
-    return $null
-}
+# The checked pinned copy, else in CI a PATH copy at the pinned version, else $null. A copy that is not the
+# pinned file throws: the step fails, whatever RELIGHT_REQUIRE_TOOLS says.
+function Find-Tool([string]$Tool) { return Resolve-PinnedTool -Tool $Tool -Root $RepoRoot }
 
 # A tool that is not there: SKIPPED, unless RELIGHT_REQUIRE_TOOLS names it.
 function Skip-Missing([string]$Tool, [string]$What) {
     $required = @("$env:RELIGHT_REQUIRE_TOOLS" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     if ($Tool -in $required) { throw "${What}: $Tool is required here (RELIGHT_REQUIRE_TOOLS) and was not found. Run: pwsh eng/tools.ps1 -Name $Tool" }
-    Write-Output "${What}: SKIPPED ($Tool is not installed: pwsh eng/tools.ps1 -Name $Tool)"
+    Write-Output "${What}: SKIPPED ($Tool is not installed: pwsh eng/tools.ps1 -Name $Tool; a copy on PATH counts only in CI)"
 }
 
 if ($Check -eq 'secrets') {
@@ -89,7 +85,9 @@ foreach ($key in ($packages.Keys | Sort-Object)) {
         } catch {
             New-Item -ItemType Directory -Force (Split-Path $cacheFile) | Out-Null
             $cache | ConvertTo-Json | Set-Content $cacheFile
-            Write-Output "package age: SKIPPED (nuget.org could not be asked about ${key}: $($_.Exception.Message))"
+            $why = "nuget.org could not be asked about ${key}: $($_.Exception.Message)"
+            if ($env:RELIGHT_REQUIRE_NUGET_AGE -eq '1') { throw "package age: $why. It is required here (RELIGHT_REQUIRE_NUGET_AGE=1)." }
+            Write-Output "package age: SKIPPED ($why)"
             exit 0
         }
     }

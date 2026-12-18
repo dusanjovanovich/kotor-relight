@@ -19,8 +19,10 @@
 # tag; no publish job runs, nothing is attested and no release is made. The zips are kept for
 # seven days as a workflow artifact.
 #
-# First run: the v1.0.0 release, 2026-12-15 (private: publish-private). In a public repository every job starts with Harden-Runner in
-# audit mode (its free tier is for public repositories).
+# First run: the v1.0.0 release, 2026-12-15 (private: publish-private). In a public repository every job starts with
+# Harden-Runner (its free tier is for public repositories): the Linux publish job blocks every host but the ones it
+# lists (since 2026-12-18); the Windows build job records what it reaches (audit mode, as block mode is offered on
+# GitHub's Linux runners only).
 name: release
 
 on:
@@ -53,9 +55,10 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
-      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock and the pin in eng/tools.ps1; a step below checks
+      LLVM_VERSION: '23.1.7' # must equal llvm= in native/LOADER.lock and the pin in eng/pinned-tools.ps1; a step below checks
       RELIGHT_REQUIRE_NATIVE: '1' # a skipped native build or loader run is a failure, not a skip
       RELIGHT_REQUIRE_TOOLS: gitleaks # a missing gitleaks fails the secret scan instead of skipping it
+      RELIGHT_REQUIRE_NUGET_AGE: '1' # nuget.org must answer the package age check; offline is a failure, not a skip
       DOTNET_CLI_TELEMETRY_OPTOUT: '1' # no usage data from dotnet (eng/lib.ps1 sets the same for every gate)
       TESTINGPLATFORM_TELEMETRY_OPTOUT: '1' # nor from the test platform xunit.v3 brings
       DOTNET_NOLOGO: '1'

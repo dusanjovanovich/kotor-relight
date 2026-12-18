@@ -190,7 +190,7 @@ needs Windows. It has run in the real game and in the self-test kit's stand-in g
 kit is a developer tool, not part of a release). The larger stand-in suite, `eng/loader-run.ps1`,
 runs in CI on GitHub's Windows machine, in the stand-in game only. It first ran there on
 2026-12-15; all 50 scenarios of loader 11 passed on 2026-12-16, and all 54 of loader 12 on
-2026-12-17. Loader 13 (M13) has 59, which have not yet run (CI on Windows runs them). Seven fuzz targets run in the full gate. See [docs/testing.md](docs/testing.md).
+2026-12-17, and all 59 of loader 13 on 2026-12-18 (the run of pull request #23). Seven fuzz targets run in the full gate. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true
 

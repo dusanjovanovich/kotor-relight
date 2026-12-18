@@ -15,18 +15,23 @@ else the project uses without installing it, and who publishes it.
 
 ```bash
 xcode-select --install                       # Apple's command line tools: git, cc (host tests), xcrun (fuzzing)
-brew install powershell llvm lld gh          # pwsh for eng/, LLVM for the loader, gh for pull requests
-brew install --cask dotnet-sdk@10            # must be the version in global.json (rollForward is off)
-pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked, into artifacts/tools
+brew bundle                                  # the Brewfile: pwsh for eng/, LLVM for the loader, gh, the .NET SDK
+pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked at each use, into artifacts/tools
 pwsh eng/install-hooks.ps1                   # the pre-push guard
+pwsh eng/mac.ps1                             # says what is still missing; changes nothing
 ```
 
-- .NET SDK: the exact version pinned in `global.json`. Another SDK alongside is fine.
+The `Brewfile` at the root is the one list of what comes from Homebrew. A gate's own tool never does: gitleaks,
+actionlint and zizmor are pinned downloads, and a copy of them on PATH is not used outside CI.
+
+- .NET SDK: the exact version pinned in `global.json` (the `dotnet-sdk@10` cask; when Homebrew has moved past
+  that version, install the pinned one from Microsoft). Another SDK alongside is fine.
 - LLVM (clang, lld-link and the llvm tools) builds the loader and runs the fuzzing; Apple's clang has no
   libFuzzer. LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts
   at another folder and wins over Homebrew's. clang and lld-link must be the same LLVM version: `native.ps1`
   prints both, and `-UpdateLock` refuses a mix.
 - Python: macOS's own `python3` runs `eng/make-icon.py` (standard library only).
+- git: `git config --global transfer.fsckObjects true` makes git check every object it fetches.
 - Homebrew checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`). Put
   `export HOMEBREW_VERIFY_ATTESTATIONS=1` in `~/.zprofile` after `gh auth login`.
 - Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then `brew uninstall vhs ffmpeg`. vhs
@@ -59,7 +64,7 @@ message. Never update the lock to make a gate pass.
 | `pwsh eng/check.ps1` | before each commit | format check; the eng scripts' own check (`eng/scripts-check.ps1`: every script parses, every scenario of `loader-run.ps1` has its shape); build with analyzers; unit and command-line tests; the tests of the first-test, signing and pre-push guard scripts |
 | `pwsh eng/verify.ps1` | before a merge | the native build first, then check + coverage floor (88%, hand-written code), end-to-end tests, dependency audit, docs check, leak check |
 | `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
-| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 54 scenarios; on macOS it says SKIPPED. It runs in CI on GitHub's Windows machine (passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17) |
+| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 59 scenarios; on macOS it says SKIPPED. It runs in CI on GitHub's Windows machine (passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17; all 59 of loader 13 on 2026-12-18) |
 | `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file that is in the repository (not a gitignored one); every script in `eng/` the docs name exists; every how-it-works chapter has a diagram and a "How we know" section; the user-facing pages name the version of `CHANGELOG.md`'s newest release in the places a release updates (the README's release line, the known-limits heading and its links, the guides' titles; `eng/docs-check-test.ps1` tests this part, in `eng/check.ps1`) |
 | `pwsh eng/leak-check.ps1` | before a push (part of verify) | no tracked file is on the internal list (`eng/internal-paths.txt`) or holds this computer's user name, home folder or host name (read at run time), an address other than a GitHub noreply one, or image metadata (PNG/ICO text chunks); `-SelfTest` proves it catches each |
 | `pwsh eng/verify-full.ps1` | before a release | verify + the Windows zip + fresh screenshots |
@@ -69,6 +74,16 @@ message. Never update the lock to make a gate pass.
 | `dotnet format Relight.slnx` | when `check` complains about format | fixes it |
 
 The scripts are quiet when things pass. Read the last line and the exit code.
+
+A step that cannot run on this machine (no tool, no network, not Windows) says SKIPPED with its reason, never a
+silent pass. These switches turn such a skip into a failure; CI and the release build set them:
+
+| Switch | A failure instead of SKIPPED when |
+|---|---|
+| `RELIGHT_REQUIRE_NATIVE=1` | the loader cannot be built as recorded in `native/LOADER.lock`, or the loader run cannot run |
+| `RELIGHT_REQUIRE_TOOLS=gitleaks,...` | a named tool is not found (`eng/supply-chain.ps1`) |
+| `RELIGHT_REQUIRE_NUGET_AGE=1` | nuget.org cannot be asked for the packages' publication dates (the package age step) |
+| `RELIGHT_REQUIRE_ADMIN=1` | the guides' crash-dump steps cannot run as an administrator (`eng/guides-dump-test.ps1`) |
 
 ## Rules of the code
 

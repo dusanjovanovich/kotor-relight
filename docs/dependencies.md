@@ -9,11 +9,30 @@ How everything is held in place:
 
 | Kind | Pinned by | Checked by |
 |---|---|---|
-| NuGet packages | central versions in `Directory.Packages.props`, a `packages.lock.json` per project, restore in locked mode, nuget.org as the only source | NuGet's audit (`NuGetAuditMode=all`, every build), `eng/supply-chain.ps1 -Check age` (no version newer than 3 days), `dependency-review-action` on pull requests |
-| Tools the gates download | version and SHA-256 in `eng/tools.ps1`, into `artifacts/tools/`, never system-wide | the download is refused and deleted unless its SHA-256 matches |
+| NuGet packages | central versions in `Directory.Packages.props`, a `packages.lock.json` per project, restore in locked mode, nuget.org as the only source, nuget.org's repository signature required (`nuget.config`) | NuGet's signature check on Windows and Linux (CI and the release build; macOS does not check), NuGet's audit (`NuGetAuditMode=all`, every build), `eng/supply-chain.ps1 -Check age` (no version newer than 3 days; CI fails when nuget.org cannot be asked), `dependency-review-action` on pull requests |
+| Tools the gates download | version and SHA-256 in `eng/pinned-tools.ps1`, downloaded by `eng/tools.ps1` into `artifacts/tools/`, never system-wide | the download is refused and deleted unless its SHA-256 matches; it is kept and hashed again before every use, and the program unpacked from it afresh (`eng/pinned-tools.ps1`); a copy on PATH counts only in CI, at the pinned version |
 | GitHub Actions | the full commit SHA, the release named beside it | actionlint and zizmor (`eng/supply-chain.ps1 -Check workflows`) |
 | The loader's compiler | LLVM 23.1.7, recorded in `native/LOADER.lock` with the loader's SHA-256 | `eng/native.ps1` builds and compares; the workflows check the version |
 | Vendored files | `third_party/`, never edited; hashes in its manifests | the manifest test (`FileFormatTests`) and `eng/native.ps1` compare the pinned file with its manifest; `eng/pack.ps1` copies the licences |
+
+### nuget.org's signing certificates
+
+Since 2026-12-18 `nuget.config` sets `signatureValidationMode` to `require` and lists nuget.org's repository
+certificates under `trustedSigners`: a package is restored only when nuget.org's own signature is on it. NuGet
+checks this on Windows and Linux, so the Windows gate in CI and the release build enforce it; on macOS NuGet does
+not check signatures by default, and Microsoft advises against turning it on there.
+
+It was seen working on 2026-12-18 in a Linux container (`mcr.microsoft.com/dotnet/sdk:10.0.405`, digest
+`sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e`) with an empty package folder: with the
+listed certificates the locked restore took all 41 packages; with a wrong fingerprint every package was refused
+with NU3034 ("signed but not by a trusted signer").
+
+When nuget.org adds or replaces a certificate (it announces this ahead), restores fail with NU3034 in CI. Refresh
+the list, check the new fingerprints against nuget.org's announcement, and commit `nuget.config`:
+
+```bash
+dotnet nuget trust sync nuget.org --configfile nuget.config
+```
 
 ## What ships
 
@@ -28,7 +47,7 @@ A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.d
 | Microsoft.Extensions.DependencyInjection (+ Abstractions) | 10.0.16 | Microsoft | wiring in `RelightApp` (ADR 0002) | |
 | Microsoft.Extensions.Logging.Abstractions | 10.0.16 | Microsoft | `ILogger`, written by `FileLog` | |
 | System.Diagnostics.EventLog | 10.0.16 | Microsoft | reads Windows' crash records (`WindowsCrashLog`) | Windows adapter only |
-| The loader, `binkw32.dll` | loader 12 | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
+| The loader, `binkw32.dll` | loader 13 (1.2.0-rc.1; loader 12 in 1.1.0) | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
 | K1 Modern Driver Compatibility (`third_party/k1dc`) | 2.0.1 | Synchro, on Codeberg (one person) | the graphics fix the loader loads | MPL-2.0; the .asi's SHA-256 and size are in `MANIFEST.json` and match the release zip |
 | KotOR Patch Manager patch bytes (`third_party/kpm-patches`) | upstream `760e9239` | LaneDibello, on GitHub (one person) | the grass and texture memory fixes in `native/loader/patches.c` | MIT; byte-identical to upstream |
 
@@ -54,7 +73,8 @@ A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.d
 
 ## Tools on the developer's Mac
 
-This is everything that is installed; the commands are in [contributing.md](contributing.md#setup).
+This is everything that is installed: the `Brewfile` at the root (`brew bundle`; `pwsh eng/mac.ps1` says what
+is missing) and Apple's command line tools. The commands are in [contributing.md](contributing.md#setup).
 
 | Tool | From | Why it is installed and not fetched |
 |---|---|---|
@@ -65,7 +85,10 @@ This is everything that is installed; the commands are in [contributing.md](cont
 | git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` (standard library only) |
 | vhs | Homebrew, for a screenshot session only | `eng/screens.ps1`; brings ffmpeg and its codec libraries, so it is uninstalled after |
 
-Fetched by `eng/tools.ps1` (pinned, SHA-256 checked, into `artifacts/tools/`):
+Fetched by `eng/tools.ps1` (pinned in `eng/pinned-tools.ps1`, SHA-256 checked, into `artifacts/tools/`). Every
+script that runs one hashes the kept download again first and refuses a copy that is not the pinned file. A
+copy on PATH (Homebrew's gitleaks or actionlint, say) is never used on a developer's machine, only in CI and only
+when it reports the pinned version:
 
 | Tool | Version | Publisher | Used by | Provenance |
 |---|---|---|---|---|
@@ -98,7 +121,7 @@ Homebrew's formula data, never from memory.
 
 **Nothing was compromised.** There is no advisory against any of the 36 NuGet packages; the empty answers were
 checked against a package with known advisories. Every action's SHA is the commit its named release points to.
-Every SHA-256 in `eng/tools.ps1` equals the upstream digest. The k1dc file and the KPM patch files match their
+Every SHA-256 in `eng/tools.ps1` (now `eng/pinned-tools.ps1`) equals the upstream digest. The k1dc file and the KPM patch files match their
 upstream byte for byte. None of the actions or tools of the 2025 incidents (tj-actions/changed-files,
 reviewdog) is used.
 

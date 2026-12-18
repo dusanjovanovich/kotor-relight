@@ -27,9 +27,8 @@ got plain output from 1.1.0-rc.2; the other two were not exercised there.
 Loader 12 ran in the stand-in game in CI on 2026-12-17, and the same day in the real game on that
 one PC ([testing](testing.md#what-was-tested-where-for-110)). The stand-in suite `eng/loader-run.ps1` and the
 GitHub workflows have run in CI on GitHub's machines since 2026-12-15, in the stand-in game, not the
-real one: all 50 scenarios with loader 11 on 2026-12-16, and all 54 with loader 12 on 2026-12-17. Loader 13
-has 59 scenarios (written 2026-12-18, M13); on the development Mac they are skipped, so they have not run until CI
-runs them on Windows.
+real one: all 50 scenarios with loader 11 on 2026-12-16, all 54 with loader 12 on 2026-12-17, and all 59 with
+loader 13 on 2026-12-18 (CI run 50369265580). On the development Mac they are skipped.
 
 ## Solution layout
 

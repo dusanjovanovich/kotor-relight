@@ -6,8 +6,8 @@
 # the top of this file, no write permission at the top of this file, "id-token: write" in that job
 # only, and in that job only the actions it uses now (Harden-Runner is on the allowed list).
 #
-# Every job that does work starts with Harden-Runner in audit mode: it records what the job reached
-# on the network and blocks nothing. (The "visibility" job only asks GitHub one question.)
+# Every job that does work starts with Harden-Runner in block mode (since 2026-12-18): it lets the job reach
+# only the hosts it lists and blocks the rest. (The "visibility" job only asks GitHub one question.)
 #
 # In a private repository no job here runs: code scanning, dependency review and the Scorecard are
 # for public repositories on GitHub's free plan (docs/releasing.md, "Before the repository was

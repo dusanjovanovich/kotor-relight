@@ -479,8 +479,11 @@ Closed in the tool in the last pass before 1.0.0:
 
 - **Pinned everything.** Every GitHub Action is pinned to a commit SHA, with `persist-credentials: false`. Every
   tool the gates and workflows download (LLVM, gitleaks, actionlint, zizmor) is a pinned version, refused unless
-  its SHA-256 matches (`eng/tools.ps1`). NuGet packages are pinned by lock files and the .NET SDK by `global.json`,
-  and a new package must be a few days old before it is taken (`eng/supply-chain.ps1`).
+  its SHA-256 matches (`eng/pinned-tools.ps1`); the kept download is hashed again before every use, and a
+  copy on PATH counts only in CI. NuGet packages are pinned by lock files and the .NET SDK by `global.json`,
+  a package must carry nuget.org's repository signature (`nuget.config`; NuGet checks it on Windows and Linux, so
+  in CI and the release build), and a new package must be a few days old before it is taken
+  (`eng/supply-chain.ps1`; in CI a nuget.org that cannot be asked fails the check).
   [dependencies.md](dependencies.md) lists every package, tool, action and vendored file, with who publishes it
   and why it is here, and the audit of 2026-12-16 that checked each one.
 - **Locked release restore.** `eng/pack.ps1` restores the exe's packages in locked mode, so every NuGet package
@@ -528,6 +531,9 @@ Closed in the tool in the last pass before 1.0.0:
   Its tests are `eng/pre-push-test.ps1`, part of `check`. The hook is local, so a contributor can skip it.
   GitHub's rulesets are the server-side guard for `main` and the version tags; they have been in place since the
   repository became public on 2026-12-17, and there was none while it was private.
+- **Signed commits: not yet.** Commits on `main` are not signed today and no ruleset requires a signature. The
+  maintainer's commits will be signed (an SSH signing key) once the development machine is set up again, and a
+  `main` ruleset can then require signed commits (decided 2026-12-18).
 - **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file would publish
   internal notes, a personal email address, the build machine's user or host name, or text metadata inside an
   image.
