@@ -168,7 +168,10 @@ from the value without them. A record with such a step is written as format 2 (`
 It refuses when the per-user flags are of another kind than plain text
 (`GameState.CompatibilityFlagsOfOtherKind`). They are read with `IRegistryStore.ReadValue`, which
 tells a value that is absent from one that is a list, a number, binary data or REG_EXPAND_SZ;
-`ReadString` reads a list, a number or binary data as null, as before. Such a value counts as
+`ReadString` reads a list, a number or binary data as null, as before, and REG_EXPAND_SZ as its expanded text
+(the fake does the same since 1.2.0: `FakeRegistry.SetExpandString`). A per-user key Windows does not let this
+user open (a SecurityException) comes out of every per-user call as an `UnauthorizedAccessException`
+(`RegistryRefusal`): exit code 1 "blocked" with advice, not exit 70. Such a value counts as
 `Other` in `StateReader`. The engine never writes over it (a change between plan and apply stops
 the install) and never deletes it at undo (it says so). `doctor`'s `compat-mode`, `verify`'s
 settings check and `status` say what it is (docs/safety.md rules 1 and 5). `compat-mode` still

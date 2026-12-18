@@ -15,14 +15,19 @@ public sealed class WindowsRegistryStore : IRegistryStore
     public bool IsSimulated => false;
 
     /// <inheritdoc />
-    public string? ReadString(string keyPath, string valueName)
+    public string? ReadString(string keyPath, string valueName) => Guarded(keyPath, "read", () =>
     {
         using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: false);
         return key?.GetValue(valueName) as string;
-    }
+    });
 
     /// <inheritdoc />
-    public RegistryValue ReadValue(string keyPath, string valueName)
+    public RegistryValue ReadValue(string keyPath, string valueName) => Guarded(keyPath, "read", () => ReadValueUnguarded(keyPath, valueName));
+
+    /// <summary>One per-user call, with Windows' "not allowed" turned into what the CLI handles (<see cref="RegistryRefusal"/>; M11-N1).</summary>
+    private static T Guarded<T>(string keyPath, string action, Func<T> call) => RegistryRefusal.Translated(keyPath, action, call);
+
+    private static RegistryValue ReadValueUnguarded(string keyPath, string valueName)
     {
         using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: false);
         var value = key?.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
@@ -64,18 +69,20 @@ public sealed class WindowsRegistryStore : IRegistryStore
     }
 
     /// <inheritdoc />
-    public void WriteString(string keyPath, string valueName, string value)
+    public void WriteString(string keyPath, string valueName, string value) => Guarded(keyPath, "write to", () =>
     {
         using var key = Registry.CurrentUser.CreateSubKey(keyPath, writable: true);
         key.SetValue(valueName, value, RegistryValueKind.String);
-    }
+        return true;
+    });
 
     /// <inheritdoc />
-    public void DeleteValue(string keyPath, string valueName)
+    public void DeleteValue(string keyPath, string valueName) => Guarded(keyPath, "change", () =>
     {
         using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: true);
         key?.DeleteValue(valueName, throwOnMissingValue: false);
-    }
+        return true;
+    });
 }
 
 /// <summary>

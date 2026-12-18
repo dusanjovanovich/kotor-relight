@@ -12,11 +12,17 @@ public interface IRegistryStore
     /// Reads a string value, or null when the key or value does not exist or holds no text (a list, a number, binary
     /// data); a REG_EXPAND_SZ value reads as its expanded text. Not for deciding whether a value may be changed: <see cref="ReadValue"/>.
     /// </summary>
+    /// <remarks>
+    /// A key this user may not open (Windows' SecurityException) comes out of every per-user method as an
+    /// <see cref="UnauthorizedAccessException"/>, as a file closed to the user does: exit code 1 "blocked" with advice,
+    /// not a fault in Relight (M11-N1).
+    /// </remarks>
     string? ReadString(string keyPath, string valueName);
 
     /// <summary>
     /// Reads a value as it is: absent, a plain string (REG_SZ), or present as another kind (a list, a number, binary
-    /// data, a string with variables to expand) that <see cref="ReadString"/> reads as null. A caller that would change
+    /// data, which <see cref="ReadString"/> reads as null; or a string with variables to expand, REG_EXPAND_SZ, which it
+    /// reads as its expanded text). A caller that would change
     /// the value treats another kind as a state it does not understand, and leaves it alone (docs/safety.md rule 1).
     /// Deliberately without a default: a store built from <see cref="ReadString"/> alone would read another kind as absent.
     /// </summary>
@@ -51,4 +57,28 @@ public readonly record struct RegistryValue(bool Exists, string? Text)
 
     /// <summary>A plain string value.</summary>
     public static RegistryValue Of(string text) => new(true, text);
+}
+
+/// <summary>
+/// Windows' "not allowed" for a per-user registry key (a SecurityException from OpenSubKey or CreateSubKey, as a key
+/// with a deny entry for this user gives) turned into an <see cref="UnauthorizedAccessException"/>: the CLI then says
+/// "blocked" with advice and exit code 1, as for a file closed to this user, where it used to be an unexpected fault,
+/// exit 70 and a crash file (M11-N1). Used by the Windows adapter around each per-user call; no OS code, so it is tested
+/// on every system. The machine-wide read keeps reading "not allowed" as nothing set.
+/// </summary>
+public static class RegistryRefusal
+{
+    /// <summary>Runs <paramref name="call"/>; a SecurityException comes out as an UnauthorizedAccessException naming the key, anything else as it was.</summary>
+    public static T Translated<T>(string keyPath, string action, Func<T> call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        try
+        {
+            return call();
+        }
+        catch (System.Security.SecurityException e)
+        {
+            throw new UnauthorizedAccessException($"Windows did not let Relight {action} the registry key HKEY_CURRENT_USER\\{keyPath} ({e.Message}). Check that the key is not locked for your user (regedit, Permissions), then run the command again.", e);
+        }
+    }
 }

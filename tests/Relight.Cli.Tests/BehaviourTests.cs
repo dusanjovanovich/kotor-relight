@@ -1090,6 +1090,24 @@ public class BehaviourTests
     }
 
     [Fact]
+    public async Task A_registry_key_closed_to_the_user_is_blocked_with_advice_not_a_fault_in_relight()
+    {
+        // M11-N1: the Windows adapter turns Windows' SecurityException into this; the fake throws it as it would.
+        var game = FakeGame.Create();
+        game.Registry.Fault = new UnauthorizedAccessException(@"Windows did not let Relight read the registry key HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers (Requested registry access is not allowed.). Check that the key is not locked for your user (regedit, Permissions), then run the command again.");
+        var before = game.Snapshot();
+
+        var result = await CliRunner.Run(game, ["install", "--yes"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Relight could not go on: Windows did not let Relight read the registry key", result.Error, StringComparison.Ordinal);
+        Assert.Contains("relight doctor", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("not something you did", result.Error + result.Out, StringComparison.Ordinal); // not exit 70's sentence
+        Assert.DoesNotContain(game.Files.AllFiles, f => game.Files.Path.GetFileName(f).StartsWith("crash-", StringComparison.Ordinal));
+        Assert.Equal(before.Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)), game.Snapshot().Where(f => f.Key.StartsWith(game.GameFolder, StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task A_fault_in_relight_itself_writes_a_crash_file_without_names_and_exits_70()
     {
         var game = FakeGame.Create();

@@ -226,7 +226,9 @@ kind (a list, a number) is a state Relight does not understand (rule 1). `instal
 nor rewrites it, and says so. Each recorded change is judged by the value it names, which is the exe's path in
 the record and, under a junction, can be another name of the folder. So the plan leaves out exactly the changes
 uninstall leaves alone (`IRegistryStore.ReadValue`; `CompatibilityFlagsKindTests`; the Windows adapter's half,
-`RealRegistryValueTests`, passed in CI on Windows on 2026-12-17).
+`RealRegistryValueTests`, passed in CI on Windows on 2026-12-17). A REG_EXPAND_SZ value, which reads as text through
+`ReadString`, is still another kind and left alone. A key closed to this user stops the command with exit code 1
+and advice, never a crash file (`RegistryRefusal`).
 
 *Enforced by:* `CompatibilityModeTests`, the `OldCompatibilityModes` scenarios of `FaultInjectionTests`, and
 `UndoPropertyTests`: the registry value after uninstall is the one before install, byte for byte.
