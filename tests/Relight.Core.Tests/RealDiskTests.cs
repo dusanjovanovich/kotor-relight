@@ -182,6 +182,20 @@ public sealed class RealDiskTests : IDisposable
         Assert.Equal(Path.Combine(appData, "Relight"), Relight.Infrastructure.SystemEnvironment.DataFolderFor("  ", home, appData));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("AppData")]
+    public void Without_a_local_application_data_folder_the_data_folder_is_never_the_current_folder(string appData)
+    {
+        // .NET answers "" when the user's LocalAppData is missing or cannot be read (seen 2026-12-19 inside a sandbox);
+        // Path.Combine("", "Relight") then named a folder under wherever the tool was started, so the record of what
+        // Relight changed would follow the current folder. Refused, with advice, unless RELIGHT_HOME names one.
+        var home = Path.Combine(Path.GetTempPath(), "relight-home-test", "someone");
+        var refused = Assert.Throws<IOException>(() => Relight.Infrastructure.SystemEnvironment.DataFolderFor(null, home, appData));
+        Assert.Contains(Relight.Infrastructure.SystemEnvironment.HomeVariable, refused.Message, StringComparison.Ordinal);
+        Assert.Equal(Path.Combine(temp, "relight-data"), Relight.Infrastructure.SystemEnvironment.DataFolderFor(Path.Combine(temp, "relight-data"), home, appData));
+    }
+
     [Fact]
     public void Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own()
     {
