@@ -9,20 +9,16 @@
 #            every file, the bill of materials attested to the zips, then a DRAFT release. It runs
 #            no code from the repository. It never publishes: a person reviews the draft.
 #
-# In a private repository the publish job is replaced by publish-private: the same checks and the
-# same DRAFT release, without the attestations and without the "release" environment, because a
-# private repository on GitHub's free plan has neither. That is how releases ran until the
-# repository was made public on 2026-12-17 (docs/releasing.md, "Before the repository was
-# public"); the jobs still choose at run time. A release made since then is attested; 1.0.0 is not.
+# Every release since the repository went public (2026-12-17) is attested; 1.0.0, made while it was private, is
+# not. The private repository's publish job was removed on 2026-12-19.
 #
 # Run by hand (Actions > release > Run workflow) it is a dry run: build only, from any branch or
 # tag; no publish job runs, nothing is attested and no release is made. The zips are kept for
 # seven days as a workflow artifact.
 #
-# First run: the v1.0.0 release, 2026-12-15 (private: publish-private). In a public repository every job starts with
-# Harden-Runner (its free tier is for public repositories): the Linux publish job blocks every host but the ones it
-# lists (since 2026-12-18); the Windows build job records what it reaches (audit mode, as block mode is offered on
-# GitHub's Linux runners only).
+# First run: the v1.0.0 release, 2026-12-15. Every job starts with Harden-Runner: the Linux publish job blocks every
+# host but the ones it lists (since 2026-12-18); the Windows build job records what it reaches (audit mode, as block
+# mode is offered on GitHub's Linux runners only).
 name: release
 
 on:
@@ -45,6 +41,14 @@ defaults:
   run:
     shell: pwsh
 
+# No usage data from any job (eng/lib.ps1 sets the same for every gate): dotnet's, the test platform's that
+# xunit.v3 brings, and PowerShell's, which every pwsh sends at its start, also the first pwsh of a step.
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
+  POWERSHELL_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
 jobs:
   build:
     name: build
@@ -59,20 +63,14 @@ jobs:
       RELIGHT_REQUIRE_NATIVE: '1' # a skipped native build or loader run is a failure, not a skip
       RELIGHT_REQUIRE_TOOLS: gitleaks # a missing gitleaks fails the secret scan instead of skipping it
       RELIGHT_REQUIRE_NUGET_AGE: '1' # nuget.org must answer the package age check; offline is a failure, not a skip
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1' # no usage data from dotnet (eng/lib.ps1 sets the same for every gate)
-      TESTINGPLATFORM_TELEMETRY_OPTOUT: '1' # nor from the test platform xunit.v3 brings
-      POWERSHELL_TELEMETRY_OPTOUT: '1' # nor from PowerShell, which every pwsh sends at its start
-      DOTNET_NOLOGO: '1'
       RELIGHT_LOCKED_RESTORE: '1' # every restore keeps to packages.lock.json (Directory.Build.props)
       EVENT: ${{ github.event_name }}
       DRY_RUN_INPUT: ${{ inputs.dry-run }}
       TAG: ${{ github.ref_name }}
-      PRIVATE: ${{ github.event.repository.private }}
     steps:
       # Audit only: Harden-Runner offers block mode on GitHub's Linux runners only, and this build needs
       # Windows (docs/releasing.md). The publish job below, on Linux, runs in block mode.
       - name: Harden the runner (audit only)
-        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
@@ -198,24 +196,15 @@ jobs:
             # Only relight.exe is signed: signing the loader would change the fingerprint native/LOADER.lock holds (ADR 0015).
             $unsigned = "relight.exe is code-signed; the loader inside it (binkw32.dll) is not, because a signature would change the fingerprint every release is checked against. A new signature has no reputation yet, so Windows may still show ""Windows protected your PC"" the first time, and Smart App Control can still block the unsigned loader. Why, what to do, and how each release is scanned before it is published: https://github.com/$repo/blob/v$env:VERSION/docs/releasing.md"
           }
-          if ($env:PRIVATE -eq 'true') {
-            # A private repository has no attestations to check against (docs/releasing.md).
-            $check = @(
-              '', '## Checking the download', '',
-              'Every file is listed in `SHA256SUMS.txt`: compare the SHA-256 of what you downloaded with its line there', '(`Get-FileHash <file> -Algorithm SHA256` in PowerShell). This release was made while the repository was', 'private, so it has no build attestation; releases made after it became public have one.', '',
-              $unsigned
-            ) -join "`n"
-          } else {
-            $check = @(
-              '', '## Checking the download', '',
-              'Every file is listed in `SHA256SUMS.txt`. GitHub can also confirm that a file was built by this', 'repository''s release workflow from the tagged commit, and which packages are inside it:', '',
-              '```',
-              "gh attestation verify relight-$env:VERSION-win-x64.zip -R $repo",
-              "gh attestation verify relight-$env:VERSION-win-x64.zip -R $repo --predicate-type https://spdx.dev/Document/v2.3",
-              '```', '',
-              $unsigned
-            ) -join "`n"
-          }
+          $check = @(
+            '', '## Checking the download', '',
+            'Every file is listed in `SHA256SUMS.txt`. GitHub can also confirm that a file was built by this', 'repository''s release workflow from the tagged commit, and which packages are inside it:', '',
+            '```',
+            "gh attestation verify relight-$env:VERSION-win-x64.zip -R $repo",
+            "gh attestation verify relight-$env:VERSION-win-x64.zip -R $repo --predicate-type https://spdx.dev/Document/v2.3",
+            '```', '',
+            $unsigned
+          ) -join "`n"
           Set-Content artifacts/publish/notes.md ($body + "`n" + $check)
           Get-Content artifacts/publish/notes.md
       - name: Keep the files for the publish job
@@ -229,7 +218,7 @@ jobs:
   publish:
     name: publish
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.repository.private
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -242,7 +231,6 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
     steps:
       - name: Harden the runner (block mode, only the hosts listed)
-        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
@@ -287,53 +275,6 @@ jobs:
         with:
           subject-path: publish/files/*.zip
           sbom-path: publish/files/relight-${{ needs.build.outputs.version }}.spdx.json
-      - name: Draft release (never published from here)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          $files = Get-ChildItem publish/files -File | ForEach-Object FullName
-          $options = @('--draft', '--verify-tag', '--title', "Relight $env:VERSION", '--notes-file', 'publish/notes.md')
-          if ($env:TAG.Contains('-')) { $options += '--prerelease' }
-          gh release create $env:TAG @files @options
-          if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }
-
-  # The same as publish for a private repository: no attestation (GitHub does not offer it there on
-  # the free plan) and no "release" environment (the same). Still a DRAFT that a person reviews,
-  # and still no code from the repository. Only one of the two publish jobs ever runs.
-  publish-private:
-    name: publish (private repository)
-    needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.repository.private
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write # create the draft release
-    env:
-      TAG: ${{ github.ref_name }}
-      VERSION: ${{ needs.build.outputs.version }}
-    steps:
-      - name: The files the build job made
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-files
-          path: publish
-      - name: Exactly the three files, each matching SHA256SUMS.txt
-        run: |
-          if ("v$env:VERSION" -cne $env:TAG) { throw "The build made $env:VERSION, the tag is $env:TAG." }
-          $expected = @("relight-$env:VERSION-win-x64.zip", "relight-$env:VERSION.spdx.json", 'SHA256SUMS.txt') | Sort-Object
-          $present = @(Get-ChildItem publish/files -File | ForEach-Object Name | Sort-Object)
-          if (Compare-Object $expected $present) { throw "Files: $($present -join ', '); expected: $($expected -join ', ')." }
-          $listed = @{}
-          foreach ($line in Get-Content publish/files/SHA256SUMS.txt) {
-            if ($line -notmatch '^([0-9a-f]{64})  (\S+)$') { throw "Not a checksum line: $line" }
-            $listed[$Matches[2]] = $Matches[1]
-          }
-          foreach ($name in $expected | Where-Object { $_ -ne 'SHA256SUMS.txt' }) {
-            $hash = (Get-FileHash "publish/files/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($listed[$name] -cne $hash) { throw "$name does not match SHA256SUMS.txt." }
-          }
-          Write-Output 'Three files, every checksum matches.'
       - name: Draft release (never published from here)
         env:
           GH_TOKEN: ${{ github.token }}

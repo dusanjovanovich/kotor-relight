@@ -1,10 +1,10 @@
 #!/usr/bin/env pwsh
-# The full gate, before a merge: everything in check, plus coverage, end-to-end tests,
+# The full gate, on the pushed commit before a pull request is marked ready: everything in check, plus coverage, end-to-end tests,
 # a dependency audit, the native build and fuzzing (when the toolchains are installed), a docs check
 # and the leak gate.
 # Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
 # Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.
-# The floor counts hand-written code only (generated files under obj/ are left out): 88 since 2026-12-16 (M10),
+# The floor counts hand-written code only (generated files under obj/ are left out): 88 since 2026-12-16,
 # when that measure was 89.2% on the Mac. Before, generated code was most of what was counted and the floor was 80.
 param([int]$Floor = 88, [switch]$NoExit, [string[]]$Only = @())
 # A lower floor is a weaker gate: -Floor may raise it, never lower it (raise the default here, with a reason).
@@ -19,6 +19,8 @@ Use-Only $Only
 Set-GateFact 'coverageFloor' $Floor
 
 Step 'snapshots not being accepted' { Assert-NoSnapshotAccepting }
+# The eng scripts' own tests, as in check (CI runs only verify: until 2026-12-19 they never ran there).
+Step 'eng scripts' { Invoke-EngScriptTests }
 if ($Failures.Count -gt 0) { Complete 'verify' } # stop before a test could overwrite an accepted snapshot
 $results = Join-Path $RepoRoot 'artifacts/coverage'
 
@@ -85,8 +87,13 @@ Step 'pre-push guard' {
     pwsh -NoProfile -File "$PSScriptRoot/pre-push-test.ps1"
 }
 Step 'dependency audit' {
-    $report = dotnet list Relight.slnx package --vulnerable --include-transitive 2>&1 | Out-String
-    if ($report -match 'has the following vulnerable packages') { throw $report }
+    # Every project checked against nuget.org and none vulnerable; an unreachable source fails (eng/lib.ps1).
+    $json = dotnet list Relight.slnx package --vulnerable --include-transitive --format json 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $projects = @(Select-Xml -LiteralPath (Join-Path $RepoRoot 'Relight.slnx') -XPath '//Project').Count
+    $problems = @(Test-VulnerabilityReport -Json $json -ExitCode $code -Projects $projects)
+    if ($problems.Count -gt 0) { throw "dependency audit:`n  $($problems -join "`n  ")" }
+    Write-Output "dependency audit: $projects project(s) checked, none vulnerable"
 }
 Step 'docs' { & "$PSScriptRoot/docs-check.ps1" }
 # Nothing private in a tracked file (internal paths, this machine's names, addresses, image metadata),

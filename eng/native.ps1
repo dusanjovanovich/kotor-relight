@@ -61,7 +61,7 @@ if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
     Run "$hostOut/host_log_fault_tests" @('present')
     Run "$hostOut/host_log_fault_tests" @('absent')
 } else {
-    Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run on the macOS job)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
+    Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run in the local verify on the Mac, before each pull request is marked ready)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
 }
 
 $tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump', 'llvm-rc'
@@ -280,7 +280,8 @@ if (-not $official) {
         Write-Output "native: built $first, the lock says $($lock['sha256']). If the loader was changed on purpose, run: pwsh eng/native.ps1 -UpdateLock"
         exit 1
     }
-    Write-Output "native: this loader was built with LLVM $llvm; the lock is for LLVM $($lock['llvm']). It is a developer build, not the release loader."
+    # SKIPPED, not ok: the lock comparison did not happen, and the step must show it (until 2026-12-19 it said ok).
+    Write-Output "native: lock comparison SKIPPED: this loader was built with LLVM $llvm; the lock is for LLVM $($lock['llvm']). It is a developer build, not the release loader (install LLVM $($lock['llvm']), or see eng/mac.ps1)."
     if ($required) { Write-Output 'native: FAILED, because this run must produce the release loader (RELIGHT_REQUIRE_NATIVE=1).'; exit 1 }
 } else {
     Write-Output '  ok   the loader is the one in native/LOADER.lock'

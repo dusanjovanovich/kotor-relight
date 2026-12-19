@@ -11,32 +11,7 @@ Use-Only $Only
 
 Step 'snapshots not being accepted' { Assert-NoSnapshotAccepting }
 # The scenario list of loader-run.ps1 runs only on Windows; its shape is checked everywhere (M6).
-Step 'eng scripts' {
-    pwsh -NoProfile -File "$PSScriptRoot/scripts-check.ps1"
-    if ($LASTEXITCODE -ne 0) { throw 'scripts-check failed' }
-    # ... and the check itself still sees the mistake it exists for: an apostrophe that ends a name early.
-    $bad = Join-Path ([IO.Path]::GetTempPath()) "relight-scripts-check-$PID.ps1"
-    Set-Content $bad "Scenario 'the game's first call' 'vanilla' { } @('a') `$true`nScenario 'another' 'vanilla' { } @('b') `$true`n"
-    try {
-        $out = pwsh -NoProfile -File "$PSScriptRoot/scripts-check.ps1" -Path $bad
-        if ($LASTEXITCODE -eq 0) { throw "scripts-check passed a scenario list with an unescaped apostrophe: $out" }
-        $global:LASTEXITCODE = 0    # the failure was the expected one
-    } finally { Remove-Item $bad -ErrorAction SilentlyContinue }
-    # The gates' own helpers (eng/lib.ps1): skipped tests are shown, a gate's facts reach summary.json.
-    pwsh -NoProfile -File "$PSScriptRoot/lib-test.ps1"
-    if ($LASTEXITCODE -ne 0) { throw 'lib-test failed' }
-    # The pinned tools' lookup (eng/pinned-tools.ps1): a changed download refused, PATH only in CI at the pin.
-    pwsh -NoProfile -File "$PSScriptRoot/tools-test.ps1"
-    if ($LASTEXITCODE -ne 0) { throw 'tools-test failed' }
-    # The converter that builds the guides (page and Markdown from one source), and that the built guides are current.
-    pwsh -NoProfile -File "$PSScriptRoot/guides-test.ps1"
-    if ($LASTEXITCODE -ne 0) { throw 'guides-test failed' }
-    pwsh -NoProfile -File "$PSScriptRoot/guides.ps1" -Check
-    if ($LASTEXITCODE -ne 0) { throw 'the guides are not what their sources build' }
-    # The docs check's release-version part (the pages name CHANGELOG.md's newest release) still sees an old version.
-    pwsh -NoProfile -File "$PSScriptRoot/docs-check-test.ps1"
-    if ($LASTEXITCODE -ne 0) { throw 'docs-check-test failed' }
-}
+Step 'eng scripts' { Invoke-EngScriptTests }   # eng/lib.ps1; verify runs the same step
 if ($Failures.Count -gt 0) { Complete 'check' } # stop before a test could overwrite an accepted snapshot
 
 Step 'format' { Invoke-FormatCheck }

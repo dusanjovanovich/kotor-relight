@@ -15,13 +15,11 @@
 # change runs about 12 to 18 minutes and a docs-only change a few minutes. Standard runners cost no
 # Actions minutes in a public repository.
 #
-# The macOS job runs only by hand (Run workflow, "macos" ticked), never on a pull request: the Mac
-# runs the same gates locally before every push, and GitHub's macOS runners can wait long for capacity
-# (on 2026-12-17 a run's macOS job was never given a runner and "ci passed" failed for it). Harden-Runner
-# starts every job in a public repository and is skipped in a private one (its free tier is for public
-# repositories; this repository was private until 2026-12-17). On the Linux jobs it blocks every host but
-# the ones each job lists (since 2026-12-18); on the Windows and macOS jobs it only records what they reach
-# (audit mode), because block mode is offered on GitHub's Linux runners only.
+# There is no macOS job (removed 2026-12-19): the Mac runs the same gates locally (eng/verify.ps1) before
+# each pull request is marked ready, and GitHub never gave the by-hand macOS job a runner. Harden-Runner
+# starts every job. On the Linux jobs it blocks every host but the ones each job lists (since 2026-12-18);
+# on the Windows jobs it only records what they reach (audit mode), because block mode is offered on
+# GitHub's Linux runners only.
 #
 # The main ruleset (docs/releasing.md, applied since 2026-12-17) requires one check only, "ci passed"
 # (eng/setup-repo.ps1). It needs every other job, so a job can be added or renamed here without
@@ -34,11 +32,6 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
-    inputs:
-      macos:
-        description: Also run the macOS gate (about ten times the minutes of a Linux job)
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -49,6 +42,14 @@ concurrency:
 defaults:
   run:
     shell: pwsh
+
+# No usage data from any job (eng/lib.ps1 sets the same for every gate): dotnet's, the test platform's that
+# xunit.v3 brings, and PowerShell's, which every pwsh sends at its start, also the first pwsh of a step.
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
+  POWERSHELL_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
 
 jobs:
   # Which lanes this change needs. Skipped on a draft, and with it every job below.
@@ -64,7 +65,6 @@ jobs:
       docs-only: ${{ steps.files.outputs.docs-only }}
     steps:
       - name: Harden the runner (block mode, only the hosts listed)
-        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
@@ -102,15 +102,10 @@ jobs:
       RELIGHT_REQUIRE_NATIVE: '1' # a skipped native build or loader run is a failure, not a skip
       RELIGHT_REQUIRE_TOOLS: gitleaks # a missing gitleaks fails the secret scan instead of skipping it
       RELIGHT_REQUIRE_NUGET_AGE: '1' # nuget.org must answer the package age check; offline is a failure, not a skip
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1' # no usage data from dotnet (eng/lib.ps1 sets the same for every gate)
-      TESTINGPLATFORM_TELEMETRY_OPTOUT: '1' # nor from the test platform xunit.v3 brings
-      POWERSHELL_TELEMETRY_OPTOUT: '1' # nor from PowerShell, which every pwsh sends at its start
-      DOTNET_NOLOGO: '1'
       RELIGHT_LOCKED_RESTORE: '1' # every restore keeps to packages.lock.json (Directory.Build.props)
     steps:
       # Audit only: Harden-Runner offers block mode on GitHub's Linux runners only (docs/releasing.md).
       - name: Harden the runner (audit only)
-        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
@@ -193,52 +188,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The development platform. Homebrew cannot install an exact LLVM version, so
-  # RELIGHT_REQUIRE_NATIVE is deliberately NOT set here: the loader's fingerprint is enforced on
-  # Windows, where the version is pinned. When Homebrew's LLVM happens to be the version in
-  # native/LOADER.lock, eng/native.ps1 compares the fingerprint anyway. There is no Wine on this
-  # machine, so the loader is built and inspected here but not run. Homebrew checks each bottle
-  # against the SHA-256 in its formula.
-  verify-macos:
-    name: verify-macos
-    needs: changes
-    if: >-
-      ${{ needs.changes.outputs.docs-only != 'true' && github.event_name == 'workflow_dispatch' && inputs.macos }}
-    runs-on: macos-26
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1' # no usage data from dotnet (eng/lib.ps1 sets the same for every gate)
-      TESTINGPLATFORM_TELEMETRY_OPTOUT: '1' # nor from the test platform xunit.v3 brings
-      POWERSHELL_TELEMETRY_OPTOUT: '1' # nor from PowerShell, which every pwsh sends at its start
-      DOTNET_NOLOGO: '1'
-      RELIGHT_LOCKED_RESTORE: '1' # every restore keeps to packages.lock.json (Directory.Build.props)
-      RELIGHT_REQUIRE_NUGET_AGE: '1' # nuget.org must answer the package age check; offline is a failure, not a skip
-    steps:
-      # Audit only: Harden-Runner offers block mode on GitHub's Linux runners only (docs/releasing.md).
-      - name: Harden the runner (audit only)
-        if: ${{ !github.event.repository.private }}
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Install LLVM (whatever Homebrew has)
-        run: |
-          brew install llvm lld
-          if ($LASTEXITCODE -ne 0) { throw "brew failed ($LASTEXITCODE)" }
-          & "$(brew --prefix llvm)/bin/clang" --version
-      - name: Restore (locked)
-        run: dotnet restore Relight.slnx --locked-mode
-      - name: Verify
-        run: ./eng/verify.ps1
-
   # Proves one thing only: the loader's sources also compile and link with Microsoft's compiler,
   # with its warnings as errors (native/CMakeLists.txt). The output is never shipped, embedded
   # or tested; the loader in a release is always the clang build above (docs/adr/0012).
@@ -254,7 +203,6 @@ jobs:
     steps:
       # Audit only: Harden-Runner offers block mode on GitHub's Linux runners only (docs/releasing.md).
       - name: Harden the runner (audit only)
-        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
@@ -301,7 +249,6 @@ jobs:
       RELIGHT_REQUIRE_TOOLS: actionlint,zizmor # a missing tool fails instead of skipping
     steps:
       - name: Harden the runner (block mode, only the hosts listed)
-        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
@@ -334,7 +281,6 @@ jobs:
       contents: read
     steps:
       - name: Harden the runner (block mode, only the hosts listed)
-        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
@@ -350,37 +296,31 @@ jobs:
   passed:
     name: ci passed
     if: ${{ always() && needs.changes.result != 'skipped' }}
-    needs: [changes, verify-windows, verify-macos, msvc-compiles, workflows, docs]
+    needs: [changes, verify-windows, msvc-compiles, workflows, docs]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Harden the runner (block mode, only the hosts listed)
-        if: ${{ !github.event.repository.private }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
             api.github.com:443
       # Every job this change needs must have succeeded. A job may be skipped only on purpose: the
-      # Windows and MSVC jobs on a docs-only change, the macOS job when it was not asked for (see the
-      # top of this file).
+      # Windows and MSVC jobs on a docs-only change (see the top of this file).
       - name: Every job this change needs passed
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
           WINDOWS: ${{ needs.verify-windows.result }}
-          MACOS: ${{ needs.verify-macos.result }}
           MSVC: ${{ needs.msvc-compiles.result }}
           WORKFLOWS: ${{ needs.workflows.result }}
           DOCS: ${{ needs.docs.result }}
-          EVENT: ${{ github.event_name }}
-          MACOS_ASKED: ${{ inputs.macos }}
         run: |
           $docsOnly = $env:DOCS_ONLY -eq 'true'
-          $macosWanted = -not $docsOnly -and $env:EVENT -eq 'workflow_dispatch' -and $env:MACOS_ASKED -eq 'true'
-          $wanted = [ordered]@{ changes = $true; workflows = $true; docs = $true; 'verify-windows' = -not $docsOnly; 'msvc-compiles' = -not $docsOnly; 'verify-macos' = $macosWanted }
-          $result = @{ changes = $env:CHANGES; workflows = $env:WORKFLOWS; docs = $env:DOCS; 'verify-windows' = $env:WINDOWS; 'msvc-compiles' = $env:MSVC; 'verify-macos' = $env:MACOS }
+          $wanted = [ordered]@{ changes = $true; workflows = $true; docs = $true; 'verify-windows' = -not $docsOnly; 'msvc-compiles' = -not $docsOnly }
+          $result = @{ changes = $env:CHANGES; workflows = $env:WORKFLOWS; docs = $env:DOCS; 'verify-windows' = $env:WINDOWS; 'msvc-compiles' = $env:MSVC }
           $bad = @()
           foreach ($job in $wanted.Keys) {
             $ok = if ($wanted[$job]) { $result[$job] -eq 'success' } else { $result[$job] -eq 'skipped' }
