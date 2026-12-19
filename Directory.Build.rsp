@@ -1,0 +1,5 @@
+# MSBuild reads this for every build, test, pack and format run in this repository (2026-12-19).
+# No reused worker nodes: they are shared per user, and one started by another repository's sandboxed session, or
+# under another folder, cannot read this repository (Bloctide: MSB4025 from a reused node; the compiler server's
+# CS1504 is the same kind, see UseSharedCompilation in Directory.Build.props).
+-nodeReuse:false
