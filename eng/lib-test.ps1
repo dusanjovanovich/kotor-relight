@@ -64,16 +64,16 @@ Complete 'lib-test'
 
     # Telemetry off: every gate switches off the usage data dotnet and the test platform (through xunit.v3) would send,
     # also on a machine whose shell does not (CI). The variables are cleared here so the shell's own cannot hide a gap.
-    $names = 'DOTNET_CLI_TELEMETRY_OPTOUT', 'TESTINGPLATFORM_TELEMETRY_OPTOUT', 'DOTNET_NOLOGO'
+    $names = 'DOTNET_CLI_TELEMETRY_OPTOUT', 'TESTINGPLATFORM_TELEMETRY_OPTOUT', 'POWERSHELL_TELEMETRY_OPTOUT', 'DOTNET_NOLOGO'
     $saved = @{}; foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, $null) }
     try {
         $quiet = Join-Path $scratch "$name.ps1"
         Set-Content -LiteralPath $quiet -Value @"
 . '$($PSScriptRoot -replace "'", "''")/lib.ps1'
-Write-Output "telemetry: `$env:DOTNET_CLI_TELEMETRY_OPTOUT `$env:TESTINGPLATFORM_TELEMETRY_OPTOUT `$env:DOTNET_NOLOGO"
+Write-Output "telemetry: `$env:DOTNET_CLI_TELEMETRY_OPTOUT `$env:TESTINGPLATFORM_TELEMETRY_OPTOUT `$env:POWERSHELL_TELEMETRY_OPTOUT `$env:DOTNET_NOLOGO"
 "@
         $said = & $pwsh -NoProfile -File $quiet 2>&1 | Out-String
-        Expect ($said -match '(?m)^telemetry: 1 1 1\s*$') "a gate does not switch telemetry off (DOTNET_CLI_TELEMETRY_OPTOUT, TESTINGPLATFORM_TELEMETRY_OPTOUT, DOTNET_NOLOGO): '$said'"
+        Expect ($said -match '(?m)^telemetry: 1 1 1 1\s*$') "a gate does not switch telemetry off (DOTNET_CLI_TELEMETRY_OPTOUT, TESTINGPLATFORM_TELEMETRY_OPTOUT, POWERSHELL_TELEMETRY_OPTOUT, DOTNET_NOLOGO): '$said'"
     } finally {
         foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) }
     }

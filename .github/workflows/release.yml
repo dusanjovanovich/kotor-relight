@@ -61,6 +61,7 @@ jobs:
       RELIGHT_REQUIRE_NUGET_AGE: '1' # nuget.org must answer the package age check; offline is a failure, not a skip
       DOTNET_CLI_TELEMETRY_OPTOUT: '1' # no usage data from dotnet (eng/lib.ps1 sets the same for every gate)
       TESTINGPLATFORM_TELEMETRY_OPTOUT: '1' # nor from the test platform xunit.v3 brings
+      POWERSHELL_TELEMETRY_OPTOUT: '1' # nor from PowerShell, which every pwsh sends at its start
       DOTNET_NOLOGO: '1'
       RELIGHT_LOCKED_RESTORE: '1' # every restore keeps to packages.lock.json (Directory.Build.props)
       EVENT: ${{ github.event_name }}
