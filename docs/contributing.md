@@ -5,8 +5,8 @@ The short version, the licence of contributions and the code of conduct are in
 
 The project is developed on macOS. The GitHub workflows run the Windows side: the gate on GitHub's Windows
 machine for every ready pull request, and the release build (1.0.0 was the first, on 2026-12-15). The built
-tool and loader have run on one real Windows PC, up to the candidate 1.1.0-rc.2 (2026-12-17) with loader 12, the
-loader of 1.1.0 ([testing.md](testing.md#the-pc-check-of-loader-12)).
+tool and loader have run on one real Windows PC, up to the candidate 1.2.0-rc.1 (2026-12-18) with loader 13, the
+loader of 1.2.0 ([testing.md](testing.md#the-pc-check-of-loader-13)).
 
 ## Setup
 
@@ -116,8 +116,8 @@ Nobody pushes `main` or force-pushes someone else's branch.
   `release`. Subjects are lowercase and describe the result, not the action:
   `feat(cli): doctor warns about old-windows compatibility modes`.
 - The body says why, in two to four lines.
-- A pull request is merged only when `ci passed` is green on it. The macOS job runs only when started by hand
-  (Actions > ci > Run workflow, "macos" ticked): the Mac runs the same gates before every push.
+- A pull request is merged only when `ci passed` is green on it. CI runs Linux and Windows jobs; the Mac's gates
+  run locally (`pwsh eng/verify.ps1`) before a pull request is marked ready.
 
 ## Dependencies
 

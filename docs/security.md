@@ -211,16 +211,16 @@ Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.m
 - **Smart App Control**, where it is switched on, may block the exe, or the loader inside the game, with no way
   past it. Relight offers none. `relight uninstall` puts the game back.
 - **Antivirus programs** may flag the loader. No engine flagged the loader of 1.0.0; three flagged an earlier one,
-  and one the loader of the candidate 1.1.0-rc.1. None flagged the loader of 1.1.0. The next section says which, why, and what to do.
+  and one the loader of the candidate 1.1.0-rc.1. None flagged the loader of 1.1.0 or of 1.2.0. The next section says which, why, and what to do.
 
 ## What antivirus scanners say about Relight
 
-The latest scan is of 1.1.0, the latest release (2026-12-17): no engine flagged its `relight.exe`, its zip or its
-loader (version 12, 0 of 69). Earlier, no engine flagged the files of 1.0.0's last candidate, 1.0.0-rc.11
-(2026-12-15); one engine flagged the loader of the candidate 1.1.0-rc.1, and three the loader of an earlier
-candidate of 1.0.0. (The loader is the small `binkw32.dll` that Relight puts into the game folder.) A scanner's
-verdict can also change with its next update. This section gives the numbers of 1.1.0 first, then the history, the
-reason, a way to check the file yourself, and what to do.
+The latest scan is of 1.2.0, the latest release (2026-12-18): no engine flagged its `relight.exe`, its zip or its
+loader (version 13). Before it, no engine flagged the files of 1.1.0 (2026-12-17; its loader 0 of 69) or of 1.0.0's
+last candidate, 1.0.0-rc.11 (2026-12-15); one engine flagged the loader of the candidate 1.1.0-rc.1, and three the
+loader of an earlier candidate of 1.0.0. (The loader is the small `binkw32.dll` that Relight puts into the game
+folder.) A scanner's verdict can also change with its next update. This section gives the files of each release,
+newest first, then the history, the reason, a way to check the file yourself, and what to do.
 
 **1.2.0, the latest release.** The loader of 1.2.0 is version 13 (SHA-256 `2ad1eed2…`, the value in
 `native/LOADER.lock`; 52,224 bytes). On 2026-12-18 the maintainer uploaded the files of the test build 1.2.0-rc.1
@@ -478,8 +478,10 @@ Closed in the tool in the last pass before 1.0.0:
 - Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) ran in the stand-in game
   in CI on GitHub's Windows machine, first on 2026-12-15, after these reviews. The loader itself has run in the
   real game on one PC only, a laptop with Intel Arc graphics and Windows 11: versions up to 10 with the
-  candidates of 1.0.0 (the last, 1.0.0-rc.11, on 2026-12-15), version 11 with 1.1.0-rc.1 (2026-12-16), and version 12, the loader of 1.1.0, which passed the
-  owner's PC check on 2026-12-17 with the test build 1.1.0-rc.2 ([testing](testing.md#the-pc-check-of-loader-12)).
+  candidates of 1.0.0 (the last, 1.0.0-rc.11, on 2026-12-15), version 11 with 1.1.0-rc.1 (2026-12-16), version 12, the loader of 1.1.0, which passed the
+  owner's PC check on 2026-12-17 with the test build 1.1.0-rc.2 ([testing](testing.md#the-pc-check-of-loader-12)),
+  and version 13, the loader of 1.2.0, in the PC check of 2026-12-18 with the test build 1.2.0-rc.1
+  ([testing](testing.md#the-pc-check-of-loader-13)).
 - The loader's refusal paths that play cannot trigger, some of them new in version 10. Two of them (a log that
   cannot be created, a missed start gate with widescreen on) were checked by those scenarios in the stand-in game.
   The rest (a previous log that cannot be read, a log that is created but cannot be written, a graphics-fix file

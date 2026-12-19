@@ -28,7 +28,7 @@ After that, the game's own problems, by kind: [saving](#saving), [movies](#movie
 
 ## Known limits of 1.2.0
 
-What version 1.1.0 does not do, and what has not been tried. Nothing here is hidden elsewhere: the sections further
+What version 1.2.0 does not do, and what has not been tried. Nothing here is hidden elsewhere: the sections further
 down only say more about the same points.
 
 ### What was tried, and what was not
@@ -51,18 +51,20 @@ down only say more about the same points.
   for that: the first, short process is not counted as a crash. Starting the game from Steam or with
   `.\relight run` is still the advice.
 - **Other mods next to Relight have not been tried** ([compatibility.md](compatibility.md)).
-- **The loader of 1.1.0 (version 12) has run in the real game on one PC only.** It is loader 11, which ran on the
-  PC with 1.1.0-rc.1, without the interface scaler and with one more check. Unit tests check it on the build
-  machine, it ran in the stand-in game in CI on 2026-12-17 (54 scenarios), and the same day it passed the PC check
-  of loader 12 on the one test PC (Intel Arc, Windows 11), as 1.1.0-rc.2. One start there stayed black; Windows recorded the game as hung ("Application Hang") 25 s after
-  it started, and the cause is not proven ([below](#movies-are-black-with-widescreen);
-  [testing.md](testing.md#what-was-tested-where-for-110)).
+- **The loader of 1.2.0 (version 13) has run in the real game on one PC only.** Unit tests check it on the build
+  machine, it ran in the stand-in game in CI on 2026-12-18 (all 59 scenarios, run 50369265580), and the same day it
+  went through the PC check of loader 13 on the one test PC (Intel Arc, Windows 11), as 1.2.0-rc.1, with no black
+  start; the released 1.2.0 zip then ran on the same PC
+  ([testing.md](testing.md#what-was-tested-where)). Its forerunner, the loader of 1.1.0 (version 12), passed the PC
+  check of loader 12 there on 2026-12-17, as 1.1.0-rc.2. One start in that check stayed black; Windows recorded the
+  game as hung ("Application Hang") 25 s after it started, and the cause is not proven
+  ([below](#movies-are-black-with-widescreen)).
 - **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game, on
   Windows only. It first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690),
   with all 41 scenarios of that time passing; all 50 passed with loader 11 on 2026-12-16, and all 54 with loader
-  12 on 2026-12-17 (run 50048396346). That is a stand-in game, not the real one. The self-test kit uses the same
+  12 on 2026-12-17 (run 50048396346), and all 59 with loader 13 on 2026-12-18 (run 50369265580). That is a stand-in game, not the real one. The self-test kit uses the same
   stand-in programs. It passed on the PC with 1.0.0-rc.9 (five tests) and with 1.1.0-rc.1 (six tests by then,
-  2026-12-16), and with loader 12 (five tests, 2026-12-17). The kit is a developer tool and not part of a release
+  2026-12-16), with loader 12 (five tests, 2026-12-17), and with loader 13 in 1.2.0-rc.1 (2026-12-18). The kit is a developer tool and not part of a release
   ([testing.md](testing.md#the-stand-in-game)).
 - **The code of 1.0.0 ran on that PC in one short check.** That was the candidate 1.0.0-rc.11 (loader version 10,
   2026-12-15): uninstall, install, a fight, saving and loading at 2560x1440 and 1920x1200, with `verify` and
@@ -274,7 +276,8 @@ On 2026-12-18 the PC's own records of that start were read. Windows recorded an 
 game's window stopped answering while its sound went on. The cause is still not proven. Two explanations fit: the
 game's own black screen around the switch for movies ([below](#the-movie-fullscreen-bug)), or the graphics fix,
 which takes over how each picture is shown, stalling on that first start. Relight's own changes do not touch the
-movie switch: the game's code changes the screen mode for each movie, and the loader has no patch there.
+movie switch: the game's code changes the screen mode for each movie, and the loader has no patch there. In the
+next check on the same PC (1.2.0-rc.1, 2026-12-18) no start stayed black.
 
 If it happens to you, in this order:
 

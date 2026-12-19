@@ -1,6 +1,7 @@
 # Relight 1.2.0 with Intel graphics: set up, check, troubleshoot, undo
 
-For Star Wars: Knights of the Old Republic (Steam) on Windows 10 or 11. About 30 minutes. The same guide as a
+For Star Wars: Knights of the Old Republic (Steam), made for Windows 11; so far it has run on one PC (Intel Arc,
+Windows 11). About 30 minutes. The same guide as a
 page with tick boxes and copy buttons is [intel.html](intel.html); it is also in the release zip, in the
 folder `guides`, and works offline. The other cards: [AMD Radeon](amd.md), [NVIDIA GeForce](nvidia.md). Which
 guide to use: [README.md](README.md).
@@ -73,7 +74,9 @@ Download `relight-1.2.0-win-x64.zip` (the tool: `relight.exe`, the licences and 
 > **Antivirus scanners.** The loader is the file `binkw32.dll` that `install` puts into the game folder. It is a
 > small unsigned DLL that stands in for the game's video library, loads the graphics fix and changes the game's
 > code in memory. Malware does the same things, so a scanner that judges a file by its shape may flag it.
-> On VirusTotal, on 2026-12-17, no engine flagged the files of 1.1.0: the loader (version 12) 0 of 69, and the
+> On VirusTotal, on 2026-12-18, no engine flagged the files of 1.2.0: the loader (version 13), `relight.exe` and
+> the zip (exact engine counts were not recorded). On 2026-12-17 no engine flagged the files of 1.1.0: the loader
+> (version 12) 0 of 69, and the
 > `relight.exe` and the zip by none. Earlier, the loader of the test build 1.1.0-rc.1 was flagged by 1 of 69
 > (2026-12-16). On 2026-12-15 no engine flagged the files of the last test build of 1.0.0, 1.0.0-rc.11 (the code of
 > 1.0.0, with the same loader): `relight.exe` 0 of 67, the loader 0 of 69. Three engines' machine-learning models

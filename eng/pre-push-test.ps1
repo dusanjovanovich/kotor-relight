@@ -12,7 +12,7 @@ $good = '1+someone@users.noreply.github.com'
 $private = 'someone' + '@' + 'example.org' # built from pieces: the leak gate reads this file
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('relight-pre-push-test-' + [Guid]::NewGuid().ToString('N'))
 $saved = @{}
-foreach ($name in 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'CLAUDECODE', 'PATH', 'CI') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+foreach ($name in 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'CLAUDECODE', 'PATH', 'CI', 'GITHUB_ACTIONS') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'empty.gitconfig'
 Set-Content -LiteralPath $env:GIT_CONFIG_GLOBAL -Value ''
@@ -39,6 +39,7 @@ New-Stub $stubs $pin.Version
 $otherStubs = Join-Path $scratch 'bin-other'
 New-Stub $otherStubs '8.0.0'
 $env:CI = 'true'
+$env:GITHUB_ACTIONS = 'true' # with CI=true: what GitHub's runner sets; the cases below take either away
 $sep = [IO.Path]::PathSeparator
 # PATH without any folder that holds a gitleaks, for the stand-in and for the "missing" case.
 $bare = (($saved['PATH'] -split [regex]::Escape($sep)) | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $_ 'gitleaks')) -and -not (Test-Path -LiteralPath (Join-Path $_ 'gitleaks.exe')) }) -join $sep
@@ -233,6 +234,18 @@ try {
     $env:CI = $null
     try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:CI = 'true' }
     Expect ($code -ne 0 -and $said -match 'gitleaks is not installed' -and $said -match 'only in CI') "outside CI, a gitleaks on PATH was used: $said"
+    # CI=true typed in a shell is not GitHub's runner, and an agent's shell never counts (safety review, 2026-12-19).
+    $w = New-Case 'path-ci-typed'
+    Add-Commit $w 'src/h2.txt'
+    $env:GITHUB_ACTIONS = $null
+    try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:GITHUB_ACTIONS = 'true' }
+    Expect ($code -ne 0 -and $said -match 'gitleaks is not installed') "CI=true without GITHUB_ACTIONS let a gitleaks on PATH count: $said"
+    $w = New-Case 'path-ci-agent'
+    Add-Commit $w 'src/h3.txt'
+    $env:CLAUDECODE = '1'
+    try { $code, $said = Push $w 'HEAD:refs/heads/work' } finally { $env:CLAUDECODE = $null }
+    Expect ($code -ne 0 -and $said -match 'gitleaks is not installed') "an agent's shell with CI=true let a gitleaks on PATH count: $said"
+
     $w = New-Case 'path-other-version'
     Add-Commit $w 'src/i.txt'
     $env:PATH = $otherStubs + $sep + $bare

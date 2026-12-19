@@ -80,10 +80,11 @@ The guide for your graphics card says how to make the report and, for a crash no
 ## What has been tried
 
 Relight has been tried on one real PC: a laptop with Intel Arc graphics, Windows 11 and the Steam game, with the
-test builds of 1.0.0 and 1.1.0. The test build 1.0.0-rc.11 is the code of 1.0.0 (loader version 10). The test
+test builds of 1.0.0, 1.1.0 and 1.2.0. The test build 1.0.0-rc.11 is the code of 1.0.0 (loader version 10). The test
 build 1.1.0-rc.2 has the loader of 1.1.0 (version 12); on 2026-12-17 every part of its check passed, and one start
-stayed black once ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)). It has not been tried on
-AMD or NVIDIA graphics yet.
+stayed black once ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)). The test build 1.2.0-rc.1
+has the loader of 1.2.0 (version 13); on 2026-12-18 every step of its check went as written, and the released 1.2.0
+zip ran on the same PC. It has not been tried on AMD or NVIDIA graphics yet.
 
 A report from another PC is welcome, even when everything works. Post it in Discussions, with your graphics chip
 and driver version. What 1.2.0 does not do is listed in [the known limits](docs/known-issues.md#known-limits-of-120).

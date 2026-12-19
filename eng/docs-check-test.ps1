@@ -52,6 +52,8 @@ try {
     Expect 'a new release in the changelog, the pages not yet updated' (Invoke-Case { Edit-Copy 'CHANGELOG.md' '## [Unreleased]' "## [Unreleased]`n`n## [9.9.9] - 2027-01-01" }) @(
         "README.md: the latest release line names $latest, not 9.9.9", "ARCHITECTURE.md: the State line names $latest, not 9.9.9",
         "docs/guides/src/intel.md: the title names $latest, not 9.9.9", 'SUPPORT.md: links to #known-limits-of-')
+    Expect "the internals' State line names an older version" (Invoke-Case { Edit-Copy 'docs/internals.md' "State: version $latest " "State: version $old " }) @("docs/internals.md: the State line names $old")
+    Expect "the security page's latest scan names an older version" (Invoke-Case { Edit-Copy 'docs/security.md' "The latest scan is of $latest," "The latest scan is of $old," }) @("docs/security.md: the latest scan line names $old")
     Expect "a release candidate's own section is not a release" (Invoke-Case { Edit-Copy 'CHANGELOG.md' '## [Unreleased]' "## [Unreleased]`n`n## [9.9.9-rc.1] - 2027-01-01" }) @()
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

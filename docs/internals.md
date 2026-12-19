@@ -3,7 +3,7 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
 true to the code; when they disagree, the code is right and this page is the bug.
 
-State: version 1.1.0 (loader version 12, without interface scaling;
+State: version 1.2.0 (loader version 13; interface scaling removed since 1.1.0,
 [ADR 0020](adr/0020-interface-scaling-removed.md)). The .NET side is checked by unit tests on a
 simulated PC. The native side is built, inspected, and unit-tested in its portable parts.
 
@@ -18,14 +18,15 @@ Relight has run on one real PC, an Intel Arc laptop with Windows 11. What was se
 | 1.0.0-rc.11, the code of 1.0.0 (log version 10) | 2026-12-15 | A fight, saving and loading at 2560x1440 and 1920x1200; `verify` and `doctor` green |
 | 1.1.0-rc.1 (log version 11) | 2026-12-16 | The save fix (observe, then on) and the self-test kit's six tests. The candidate's interface scaler ran and failed ([testing](testing.md#questions-only-this-test-can-answer)); loader 12 removes it |
 | 1.1.0-rc.2, the loader of 1.1.0 (log version 12) | 2026-12-17 | [The PC check of loader 12](testing.md#the-pc-check-of-loader-12): install, widescreen and the HUD at two sizes, the save fix observing, the crash guard, the self-test kit's five tests, uninstall. The first start after the fresh install stayed black ([known issues](known-issues.md#movies-are-black-with-widescreen)) |
+| 1.2.0-rc.1, the loader of 1.2.0 (log version 13) | 2026-12-18 | [The PC check of loader 13](testing.md#the-pc-check-of-loader-13): an update over 1.1.0, a fresh install, widescreen and the HUD with a save, the save fix observing, the crash guard and `relight.died.log`, the legacy console, `doctor` as administrator, `first-test.ps1` under Windows PowerShell 5.1, the self-test kit, uninstall keeping the logs. No black start. The released 1.2.0 zip ran on the same PC afterwards |
 
 So the Windows adapters behind the checks of `verify` and `doctor` have run on that one PC; nothing
 more is claimed for them. Those added after 1.1.0-rc.1 (a registry value's kind, the folder
 identity, the console mode) have run in CI on Windows (2026-12-17). On that PC the same day, the legacy console
 got plain output from 1.1.0-rc.2; the other two were not exercised there.
 
-Loader 12 ran in the stand-in game in CI on 2026-12-17, and the same day in the real game on that
-one PC ([testing](testing.md#what-was-tested-where-for-110)). The stand-in suite `eng/loader-run.ps1` and the
+Loader 13 ran in the stand-in game in CI on 2026-12-18, and the same day in the real game on that
+one PC; loader 12 did the same on 2026-12-17 ([testing](testing.md#what-was-tested-where)). The stand-in suite `eng/loader-run.ps1` and the
 GitHub workflows have run in CI on GitHub's machines since 2026-12-15, in the stand-in game, not the
 real one: all 50 scenarios with loader 11 on 2026-12-16, all 54 with loader 12 on 2026-12-17, and all 59 with
 loader 13 on 2026-12-18 (CI run 50369265580). On the development Mac they are skipped.
@@ -428,9 +429,8 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 52,224 bytes (loader 13; 50,176 for loader 12) and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log`, is what `StateReader` parses. Its version is 13 from M13 (built and checked by
-host tests; its stand-in scenarios are written and run in CI on Windows; not yet run on a real PC; not yet in a
-release), 12 in 1.1.0,
+The log, `relight\relight.log`, is what `StateReader` parses. Its version is 13 in 1.2.0 (ran on one PC, as
+1.2.0-rc.1, on 2026-12-18), 12 in 1.1.0,
 11 in 1.1.0-rc.1, 10 in 1.0.0, 9 in 1.0.0-rc.10, 8 in 1.0.0-rc.9 and 7 in 1.0.0-rc.8;
 `Payload.LoaderFormat` gives the same number as the loader's version in `relight about`. If the log
 cannot be created, the loader releases the gate and applies nothing. It does the same when a line
@@ -486,7 +486,7 @@ code page 0xADDRESS (<group>): the protection could not be put back; it stays wr
                                         (version 13, only if it happened, for any group: the bytes went in, but
                                          Windows refused the page's protection back; the first line is the
                                          fallback that loader 12 used silently, the second means the fallback was
-                                         refused too, which loader 12 did not check (M13/ERR-001). They do not
+                                         refused too, which loader 12 did not check. They do not
                                          begin with the group's name: verify takes the first line that does
                                          for the group's result)
 putting back <group> after a failed write at 0xADDRESS
@@ -581,7 +581,8 @@ applied nothing (that log has no `applying`; the copy of the start that died sta
 could not be read. The decision and the copy are `rl_guard_keep_died` and `rl_copy_log` in `guard.c`, checked by
 host tests and by the `guard` fuzz target. Four stand-in scenarios are written for a died start copied byte for
 byte, one longer than a MiB, the switched-off start and a previous log that cannot be read through; they run in
-CI on Windows only and have not yet run. The copy has not yet run on a real PC. The copy reopens the log by its
+CI on Windows only, and passed there with the other 55 on 2026-12-18 (run 50369265580). On the one test PC the
+copy ran in the PC check of loader 13 (1.2.0-rc.1, 2026-12-18), by the maintainer's account. The copy reopens the log by its
 path on the loader's thread; what it holds is evidence only, the guard's decision was made in `DllEntry`. The
 tool knows the file: `report` takes it through the redaction, uninstall keeps it in `kept-logs` and `--purge`
 deletes it (`GameFiles.DiedLog`).
@@ -672,7 +673,7 @@ opinion: the loader, its diagnostic and test variants, and the stand-ins. `nativ
 `native/loader` is missing from its own list or from `CMakeLists.txt`.
 
 The loader has run in the real game and in the self-test kit's stand-in game on one PC, up to
-version 12 (1.1.0-rc.2, 2026-12-17). In CI on GitHub's Windows
+version 13 (1.2.0-rc.1, 2026-12-18). In CI on GitHub's Windows
 machine (since 2026-12-15) the Microsoft build compiles every target, and `eng/loader-run.ps1` runs
-the loader in the stand-in game: all 50 scenarios with loader 11 on 2026-12-16, and the 54 of
-loader 12 on 2026-12-17.
+the loader in the stand-in game: all 50 scenarios with loader 11 on 2026-12-16, the 54 of
+loader 12 on 2026-12-17, and the 59 of loader 13 on 2026-12-18 (run 50369265580).

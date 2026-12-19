@@ -30,7 +30,7 @@ What the real PC showed:
   (1.1.0-rc.2): the graphics fix reported `hooks installed=28/28`, widescreen and the HUD pinning went in.
 
 For 1.0.0 we also compared all 33 patch sites with the real game's code as the crash dumps hold it. Every one
-holds exactly the bytes Relight expects; loader 12 patches 8 of them.
+holds exactly the bytes Relight expects; loaders 12 and 13 patch 8 of them.
 
 ## Code is bytes
 
@@ -446,9 +446,9 @@ shipped loader does not contain it.
 A patch that makes the game die at start could make it unstartable. The loader guards against that with
 its own log, and nothing else: no extra file, no extra Windows function.
 
-The log (`relight\relight.log`) starts with `relight-loader 12 strikes=N ui=on|off` (the number is the log
+The log (`relight\relight.log`) starts with `relight-loader 13 strikes=N ui=on|off` (the number is the log
 format: 4 since 1.0.0-rc.2, 5 since 1.0.0-rc.3, 6 since 1.0.0-rc.7, 7 since 1.0.0-rc.8, 8 since 1.0.0-rc.9, 9 in
-1.0.0-rc.10, 10 in 1.0.0, 11 in 1.1.0-rc.1, 12 in 1.1.0), and four lines matter:
+1.0.0-rc.10, 10 in 1.0.0, 11 in 1.1.0-rc.1, 12 in 1.1.0, 13 in 1.2.0), and four lines matter:
 
 | Line | Written when |
 |------|--------------|
@@ -464,8 +464,9 @@ fix had finished loading, `gate t=<ms>` when the game's code reached the gate (o
 `alive t=<ms>` every five seconds until `healthy`. `alive` comes from the loader's own thread: it shows that the
 game's process was still alive then, not that its window was drawing or answering. The crash guard reads none of
 these lines. Loader 13 also keeps the log of a start that died: the start the guard skips copies the old log to
-`relight\relight.died.log` before it writes its own (at most its first MiB). Checked by host tests; stand-in
-scenarios are written and run in CI on Windows; not yet run on a real PC.
+`relight\relight.died.log` before it writes its own (at most its first MiB). Checked by host tests and by stand-in
+scenarios in CI on Windows (2026-12-18); on the one test PC, in the PC check of loader 13 (1.2.0-rc.1, 2026-12-18), the
+time lines were read in a report, and `relight.died.log` was part of the walk (the maintainer's account).
 
 At the next start the loader reads the previous log before replacing it:
 
@@ -611,7 +612,7 @@ not been seen working.
 | The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; in the second PC test it counted one crash and kept everything out of the next start, and missed crashes the game's runtime turned into a normal exit. The rule for a close within ten seconds past the gate (since 1.0.0-rc.7): unit-tested and shared contract cases (`tests/contract/guard`); no crash for it to count in the PC tests since |
 | `relight install` resets the guard; read-only commands do not | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
 | A page is patched only when executable; each page's own protection is put back (since 1.0.0-rc.7) | Our own source, `native/loader/apply.c` (`write_code`, `group_is_ready`), `patches.c` (`rl_code_settled`, `rl_protect_after`); `native/tests/host_tests.c` | Unit-tested (seen to fail with the old rule); built and inspected; seen on the real PC (2026-12-14, version 1.0.0-rc.8): no crash at start |
-| The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c`, `apply.c`, `log.c` | Built and inspected; a stand-in game exercises it (`native/testgame/`): its five self-tests passed on the one PC tested (1.0.0-rc.9), the stand-in suite (`eng/loader-run.ps1`) has passed in CI on GitHub's Windows machine since 2026-12-15, with all 54 scenarios of loader 12 on 2026-12-17. The loader itself ran in the real game in every PC test since the second (`gate reached`, `memfix applied 4/4`) |
+| The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c`, `apply.c`, `log.c` | Built and inspected; a stand-in game exercises it (`native/testgame/`): its five self-tests passed on the one PC tested (1.0.0-rc.9), the stand-in suite (`eng/loader-run.ps1`) has passed in CI on GitHub's Windows machine since 2026-12-15, with all 54 scenarios of loader 12 on 2026-12-17 and all 59 of loader 13 on 2026-12-18. The loader itself ran in the real game in every PC test since the second (`gate reached`, `memfix applied 4/4`) |
 | Our four sites share no byte or page with the graphics fix's 28 | `native/tests/host_tests.c`, from the site list in `third_party/k1dc/MANIFEST.json` | Unit-tested |
 | Upstream's two patches list only the GOG and CD builds; KMRP applies copies on Steam; the save-leak fix's ownership analysis was not redone | KPM patch manifests; KMRP: `docs/kpm-edition.md` (section 5), `src/controller-native/kotor1.hooks.toml`, `docs/audit-2026-12-findings.md` | No - from upstream docs |
 | The graphics fix writes its sites without pausing threads | Its import list (no `SuspendThread`), read with `llvm-readobj`; its source | No - code reading only |

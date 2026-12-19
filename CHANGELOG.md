@@ -10,6 +10,13 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
+### Fixed
+
+- `uninstall --forget-record` no longer looks at a network path named in a record it does not believe. A game path
+  or target such as `\\host\share\swkotor.exe` made it ask Windows whether that folder exists, which opens a
+  connection to that computer and may send the user's Windows credentials. Such a path is now left alone and not
+  named. Found by a safety review on 2026-12-19; checked by unit tests on a simulated PC.
+
 ## [1.2.0] - 2026-12-18
 
 Evidence is kept: the logs of a start that went wrong survive an uninstall and the next start, and `verify` and
@@ -73,8 +80,8 @@ an uninstall keeping the logs. Every part went as written. Not yet tried on AMD 
 
 ## [1.2.0-rc.1] - 2026-12-18
 
-The release candidate of 1.2.0, published as a pre-release to rehearse the release and for the check on a real PC;
-it is not a release. Everything in it is listed under 1.2.0, which adds only the change to past crash records
+The release candidate of 1.2.0, made as a draft pre-release (never published) to rehearse the release and for the
+check on a real PC; it is not a release. Everything in it is listed under 1.2.0, which adds only the change to past crash records
 above.
 
 ## [1.1.0] - 2026-12-17
@@ -89,7 +96,7 @@ day a check on one real PC (an Intel Arc laptop, Windows 11) with the test build
 saving and loading, the save fix observing, the crash guard and a start without Steam, uninstall. Every part
 passed. Once, the first start after the install stayed black, and the crash guard ran the next start without
 Relight's changes, as designed ([known issues](docs/known-issues.md#movies-are-black-with-widescreen)). The longer
-walk on that PC was of 1.1.0-rc.1 (2026-12-16; [testing](docs/testing.md#what-was-tested-where-for-110)): the save
+walk on that PC was of 1.1.0-rc.1 (2026-12-16; [testing](docs/testing.md#what-was-tested-where)): the save
 fix (observe, then on), all seven widescreen sizes, a start without Steam, the self-test kit and the rest of the walk
 behaved as written, and its interface scaling experiment failed. Not yet tried on AMD or NVIDIA graphics.
 

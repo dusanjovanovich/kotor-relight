@@ -174,3 +174,62 @@ function Invoke-FormatCheck {
     Write-Output $out
     $global:LASTEXITCODE = $code
 }
+
+# The tests of the eng scripts, one step of check and of verify. Verify had no such step until 2026-12-19, so CI
+# (which runs verify only) never ran them: scripts-check, lib-test, tools-test, guides-test, the guides' freshness
+# and docs-check-test.
+function Invoke-EngScriptTests {
+    pwsh -NoProfile -File "$PSScriptRoot/scripts-check.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'scripts-check failed' }
+    # ... and the check itself still sees the mistake it exists for: an apostrophe that ends a name early.
+    $bad = Join-Path ([IO.Path]::GetTempPath()) "relight-scripts-check-$PID.ps1"
+    Set-Content $bad "Scenario 'the game's first call' 'vanilla' { } @('a') `$true`nScenario 'another' 'vanilla' { } @('b') `$true`n"
+    try {
+        $out = pwsh -NoProfile -File "$PSScriptRoot/scripts-check.ps1" -Path $bad
+        if ($LASTEXITCODE -eq 0) { throw "scripts-check passed a scenario list with an unescaped apostrophe: $out" }
+        $global:LASTEXITCODE = 0    # the failure was the expected one
+    } finally { Remove-Item $bad -ErrorAction SilentlyContinue }
+    # The gates' own helpers (this file): skipped tests are shown, a gate's facts reach summary.json.
+    pwsh -NoProfile -File "$PSScriptRoot/lib-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'lib-test failed' }
+    # The pinned tools' lookup (eng/pinned-tools.ps1): a changed download refused, PATH only in CI at the pin.
+    pwsh -NoProfile -File "$PSScriptRoot/tools-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'tools-test failed' }
+    # The converter that builds the guides (page and Markdown from one source), and that the built guides are current.
+    pwsh -NoProfile -File "$PSScriptRoot/guides-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'guides-test failed' }
+    pwsh -NoProfile -File "$PSScriptRoot/guides.ps1" -Check
+    if ($LASTEXITCODE -ne 0) { throw 'the guides are not what their sources build' }
+    # The docs check's release-version part (the pages name CHANGELOG.md's newest release) still sees an old version.
+    pwsh -NoProfile -File "$PSScriptRoot/docs-check-test.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'docs-check-test failed' }
+}
+
+# Problems with a `dotnet list package --vulnerable --format json` report, one line each; nothing when every one of
+# $Projects projects was checked and none has a vulnerable package. Until 2026-12-19 the audit only looked for the
+# words "has the following vulnerable packages", so a run that could not reach nuget.org passed (seen: "Unable to
+# load the service index", exit 1, and the step said ok).
+function Test-VulnerabilityReport {
+    param([string]$Json, [int]$ExitCode, [int]$Projects)
+    # A property of a JSON object, or nothing when it is absent (strict mode refuses a missing one).
+    function Get-JsonValue { param($Object, [string]$Name) if ($null -ne $Object) { $p = $Object.PSObject.Properties[$Name]; if ($p) { $p.Value } } }
+    $problems = @()
+    try { $report = $Json | ConvertFrom-Json -ErrorAction Stop } catch { return @("the report is not JSON (exit $ExitCode): $($Json.Trim())") }
+    if ($ExitCode -ne 0) { $problems += "dotnet list package exited with $ExitCode" }
+    foreach ($item in @(Get-JsonValue $report 'problems')) { $problems += "$($item.level): $($item.text)" }
+    $listed = @(Get-JsonValue $report 'projects')
+    if ($listed.Count -ne $Projects) { $problems += "$($listed.Count) project(s) were checked, not the solution's $Projects" }
+    foreach ($project in $listed) {
+        foreach ($framework in @(Get-JsonValue $project 'frameworks')) {
+            foreach ($kind in 'topLevelPackages', 'transitivePackages') {
+                foreach ($package in @(Get-JsonValue $framework $kind)) {
+                    $found = @(Get-JsonValue $package 'vulnerabilities')
+                    if ($found.Count -gt 0) {
+                        $problems += "$(Split-Path -Leaf (Get-JsonValue $project 'path')): $(Get-JsonValue $package 'id') $(Get-JsonValue $package 'resolvedVersion') is vulnerable ($(($found | ForEach-Object { Get-JsonValue $_ 'severity' }) -join ', '))"
+                    }
+                }
+            }
+        }
+    }
+    $problems
+}

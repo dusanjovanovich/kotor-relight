@@ -345,13 +345,16 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
                 return [];
             }
 
-            if (string.IsNullOrWhiteSpace(journal.GamePath) || journal.GamePath.Any(char.IsControl) || !SameFolder(journal.GamePath, gamePath))
+            // A network path (\\host\share, //host/share, \\?\UNC\..., \\.\...) is never looked at: asking whether it exists
+            // opens a connection and may send the user's credentials (safety review, 2026-12-19).
+            static bool Remote(string path) => path.Length >= 2 && (path[0] is '\\' or '/') && (path[1] is '\\' or '/');
+            if (string.IsNullOrWhiteSpace(journal.GamePath) || journal.GamePath.Any(char.IsControl) || Remote(journal.GamePath) || !SameFolder(journal.GamePath, gamePath))
             {
                 return [];
             }
 
             static bool OneLine(string? value) => value is null || value.IndexOfAny(['\r', '\n', '\0']) < 0;
-            bool TheGamesExe(string target) => !target.Any(char.IsControl) && files.Path.IsPathFullyQualified(target)
+            bool TheGamesExe(string target) => !target.Any(char.IsControl) && !Remote(target) && files.Path.IsPathFullyQualified(target)
                 && string.Equals(files.Path.GetFileName(target), profiles.Profile.ExeName, StringComparison.OrdinalIgnoreCase)
                 && files.Path.GetDirectoryName(files.Path.GetFullPath(target)) is { Length: > 0 } folder
                 && (SameFolder(folder, gamePath) || !files.Directory.Exists(folder));

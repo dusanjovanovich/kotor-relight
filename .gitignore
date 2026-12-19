@@ -24,13 +24,10 @@ swkotor.exe
 *.bif
 chitin.key
 # local material: working notes and the local editor set-up stay on the developer's machine, never on GitHub
-# (the list of these paths is eng/internal-paths.txt; keep both in step)
+# (the list of these paths is eng/internal-paths.txt, which also names their earlier places; keep both in step)
 /internal/
 /.claude/
-.claude/settings.local.json
-AGENTS.md
 **/AGENTS.md
-CLAUDE.md
 **/CLAUDE.md
 /eng/hooks-test.ps1
 # secrets, logs and local leftovers that must never be committed
@@ -43,5 +40,4 @@ CLAUDE.md
 Thumbs.db
 desktop.ini
 ._*
-ci-zips/
 release-check/

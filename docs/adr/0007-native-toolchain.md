@@ -1,6 +1,7 @@
 # 0007: Native code is cross-compiled with clang on macOS and built with MSVC in CI
 
-Status: accepted (2026-12-12)
+Status: accepted (2026-12-12). Refined by [ADR 0012](0012-payload-and-release-toolchain.md): the loader is built
+with clang everywhere, and Microsoft's compiler only checks that it compiles.
 
 ## Context
 

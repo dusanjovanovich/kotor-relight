@@ -10,8 +10,10 @@
 #   pwsh eng/native.ps1               build, inspect, compare with native/LOADER.lock
 #   pwsh eng/native.ps1 -UpdateLock   the loader was changed on purpose: record its new fingerprint
 #   $env:RELIGHT_LLVM_BIN = 'dir'     where clang, lld-link and the llvm tools are
+#   pwsh eng/native.ps1 -HostOnly     step 1 only (CI's Linux job, native-host)
 #   $env:RELIGHT_REQUIRE_NATIVE = '1' no skipping: a missing tool or another compiler version fails (CI, releases)
-param([switch]$UpdateLock)
+#   $env:RELIGHT_HOST_CC = 'clang-18' the C compiler for step 1 (default cc; it must be clang: -fdeclspec)
+param([switch]$UpdateLock, [switch]$HostOnly)
 . "$PSScriptRoot/lib.ps1"
 Set-Location $RepoRoot
 $required = $env:RELIGHT_REQUIRE_NATIVE -eq '1'
@@ -42,26 +44,33 @@ if (Compare-Object $onDisk $cmake) { Write-Output "native: FAILED, native/loader
 # 1. Unit tests on the build machine (address and undefined-behaviour checks on). Any report of
 #    either stops the run with a failing exit code: by default the undefined-behaviour checker only
 #    prints and carries on, which a gate never notices (finding H-T2).
-if (-not $IsWindows -and (Get-Command cc -ErrorAction SilentlyContinue)) {
+$hostCc = if ($env:RELIGHT_HOST_CC) { $env:RELIGHT_HOST_CC } else { 'cc' }
+if (-not $IsWindows -and (Get-Command $hostCc -ErrorAction SilentlyContinue)) {
     $hostOut = Join-Path $RepoRoot 'native/build/host'
     New-Item -ItemType Directory -Force $hostOut | Out-Null
-    Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+    Run $hostCc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
         "$loader/sha256.c", "$loader/cfg.c", "$loader/patches.c", "$loader/imports.c", "$loader/guard.c", "$loader/ui.c", "$loader/savefix.c", "$loader/glwrap.c", "$RepoRoot/native/tests/host_tests.c", '-o', "$hostOut/host_tests")
     Run "$hostOut/host_tests" @($pinned, (Join-Path $RepoRoot 'tests/contract/cfg'))
     # The log writer (log.c) is one of the loader's Windows files. It is compiled here as it is, against a
     # pretend WriteFile, for its size budget (finding H-T27): __declspec and __stdcall mean nothing on
     # this machine and are let through.
-    Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+    Run $hostCc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
         "$loader/log.c", "$RepoRoot/native/tests/host_log_tests.c", '-o', "$hostOut/host_log_tests")
     Run "$hostOut/host_log_tests" @()
     # The same file as the test loaders compile it (RELIGHT_TEST_PIN): their log fault, run with the
     # fault file there and without it (the fault is asked about once per process).
-    Run cc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-DRELIGHT_TEST_PIN',
+    Run $hostCc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-DRELIGHT_TEST_PIN',
         "$loader/log.c", "$RepoRoot/native/tests/host_log_fault_tests.c", '-o', "$hostOut/host_log_fault_tests")
     Run "$hostOut/host_log_fault_tests" @('present')
     Run "$hostOut/host_log_fault_tests" @('absent')
 } else {
-    Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (they run on the macOS job)' } else { 'SKIPPED (no C compiler called cc on this machine)' })"
+    Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (CI runs them in its Linux job, native-host, and the local verify on the Mac)' } else { "SKIPPED (no C compiler '$hostCc')" })"
+    if ($required -and -not $IsWindows) { Write-Output 'native: FAILED, because this run must run the host tests (RELIGHT_REQUIRE_NATIVE=1).'; exit 1 }
+}
+if ($HostOnly) {
+    if ($IsWindows) { Write-Output 'native: -HostOnly has nothing to run on Windows.'; exit 1 }
+    Write-Output "native: host tests passed ($hostCc)"
+    exit 0
 }
 
 $tools = 'clang', 'lld-link', 'llvm-dlltool', 'llvm-readobj', 'llvm-objdump', 'llvm-rc'
@@ -280,7 +289,8 @@ if (-not $official) {
         Write-Output "native: built $first, the lock says $($lock['sha256']). If the loader was changed on purpose, run: pwsh eng/native.ps1 -UpdateLock"
         exit 1
     }
-    Write-Output "native: this loader was built with LLVM $llvm; the lock is for LLVM $($lock['llvm']). It is a developer build, not the release loader."
+    # SKIPPED, not ok: the lock comparison did not happen, and the step must show it (until 2026-12-19 it said ok).
+    Write-Output "native: lock comparison SKIPPED: this loader was built with LLVM $llvm; the lock is for LLVM $($lock['llvm']). It is a developer build, not the release loader (install LLVM $($lock['llvm']), or see eng/mac.ps1)."
     if ($required) { Write-Output 'native: FAILED, because this run must produce the release loader (RELIGHT_REQUIRE_NATIVE=1).'; exit 1 }
 } else {
     Write-Output '  ok   the loader is the one in native/LOADER.lock'

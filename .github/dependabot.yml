@@ -14,10 +14,14 @@ updates:
     groups:
       nuget-minor-and-patch:
         update-types: [minor, patch]
-    # The packages follow the .NET 10 line the tool runs on (the maintainer's choice, 2026-12-18): a new
-    # major (Microsoft.Extensions.* 11, for .NET 11) is a decision of its own, not a monthly update.
+    # The packages of the .NET line follow .NET 10, which the tool runs on (the maintainer's choice, 2026-12-18): their
+    # next major (11, for .NET 11) is a decision of its own, not a monthly update. Named, not '*' (safety review,
+    # 2026-12-19): any other package's new major still arrives as its own proposal, and a security update whose fix
+    # needs a new major is never held back by a wildcard.
     ignore:
-      - dependency-name: '*'
+      - dependency-name: 'Microsoft.Extensions.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'System.Diagnostics.EventLog'
         update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /

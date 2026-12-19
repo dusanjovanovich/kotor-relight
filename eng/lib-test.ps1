@@ -77,6 +77,20 @@ Write-Output "telemetry: `$env:DOTNET_CLI_TELEMETRY_OPTOUT `$env:TESTINGPLATFORM
     } finally {
         foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) }
     }
+
+    # The dependency audit (Test-VulnerabilityReport): it passes only when every project was checked and none is
+    # vulnerable. Until 2026-12-19 an unreachable nuget.org passed (the old check looked for one sentence only).
+    . "$PSScriptRoot/lib.ps1"
+    $clean = '{"version":1,"projects":[{"path":"/r/a.csproj"},{"path":"/r/b.csproj"}]}'
+    Expect (@(Test-VulnerabilityReport -Json $clean -ExitCode 0 -Projects 2).Count -eq 0) 'the audit: a clean report of both projects was not a pass'
+    $offline = '{"version":1,"problems":[{"project":"/r/a.csproj","level":"error","text":"Unable to load the service index for source https://api.nuget.org/v3/index.json."}]}'
+    $said = @(Test-VulnerabilityReport -Json $offline -ExitCode 1 -Projects 2) -join "`n"
+    Expect ($said -match 'Unable to load the service index' -and $said -match 'exited with 1') "the audit: an unreachable source was not a failure: '$said'"
+    Expect (@(Test-VulnerabilityReport -Json $clean -ExitCode 0 -Projects 3).Count -gt 0) 'the audit: a project left out was not a failure'
+    $vulnerable = '{"version":1,"projects":[{"path":"/r/a.csproj","frameworks":[{"framework":"net10.0","transitivePackages":[{"id":"Some.Package","resolvedVersion":"1.0.0","vulnerabilities":[{"severity":"High","advisoryurl":"https://example.invalid"}]}]}]},{"path":"/r/b.csproj"}]}'
+    $said = @(Test-VulnerabilityReport -Json $vulnerable -ExitCode 0 -Projects 2) -join "`n"
+    Expect ($said -match 'Some\.Package 1\.0\.0 is vulnerable \(High\)') "the audit: a vulnerable transitive package was not named: '$said'"
+    Expect (@(Test-VulnerabilityReport -Json 'error: not json' -ExitCode 1 -Projects 2).Count -gt 0) 'the audit: output that is not JSON was not a failure'
 } finally {
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $gateFolder -Recurse -Force -ErrorAction SilentlyContinue
