@@ -56,11 +56,14 @@ function Set-GateFact {
 # the process: a gate started from an interactive pwsh leaves that session's dotnet in English (harmless).
 $env:DOTNET_CLI_UI_LANGUAGE = 'en'
 
-# No usage data leaves a gate: dotnet's own, and the test platform's that xunit.v3 brings with it
-# (Microsoft.Testing.Extensions.Telemetry, which sends through Application Insights unless switched off).
-# Set for the process, like the language above; CI sets the same in its jobs. docs/dependencies.md.
+# No usage data leaves a gate: dotnet's own, the test platform's that xunit.v3 brings with it
+# (Microsoft.Testing.Extensions.Telemetry, which sends through Application Insights unless switched off), and
+# PowerShell's, which every pwsh a gate starts sends at its start (seen 2026-12-19: the pre-push tests' pwsh
+# reached dc.services.visualstudio.com). Set for the process, like the language above, so every child inherits
+# it; CI sets the same in its jobs. docs/dependencies.md.
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:TESTINGPLATFORM_TELEMETRY_OPTOUT = '1'
+$env:POWERSHELL_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
 
 # Runs one named step. Quiet on success; on failure prints the step's output and remembers it.
