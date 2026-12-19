@@ -10,6 +10,13 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
+### Fixed
+
+- `uninstall --forget-record` no longer looks at a network path named in a record it does not believe. A game path
+  or target such as `\\host\share\swkotor.exe` made it ask Windows whether that folder exists, which opens a
+  connection to that computer and may send the user's Windows credentials. Such a path is now left alone and not
+  named. Found by a safety review on 2026-12-19; checked by unit tests on a simulated PC.
+
 ## [1.2.0] - 2026-12-18
 
 Evidence is kept: the logs of a start that went wrong survive an uninstall and the next start, and `verify` and
