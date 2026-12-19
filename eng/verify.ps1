@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 # The full gate, on the pushed commit before a pull request is marked ready: everything in check, plus coverage, end-to-end tests,
-# a dependency audit, the native build and fuzzing (when the toolchains are installed), a docs check
-# and the leak gate.
+# a dependency audit, the native build (when the toolchain is installed), a docs check and the leak gate. The fuzzing
+# runs in verify-full and in CI's native-host job on every pull request that changes code (R96, 2026-12-19).
 # Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
 # Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.
 # The floor counts hand-written code only (generated files under obj/ are left out): 88 since 2026-12-16,
@@ -26,7 +26,6 @@ $results = Join-Path $RepoRoot 'artifacts/coverage'
 
 # The native build comes first: the .NET build embeds the loader it produces.
 Step 'native build' { & "$PSScriptRoot/native.ps1" }
-Step 'native fuzzing' { & "$PSScriptRoot/fuzz.ps1" -Seconds 25 }
 Step 'loader run test' { & "$PSScriptRoot/loader-run.ps1" }
 Step 'format' { Invoke-FormatCheck }
 Step 'build' { dotnet build Relight.slnx --nologo -v q }
