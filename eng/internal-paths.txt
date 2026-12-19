@@ -1,7 +1,7 @@
 # Internal paths: local working notes and the local editor set-up. They stay on the developer's machine
 # (gitignored; .gitignore lists the same paths) and must not be in any public commit. This file is
-# the single list: change a path here and in .gitignore together. eng/clean-history.ps1 removes them
-# from every commit and tag of a fresh clone; eng/hooks/pre-push and eng/leak-check.ps1 read it, and the
+# the single list: change a path here and in .gitignore together. The history script of publishing day removed them
+# from every commit and tag (docs/releasing.md); eng/hooks/pre-push and eng/leak-check.ps1 read it, and the
 # publishing step refuses to push a history in which any commit still holds one of them.
 # One git pathspec per line, matched as a glob (":(glob)<line>"); "#" starts a comment.
 internal/**

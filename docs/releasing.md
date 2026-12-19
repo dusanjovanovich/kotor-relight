@@ -372,14 +372,13 @@ first push sent `main` and every local `vX.Y.Z` tag.
 
 1. The history was cleaned of internal notes before anything was pushed. Every commit and tag was checked for
    internal paths, private addresses and secrets; only `main` and the `vX.Y.Z` release tags are pushed.
-   `eng/clean-history.ps1` makes the clean copy and never changes the repository it reads. It clones it,
-   removes every path listed in `eng/internal-paths.txt` from every commit and tag, sets every author,
-   committer and tagger address to the given noreply address, and checks the copy: no listed path in any
-   commit, no other address, no local user or host name, gitleaks, `eng/check.ps1`.
-   `pwsh eng/clean-history.ps1 -Email <id>+<login>@users.noreply.github.com` is a dry run in a temporary
-   folder; `-DryRun:$false -Target <new folder>` leaves the copy there. The cleaning changes history only:
-   the script also proves that the files at `main` are byte for byte what they were (the same git tree before
-   and after).
+   A one-off script made the clean copy (used once, 2026-12-15; no longer in the repository, kept in the
+   maintainer's notes). It never changed the repository it read. It cloned it,
+   removed every path listed in `eng/internal-paths.txt` from every commit and tag, set every author,
+   committer and tagger address to the noreply address, and checked the copy: no listed path in any commit,
+   no other address, no local user or host name, gitleaks, `eng/check.ps1`. The cleaning changed history
+   only: the script also proved that the files at `main` were byte for byte what they had been (the same git
+   tree before and after).
 2. The first push sent `main` only. Its dry run must say so: no release tag.
 3. `pwsh eng/setup-repo.ps1 -Visibility private`, its dry run read, then the same with `-Apply` (without
    `-Visibility` for a public repository). It sets the description, topics, merge rules, secret scanning with

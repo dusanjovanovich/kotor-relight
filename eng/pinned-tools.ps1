@@ -1,5 +1,5 @@
 # The tools the gates download, each pinned by version and SHA-256, and how a script finds one. Dot-source this
-# file: eng/tools.ps1 installs the tools, eng/supply-chain.ps1 and eng/clean-history.ps1 run them, and
+# file: eng/tools.ps1 installs the tools, eng/supply-chain.ps1 runs them, and
 # eng/hooks/pre-push asks `pwsh eng/tools.ps1 -Name gitleaks -Find` for its gitleaks. Tested by eng/tools-test.ps1.
 #
 # Where a tool comes from (Resolve-PinnedTool):

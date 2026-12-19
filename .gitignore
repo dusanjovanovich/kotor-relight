@@ -4,6 +4,8 @@ out/
 artifacts/
 build/
 TestResults/
+# clangd's background index (native/.cache/clangd/)
+.cache/
 *.received.*
 *.user
 .vs/

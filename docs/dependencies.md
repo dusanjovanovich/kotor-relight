@@ -92,7 +92,7 @@ when it reports the pinned version:
 
 | Tool | Version | Publisher | Used by | Provenance |
 |---|---|---|---|---|
-| gitleaks | 8.30.1 | gitleaks org | the secret scan, the pre-push guard, `eng/clean-history.ps1` | the pins equal the project's own checksums file |
+| gitleaks | 8.30.1 | gitleaks org | the secret scan, the pre-push guard | the pins equal the project's own checksums file |
 | actionlint | 1.7.12 | one maintainer (rhysd) | the workflows check | checksums file and SLSA provenance |
 | zizmor | 1.33.1 | zizmorcore org | the workflows check | SLSA and in-toto release attestations |
 | LLVM (Windows installer) | 23.1.7 | LLVM project | CI and the release on Windows | GitHub's digest, SLSA provenance, signatures |
