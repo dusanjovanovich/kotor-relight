@@ -38,6 +38,11 @@ Every test so far ran on one laptop with Intel Arc graphics and Windows 11.
   loading, the save fix observing, the crash guard and a start without Steam, the self-test kit. Every part
   passed. Once, on the first start after the install, the movies played on a black screen; the crash guard ran
   the next start without Relight's changes, as designed.
+- **Ninth test (1.2.0-rc.1, 2026-12-18).** Loader 13, the loader of 1.2.0, after it ran in a stand-in game in CI
+  the same day (59 scenarios): an update over 1.1.0, a fresh install, widescreen and the HUD with a save, the save
+  fix observing, the crash guard, the legacy console, `doctor` as administrator, `first-test.ps1` under Windows
+  PowerShell 5.1, the self-test kit, uninstall keeping the logs. Every step went as written; no black start. The
+  released 1.2.0 zip ran on the same PC afterwards.
 
 AMD and NVIDIA graphics have not been tried at all.
 
@@ -95,6 +100,7 @@ local candidate.
 | 1.0.0 | Loader version 10: version information in the DLL and ten hardening items; three more fuzz targets; a release of three files, without the self-test kit; the guides built from one source each | the first published version; its code is that of 1.0.0-rc.11, the version of the sixth PC test (2026-12-15): a fight, saving and loading at 2560x1440 and 1920x1200, `verify` and `doctor` green |
 | 1.1.0-rc.1 | Loader 11: interface scaling back as an experiment (ADR 0019), the HUD moved whole or put back | the seventh PC test (2026-12-16): the save fix observe then on, everything else as written; interface scaling failed |
 | 1.1.0 | Loader 12: interface scaling removed ([ADR 0020](../adr/0020-interface-scaling-removed.md)); `--json` schema 2; a game folder reached by two names is one game; plain output on a console without escape codes; compatibility settings of another registry kind refused | ran in the stand-in game in CI (54 scenarios, 2026-12-17); ran in the real game on one PC as 1.1.0-rc.2 (2026-12-17) |
+| 1.2.0 | Loader 13: the log of a start that died kept in `relight.died.log`, the times of a start logged; the game's logs kept by uninstall; Windows' "not responding" records read by `verify` and `report` | ran in the stand-in game in CI (59 scenarios, 2026-12-18); ran in the real game on one PC as 1.2.0-rc.1 (2026-12-18), then the released zip |
 
 Enlarged menus and text, sharp fonts, full-size movies and other sizes are not in version 1.
 

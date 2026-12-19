@@ -54,7 +54,7 @@ Signing is prepared as one switch so that turning it on later changes no code:
 - `.github/workflows/release.yml` passes the repository variable `RELIGHT_SIGN_COMMAND` through.
   It is not defined, so releases are unsigned.
 
-The plan after the first public release:
+The plan after the first public release (as of 2026-12-19 not applied for yet: the maintainer's decision):
 
 1. Apply to SignPath Foundation with the text in the appendix. It may decline: Relight puts a
    DLL into a game, and "verifiable reputation" is theirs to judge.

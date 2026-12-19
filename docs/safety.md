@@ -14,6 +14,9 @@ else:
 - Loader 12 ran there with the candidate 1.1.0-rc.2 (2026-12-17): install, widescreen and the HUD at two sizes,
   the save fix observing, the crash guard, uninstall. One start stayed black once, and the crash guard kept
   Relight's changes out of the next one ([known issues](known-issues.md#movies-are-black-with-widescreen)).
+- Loader 13, the loader of 1.2.0, ran there with the candidate 1.2.0-rc.1 (2026-12-18): an update over 1.1.0, a
+  fresh install, widescreen and the HUD with a save, the save fix observing, the crash guard, `doctor` as
+  administrator, uninstall. No start stayed black. The released 1.2.0 zip ran there afterwards.
 
 What was seen on that PC, and what is still open, is in [testing.md](testing.md) and in
 [the known limits](known-issues.md#known-limits-of-120). What no test has run yet is listed under
@@ -59,7 +62,7 @@ the plain text Windows writes. A value of another kind is unknown state too (rul
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E
 test `The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `group_is_stock`
 (exercised by `eng/loader-run.ps1`, scenario "one site is one byte off", which has passed in CI on GitHub's
-Windows machine since 2026-12-15, and with loader 12 on 2026-12-17).
+Windows machine since 2026-12-15, with loader 12 on 2026-12-17 and with loader 13 on 2026-12-18).
 
 ### 2. Read-only means read-only
 
@@ -360,7 +363,7 @@ work there (on one Arc PC, 2026-12-14); since 1.0.0-rc.9 it is on by default the
 the workaround); `eng/native.ps1` (nineteen imports; the test build's words are not in the shipped loader); the
 fuzz target `native/fuzz/fuzz_glwrap.c`; the self-test kit's test 5 (a developer tool, Windows only; it passed on
 the one PC tested, with 1.0.0-rc.9); and scenarios in `eng/loader-run.ps1` (passed in CI on GitHub's Windows
-machine since 2026-12-15, and with loader 12 on 2026-12-17).
+machine since 2026-12-15, with loader 12 on 2026-12-17 and with loader 13 on 2026-12-18).
 
 ### 8. Fail whole, fail loud
 
@@ -506,7 +509,7 @@ original byte at the site, and with the stack check dropped);
 `BehaviourTests.A_heap_fault_with_the_save_fix_on_gets_the_plainest_advice`; the fuzz target
 `native/fuzz/fuzz_savefix.c`; the self-test kit's test 4 (a developer tool with a stand-in game; it passed on the
 one PC tested, with 1.0.0-rc.9); and scenarios in `eng/loader-run.ps1` (in the stand-in game on GitHub's Windows
-machine, passed in CI since 2026-12-15, and with loader 12 on 2026-12-17).
+machine, passed in CI since 2026-12-15, with loader 12 on 2026-12-17 and with loader 13 on 2026-12-18).
 
 The save fix was first applied in the real game with 1.1.0-rc.1, on one PC (2026-12-16). Observe over three saves
 saw no buffer handed out again or changed, and `on` gave 25 back over three sessions, with saving and loading as
@@ -659,7 +662,7 @@ cut anywhere) and the fuzz target `native/fuzz/fuzz_guard.c`; the shared cases i
 `ContractTests.Every_guard_case_is_read_as_the_loader_reads_it` (the tool's `LoaderRun.DiedAfterApplying`
 says what `rl_guard_died` says, the times included); the scenarios "applying is written
 before the graphics fix is loaded" and "an exit three seconds after applying is a start that died" in
-`eng/loader-run.ps1` (passed in CI since 2026-12-15, and with loader 12 on 2026-12-17);
+`eng/loader-run.ps1` (passed in CI since 2026-12-15, with loader 12 on 2026-12-17 and with loader 13 on 2026-12-18);
 `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`, `KeptLogsTests` (the logs a removal and a
 third reset keep),
 `Trouble_at_the_last_start_is_reported_with_advice`,

@@ -8,11 +8,12 @@ Relight has been tried on one real PC: a laptop with Intel Arc graphics and Wind
 1.0.0-rc.8 to rc.11, 1.1.0-rc.1, 1.1.0-rc.2 and 1.2.0-rc.1 in December 2026. The test build 1.0.0-rc.11 is the
 code of 1.0.0; 1.1.0-rc.2 has the loader of 1.1.0 (version 12), and every part of its check passed on 2026-12-17,
 with one start that stayed black once ([known issues](known-issues.md#movies-are-black-with-widescreen));
-1.2.0-rc.1 has the loader of 1.2.0 (version 13), and every part of its check passed on 2026-12-18. On that PC no start crashed,
-the graphics fix ran with its lighting, widescreen worked at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD
-was pinned to the screen's edges, and saving and loading worked
+1.2.0-rc.1 has the loader of 1.2.0 (version 13), and every part of its check passed on 2026-12-18, with no black
+start; the released 1.2.0 zip ran on the same PC afterwards. On that PC no start crashed,
+the graphics fix ran with its lighting, widescreen ran at 1920x1080, 1920x1200, 2560x1440 and 3840x2160, the HUD
+was pinned to the screen's edges, and saving and loading behaved as before
 ([known issues](known-issues.md#what-the-pc-tests-found)). It has not been tried on AMD or NVIDIA graphics yet.
-What 1.1.0 does not do, and what has not been tried, is in [the known limits](known-issues.md#known-limits-of-120).
+What 1.2.0 does not do, and what has not been tried, is in [the known limits](known-issues.md#known-limits-of-120).
 The screens quoted and shown here are the tool's real output on a simulated PC.
 
 The guides for each graphics card take one path from the download to a checked install, with troubleshooting and

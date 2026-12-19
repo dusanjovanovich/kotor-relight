@@ -1,6 +1,7 @@
 # Relight
 
-**KOTOR 1 on Windows 10 and 11: widescreen, crash fixes and the Intel/AMD graphics fix, all of it reversible.**
+**Widescreen, crash fixes and a graphics fix for KOTOR 1, all of it reversible. Made for Windows 11 and current Intel,
+AMD and NVIDIA drivers; so far it has run on one PC (Intel Arc, Windows 11): [what is tested](#what-is-tested).**
 
 [![Licence: GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-blue)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/dusanjovanovich/kotor-relight?include_prereleases)](https://github.com/dusanjovanovich/kotor-relight/releases)
@@ -9,7 +10,8 @@
 Relight is a small, portable tool that gets the Steam version of *Star Wars: Knights of the Old Republic* (2003)
 running properly on a modern Windows PC. It installs:
 
-- Synchro's graphics fix for current Intel and AMD drivers, which brings back the lighting, fog and reflections;
+- Synchro's graphics fix for current Intel and AMD drivers, which brings back the lighting, fog and reflections
+  (seen on one Intel Arc PC; not yet tried by us on AMD);
 - four crash guards by VexFlint, for known crashes in the game's memory handling;
 - if you ask for it, widescreen at seven sizes, with the HUD pinned to the screen's edges.
 
@@ -47,7 +49,8 @@ recorded if the game crashed.
 
 ## Who it is for
 
-- You own *Knights of the Old Republic* (KOTOR 1) **on Steam** and play on Windows 10 or 11.
+- You own *Knights of the Old Republic* (KOTOR 1) **on Steam** and play on Windows 11 (Windows 10 is in scope but has
+  not been tried yet).
 - You want the game to look right on a current Intel (Arc, Iris Xe) or AMD graphics chip, to crash less, or to
   fill a widescreen monitor, without a modified exe.
 - You want to be able to undo it exactly, at any time.

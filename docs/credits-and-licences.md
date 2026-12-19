@@ -2,7 +2,7 @@
 
 This page says what Relight takes from whom, on what terms, and what it must not take. It was checked on
 2026-12-12 against KMRP's `LICENSE`, `THIRD_PARTY_NOTICES.md` and the projects' own pages, and brought up to date
-for version 1.0.0-rc.2 on 2026-12-13.
+on 2026-12-13.
 
 ## The base: KMRP
 

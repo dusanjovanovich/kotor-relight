@@ -31,7 +31,12 @@ real processes on a real disk. On the one real Windows PC:
   after the install stayed black once
   ([known issues](../known-issues.md#movies-are-black-with-widescreen)).
 
-Loader 12 of 1.1.0 also ran in the stand-in game in CI on 2026-12-17. It has run on one real PC only.
+- In the ninth (version 1.2.0-rc.1, 2026-12-18) loader 13, the loader of 1.2.0, ran: an update over 1.1.0, a
+  fresh install, widescreen and the HUD with a save, the save fix observing, the crash guard, uninstall keeping
+  the logs. No start stayed black. The released 1.2.0 zip ran on the same PC afterwards.
+
+Loader 12 of 1.1.0 also ran in the stand-in game in CI on 2026-12-17, and loader 13 of 1.2.0 on 2026-12-18 (all
+59 scenarios). Both have run on one real PC only.
 
 ## The commands
 

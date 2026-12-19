@@ -47,7 +47,7 @@ A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.d
 | Microsoft.Extensions.DependencyInjection (+ Abstractions) | 10.0.16 | Microsoft | wiring in `RelightApp` (ADR 0002) | |
 | Microsoft.Extensions.Logging.Abstractions | 10.0.16 | Microsoft | `ILogger`, written by `FileLog` | |
 | System.Diagnostics.EventLog | 10.0.16 | Microsoft | reads Windows' crash records (`WindowsCrashLog`) | Windows adapter only |
-| The loader, `binkw32.dll` | loader 13 (1.2.0-rc.1; loader 12 in 1.1.0) | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
+| The loader, `binkw32.dll` | loader 13 (1.2.0; loader 12 in 1.1.0) | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
 | K1 Modern Driver Compatibility (`third_party/k1dc`) | 2.0.1 | Synchro, on Codeberg (one person) | the graphics fix the loader loads | MPL-2.0; the .asi's SHA-256 and size are in `MANIFEST.json` and match the release zip |
 | KotOR Patch Manager patch bytes (`third_party/kpm-patches`) | upstream `760e9239` | LaneDibello, on GitHub (one person) | the grass and texture memory fixes in `native/loader/patches.c` | MIT; byte-identical to upstream |
 
@@ -66,7 +66,7 @@ A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.d
 
 | Item | Version | Publisher | Notes |
 |---|---|---|---|
-| xunit.v3 (and its 8 packages) | 4.0.4 | xunit org, .NET Foundation | brings Microsoft.Testing.Platform 2.5.3 and its Telemetry extension, which would send usage data through Microsoft.ApplicationInsights 2.23.0: every gate and CI job sets `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1` (`eng/lib.ps1`) |
+| xunit.v3 (and its 8 packages) | 4.0.4 | xunit org, .NET Foundation | brings Microsoft.Testing.Platform 2.5.3 and its Telemetry extension, which would send usage data through Microsoft.ApplicationInsights 2.23.0: every gate and CI job sets `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1` (`eng/lib.ps1`), and `POWERSHELL_TELEMETRY_OPTOUT=1` (`eng/lib.ps1`, the CI and release workflows): no usage data from PowerShell either, which every `pwsh` sends at its start |
 | TestableIO.System.IO.Abstractions.TestingHelpers | 23.1.1 | TestableIO | `MockFileSystem` behind the pretend PC |
 | Microsoft.Testing.Extensions.CodeCoverage | 18.12.0 | Microsoft | the coverage floor in `eng/verify.ps1`; Microsoft's own licence (not open source); brings Mono.Cecil 0.11.6 (archived by its author on 2026-12-12), DiaSymReader, DependencyModel |
 | Microsoft.Win32.Registry 5.0.0, System.Security.AccessControl 6.0.1, Microsoft.Bcl.AsyncInterfaces 6.0.0 | | Microsoft | old, brought by xunit's runner; tests only |
@@ -84,6 +84,7 @@ is missing) and Apple's command line tools. The commands are in [contributing.md
 | .NET SDK | Homebrew cask `dotnet-sdk@10` | the exact version in `global.json` |
 | git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` (standard library only) |
 | vhs | Homebrew, for a screenshot session only | `eng/screens.ps1`; brings ffmpeg and its codec libraries, so it is uninstalled after |
+| csharp-ls 0.29.0 | a .NET global tool (`dotnet tool install --global csharp-ls --version 0.29.0`), optional | the editor's C# language server; no gate uses it. `pwsh eng/mac.ps1` checks its version when it is installed |
 
 Fetched by `eng/tools.ps1` (pinned in `eng/pinned-tools.ps1`, SHA-256 checked, into `artifacts/tools/`). Every
 script that runs one hashes the kept download again first and refuses a copy that is not the pinned file. A
@@ -101,17 +102,18 @@ when it reports the pinned version:
 
 | Action | Release | Publisher | Used in |
 |---|---|---|---|
-| actions/checkout | v7.0.1 | GitHub | every job |
+| actions/checkout | v7.0.1 | GitHub | every job that needs the code (all but ci's `changes` and `passed` and the release's `publish`) |
 | actions/setup-dotnet | v6.1.0 | GitHub | ci, release |
 | actions/upload-artifact, download-artifact | v7.0.2, v8.0.2 | GitHub | upload: ci, release, security; download: release |
-| actions/attest-build-provenance, actions/attest | v4.2.2, v4.2.2 | GitHub | release (public repository only); `actions/attest` replaced the deprecated `attest-sbom` on 2026-12-18 |
-| actions/dependency-review-action | v5.0.1 | GitHub | security (public repository only) |
-| github/codeql-action (init, analyze, upload-sarif) | v4.39.7 | GitHub | security (public repository only) |
-| step-security/harden-runner | v2.24.0 | StepSecurity | every job: block mode on the Linux jobs (since 2026-12-18), audit mode on the Windows and macOS jobs, where block mode is not offered |
+| actions/attest-build-provenance, actions/attest | v4.2.2, v4.2.2 | GitHub | release; `actions/attest` replaced the deprecated `attest-sbom` on 2026-12-18 |
+| actions/dependency-review-action | v5.0.1 | GitHub | security |
+| github/codeql-action (init, analyze, upload-sarif) | v4.39.7 | GitHub | security |
+| step-security/harden-runner | v2.24.0 | StepSecurity | every job, first: block mode on the Linux jobs (since 2026-12-18), audit mode on the Windows jobs, where block mode is not offered |
 | anchore/sbom-action | v0.24.4 | Anchore | release: the SPDX SBOM |
-| ossf/scorecard-action | v2.6.0 | OpenSSF | security (public repository only) |
+| ossf/scorecard-action | v2.6.0 | OpenSSF | security |
 
-Runners: `ubuntu-24.04`, `windows-2025`, `macos-26` (by version label; GitHub publishes no digest for them).
+Runners: `ubuntu-24.04`, `windows-2025` (by version label; GitHub publishes no digest for them). CI has Linux and
+Windows jobs only; the Mac's gates run locally (`pwsh eng/verify.ps1` on the developer's Mac).
 
 ## The audit of 2026-12-16
 

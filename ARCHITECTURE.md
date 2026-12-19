@@ -8,9 +8,11 @@ simulated PC, and the native code by unit tests on made-up memory. Both have run
 laptop with Intel Arc graphics and Windows 11, and on no other. What was seen there is in
 [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
 
-The loader of 1.1.0 is version 12, without interface scaling. It ran in CI's stand-in game on 2026-12-17, and
-the same day in the real game on that one PC, as the candidate 1.1.0-rc.2 (the PC check of loader 12; one start
-stayed black once, see [known issues](docs/known-issues.md#movies-are-black-with-widescreen)). The loader of 1.0.0
+The loader of 1.2.0 is version 13. It ran in CI's stand-in game on 2026-12-18 (all 59 scenarios), and the same
+day in the real game on that one PC, as the candidate 1.2.0-rc.1
+([the PC check of loader 13](docs/testing.md#the-pc-check-of-loader-13)). The loader of 1.1.0 (version 12, without
+interface scaling) ran there on 2026-12-17 as the candidate 1.1.0-rc.2 (one start stayed black once, see
+[known issues](docs/known-issues.md#movies-are-black-with-widescreen)). The loader of 1.0.0
 (version 10) ran there with 1.0.0-rc.11 (2026-12-15), the candidate that became 1.0.0.
 
 ## What it is

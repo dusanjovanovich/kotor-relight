@@ -26,6 +26,13 @@ $script:ReleasePlaces = @(
     @{ File = 'docs/user-guide.md'; What = 'the status line'; Pattern = 'This guide describes version {v}, the latest release' }
     @{ File = 'docs/security.md'; What = 'the status line'; Pattern = '\*\*Status\.\*\* Version {v} is the latest release' }
     @{ File = 'docs/guides/README.md'; What = 'the zip name'; Pattern = 'relight-{v}-win-x64\.zip' }
+    # Added 2026-12-19: 1.2.0 shipped with these still naming 1.1.0, and nothing noticed.
+    @{ File = 'docs/guides/README.md'; What = 'the opening line'; Pattern = 'There are three guides for Relight {v},' }
+    @{ File = 'docs/known-issues.md'; What = 'the known limits opening line'; Pattern = '(?m)^What version {v} does not do' }
+    @{ File = 'docs/user-guide.md'; What = 'the known limits line'; Pattern = '(?m)^What {v} does not do' }
+    @{ File = 'docs/internals.md'; What = 'the State line'; Pattern = '(?m)^State: version {v} ' }
+    @{ File = 'ARCHITECTURE.md'; What = 'the loader line'; Pattern = '(?m)^The loader of {v} is version' }
+    @{ File = 'docs/security.md'; What = 'the latest scan line'; Pattern = 'The latest scan is of {v}, the latest release' }
     @{ File = 'eng/guides.ps1'; What = 'the guide titles'; Pattern = "Title = 'Relight {v}:"; Min = 3 }
     @{ File = 'eng/guides.ps1'; What = 'the tick-box key'; Pattern = 'relight-guide-{v}-' }
     foreach ($card in 'intel', 'amd', 'nvidia') {

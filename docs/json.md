@@ -5,7 +5,8 @@ by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and 
 [run](#run)). `report` has no `--json`: it writes a zip that contains the JSON of `status`,
 `doctor` and `verify`.
 
-Status: version 1.1.0. What 1.1.0 added to 1.0.0 is marked "Added in 1.1.0".
+Status: version 1.2.0. What 1.1.0 added to 1.0.0 is marked "Added in 1.1.0"; 1.2.0 kept the shape (schema 2); what it
+changed in what rows say is marked "Since 1.2.0".
 This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs` and the types it
 serialises). The output is checked by tests on a simulated PC. On the one real PC tested, it was
 produced inside the report zips (`status.json`, `doctor.json`, `verify.json`); the other commands'
@@ -31,7 +32,7 @@ Every result is wrapped the same way:
 ```json
 {
   "schemaVersion": 2,
-  "relightVersion": "1.1.0",
+  "relightVersion": "1.2.0",
   "command": "status",
   "result": { }
 }
@@ -149,7 +150,7 @@ with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The crash guard's interface step at that start, below; `null` when the log's first line does not say `ui=off` and the log has no older loader's interface problem. Since schema 2 it has two fields only |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0; 11 was 1.1.0-rc.1); 0 when unknown |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0, `relight-loader 13` in 1.2.0; 11 was 1.1.0-rc.1); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
 | `hud` | object or null | The HUD pinning at that start (loader 8 and later); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
@@ -342,7 +343,7 @@ command that fails used to print nothing on stdout); it is unchanged in schema v
 ```json
 {
   "schemaVersion": 2,
-  "relightVersion": "1.1.0",
+  "relightVersion": "1.2.0",
   "error": {
     "kind": "blocked",
     "exitCode": 1,
