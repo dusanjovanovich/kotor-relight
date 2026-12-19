@@ -6,6 +6,8 @@ build/
 TestResults/
 # clangd's background index (native/.cache/clangd/)
 .cache/
+# NuGet's empty migration marker, written where dotnet runs when it cannot see the home folder (a sandboxed shell)
+.local/
 *.received.*
 *.user
 .vs/
