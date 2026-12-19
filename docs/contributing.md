@@ -37,7 +37,7 @@ actionlint and zizmor are pinned downloads, and a copy of them on PATH is not us
 - Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then `brew uninstall vhs ffmpeg`. vhs
   brings ffmpeg and its codec libraries; `brew autoremove --dry-run` lists what is left over, but it lists every
   library nothing needs any more, not only these, so remove by name what vhs brought. Without vhs that step says
-  "SKIPPED" and passes.
+  "SKIPPED" and passes. vhs drives a native browser, so run a screenshot session outside any sandbox.
 - A Release build (`dotnet build -c Release`, which is what `eng/pack.ps1` publishes) stops when the loader is
   not in `artifacts/payload/`. Run `pwsh eng/native.ps1` first.
 
