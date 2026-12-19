@@ -60,6 +60,26 @@ public class StrandedFlagsTests
         Assert.Contains(plan.Notes, n => n == $"The per-user compatibility flag HIGHDPIAWARE that the record names for {gone} holds exactly what the install left there, so it is taken off.");
     }
 
+    /// <summary>
+    /// A network path in a record that is not believed is never looked at: asking whether \\host\share exists opens a
+    /// connection (and may send the user's credentials), and its value is never taken off (safety review, 2026-12-19).
+    /// </summary>
+    [Theory]
+    [InlineData("//host/share/swkotor.exe")]
+    [InlineData(@"\\host\share\swkotor.exe")]
+    [InlineData(@"\\?\UNC\host\share\swkotor.exe")]
+    public void A_flag_of_a_network_path_is_never_touched_nor_named(string remote)
+    {
+        var (game, rig) = WithUnreadableRecord(Flag(remote));
+        game.Registry.Set(Layers, remote, "~ HIGHDPIAWARE");
+
+        var (plan, result) = ForgetRecord(rig);
+
+        Assert.Equal(ChangeOutcome.Done, result.Outcome);
+        Assert.Equal("~ HIGHDPIAWARE", game.Registry.ReadString(Layers, remote));
+        Assert.DoesNotContain(plan.Notes, n => n.Contains("host", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_flag_of_another_copy_of_the_game_that_exists_is_never_touched_nor_named()
     {

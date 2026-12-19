@@ -67,7 +67,9 @@ else
         1) ;;
         *) gitleaks_problem="$(tr '\n' ' ' < "$work/find")" ;;
     esac
-    if [ -z "$gitleaks" ] && [ -z "$gitleaks_problem" ] && [ "${CI:-}" = true ]; then
+    # CI means GitHub's runner: CI=true alone can be typed in any shell, and an agent's shell (CLAUDECODE) never counts
+    # (safety review, 2026-12-19).
+    if [ -z "$gitleaks" ] && [ -z "$gitleaks_problem" ] && [ "${CI:-}" = true ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "${CLAUDECODE:-}" ]; then
         pinned="$(pwsh -NoProfile -File "$hooks/../tools.ps1" -Name gitleaks -PinnedVersion 2> /dev/null)"
         candidate="$(command -v gitleaks 2> /dev/null || true)"
         wanted="(^|[^0-9.])v?$(printf '%s' "$pinned" | sed 's/\./\\./g')([^0-9.]|\$)"
