@@ -350,7 +350,7 @@ on macOS, not by the release workflow. If one is needed again:
 
 - [ ] `CHANGELOG.md` has a section for the version, with its date.
 - [ ] `THIRD_PARTY_NOTICES.md` matches what ships.
-- [ ] `pwsh eng/verify-full.ps1` passes, by exit code (verify, then pack, then screenshots).
+- [ ] `pwsh eng/verify-full.ps1` passes, by exit code (verify, the native fuzzing, then pack, then screenshots).
 - [ ] The commit is tagged locally: `git tag -a v1.0.0-rc.11 -m "Relight 1.0.0-rc.11"`. The tag is not pushed.
 - [ ] `pwsh eng/pack.ps1 -SelfTest` once more, so the file names and the exe carry the tagged version.
 - [ ] `artifacts/release/` holds the tool zip and `SHA256SUMS.txt`. The loader's fingerprint printed by
