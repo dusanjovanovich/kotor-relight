@@ -64,6 +64,13 @@ public sealed class SystemEnvironment : IEnvironment
     {
         if (string.IsNullOrWhiteSpace(home))
         {
+            // .NET answers "" when the user's local application data folder is missing or cannot be read; a relative
+            // answer would put Relight's records under whatever folder the tool was started from (2026-12-19).
+            if (string.IsNullOrWhiteSpace(localAppData) || !Path.IsPathFullyQualified(localAppData))
+            {
+                throw new IOException($"Windows named no local application data folder for this user (LocalAppData), so Relight cannot tell where it keeps its records. Sign in with a working user profile, or point {HomeVariable} at an empty folder of its own.");
+            }
+
             return Path.Combine(localAppData, "Relight");
         }
 

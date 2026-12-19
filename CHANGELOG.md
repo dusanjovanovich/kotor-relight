@@ -16,6 +16,10 @@ kept below as [development history](#development-history-local-candidates-never-
   or target such as `\\host\share\swkotor.exe` made it ask Windows whether that folder exists, which opens a
   connection to that computer and may send the user's Windows credentials. Such a path is now left alone and not
   named. Found by a safety review on 2026-12-19; checked by unit tests on a simulated PC.
+- When Windows names no local application data folder for the user (a missing or unreadable profile folder), Relight
+  no longer keeps its records in a `Relight` folder under wherever it was started. It stops with advice instead:
+  sign in with a working profile, or set `RELIGHT_HOME`. Seen 2026-12-19 on the development Mac; checked by unit
+  tests.
 
 ## [1.2.0] - 2026-12-18
 
