@@ -9,7 +9,8 @@
 # settings (-Visibility private, settings that waited until public) were removed on 2026-12-19.
 #
 # What it sets: the description, homepage and topics; wiki and projects off, discussions on; squash
-# merges only; secret scanning with push protection, generic patterns and validity checks, private vulnerability reporting, Dependabot alerts
+# merges only; secret scanning with push protection (generic patterns and validity checks are asked for too, and read
+# back: GitHub left both off here on 2026-12-19), private vulnerability reporting, Dependabot alerts
 # and security updates, immutable releases; Actions with a read-only token by default, SHA-pinned
 # actions from a short list only, approval for outside contributors' runs; the rulesets for main and for
 # version tags; the "release" environment with the maintainer as its required reviewer, for v* tags only;
@@ -42,6 +43,9 @@ $actionsApp = 15368
 $thirdPartyActions = @('anchore/sbom-action@*', 'ossf/scorecard-action@*', 'step-security/harden-runner@*')
 
 $refused = [System.Collections.Generic.List[string]]::new()
+# Settings GitHub accepted without an error but left off, as read back afterwards (2026-12-19: the generic patterns
+# and validity checks of secret scanning, on this public repository of a personal account).
+$leftOff = [System.Collections.Generic.List[string]]::new()
 
 # Every change goes through here, so the dry run prints the whole plan, bodies included.
 function Invoke-Api {
@@ -120,6 +124,14 @@ Invoke-Api PATCH "repos/$slug" -What 'secret scanning and push protection' -Body
             secret_scanning_validity_checks       = @{ status = 'enabled' }
         }
     })
+# GitHub answers this request with success even for the parts it does not offer here: read each one back.
+foreach ($feature in 'secret_scanning', 'secret_scanning_push_protection', 'secret_scanning_non_provider_patterns', 'secret_scanning_validity_checks') {
+    $status = Read-Api "repos/$slug" ".security_and_analysis.$feature.status // \"missing\""
+    if ($Apply -and $status -ne 'enabled') {
+        $leftOff.Add("$feature is $status")
+        Write-Output "   left off by GitHub: $feature ($status)"
+    }
+}
 Invoke-Api PUT "repos/$slug/private-vulnerability-reporting" -What 'private vulnerability reporting'
 Invoke-Api PUT "repos/$slug/vulnerability-alerts" -What 'Dependabot alerts'
 Invoke-Api PUT "repos/$slug/automated-security-fixes" -What 'Dependabot security updates'
@@ -238,6 +250,11 @@ if ($refused.Count -gt 0) {
     Write-Output "GitHub refused $($refused.Count) setting(s); everything else is set:"
     $refused | ForEach-Object { Write-Output "  - $_" }
     exit 1
+}
+if ($leftOff.Count -gt 0) {
+    Write-Output "Done, but GitHub left $($leftOff.Count) setting(s) off that it accepted (not offered for this repository or account):"
+    $leftOff | ForEach-Object { Write-Output "  - $_" }
+    exit 0
 }
 Write-Output "Done: every setting is applied to $slug."
 exit 0
