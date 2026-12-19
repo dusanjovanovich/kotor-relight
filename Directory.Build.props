@@ -24,6 +24,10 @@
     <Copyright>Copyright (C) Relight contributors. GPL-3.0-only.</Copyright>
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerDefaultPreReleaseIdentifiers>dev</MinVerDefaultPreReleaseIdentifiers>
+    <!-- No shared compiler server (2026-12-19): there is one per user, and one started by another repository's
+         sandboxed session, or under another folder, cannot read this repository and fails the build with CS1504
+         on .editorconfig. Each build compiles in its own process instead, a few seconds slower when cold. -->
+    <UseSharedCompilation>false</UseSharedCompilation>
   </PropertyGroup>
 
   <!-- Release builds never carry the build machine's folder names. This file is read before the SDK gives
