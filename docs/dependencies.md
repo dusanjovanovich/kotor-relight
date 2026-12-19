@@ -61,6 +61,7 @@ A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.d
 | Microsoft.NET.ILLink.Tasks | with the SDK | Microsoft | the single-file analyzers (`EnableSingleFileAnalyzer`); the exe is not trimmed |
 | LLVM (clang, lld-link, llvm-rc, llvm-readobj, llvm-objdump, llvm-dlltool) | 23.1.7 | LLVM project | the loader's cross-build, its inspection, and libFuzzer (`eng/fuzz.ps1`) |
 | Microsoft's C compiler and CMake | on GitHub's Windows image | Microsoft, Kitware | CI's `msvc-compiles` job only: the loader must also compile there; nothing it builds ships |
+| Ubuntu's clang 18 and its libFuzzer | on GitHub's `ubuntu-24.04` image | LLVM, Ubuntu | CI's `native-host` job only (since 2026-12-19): the loader's host tests and the fuzzers, which Windows cannot run; nothing it builds ships |
 
 ## Tests only
 

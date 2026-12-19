@@ -12,7 +12,8 @@
 # carries them, the release reads the changelog and a test reads CREDITS.md. A docs-only change runs
 # the two Linux jobs only (docs, workflows).
 # From the jobs' times on 2026-12-15 (runs 49560710607 and 49611853690), the Windows job of a code
-# change runs about 12 to 18 minutes and a docs-only change a few minutes. Standard runners cost no
+# change runs about 12 to 18 minutes and a docs-only change a few minutes. The Linux native-host job (host tests and
+# fuzzers) runs beside it, from 2026-12-19. Standard runners cost no
 # Actions minutes in a public repository.
 #
 # There is no macOS job (removed 2026-12-19): the Mac runs the same gates locally (eng/verify.ps1) before
@@ -188,6 +189,45 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The loader's portable C on Linux: the host tests (address and undefined-behaviour checks; the C side of the
+  # relight.cfg contract, the guard's contract cases, every refusal of the game-thread hooks, ADR 0014) and the
+  # fuzzers, 25 s per target. Windows cannot run them, and since the macOS job went (2026-12-19) nothing else in CI
+  # did (safety review, 2026-12-19). Ubuntu's clang 18 from the runner image; a missing compiler or libFuzzer fails.
+  native-host:
+    name: native-host
+    needs: changes
+    if: ${{ needs.changes.outputs.docs-only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      RELIGHT_REQUIRE_NATIVE: '1' # no compiler: a failure, not a skip
+      RELIGHT_REQUIRE_FUZZ: '1' # no libFuzzer: a failure, not a skip
+      RELIGHT_HOST_CC: clang-18 # the host tests need clang (-fdeclspec); the image's cc is gcc
+      RELIGHT_FUZZ_CLANG: /usr/bin/clang-18
+    steps:
+      - name: Harden the runner (block mode, only the hosts listed)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The address checker cannot map its shadow memory with the kernel's widest address randomisation.
+      - name: The compiler, and room for the address checker
+        run: |
+          clang-18 --version
+          if ($LASTEXITCODE -ne 0) { throw 'clang-18 is not on this runner image.' }
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          if ($LASTEXITCODE -ne 0) { throw "sysctl failed ($LASTEXITCODE)" }
+      - name: Host tests
+        run: ./eng/native.ps1 -HostOnly
+      - name: Fuzz the loader's readers
+        run: ./eng/fuzz.ps1
+
   # Proves one thing only: the loader's sources also compile and link with Microsoft's compiler,
   # with its warnings as errors (native/CMakeLists.txt). The output is never shipped, embedded
   # or tested; the loader in a release is always the clang build above (docs/adr/0012).
@@ -296,7 +336,7 @@ jobs:
   passed:
     name: ci passed
     if: ${{ always() && needs.changes.result != 'skipped' }}
-    needs: [changes, verify-windows, msvc-compiles, workflows, docs]
+    needs: [changes, verify-windows, native-host, msvc-compiles, workflows, docs]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -308,19 +348,20 @@ jobs:
           allowed-endpoints: >
             api.github.com:443
       # Every job this change needs must have succeeded. A job may be skipped only on purpose: the
-      # Windows and MSVC jobs on a docs-only change (see the top of this file).
+      # Windows, native-host and MSVC jobs on a docs-only change (see the top of this file).
       - name: Every job this change needs passed
         env:
           CHANGES: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
           WINDOWS: ${{ needs.verify-windows.result }}
+          NATIVE_HOST: ${{ needs.native-host.result }}
           MSVC: ${{ needs.msvc-compiles.result }}
           WORKFLOWS: ${{ needs.workflows.result }}
           DOCS: ${{ needs.docs.result }}
         run: |
           $docsOnly = $env:DOCS_ONLY -eq 'true'
-          $wanted = [ordered]@{ changes = $true; workflows = $true; docs = $true; 'verify-windows' = -not $docsOnly; 'msvc-compiles' = -not $docsOnly }
-          $result = @{ changes = $env:CHANGES; workflows = $env:WORKFLOWS; docs = $env:DOCS; 'verify-windows' = $env:WINDOWS; 'msvc-compiles' = $env:MSVC }
+          $wanted = [ordered]@{ changes = $true; workflows = $true; docs = $true; 'verify-windows' = -not $docsOnly; 'native-host' = -not $docsOnly; 'msvc-compiles' = -not $docsOnly }
+          $result = @{ changes = $env:CHANGES; workflows = $env:WORKFLOWS; docs = $env:DOCS; 'verify-windows' = $env:WINDOWS; 'native-host' = $env:NATIVE_HOST; 'msvc-compiles' = $env:MSVC }
           $bad = @()
           foreach ($job in $wanted.Keys) {
             $ok = if ($wanted[$job]) { $result[$job] -eq 'success' } else { $result[$job] -eq 'skipped' }

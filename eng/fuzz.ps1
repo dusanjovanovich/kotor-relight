@@ -29,12 +29,20 @@ Set-Location $RepoRoot
 $Target = @($Target | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Target.Count -eq 0) { Write-Output 'fuzz: FAILED, because no target was given (-Target cfg,guard, or leave it out for all).'; exit 1 }
 
+# RELIGHT_REQUIRE_FUZZ=1 (CI's Linux job): a skip is a failure. RELIGHT_FUZZ_CLANG names the clang (Linux: clang-18).
+$requireFuzz = $env:RELIGHT_REQUIRE_FUZZ -eq '1'
+function Skip([string]$Why) {
+    if ($requireFuzz) { Write-Output "fuzz: FAILED, because this run must fuzz (RELIGHT_REQUIRE_FUZZ=1): $Why"; exit 1 }
+    Write-Output "fuzz: SKIPPED ($Why)"; exit 0
+}
 $clang = @($env:RELIGHT_FUZZ_CLANG, '/opt/homebrew/opt/llvm/bin/clang', '/usr/local/opt/llvm/bin/clang') | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if ($IsWindows) { Write-Output 'fuzz: SKIPPED (runs on the macOS build machine only)'; exit 0 }
-if (-not $clang) { Write-Output 'fuzz: SKIPPED (no Homebrew LLVM clang with libFuzzer; install with: brew install llvm)'; exit 0 }
+if ($IsWindows) { Skip 'runs on the Mac and in CI''s Linux job only' }
+if (-not $clang) { Skip 'no LLVM clang with libFuzzer; install with: brew install llvm' }
 $resourceDir = (& $clang -print-resource-dir).Trim()
-$fuzzLib = Get-ChildItem -Recurse -Path (Join-Path $resourceDir 'lib') -Filter 'libclang_rt.fuzzer_osx.a' -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $fuzzLib) { Write-Output "fuzz: SKIPPED ($clang has no libFuzzer runtime)"; exit 0 }
+# macOS: libclang_rt.fuzzer_osx.a; Linux: libclang_rt.fuzzer-x86_64.a or <triple>/libclang_rt.fuzzer.a.
+$fuzzLib = Get-ChildItem -Recurse -Path (Join-Path $resourceDir 'lib') -Filter 'libclang_rt.fuzzer*.a' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^libclang_rt\.fuzzer(_osx|-x86_64|-aarch64)?\.a$' } | Select-Object -First 1
+if (-not $fuzzLib) { Skip "$clang has no libFuzzer runtime" }
 
 $loader = Join-Path $RepoRoot 'native/loader'
 $sources = @{
