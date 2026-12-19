@@ -24,9 +24,13 @@
     <Copyright>Copyright (C) Relight contributors. GPL-3.0-only.</Copyright>
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerDefaultPreReleaseIdentifiers>dev</MinVerDefaultPreReleaseIdentifiers>
-    <!-- No shared compiler server (2026-12-19): there is one per user, and one started by another repository's
-         sandboxed session, or under another folder, cannot read this repository and fails the build with CS1504
-         on .editorconfig. Each build compiles in its own process instead, a few seconds slower when cold. -->
+  </PropertyGroup>
+
+  <!-- No shared compiler server on a developer's machine (2026-12-19): there is one per user, and one started by
+       another repository's sandboxed session, or under another folder, cannot read this repository and fails the
+       build with CS1504 on .editorconfig. Each build compiles in its own process instead, a few seconds slower when
+       cold. A CI runner has no other sessions, and there the server saves about 5 minutes of the Windows job. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' != 'true'">
     <UseSharedCompilation>false</UseSharedCompilation>
   </PropertyGroup>
 
