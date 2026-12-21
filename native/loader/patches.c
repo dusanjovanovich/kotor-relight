@@ -351,9 +351,8 @@ int rl_protect_back(void *at, u32 len, u32 old, rl_protect_range_fn protect)
     if (protect == 0) {
         return RL_BACK_LEFT_WRITABLE;
     }
-    if (protect(at, len, rl_protect_after(old), &ignored)) {
-        return RL_BACK_AS_BEFORE;
-    }
-    /* Game code must stay executable: "read and execute" is the one protection that always fits it. */
-    return protect(at, len, RL_PAGE_EXECUTE_READ, &ignored) ? RL_BACK_READ_EXECUTE : RL_BACK_LEFT_WRITABLE;
+    /* One request. Refused, the page stays as write_code left it (execute, read and write): loader 13 then
+     * asked for "read and execute", the same request again for a page that could not write, and for one that
+     * could (Steam unwrapping it, a stand-in's own writable code) write taken away under the game (M14/N1). */
+    return protect(at, len, rl_protect_after(old), &ignored) ? RL_BACK_AS_BEFORE : RL_BACK_LEFT_WRITABLE;
 }

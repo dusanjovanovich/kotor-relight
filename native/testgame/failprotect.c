@@ -58,18 +58,9 @@ static BOOL WINAPI refuse(void *address, DWORD size, DWORD protect, DWORD *old)
     return VirtualProtect(address, size, protect, old);
 }
 #elif defined(RL_FAIL_WRITE)
-static int asked_first_guard;   /* TEMPORARY (M15 red run) */
-
 static BOOL WINAPI refuse(void *address, DWORD size, DWORD protect, DWORD *old)
 {
     if (game_code(address, size) && writes(protect) && (unsigned long)address == 0x004A847Cul) {
-        SetLastError(87);
-        return 0;
-    }
-    /* TEMPORARY (M15 red run): the rollback's request for write at the first guard refused too (the third call
-     * there: the patch's request and its put-back come first, both for execute, read and write in the stand-in),
-     * so half the group stays in and the stand-in's checks of an untouched game must fail. */
-    if (game_code(address, size) && writes(protect) && (unsigned long)address == 0x0041FEB5ul && ++asked_first_guard == 3) {
         SetLastError(87);
         return 0;
     }

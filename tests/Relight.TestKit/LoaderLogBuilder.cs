@@ -75,6 +75,12 @@ public sealed class LoaderLogBuilder
         .. ScalerPanelLines,
     ];
 
+    /// <summary>
+    /// The end of loader 13's line for a code page given "read and execute" when its own protection was refused;
+    /// loader 14 leaves the page writable instead (M14/N1), so the text is no longer in the loader's source.
+    /// </summary>
+    private const string ReadExecuteNow13 = "): the protection could not be put back; it is read and execute now (error ";
+
     /// <summary>The line loaders 8 to 10 wrote when the crash guard kept the HUD pinning off; loader 11 does not blame the HUD alone.</summary>
     private const string HudSkippedBefore11 = "hud skipped: the game did not survive a start with it; off until 'relight install' is run";
 
@@ -221,12 +227,14 @@ public sealed class LoaderLogBuilder
     }
 
     /// <summary>
-    /// Loader 13: a code page of <paramref name="group"/> whose protection could not be put back after the group was
-    /// written: read and execute now (<paramref name="writable"/> false), or still writable.
+    /// Loader 13 and later: a code page of <paramref name="group"/> whose protection could not be put back after the
+    /// group was written: still writable, or (<paramref name="writable"/> false, loader 13 only) read and execute now.
     /// </summary>
     public LoaderLogBuilder CodePageLeft(string group, bool writable, uint error = 5)
     {
-        codePageLeft = Thirteen($"code page 0x00401000 ({group}): the protection could not be put back; {(writable ? "it stays writable" : "it is read and execute now")} (error {error})");
+        codePageLeft = writable ? Thirteen($"code page 0x00401000 ({group}): the protection could not be put back; it stays writable (error {error})")
+            : version == 13 ? $"code page 0x00401000 ({group}{ReadExecuteNow13}{error})"
+            : throw new InvalidOperationException("Only loader 13 wrote \"it is read and execute now\"; loader 14 leaves the page writable (M14/N1).");
         return this;
     }
 
@@ -515,7 +523,7 @@ public sealed class LoaderLogBuilder
         foreach (var line in lines)
         {
             // Held against the loader's source: a line in words the loader does not have is a mistake in the test.
-            if (!OlderLines.Contains(line) && LoaderWords.Unknown(line) is { } unknown)
+            if (!OlderLines.Contains(line) && !line.Contains(ReadExecuteNow13, StringComparison.Ordinal) && LoaderWords.Unknown(line) is { } unknown)
             {
                 throw new InvalidOperationException($"The loader has no text \"{unknown}\" (in the line \"{line}\"): see the log_text calls in native/loader.");
             }

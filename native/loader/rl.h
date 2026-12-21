@@ -287,12 +287,12 @@ typedef int (*rl_protect_fn)(void *at, u32 protect, u32 *old);     /* 0: the pro
 u32 rl_protect_to_write(u32 now);
 int rl_write_slot(volatile u32 *slot, u32 value, u32 now, rl_protect_fn protect);
 /* A code page's protection put back after a patch was written over it (write_code in apply.c):
- * what it was (rl_protect_after), or else "read and execute"; when Windows refuses both, the page
- * stays "execute, read and write" and the caller says so in the log (M13/ERR-001: the second
- * refusal used to go unnoticed). protect gives the protection it replaced; 0: not changed. */
+ * one request, for what it was (rl_protect_after). When Windows refuses it, the page stays
+ * "execute, read and write", never with fewer rights than it had, and the caller says so in the
+ * log (M13/ERR-001; loader 14, M14/N1: no "read and execute" fallback, which took write away from
+ * a page that had it). protect gives the protection it replaced; 0: not changed. */
 #define RL_BACK_AS_BEFORE 0
-#define RL_BACK_READ_EXECUTE 1      /* the first refused; the page is "read and execute" */
-#define RL_BACK_LEFT_WRITABLE 2     /* both refused; the page is still "execute, read and write" */
+#define RL_BACK_LEFT_WRITABLE 2     /* refused; the page is still "execute, read and write" */
 typedef int (*rl_protect_range_fn)(void *at, u32 len, u32 protect, u32 *old);
 int rl_protect_back(void *at, u32 len, u32 old, rl_protect_range_fn protect);
 void rl_copy(u8 *to, const u8 *from, u32 len);
