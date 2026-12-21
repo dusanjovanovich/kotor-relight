@@ -279,8 +279,8 @@ From 1.1.0 it is not an option at all: the tool says it does not know it (exit c
 4K screen, play at 1920x1080 ([below](#the-interface-is-tiny-on-a-4k-screen)).
 
 If you tried a test build with interface scaling (1.1.0-rc.1 or 1.0.0-rc.8), its settings are still in
-`relight.cfg` as `ui=`, `uifonts=` and `uirows=` lines. With 1.1.0, `.\relight status` notes them, and a plain
-`.\relight install` takes them out, puts in 1.1.0's loader (which ignores them in any case) and puts the HUD
+`relight.cfg` as `ui=`, `uifonts=` and `uirows=` lines. From 1.1.0, `.\relight status` notes them, and a plain
+`.\relight install` takes them out, puts in this version's loader (which ignores them in any case) and puts the HUD
 pinning back if it is set up.
 
 ### The save fix (optional, experimental: it can damage saves)
@@ -579,7 +579,7 @@ This is expected: the game draws its interface at its original pixel sizes. Play
 
 ### Clicks land beside the buttons after trying 1.1.0-rc.1's interface scaling
 
-That test build's experiment did not work in the real game. Run `.\relight install` with 1.1.0: it takes the
+That test build's experiment did not work in the real game. Run `.\relight install` with 1.1.0 or later: it takes the
 scaling settings out of `relight.cfg`, puts in a loader without scaling, and pins the HUD again. If `verify` says
 the crash guard switched the interface and the HUD pinning off, the same `.\relight install` resets the guard.
 Run `.\relight report` first if you want to keep the log.

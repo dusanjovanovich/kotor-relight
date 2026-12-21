@@ -57,8 +57,9 @@ inside the game. Nothing here needs the game itself, and no game file may ever b
 - Nothing under `third_party/` is edited.
 
 New behaviour needs tests at the lowest level that can prove it, and the docs change in the same commit as the
-behaviour. Commits follow Conventional Commits with a scope (`feat(cli): ...`, `fix(native): ...`), and the body
-says why.
+behaviour. Commits on a branch follow Conventional Commits with a scope (`feat(cli): ...`, `fix(native): ...`), and the
+body says why; a pull request's title, which becomes the squash commit on `main`, is a plain sentence that
+describes the result.
 
 ## Licence of contributions
 

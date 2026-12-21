@@ -125,6 +125,12 @@ try {
     Add-Commit $w 'src/AGENTS.md'
     $code, $said = Push $w 'HEAD:refs/heads/work'
     Expect ($code -ne 0 -and $said -match 'src/AGENTS\.md') "an AGENTS.md was not refused: $said"
+    # SPEC.md (the agents' page of pointers, 2026-12-21) is on the minimum list, so a shortened list cannot let it out.
+    $w = New-Case 'spec'
+    Set-Content -LiteralPath (Join-Path $w 'eng/internal-paths.txt') -Value 'nothing/**'
+    Add-Commit $w 'SPEC.md'
+    $code, $said = Push $w 'HEAD:refs/heads/work'
+    Expect ($code -ne 0 -and $said -match 'SPEC\.md') "SPEC.md was not refused by the minimum list: $said"
 
     $w = New-Case 'author'
     Use-Identity -Author $private

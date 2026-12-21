@@ -161,8 +161,8 @@ second test on a real Windows PC (2026-12-13), when the loader found their expec
 real, decrypted game (`memfix applied 4/4`). We compared the others on the development machine with the
 game's code as that PC's crash dumps hold it. All 33 sites hold exactly the bytes Relight expects: the crash
 guards' 4, widescreen's 1, the HUD pinning's 10 together with the then dormant interface scaler's hooks and
-numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1. Loader 12, without the
-scaler, patches 8 of them. The graphics fix's own check found its 28 sites as it expects them.
+numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1. Loaders 12 and 13,
+without the scaler, patch 8 of them. The graphics fix's own check found its 28 sites as it expects them.
 
 Level 3 means seen working on named hardware. Our named hardware is one laptop with Intel Arc graphics and
 Intel driver 32.0.101.8991, and on 2026-12-14 three things reached level 3 there: the widescreen site at four

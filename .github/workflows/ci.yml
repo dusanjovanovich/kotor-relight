@@ -10,7 +10,7 @@
 # CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and SUPPORT pages, the issue forms, the pull request
 # template and the labels. README, CHANGELOG, CREDITS and the notices are not docs here: the zip
 # carries them, the release reads the changelog and a test reads CREDITS.md. A docs-only change runs
-# the two Linux jobs only (docs, workflows).
+# the Linux jobs changes, docs, workflows and ci passed only (not verify-windows, native-host or msvc-compiles).
 # From the jobs' times on 2026-12-15 (runs 49560710607 and 49611853690), the Windows job of a code
 # change runs about 12 to 18 minutes and a docs-only change a few minutes. The Linux native-host job (host tests and
 # fuzzers) runs beside it, from 2026-12-19. Standard runners cost no
@@ -308,7 +308,7 @@ jobs:
         run: ./eng/supply-chain.ps1 -Check workflows
 
   # The docs check (eng/docs-check.ps1: every relative link points at a committed file, every
-  # script the docs name exists, every how-it-works chapter has its diagram), also inside the Windows
+  # script the docs name exists, every how-it-works chapter has its diagram, the built guides are current), also inside the Windows
   # verify; here it covers a docs-only change, which skips that. The leak check is not run here: it
   # looks for the names of the machine it runs on, and this runner's user name, "runner", is a word in
   # many file names. It runs in the local verify before a pull request is marked ready.

@@ -36,7 +36,7 @@ body:
     attributes:
       label: The zip made by `relight report`
       description: |
-        Run `relight report` and drag the zip it names into this box. It holds `relight.log`, `K1DriverCompat.log`, and what `relight status` and `relight doctor` print, with the user-name part of folder paths replaced.
+        Run `relight report` and drag the zip it names into this box. It holds the loader's logs (`relight.log`, the earlier ones, the log of a start that died), `K1DriverCompat.log`, Relight's record and settings, what `relight status`, `doctor` and `verify` show, and what Windows recorded about crashes and hangs of the game. Your user name, home folder and PC name are replaced.
         Please open the zip and look inside before you attach it: you decide what leaves your PC.
         Never attach game files or a Windows crash dump here (a dump holds the game's memory): say that you have one. The guides (docs/guides) say how to make both.
     validations: { required: true }

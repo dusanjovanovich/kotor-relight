@@ -68,7 +68,8 @@ down only say more about the same points.
   ([testing.md](testing.md#the-stand-in-game)).
 - **The code of 1.0.0 ran on that PC in one short check.** That was the candidate 1.0.0-rc.11 (loader version 10,
   2026-12-15): uninstall, install, a fight, saving and loading at 2560x1440 and 1920x1200, with `verify` and
-  `doctor` green. The loader's refusals that play cannot trigger are tested on the build machine only.
+  `doctor` green. Most of the loader's refusals that play cannot trigger have stand-in scenarios that passed in CI on
+  Windows; the rest are tested on the build machine only ([Not yet verified](testing.md#not-yet-verified)).
 - **Every open point in one table**, with how it will be verified:
   [Not yet verified](testing.md#not-yet-verified).
 
@@ -545,7 +546,8 @@ close.
 
 **After a crash, run `relight report` before starting the game again.** The next start writes a new log over the
 old one, and the old one is the record of what happened. (`relight install` keeps the earlier logs as
-`relight.previous.log` and `relight.previous2.log`; a plain game start does not.)
+`relight.previous.log` and `relight.previous2.log`, and since 1.2.0 the start after a start that died keeps its log
+as `relight.died.log`; any other game start writes over it.)
 
 ### Windows may refuse the unsigned loader
 

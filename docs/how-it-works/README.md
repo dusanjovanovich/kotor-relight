@@ -4,7 +4,7 @@ This series is for a software developer who has never modded a game. After readi
 how an old Windows game is changed without its source code, how this particular game (Star Wars: Knights of
 the Old Republic, 2003) was taken apart by the community, and why Relight has each of its safety rules.
 
-It describes version 1.1.0 (loader 12, without interface scaling).
+It describes version 1.2.0 (loader 13, without interface scaling).
 The command-line tool installs, verifies and removes the loader, the Intel graphics fix and four crash
 guards. It can make the engine run at one of seven screen sizes (`--resolution`), and it pins the HUD to the
 screen's edges (`--hud`). Everything else in these ten chapters is about how this kind of modding works.
@@ -168,8 +168,8 @@ hold it, with what Relight expects:
 
 - All 33 places Relight could then patch hold exactly the bytes Relight expects. They are the crash guards'
   4, widescreen's 1, the HUD pinning's 10 together with the then dormant interface scaler's hooks and
-  numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1. Loader 12 patches 8 of
-  them.
+  numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1. Loaders 12 and 13 patch 8
+  of them.
 - Relight's import reader finds the start gate's functions in the real game image, and the graphics fix's
   `GetProcAddress` slot.
 - The video library's 85 exports match the contract file.

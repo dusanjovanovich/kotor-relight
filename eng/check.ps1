@@ -1,6 +1,7 @@
 #!/usr/bin/env pwsh
-# The fast gate, before each commit: format, build with analyzers, unit and command-line tests, and the
-# tests of the eng scripts (first test, signing, pre-push guard).
+# The fast gate, before each commit: the eng scripts' own tests (scripts-check, the gate helpers, the pinned tools'
+# lookup, the guides), format, build with analyzers, unit and command-line tests, the local hook tests (SKIPPED in a
+# clone without them), and the tests of the first-test, signing and pre-push guard scripts.
 # Usage: pwsh eng/check.ps1        Read the last line and the exit code; nothing else matters.
 #        pwsh eng/check.ps1 -Only 'core tests'   one step while fixing it (never a pass of the gate)
 # Each step's output: artifacts/gates/check/<step>.log; the overview: artifacts/gates/check/summary.json.

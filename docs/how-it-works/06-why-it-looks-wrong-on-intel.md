@@ -254,7 +254,8 @@ k1dc loaded
 k1dc nul guard in                                                  (the slot points at Relight's function)
 k1dc nul guard not in: the fix's image cannot be read              (or: the fix does not import GetProcAddress
                                                                     by name / its GetProcAddress slot is empty /
-                                                                    its GetProcAddress slot could not be written)
+                                                                    its GetProcAddress slot could not be written /
+                                                                    its GetProcAddress slot is not aligned)
 k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N declined=N
                                                                    (when the counts change, and at exit;
                                                                     "declined=" since loader version 10)

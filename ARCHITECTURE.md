@@ -184,7 +184,8 @@ synthetic exe. `tests/Relight.E2E` runs the built program as a process against t
 written to a temp folder, and whole install-to-purge lifecycles as real processes on a real disk
 (through `tests/Relight.E2E.Host`). Output is pinned by text snapshots. Changes are tested by
 crashing the engine at every step and demanding a byte-identical PC after undo, and by a seeded
-test of install-then-restore over 300 random PCs. The tool and the loader read the same contract
+test over 150 random PCs, each installed and taken out by restore and again by a plain uninstall, and 150 more
+whose install is cut off at a random step. The tool and the loader read the same contract
 files for `relight.cfg`.
 
 The loader's logic is unit-tested on the build machine, and the built DLL is inspected; running it

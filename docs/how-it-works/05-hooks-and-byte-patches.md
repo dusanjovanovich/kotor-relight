@@ -176,7 +176,7 @@ guards normally wait for the start gate.
 
 Since version 0.2.0 the loader does not have "the four guards" written into its logic. It has a small table, and one
 routine that applies any table (`rl_build_group` in `native/loader/patches.c`, `apply_group` in
-`loader.c`).
+`apply.c`).
 
 | Word | Meaning |
 |------|---------|
@@ -252,7 +252,7 @@ for the game's `free`) and never by distance. So the same bytes are correct wher
 be. The only bytes the loader computes itself are the two jumps per site, and a unit test checks them for a
 page above the game and for one below it.
 
-How the loader applies them (`apply_group` in `native/loader/loader.c`; the same routine applies every
+How the loader applies them (`apply_group` in `native/loader/apply.c`; the same routine applies every
 group):
 
 ```

@@ -29,6 +29,7 @@ chitin.key
 /.claude/
 **/AGENTS.md
 **/CLAUDE.md
+/SPEC.md
 /eng/hooks-test.ps1
 # secrets, logs and local leftovers that must never be committed
 *.pem
