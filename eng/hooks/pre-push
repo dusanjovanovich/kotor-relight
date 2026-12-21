@@ -50,6 +50,7 @@ plans/**
 .claude/**
 **/AGENTS.md
 **/CLAUDE.md
+SPEC.md
 eng/hooks-test.ps1
 LIST
 

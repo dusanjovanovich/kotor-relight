@@ -3,10 +3,13 @@
 # gate's own tool (gitleaks, actionlint, zizmor) is a pinned download checked at every use
 # (pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor), never an entry here.
 
-# runs every script in eng/
+# runs every script in eng/. It depends on Homebrew's dotnet formula, which links /opt/homebrew/bin/dotnet ahead of
+# the cask's and sees only its own SDK: run `brew unlink dotnet` after `brew bundle` (pwsh does not need the link;
+# eng/mac.ps1 says when it is back). The owner kept this formula on 2026-12-21; Homebrew has no PowerShell cask.
 brew "powershell"
-# the loader's cross-build and libFuzzer: LLVM publishes no macOS build, so Homebrew's is used; it must be the
-# version in native/LOADER.lock to build the release loader (eng/native.ps1 compares)
+# the loader's cross-build and libFuzzer: LLVM publishes no macOS build, so Homebrew's is used. Only its version in
+# native/LOADER.lock builds the release loader (eng/native.ps1 compares); another one gives a developer build, which
+# is fine: CI and the release build the shipped loader with the locked LLVM. llvm brings z3 as a dependency
 brew "llvm"
 brew "lld"
 # pull requests; Homebrew's bottle check (HOMEBREW_VERIFY_ATTESTATIONS=1) uses it too

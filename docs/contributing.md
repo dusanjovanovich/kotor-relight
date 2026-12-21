@@ -16,6 +16,7 @@ else the project uses without installing it, and who publishes it.
 ```bash
 xcode-select --install                       # Apple's command line tools: git, cc (host tests), xcrun (fuzzing)
 brew bundle                                  # the Brewfile: pwsh for eng/, LLVM for the loader, gh, the .NET SDK
+brew unlink dotnet                           # Homebrew's .NET, which pwsh brings, must not hide the cask's SDK
 pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked at each use, into artifacts/tools
 pwsh eng/install-hooks.ps1                   # the pre-push guard
 pwsh eng/mac.ps1                             # says what is still missing; changes nothing
@@ -25,11 +26,16 @@ The `Brewfile` at the root is the one list of what comes from Homebrew. A gate's
 actionlint and zizmor are pinned downloads, and a copy of them on PATH is not used outside CI.
 
 - .NET SDK: the exact version pinned in `global.json` (the `dotnet-sdk@10` cask; when Homebrew has moved past
-  that version, install the pinned one from Microsoft). Another SDK alongside is fine.
+  that version, install the pinned one from Microsoft). Another SDK alongside is fine. Homebrew's `powershell`
+  formula depends on Homebrew's own `dotnet` formula, whose `dotnet` sees only its own SDK; linked, it sits ahead of
+  the cask's on the PATH and the build finds no SDK for `global.json`. `brew unlink dotnet` puts the cask's first
+  (`pwsh` does not need the link), and `pwsh eng/mac.ps1` says when a `brew upgrade` has linked it again.
 - LLVM (clang, lld-link and the llvm tools) builds the loader and runs the fuzzing; Apple's clang has no
   libFuzzer. LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts
   at another folder and wins over Homebrew's. clang and lld-link must be the same LLVM version: `native.ps1`
-  prints both, and `-UpdateLock` refuses a mix.
+  prints both, and `-UpdateLock` refuses a mix. When Homebrew moves past the version in `native/LOADER.lock`,
+  `pwsh eng/mac.ps1` prints a note and the loader built on the Mac is a developer build (the table below); the
+  lock moves only with a deliberate loader change, since CI and the release build with the locked version.
 - Python: macOS's own `python3` runs `eng/make-icon.py` (standard library only).
 - git: `git config --global transfer.fsckObjects true` makes git check every object it fetches.
 - Homebrew checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`). Put

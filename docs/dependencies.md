@@ -79,13 +79,13 @@ is missing) and Apple's command line tools. The commands are in [contributing.md
 
 | Tool | From | Why it is installed and not fetched |
 |---|---|---|
-| PowerShell 7 (`pwsh`) | Homebrew `powershell` | runs every script in `eng/` |
-| LLVM + lld 23.1.7 | Homebrew `llvm`, `lld` | LLVM publishes no macOS build, so it cannot be a pinned download; Apple's clang has no libFuzzer |
+| PowerShell 7 (`pwsh`) | Homebrew `powershell` | runs every script in `eng/`. It brings Homebrew's `dotnet` formula, kept unlinked (`brew unlink dotnet`): linked, it hides the cask's SDK ([contributing.md](contributing.md#setup)) |
+| LLVM + lld (23.1.7 for the release loader) | Homebrew `llvm`, `lld` (`llvm` brings `z3`) | LLVM publishes no macOS build, so it cannot be a pinned download; Apple's clang has no libFuzzer. Another version builds a developer loader only; CI and the release use 23.1.7 |
 | GitHub CLI | Homebrew `gh` | pull requests; Homebrew's bottle check uses it |
 | .NET SDK | Homebrew cask `dotnet-sdk@10` | the exact version in `global.json` |
 | git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` (standard library only) |
 | vhs | Homebrew, for a screenshot session only | `eng/screens.ps1`; brings ffmpeg and its codec libraries, so it is uninstalled after |
-| csharp-ls 0.29.0 | a .NET global tool (`dotnet tool install --global csharp-ls --version 0.29.0`), optional | the editor's C# language server; no gate uses it. `pwsh eng/mac.ps1` checks its version when it is installed |
+| csharp-ls 0.29.0 | a .NET global tool (`dotnet tool install --global csharp-ls --version 0.29.0`, run from the home folder so `global.json` does not pick the SDK), optional | the editor's C# language server for the `csharp-lsp` plugin; no gate uses it. It targets .NET 11, so it needs the .NET 11 runtime (the unversioned `dotnet-sdk` cask). `pwsh eng/mac.ps1` checks both when it is installed |
 
 Fetched by `eng/tools.ps1` (pinned in `eng/pinned-tools.ps1`, SHA-256 checked, into `artifacts/tools/`). Every
 script that runs one hashes the kept download again first and refuses a copy that is not the pinned file. A
