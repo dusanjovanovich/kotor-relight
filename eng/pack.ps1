@@ -106,7 +106,7 @@ Step 'licence texts' {
 
     # The NuGet packages inside the exe: name, version, authors and copyright as each package
     # declares them, read from the package itself. All must be MIT; anything else stops the pack.
-    $notShipped = 'MinVer', 'Microsoft.CodeAnalysis.BannedApiAnalyzers'
+    $notShipped = 'MinVer', 'Microsoft.CodeAnalysis.BannedApiAnalyzers', 'Microsoft.NET.ILLink.Tasks'   # build-only: MinVer sets the version, the other two analyze (the exe is not trimmed)
     $lockFile = Get-Content 'src/Relight.Cli/packages.lock.json' -Raw | ConvertFrom-Json -AsHashtable
     $text = [Text.StringBuilder]::new()
     [void]$text.AppendLine("Packages compiled into relight.exe`n==================================`n")
