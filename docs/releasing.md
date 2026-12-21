@@ -194,7 +194,7 @@ minutes. CI still runs once per change, sized to it:
 | Run | When | Run time (measured 2026-12-15) |
 |---|---|---|
 | A draft pull request | Never: every job is skipped | None |
-| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | Windows verify 12 to 18 minutes (11.5 to 17 in the first runs, 18 with the 50 stand-in scenarios, 2026-12-16; not measured again with the 59 of loader 13), MSVC 1 to 2, `native-host` (the loader's host tests and the fuzzers on Linux, since 2026-12-19) about 4 (expected, not yet measured), four Linux jobs about 1 each |
+| A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | Windows verify 12 to 18 minutes (11.5 to 17 in the first runs, 18 with the 50 stand-in scenarios, 2026-12-16; about 12.5 with the 59 of loader 13 and with the 64 of the loader 14 pull request, 2026-12-21), MSVC 1 to 2, `native-host` (the loader's host tests and the fuzzers on Linux, since 2026-12-19) about 4 (expected, not yet measured), four Linux jobs about 1 each |
 | A ready pull request that changes only docs | The same | The four Linux jobs, about 1 minute each |
 | A squash merge into `main` | Never for `ci.yml`: the pull request's run checked that code (`security.yml` runs on the push) | None for `ci.yml` |
 | A release (a pushed tag) | When a version tag is pushed | About 15 minutes (build 14, publish 1) |

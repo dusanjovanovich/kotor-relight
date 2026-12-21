@@ -429,8 +429,8 @@ run (a made-up graphics fix image, the real slot search and write, a fake `GetPr
 52,224 bytes (loader 13; 50,176 for loader 12) and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
 `GetProcAddress` through the value it found in the fix's slot).
 
-The log, `relight\relight.log`, is what `StateReader` parses. Its version is 13 in 1.2.0 (ran on one PC, as
-1.2.0-rc.1, on 2026-12-18), 12 in 1.1.0,
+The log, `relight\relight.log`, is what `StateReader` parses. Its version is 14 on `main` after 1.2.0 (not
+released; not yet run on a real PC), 13 in 1.2.0 (ran on one PC, as 1.2.0-rc.1, on 2026-12-18), 12 in 1.1.0,
 11 in 1.1.0-rc.1, 10 in 1.0.0, 9 in 1.0.0-rc.10, 8 in 1.0.0-rc.9 and 7 in 1.0.0-rc.8;
 `Payload.LoaderFormat` gives the same number as the loader's version in `relight about`. If the log
 cannot be created, the loader releases the gate and applies nothing. It does the same when a line
@@ -438,10 +438,12 @@ has not reached the file (`log_broken`). It asks this after the first line and, 
 again after `applying`, before the graphics fix or any patch. That second stop has a stand-in
 scenario (PR #12): a log fault that only the test loaders have (a file `relight\test-log-fault`;
 every write after the first line then counts as failed). It passed in CI on 2026-12-17 (run
-50048396346). In order:
+50048396346). The first stop has one too since loader 14's pull request (M15): with a file
+`relight\test-log-fault-first` the test loaders count the very first line as failed, and nothing is loaded or
+changed. In order:
 
 ```
-relight-loader 13 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; in version 11 also
+relight-loader 14 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; in version 11 also
                                          the interface scaler and observe)
 died log kept: N bytes | died log kept: N bytes, the start of a longer log | died log not kept whole: N bytes (error E)
 | died log not kept: the last log is empty now
@@ -481,12 +483,12 @@ gate: the protection of N import slot(s) could not be put back
                                         (version 10, only if it happened: the gate worked, but Windows refused
                                          to give the game's import page its protection back; it stays writable)
 memfix applied 4/4 waited=N ms | memfix not applied: ... (the bytes, or "Steam was still unwrapping") | memfix off in relight.cfg
-code page 0xADDRESS (<group>): the protection could not be put back; it is read and execute now (error E)
 code page 0xADDRESS (<group>): the protection could not be put back; it stays writable (error E)
                                         (version 13, only if it happened, for any group: the bytes went in, but
-                                         Windows refused the page's protection back; the first line is the
-                                         fallback that loader 12 used silently, the second means the fallback was
-                                         refused too, which loader 12 did not check. They do not
+                                         Windows refused the page's protection back, and the page stays
+                                         writable. Loader 13 first tried "read and execute" and then wrote
+                                         "...; it is read and execute now (error E)" when that worked; loader 14
+                                         asks once and never takes a right away (M15). The line does not
                                          begin with the group's name: verify takes the first line that does
                                          for the group's result)
 putting back <group> after a failed write at 0xADDRESS

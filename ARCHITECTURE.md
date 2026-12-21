@@ -8,6 +8,10 @@ simulated PC, and the native code by unit tests on made-up memory. Both have run
 laptop with Intel Arc graphics and Windows 11, and on no other. What was seen there is in
 [docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
 
+After 1.2.0, `main` has loader 14 (not released): a refused put-back of a code page's protection leaves the page
+writable instead of taking write away (M15). It is built, checked by host tests on the build machine and by the 64
+stand-in scenarios in CI; not yet run on a real PC.
+
 The loader of 1.2.0 is version 13. It ran in CI's stand-in game on 2026-12-18 (all 59 scenarios), and the same
 day in the real game on that one PC, as the candidate 1.2.0-rc.1
 ([the PC check of loader 13](docs/testing.md#the-pc-check-of-loader-13)). The loader of 1.1.0 (version 12, without

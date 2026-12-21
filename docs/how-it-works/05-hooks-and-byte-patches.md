@@ -266,8 +266,8 @@ group):
               ▼
    look at all four sites once more ── changed ──► free the page, log, apply nothing
               ▼
-   for each site, page by page: make writable, write, put that page's own protection back;
-   flush, read back
+   for each site, page by page: make writable, write, put that page's own protection back
+   (refused: the page stays writable, and the log says so); flush, read back
               │ all four fine                  │ one failed
               ▼                                ▼
    log "memfix applied 4/4"            write the original bytes back over the sites already
@@ -612,6 +612,7 @@ not been seen working.
 | The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; in the second PC test it counted one crash and kept everything out of the next start, and missed crashes the game's runtime turned into a normal exit. The rule for a close within ten seconds past the gate (since 1.0.0-rc.7): unit-tested and shared contract cases (`tests/contract/guard`); no crash for it to count in the PC tests since |
 | `relight install` resets the guard; read-only commands do not | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
 | A page is patched only when executable; each page's own protection is put back (since 1.0.0-rc.7) | Our own source, `native/loader/apply.c` (`write_code`, `group_is_ready`), `patches.c` (`rl_code_settled`, `rl_protect_after`); `native/tests/host_tests.c` | Unit-tested (seen to fail with the old rule); built and inspected; seen on the real PC (2026-12-14, version 1.0.0-rc.8): no crash at start |
+| A refused put-back leaves the page writable, never with fewer rights than it had (loader 14; loader 13 fell back to "read and execute", which took write away) | Our own source, `native/loader/patches.c` (`rl_protect_back`), `apply.c` (`write_code`); `native/tests/host_tests.c` (`test_protect_back`); the scenario "code pages that cannot be given their protection back" in `eng/loader-run.ps1` | Unit-tested (seen to fail against loader 13); in the stand-in game in CI, where loader 13 crashed the stand-in (run 50912275709); not yet run on a real PC |
 | The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c`, `apply.c`, `log.c` | Built and inspected; a stand-in game exercises it (`native/testgame/`): its five self-tests passed on the one PC tested (1.0.0-rc.9), the stand-in suite (`eng/loader-run.ps1`) has passed in CI on GitHub's Windows machine since 2026-12-15, with all 54 scenarios of loader 12 on 2026-12-17 and all 59 of loader 13 on 2026-12-18. The loader itself ran in the real game in every PC test since the second (`gate reached`, `memfix applied 4/4`) |
 | Our four sites share no byte or page with the graphics fix's 28 | `native/tests/host_tests.c`, from the site list in `third_party/k1dc/MANIFEST.json` | Unit-tested |
 | Upstream's two patches list only the GOG and CD builds; KMRP applies copies on Steam; the save-leak fix's ownership analysis was not redone | KPM patch manifests; KMRP: `docs/kpm-edition.md` (section 5), `src/controller-native/kotor1.hooks.toml`, `docs/audit-2026-12-findings.md` | No - from upstream docs |

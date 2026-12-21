@@ -47,7 +47,7 @@ A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.d
 | Microsoft.Extensions.DependencyInjection (+ Abstractions) | 10.0.16 | Microsoft | wiring in `RelightApp` (ADR 0002) | |
 | Microsoft.Extensions.Logging.Abstractions | 10.0.16 | Microsoft | `ILogger`, written by `FileLog` | |
 | System.Diagnostics.EventLog | 10.0.16 | Microsoft | reads Windows' crash records (`WindowsCrashLog`) | Windows adapter only |
-| The loader, `binkw32.dll` | loader 13 (1.2.0; loader 12 in 1.1.0) | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
+| The loader, `binkw32.dll` | loader 14 on `main`, not released (loader 13 in 1.2.0; loader 12 in 1.1.0) | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
 | K1 Modern Driver Compatibility (`third_party/k1dc`) | 2.0.1 | Synchro, on Codeberg (one person) | the graphics fix the loader loads | MPL-2.0; the .asi's SHA-256 and size are in `MANIFEST.json` and match the release zip |
 | KotOR Patch Manager patch bytes (`third_party/kpm-patches`) | upstream `760e9239` | LaneDibello, on GitHub (one person) | the grass and texture memory fixes in `native/loader/patches.c` | MIT; byte-identical to upstream |
 
