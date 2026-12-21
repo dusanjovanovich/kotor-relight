@@ -57,11 +57,12 @@ if (-not $IsWindows -and (Get-Command $hostCc -ErrorAction SilentlyContinue)) {
     Run $hostCc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
         "$loader/log.c", "$RepoRoot/native/tests/host_log_tests.c", '-o', "$hostOut/host_log_tests")
     Run "$hostOut/host_log_tests" @()
-    # The same file as the test loaders compile it (RELIGHT_TEST_PIN): their log fault, run with the
-    # fault file there and without it (the fault is asked about once per process).
+    # The same file as the test loaders compile it (RELIGHT_TEST_PIN): their log fault, run with each
+    # fault file there and with neither (the fault is asked about once per process).
     Run $hostCc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-fdeclspec', '-Wno-ignored-attributes', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-DRELIGHT_TEST_PIN',
         "$loader/log.c", "$RepoRoot/native/tests/host_log_fault_tests.c", '-o', "$hostOut/host_log_fault_tests")
     Run "$hostOut/host_log_fault_tests" @('present')
+    Run "$hostOut/host_log_fault_tests" @('first')
     Run "$hostOut/host_log_fault_tests" @('absent')
 } else {
     Write-Output "native: host tests $(if ($IsWindows) { 'are not run on Windows (CI runs them in its Linux job, native-host, and the local verify on the Mac)' } else { "SKIPPED (no C compiler '$hostCc')" })"
@@ -131,6 +132,13 @@ LinkLoader 'binkw32-test-nowrap.dll' 'loader-test.obj' -Swap @{ 'log.obj' = 'log
 Compile "$loader/apply.c" 'apply-failprotect.obj' @('-DVirtualProtect=rl_test_VirtualProtect')
 Compile "$testgame/failprotect.c" 'failprotect.obj'
 LinkLoader 'binkw32-test-failprotect.dll' 'loader-test.obj' @("$out/failprotect.obj") -Swap @{ 'log.obj' = 'log-test.obj'; 'apply.obj' = 'apply-failprotect.obj' }
+# Two more from the same stand-in, compiled with a mode (native/testgame/failprotect.c): a piece of game code
+# whose protection cannot be put back after a patch (RL_FAIL_CODE), and a write that fails at the third crash
+# guard, so the two before it are put back (RL_FAIL_WRITE).
+Compile "$testgame/failprotect.c" 'failcode.obj' @('-DRL_FAIL_CODE')
+LinkLoader 'binkw32-test-failcode.dll' 'loader-test.obj' @("$out/failcode.obj") -Swap @{ 'log.obj' = 'log-test.obj'; 'apply.obj' = 'apply-failprotect.obj' }
+Compile "$testgame/failprotect.c" 'failwrite.obj' @('-DRL_FAIL_WRITE')
+LinkLoader 'binkw32-test-failwrite.dll' 'loader-test.obj' @("$out/failwrite.obj") -Swap @{ 'log.obj' = 'log-test.obj'; 'apply.obj' = 'apply-failprotect.obj' }
 # The same test loader where the game's headers read as "no access" (native/testgame/noheaders.c): apply.c
 # compiled again with its VirtualQuery renamed to the stand-in's. The page itself is never changed.
 Compile "$loader/apply.c" 'apply-noheaders.obj' @('-DVirtualQuery=rl_test_VirtualQuery')
@@ -223,7 +231,7 @@ $checks = [ordered]@{
     'loader has a version resource (RT_VERSION, US English)' = (HasVersion "$out/binkw32.dll")
     'the version resource says what the file is, in Unicode' = $dllText.Contains((Wide 'Relight loader for Star Wars: Knights of the Old Republic')) -and $dllText.Contains((Wide 'OriginalFilename')) -and $dllText.Contains((Wide 'binkw32.dll')) -and $dllText.Contains((Wide "$format.0.0.0"))
     'the version resource carries the loader''s format number' = $format -ne '?' -and $rcNumbers
-    'the test and diagnostic loaders have the version resource too' = (HasVersion "$out/binkw32-test.dll") -and (HasVersion "$out/binkw32-test-nowrap.dll") -and (HasVersion "$out/binkw32-test-failprotect.dll") -and (HasVersion "$out/binkw32-test-noheaders.dll") -and (HasVersion "$out/diag/binkw32.dll")
+    'the test and diagnostic loaders have the version resource too' = (HasVersion "$out/binkw32-test.dll") -and (HasVersion "$out/binkw32-test-nowrap.dll") -and (HasVersion "$out/binkw32-test-failprotect.dll") -and (HasVersion "$out/binkw32-test-failcode.dll") -and (HasVersion "$out/binkw32-test-failwrite.dll") -and (HasVersion "$out/binkw32-test-noheaders.dll") -and (HasVersion "$out/diag/binkw32.dll")
     'loader forwards the 85 exports of the game library, same ordinals' = $wanted.Count -eq 85 -and $got.Count -eq 85 -and -not (Compare-Object $wanted $got -SyncWindow 0)
     'loader exports nothing else but RelightLoader (ordinal 86)' = $exportNames.Count -eq 86 -and $exportOrdinals.Count -eq 86 -and $marker.Success -and $marker.Groups[1].Value -eq '86'
     'stand-in video library exports the same 85 names and ordinals' = $fakeNames.Count -eq 85 -and $fakeOrdinals.Count -eq 85 -and -not (Compare-Object @($contract) $fakeGot -SyncWindow 0)

@@ -15,27 +15,29 @@ static int log_failed;
 
 #ifdef RELIGHT_TEST_PIN
 /* The test loaders only (eng/native.ps1 compiles this file twice; the shipped binkw32.dll is built
- * without it, and native/LOADER.lock proves that): a file relight\test-log-fault next to the log
- * makes every write after the log's first line count as failed, although it still reaches the
- * file, as on a disk that fills up just then. eng/loader-run.ps1 uses it to see the loader's
- * second question to log_broken, after the "applying" line (CR-LOW 2, M11). The fault file is
- * asked about once, when the first line is complete, with a path of its own: path_buffer may be
- * in use by the caller. */
+ * without it, and native/LOADER.lock proves that). Two fault files next to the log make writes count
+ * as failed, although they still reach the file, as on a disk that fills up just then:
+ *   relight\test-log-fault        every write after the log's first line. eng/loader-run.ps1 uses it
+ *                                 to see the loader's second question to log_broken, after the
+ *                                 "applying" line (CR-LOW 2, M11);
+ *   relight\test-log-fault-first  the first line too: the loader's first question to log_broken,
+ *                                 before anything is done (open item 1.4, M15).
+ * They are asked about once, when the first line is complete ("-first" before the other), with a
+ * path of their own: path_buffer may be in use by the caller. */
 static int log_fault;       /* 0: not asked yet; 1: no fault file; 2: every write from here on fails */
 static WCHAR log_fault_path[PATH_MAX_CHARS + 32];
 
-static int log_fault_file(void)
+static int log_fault_file(const char *name, u32 size)
 {
-    static const char name[] = "relight\\test-log-fault";
     HANDLE file;
     u32 i, n = 0;
-    if (game_dir_len == 0 || game_dir_len + sizeof name > PATH_MAX_CHARS + 32) {
+    if (game_dir_len == 0 || game_dir_len + size > PATH_MAX_CHARS + 32) {
         return 0;
     }
     for (i = 0; i < game_dir_len; i++) {
         log_fault_path[n++] = game_dir[i];
     }
-    for (i = 0; i < sizeof name; i++) {
+    for (i = 0; i < size; i++) {
         log_fault_path[n++] = (WCHAR)(u8)name[i];   /* the ending zero included */
     }
     file = CreateFileW(log_fault_path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
@@ -65,7 +67,15 @@ void log_text(const char *text)
     if (log_fault == 2) {
         log_failed = 1;
     } else if (log_fault == 0 && len != 0 && text[len - 1] == '\n') {
-        log_fault = log_fault_file() ? 2 : 1;      /* the first line is complete */
+        /* The first line is complete. */
+        static const char first[] = "relight\\test-log-fault-first";
+        static const char after[] = "relight\\test-log-fault";
+        if (log_fault_file(first, sizeof first)) {
+            log_fault = 2;
+            log_failed = 1;     /* the first line itself counts as failed */
+        } else {
+            log_fault = log_fault_file(after, sizeof after) ? 2 : 1;
+        }
     }
 #endif
     log_length += len;
