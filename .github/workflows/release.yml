@@ -2,18 +2,18 @@
 # with v0 never start it. Two jobs (docs/releasing.md):
 #
 #   build    read-only, on Windows: the tag checks, the full gate (gitleaks over the whole history
-#            included), the zips, a software bill of materials, the release notes. It uploads them
+#            included), the zip, a software bill of materials, the release notes. It uploads them
 #            as one workflow artifact and can write nothing to the repository.
 #   publish  small, on Linux, after build, waiting for the maintainer's approval in the "release"
 #            environment: a signed statement of where each file was built (build provenance) for
-#            every file, the bill of materials attested to the zips, then a DRAFT release. It runs
+#            every file, the bill of materials attested to the zip, then a DRAFT release. It runs
 #            no code from the repository. It never publishes: a person reviews the draft.
 #
 # Every release since the repository went public (2026-12-17) is attested; 1.0.0, made while it was private, is
 # not. The private repository's publish job was removed on 2026-12-19.
 #
 # Run by hand (Actions > release > Run workflow) it is a dry run: build only, from any branch or
-# tag; no publish job runs, nothing is attested and no release is made. The zips are kept for
+# tag; no publish job runs, nothing is attested and no release is made. The files are kept for
 # seven days as a workflow artifact.
 #
 # First run: the v1.0.0 release, 2026-12-15. Every job starts with Harden-Runner: the Linux publish job blocks every
@@ -270,7 +270,7 @@ jobs:
           subject-path: publish/files/*
       # actions/attest-sbom is deprecated; actions/attest takes the same SBOM (sbom-path) and attests it
       # with the SPDX predicate type, https://spdx.dev/Document/v2.3, the one the notes' verify line names.
-      - name: The bill of materials, attested to the zips
+      - name: The bill of materials, attested to the zip
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: publish/files/*.zip

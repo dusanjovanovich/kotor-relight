@@ -142,7 +142,7 @@ final path. Two records for one folder, one under each name, are refused, and ne
 `--forget-record`, which sets both aside. A record accepted through another name of its folder is used under the
 name it was read by, so every later step uses the record folder that was checked.
 
-*Enforced by:* `JunctionTests` (simulated PC), `RealLinkTests` (a real junction; Windows only, not yet run).
+*Enforced by:* `JunctionTests` (simulated PC), `RealLinkTests` and `RealJunctionTests` (real junctions; Windows only: in CI on GitHub's Windows machine since 2026-12-17).
 
 **A power cut.** Every file Relight writes is staged under a temporary name. Its content is pushed to the disk
 (`FileStream.Flush(true)`, which is `FlushFileBuffers` on Windows) and read back, and only then is the file
@@ -269,7 +269,7 @@ link. Uninstall, and the clean-up of a cut-short saves copy, delete nothing thro
 nor a crash file writes anything into a linked `logs` folder.
 
 *Enforced by:* `ReparsePointTests` (a link marked in the TestKit's `Faults.Links`, which records any change made
-through it; real junctions exist only on NTFS and have not been tried).
+through it; real junctions exist only on NTFS: `RealLinkTests` and `RealJunctionTests` make them in CI on Windows; not tried on a real PC).
 
 Relight refuses to change anything when it runs elevated, that is, with "Run as administrator" while User Account
 Control is on, which gives a full administrator token. `install`, `uninstall`, `restore` and `run --resolution`
@@ -285,8 +285,9 @@ elevated. A plain `run` (without `--resolution`) changes nothing and is not refu
 it starts directly runs as administrator too, and advises starting it from Steam or a normal terminal.
 
 *Enforced by:* `ElevationTests` and `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice`,
-against a stand-in. On the one PC tested, `doctor` read the real token of a normal run; a refusal of a really
-elevated run is not known to have been tried.
+against a stand-in. On the one PC tested, `doctor` in an administrator terminal failed its check with "Not run as
+administrator" (2026-12-17 and 2026-12-18), so the real token of an elevated run was read; no `install` refused there
+(exit 3) is on record.
 
 One exception, asked for by name: `relight report` writes its zip to the Desktop folder, or to the place given
 with `--output`. It never overwrites a file that is already there.
@@ -628,8 +629,8 @@ skips because the start before it died, the loader's thread (never `DllEntry`) c
 the first MiB and uses no Windows function it did not import already. A copy that fails stops nothing: the start
 goes on and the new log is written, and it says what became of the copy. The guard's decision is unchanged: the
 copy is made after it, from the same path reopened on the loader's thread, and is never read by the loader.
-Checked by host tests and the `guard` fuzz target; stand-in scenarios are written and run in CI on Windows; not yet
-run on a real PC. `relight report` takes the file (names replaced), and uninstall moves it to the data folder's
+Checked by host tests and the `guard` fuzz target; stand-in scenarios passed in CI on Windows (2026-12-18, run 50369265580),
+and the copy was made on the one test PC in the PC check of loader 13 (1.2.0-rc.1, 2026-12-18), by the maintainer's account. `relight report` takes the file (names replaced), and uninstall moves it to the data folder's
 `kept-logs` with the other logs; `--purge` deletes it.
 
 The limits, said plainly:
@@ -652,7 +653,8 @@ The limits, said plainly:
 
 `verify` closes part of that gap afterwards. A Windows crash record of the game between the log's start (its last
 write minus the time on `exit`) and its `exit` makes "Last game start" say the start crashed, whatever the log
-ends with; the guard's count does not change. The next start replaces the log, so the lines of a start that died
+ends with; the guard's count does not change. The next start replaces the log. Since loader 13, when the guard counted
+the start as died, that next start first copies the old log to `relight\relight.died.log`; any other crash's lines
 are lost unless `relight report` is run first. The advice after a crash says so.
 
 *Enforced by:* `rl_guard` (`native/loader/guard.c`) with its cases in `native/tests/host_tests.c`
@@ -711,7 +713,8 @@ save fix on keeps rule 8b's advice to switch it off first.
 
 *Enforced by:* `BehaviourTests.Verify_says_what_windows_recorded_about_a_crash_and_whose_file_it_was`
 against a stand-in record; `HangRecordTests` (the owner's hang event of 2026-12-17, its matching to a start, the
-report's entries). The real reading has run on one PC only (`verify` there, 2026-12-14).
+report's entries). The real reading has run on one PC only (`verify` there, 2026-12-14; the report of 2026-12-18 with 1.2.0-rc.1
+read the hang record of 2026-12-17).
 
 ### 9c. A fault in Relight itself
 

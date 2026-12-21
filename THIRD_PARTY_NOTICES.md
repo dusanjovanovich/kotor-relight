@@ -15,9 +15,10 @@ Relight's own code is GPL-3.0-only. This file lists everything else that ships i
 
 Build and test only (not shipped): MinVer (Apache-2.0), xunit.v3 (Apache-2.0),
 Microsoft.CodeAnalysis.BannedApiAnalyzers (MIT), Microsoft.Testing.Extensions.CodeCoverage
-(Microsoft licence), TestableIO.System.IO.Abstractions.TestingHelpers (MIT).
+(Microsoft licence), TestableIO.System.IO.Abstractions.TestingHelpers (MIT), Microsoft.NET.ILLink.Tasks (MIT, the SDK's
+single-file analyzers; the exe is not trimmed).
 
-## Installed into the game folder (since 0.1.0)
+## Installed into the game folder
 
 | Component | Licence | How it ships |
 |---|---|---|

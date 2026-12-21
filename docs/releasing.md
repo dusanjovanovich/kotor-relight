@@ -19,7 +19,8 @@ Who does what:
 | Push a version tag (`vX.Y.Z`) from a merged commit of `main` | The maintainer, from their own terminal |
 | Approve a release run, publish the draft release | The maintainer |
 | Start a workflow by hand (a release dry run, CI on `main`) | The maintainer |
-| Push `main`, force-push someone else's branch, change a remote or a repository setting | Nobody. The pre-push guard refuses `main`; the rest is a repository setting on GitHub |
+| Change a repository setting (`pwsh eng/setup-repo.ps1 -Apply`) or a remote | The maintainer, from their own terminal |
+| Push `main`, force-push someone else's branch | Nobody. The pre-push guard refuses `main`; the rulesets refuse force pushes |
 
 ## What a release consists of
 
@@ -112,7 +113,8 @@ tests on a PC.
 The pre-push guard (`eng/hooks/pre-push`) holds every push to that. Turn it on once per clone with
 `pwsh eng/install-hooks.ps1` (see [CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)). It lets a tag through
 only when it is a release tag `vX.Y.Z` or a release-candidate tag `vX.Y.Z-rc.N` (X and N from 1, no other
-suffix). It also refuses a push to `main`, and commits in which gitleaks finds a secret; without gitleaks it
+suffix). It also refuses a push to `main`, every tag pushed from an automated coding tool's shell (`CLAUDECODE` set: tags
+are pushed by hand from a normal terminal), and commits in which gitleaks finds a secret; without gitleaks it
 refuses the push. The guard is local and can be skipped with `--no-verify`, which is never done.
 
 On the server, GitHub's rulesets guard `main` and the version tags, deletions included (a deletion sends
@@ -168,7 +170,7 @@ repository's code can write nothing, and the job that can write runs none of it:
 - Every job starts with Harden-Runner. **On the Linux jobs it blocks** (`egress-policy: block`, since
   2026-12-18): a connection to a host that is not in the job's `allowed-endpoints:` list fails the job. Each list
   was taken from what the jobs connected to in audit mode (the 1.1.0 release run, CI and `security.yml` runs of
-  2026-12-17). That is the release's `publish` job, `ci.yml`'s `changes`, `workflows`, `docs` and `ci passed`, and
+  2026-12-17). That is the release's `publish` job, `ci.yml`'s `changes`, `native-host`, `workflows`, `docs` and `ci passed`, and
   `security.yml`'s jobs. **On the Windows jobs it only records** (audit): Harden-Runner offers block
   mode on GitHub's Linux runners only. The release's `build` job runs on Windows, so it records and blocks
   nothing. A job that fails with a blocked connection needs that host added to its list in a pull request, after
@@ -241,7 +243,7 @@ Two ways to try the release workflow before the real tag. Both start from `main`
       new features.
 - [ ] **The version in the user-facing pages:** `README.md` (the latest release), `SUPPORT.md`, `ARCHITECTURE.md`
       (State), the known-limits heading in `docs/known-issues.md` and every link to its anchor, the status lines of
-      the other docs, and the three guides (the titles and the tick-box key in `eng/guides.ps1`, the text in
+      the other docs, `docs/guides/README.md` (its opening line and the zip's name), and the three guides (the titles and the tick-box key in `eng/guides.ps1`, the text in
       `docs/guides/src/*.md`, then `pwsh eng/guides.ps1`). `eng/docs-check.ps1` (the docs job and `verify`) fails
       while any of these names another version than CHANGELOG's newest numbered section (since 2026-12-18; when
       1.1.0 was prepared, every guide still named 1.0.0 and nothing noticed).
@@ -381,7 +383,8 @@ first push sent `main` and every local `vX.Y.Z` tag.
    tree before and after).
 2. The first push sent `main` only. Its dry run must say so: no release tag.
 3. `pwsh eng/setup-repo.ps1 -Visibility private`, its dry run read, then the same with `-Apply` (without
-   `-Visibility` for a public repository). It sets the description, topics, merge rules, secret scanning with
+   `-Visibility` for a public repository; the switch was removed on 2026-12-19, and the script now refuses a
+   private repository). It sets the description, topics, merge rules, secret scanning with
    push protection, private vulnerability reporting, Dependabot, immutable releases, the Actions policy, the
    rulesets (main: a pull request and a green `ci passed`, no force push, no deletion; version tags: never
    moved or deleted), the `release` environment with the maintainer as required reviewer, and the labels from

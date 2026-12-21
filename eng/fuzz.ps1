@@ -18,9 +18,10 @@
 # Each runs with the address and undefined-behaviour checkers, every report fatal. Seeds come from
 # tests/contract/cfg and a few lines written here; what the fuzzer learns and anything it finds go
 # to artifacts/fuzz/<target>/ (crash-* files: run the target's program on one to see it again).
-# This runs on the build machine (arm64 macOS): it says nothing about the 32-bit build in itself,
-# only about the C, which is the same. Needs Homebrew's LLVM (Apple's compiler has no libFuzzer);
-# without it the step says SKIPPED and why.
+# This runs on 64-bit hosts (the arm64 Mac; x86-64 Linux in CI's native-host job): it says nothing about the 32-bit
+# build in itself, only about the C, which is the same. Needs an LLVM clang with libFuzzer (Homebrew's on the Mac, or
+# RELIGHT_FUZZ_CLANG; Apple's compiler has none); without it the step says SKIPPED and why, or fails with
+# RELIGHT_REQUIRE_FUZZ=1.
 #   pwsh eng/fuzz.ps1 [-Seconds 25] [-Target cfg,guard]
 param([int]$Seconds = 25, [string[]]$Target = @('cfg', 'ini', 'imports', 'guard', 'ui', 'glwrap', 'savefix'))
 . "$PSScriptRoot/lib.ps1"

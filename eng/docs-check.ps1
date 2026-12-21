@@ -2,7 +2,8 @@
 # Checks the documentation: every relative link points at a file that exists; every script in eng/
 # the docs name exists, and every skill and agent when the local editor set-up (.claude/) is there; and
 # every how-it-works chapter has a diagram and a "How we know" section; and the user-facing pages name the latest
-# release (Test-ReleaseVersion below).
+# release (Test-ReleaseVersion below); and the built guides in docs/guides are what their sources build
+# (eng/guides.ps1 -Check).
 # -NoRun defines the functions and checks nothing (eng/docs-check-test.ps1 tests them).
 param([switch]$NoRun)
 . "$PSScriptRoot/lib.ps1"

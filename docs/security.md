@@ -374,7 +374,7 @@ For reviewers who want to read the real code rather than this page:
 | Crash file, created new | `CrashFile` (`src/Relight.Cli`) | `BehaviourTests.A_crash_file_never_overwrites_an_earlier_one_from_the_same_second` |
 | Redaction in reports | `Redactor` in `src/Relight.Core/Reports/ReportBuilder.cs`, `ReportWriter` | `RemovalTests.Names_are_taken_out_of_a_report` |
 | No network | `eng/banned/BannedSymbols.Network.txt` (a build error) | `ArchitectureTests.No_shipped_assembly_references_networking` |
-| Graphics fix pinned | `Payload` (`src/Relight.Infrastructure`), `native/loader/k1dc_pin.h`, `load_graphics_fix` in `native/loader/loader.c` | `FileFormatTests.The_pin_compiled_into_the_loader_is_the_manifest_fingerprint_of_the_bundled_file` |
+| Graphics fix pinned | `EmbeddedPayloadStore` (`src/Relight.Infrastructure/Payload.cs`), `native/loader/k1dc_pin.h`, `load_graphics_fix` in `native/loader/loader.c` | `FileFormatTests.The_pin_compiled_into_the_loader_is_the_manifest_fingerprint_of_the_bundled_file` |
 | Workaround for Intel's driver: one slot of the fix, written once and read back; every other name unchanged | `native/loader/glwrap.c`, `wrap_graphics_fix` in `native/loader/k1dc.c` | the simulated end-to-end test in `native/tests/host_tests.c`; `native/fuzz/fuzz_glwrap.c`; scenarios in `eng/loader-run.ps1` |
 | Patches all or none, after original-byte checks | `group_is_stock` and `apply_group` in `native/loader/apply.c` | `native/tests/host_tests.c` |
 | Start gate (widescreen only if the loader got in first) | `native/loader/gate.c` | scenarios in `eng/loader-run.ps1` |
@@ -548,9 +548,9 @@ Closed in the tool in the last pass before 1.0.0:
   Its tests are `eng/pre-push-test.ps1`, part of `check`. The hook is local, so a contributor can skip it.
   GitHub's rulesets are the server-side guard for `main` and the version tags; they have been in place since the
   repository became public on 2026-12-17, and there was none while it was private.
-- **Signed commits: not yet.** Commits on `main` are not signed today and no ruleset requires a signature. The
-  maintainer's commits will be signed (an SSH signing key) once the development machine is set up again, and a
-  `main` ruleset can then require signed commits (decided 2026-12-18).
+- **Signed commits.** Commits on `main` are squash merges, which GitHub signs with its own key. Since 2026-12-21 the
+  maintainer's commits on work branches are signed with an SSH key as well. No ruleset requires a signature yet; a
+  `main` ruleset can require signed commits once that is decided (2026-12-18: after the machine signs).
 - **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file would publish
   internal notes, a personal email address, the build machine's user or host name, or text metadata inside an
   image.

@@ -1,6 +1,7 @@
 #!/usr/bin/env pwsh
 # The full gate, on the pushed commit before a pull request is marked ready: everything in check, plus coverage, end-to-end tests,
-# a dependency audit, the native build (when the toolchain is installed), a docs check and the leak gate. The fuzzing
+# a dependency audit, the native build and the loader run (when the toolchain and Windows are there), a docs check, the
+# leak gate and the supply-chain steps (package age, secret scan, workflow lint). The fuzzing
 # runs in verify-full and in CI's native-host job on every pull request that changes code (R96, 2026-12-19).
 # Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
 # Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.

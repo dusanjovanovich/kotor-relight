@@ -114,7 +114,7 @@ terminal opened as administrator.
 ### Which size
 
 The game draws its menus and text at a fixed size in pixels. The higher the resolution, the smaller they look.
-Relight does not enlarge them in 1.0.
+Relight does not enlarge them.
 
 | Your screen | Size | How it looks |
 |---|---|---|
@@ -156,7 +156,7 @@ Relight shows the plan and asks first; `--dry-run` shows the plan and stops.
 | `.\relight install --resolution native` | The size the main screen runs at now, if it is one of the seven. |
 | `.\relight install --graphics-fix off` | Without the graphics fix. Some lighting effects are then wrong on current drivers, but it is the first thing to rule out when the picture is wrong. `--graphics-fix auto` switches it on again. |
 | `.\relight install --crash-fixes off` | Without the four crash guards. `--crash-fixes on` switches them on again. |
-| `.\relight install --save-fix observe` | **Experimental.** Only watches what the game does with a buffer when it saves, and counts. It changes nothing in the game. The next step, `--save-fix on`, frees that buffer and **can damage saves if it is wrong for this game**. So far it has run in the real game on one PC only, with a 1.1.0 test build. Leave the save fix off unless you want to help test it, and read the user guide first. |
+| `.\relight install --save-fix observe` | **Experimental.** Only watches what the game does with a buffer when it saves, and counts. It changes nothing in the game. The next step, `--save-fix on`, frees that buffer and **can damage saves if it is wrong for this game**. So far it has run in the real game on one PC only (switched on with the 1.1.0 test build 1.1.0-rc.1; watching with the test builds of 1.1.0 and 1.2.0). Leave the save fix off unless you want to help test it, and read the user guide first. |
 | `.\relight install` | Repair: puts Relight's files back as they should be, and resets Relight's crash guard. Use it after Steam's "Verify integrity of game files" or after a game update. |
 
 ## 5. Your card: Intel {#card nav="5 Your card"}
@@ -220,7 +220,7 @@ ladder. Start the game after each step, stop at the first step that helps, and n
 
 | What you see | What it means, what to do |
 |---|---|
-| The game closes during its first seconds | Start it again. After one failed start Relight applies nothing for one start, then tries again. After two in a row `verify` says "two starts in a row did not finish; switched off until 'relight install' is run". Run `.\relight install` to try again. |
+| The game closes during its first seconds | Start it again. After one failed start Relight applies nothing for one start, then tries again. After two in a row `verify` says "Relight is switched off by its crash guard: two starts in a row did not finish." Run `.\relight install` to try again. |
 | The game closes when a save loads, or the HUD looks broken | Start again. If the game ended within five seconds of the HUD appearing, the HUD pinning is now off by itself; `status` and `verify` say so, and `.\relight install` switches it back on. Otherwise `.\relight install --hud original`. Report it with a photo of the whole screen. |
 | Wrong lighting, a black or garbled picture | Run `.\relight doctor`: did a driver update change the Intel driver? Then `.\relight install --graphics-fix off` to see whether the fix is the cause (section 5). |
 | `verify` says the Intel driver workaround "is not in", or that programs were passed on | The workaround did not go in at that start, and on Intel Arc the graphics fix may crash the game without it. Run `.\relight report`, then `.\relight install --graphics-fix off`, and report it. |
@@ -243,11 +243,12 @@ reading it yourself. Relight 1.2.0 has loader version 13.
 
 | Line | Meaning |
 |---|---|
-| `relight-loader 12 strikes=0 ui=on` | Loader version 12. No failed start is counted. The HUD pinning is allowed (`ui=off`: the crash guard keeps it off). |
-| `applying t=N` | From here Relight changes things. A start that dies after this line counts as a failed start. N is milliseconds since the game's process started. |
-| `k1dc loaded` | The graphics fix is loaded. |
+| `relight-loader 13 strikes=0 ui=on` | Loader version 13. No failed start is counted. The HUD pinning is allowed (`ui=off`: the crash guard keeps it off). |
+| `died log kept: N bytes` | The last start died, so this start applies nothing; that start's log was first copied to `relight\relight.died.log`. |
+| `applying t=N` | From here Relight changes things. A start that dies after this line counts as a failed start. N is milliseconds since the game loaded Relight's loader, at its start. |
+| `k1dc loaded`, `k1dc t=N` | The graphics fix is loaded, N milliseconds in. |
 | `k1dc nul guard in` | The workaround for Intel's driver is in. |
-| `gate reached` ... `gate released held=N ms` | The game was held for a moment at its first step while Relight made its changes. |
+| `gate reached`, `gate t=N` ... `gate released held=N ms` | The game was held for a moment at its first step while Relight made its changes (`gate missed`: the game did not reach that step in time, and Relight went on without holding it). |
 | `memfix applied 4/4` | The four crash guards are in. |
 | `wide applied WxH` | The game accepts that widescreen size. |
 | `hud hooks in`, `hud applied` | The HUD pinning is ready. Nothing of the HUD is changed until a HUD loads. |
@@ -256,6 +257,7 @@ reading it yourself. Relight 1.2.0 has loader version 13.
 | `hud pinned ... moved=N kept=M stretched=K` | One line for each HUD load: N parts moved, M left in place, K made wider. |
 | `hud held` | Five seconds after the HUD was first changed the game was still running: the pinning is fine. |
 | `k1dc nul guard ... terminated=N passed=0 ... declined=0` | The workaround at work: N shader programs were handed to the driver with a terminating zero. `passed` should be 0, and so should `declined` (lookups the workaround did not wrap). |
+| `alive t=N` | Every five seconds until `healthy`: the game's process was still running (not that its window answered). |
 | `healthy` | Half a minute after the start the game was still running: the start counts as good. |
 | `exit t=N` | The game closed in an orderly way. |
 | `stopped: ...` | Relight applied nothing at this start, and says why (for example the crash guard after two failed starts). |

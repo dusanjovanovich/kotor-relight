@@ -215,7 +215,7 @@ does not pause or reach into other threads, and can load exactly one pinned file
 | No network code | The tool never downloads, updates, or reports anything. There is no network code in it at all. | From the start |
 | No administrator rights | It never asks for elevation and never writes to system folders (chapter 9). | From the start |
 | Builds made by public automation, with a provenance record | Releases are built by GitHub's build servers from a tagged commit, with a signed statement of which commit produced which file. | 1.0.0 was built by GitHub's servers (2026-12-15) while the repository was private, so it has checksums and no provenance record. 1.1.0 (2026-12-17), the first release after the repository became public, is the first with build-provenance and SBOM attestations |
-| Code signing | Version 1 is unsigned. Planned after the first release: an application to a free signing programme for open-source projects, with a paid certificate as fallback. Not certain to succeed (ADR 0015). | After the first release |
+| Code signing | Version 1 is unsigned; signing is one switch in the release build (`eng/sign.ps1`). An application to a free signing programme for open-source projects, with a paid certificate as fallback, is the maintainer's decision and not made as of 2026-12-19. Not certain to succeed (ADR 0015). | Not yet |
 | Honest instructions | Relight will never tell anyone to add an antivirus exclusion. If a scanner flags a release, the right response is to report the false positive to the vendor. | always |
 
 A false alarm remains possible, especially for the first releases. That is stated here so that nobody is
@@ -242,7 +242,7 @@ surprised by it.
 | Synchro's standalone build needs no ASI loader (no `InitializeASI` export; its entry function only starts a thread) | Its source, read on 2026-12-12; exports of the pinned file listed with `llvm-readobj` | No - code reading only; loaded by Relight in the second PC test with all 28 hooks installed. Its effect, the lighting, was seen in the third (seen on the real PC, 2026-12-14) |
 | KMRP installer flagged by 2 of 68 engines; unsigned | Our review of KMRP's history and licences (from KMRP docs) | No - from upstream docs |
 | Import slot `BinkBufferSetScale` `0x0073D484` | KMRP: `docs/third-party-driver-compat.md` (section 4) | No - from upstream docs |
-| Relight's antivirus measures | Relight plan; hashes and the plain loader are in place, signing and provenance are not | Hashes and the plain loader are in place; signing and provenance are not. On the one PC tested, Windows let the unsigned files run; no result of a scan of the release files is on record |
+| Relight's antivirus measures | Relight plan; hashes, the plain loader and build provenance are in place, signing is not | Hashes, the plain loader and build provenance (since 1.1.0) are in place; signing is not. On the one PC tested, Windows let the unsigned files run; no result of a scan of the release files is on record |
 
 Previous: [3. Steam's wrapper](03-steams-wrapper.md) |
 Next: [5. Hooks and byte patches](05-hooks-and-byte-patches.md)
