@@ -1,9 +1,8 @@
 # Security policy
 
-[docs/security.md](docs/security.md) explains how Relight protects your PC, its threat model, where the guards
-are in the code and how to check a download. The full safety rules and the tests behind them are in
-[docs/safety.md](docs/safety.md). The reviews made before 1.0.0, with each finding and what became of it, are in
-[docs/security.md](docs/security.md#reviews-before-100-and-what-they-found).
+[docs/security.md](docs/security.md) explains how Relight protects your PC: its threat model, where the guards are in
+the code, how to check a download, and [the reviews made before 1.0.0](docs/security.md#reviews-before-100-and-what-they-found)
+with what became of each finding. The safety rules and the tests behind them are in [docs/safety.md](docs/safety.md).
 
 ## Scope
 

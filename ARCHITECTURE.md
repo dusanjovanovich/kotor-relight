@@ -3,21 +3,14 @@
 The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); the reasons behind
 the big choices are in [docs/adr](docs/adr/README.md).
 
-State: version 1.2.0. Everything on this page is built. The tool is checked by unit tests on a
-simulated PC, and the native code by unit tests on made-up memory. Both have run on one real PC, a
-laptop with Intel Arc graphics and Windows 11, and on no other. What was seen there is in
-[docs/testing.md](docs/testing.md#first-run-on-a-real-pc).
+State: version 1.2.0. Everything on this page is built. The tool is checked by unit tests on a simulated PC, and the
+native code by unit tests on made-up memory and in CI's stand-in game. Both have run on one real PC, a laptop with
+Intel Arc graphics and Windows 11, and on no other ([docs/testing.md](docs/testing.md#what-was-tested-where)).
 
-After 1.2.0, `main` has loader 14 (not released): a refused put-back of a code page's protection leaves the page
-writable instead of taking write away (M15). It is built, checked by host tests on the build machine and by the 64
-stand-in scenarios in CI; not yet run on a real PC.
-
-The loader of 1.2.0 is version 13. It ran in CI's stand-in game on 2026-12-18 (all 59 scenarios), and the same
-day in the real game on that one PC, as the candidate 1.2.0-rc.1
-([the PC check of loader 13](docs/testing.md#the-pc-check-of-loader-13)). The loader of 1.1.0 (version 12, without
-interface scaling) ran there on 2026-12-17 as the candidate 1.1.0-rc.2 (one start stayed black once, see
-[known issues](docs/known-issues.md#movies-are-black-with-widescreen)). The loader of 1.0.0
-(version 10) ran there with 1.0.0-rc.11 (2026-12-15), the candidate that became 1.0.0.
+The loader of 1.2.0 is version 13; it ran in the real game on that PC as the candidate 1.2.0-rc.1 on 2026-12-18
+([the PC check of loader 13](docs/testing.md#the-pc-check-of-loader-13)). `main` has loader 14 (not released, not yet
+run on a real PC): a refused put-back of a code page's protection leaves the page writable instead of taking write
+away. All 64 stand-in scenarios passed with it in CI on 2026-12-22.
 
 ## What it is
 
@@ -29,8 +22,7 @@ Two things that ship together:
    small loader, `native/loader`, built as `binkw32.dll` (about 50 KB). It forwards the game's
    video calls, loads the pinned graphics fix (with a workaround for Intel's OpenGL driver), and
    applies the crash guards, widescreen, the HUD pinning and the experimental save fix. It has no
-   interface scaler: one was tried, failed in the real game, and is removed in loader 12
-   ([ADR 0020](docs/adr/0020-interface-scaling-removed.md)).
+   interface scaler ([ADR 0020](docs/adr/0020-interface-scaling-removed.md)).
 
 The tool carries the loader and one pinned third-party file (Synchro's graphics fix) inside itself.
 
@@ -192,12 +184,9 @@ test over 150 random PCs, each installed and taken out by restore and again by a
 whose install is cut off at a random step. The tool and the loader read the same contract
 files for `relight.cfg`.
 
-The loader's logic is unit-tested on the build machine, and the built DLL is inspected; running it
-needs Windows. It has run in the real game and in the self-test kit's stand-in game on one PC (the
-kit is a developer tool, not part of a release). The larger stand-in suite, `eng/loader-run.ps1`,
-runs in CI on GitHub's Windows machine, in the stand-in game only. It first ran there on
-2026-12-15; all 50 scenarios of loader 11 passed on 2026-12-16, and all 54 of loader 12 on
-2026-12-17, and all 59 of loader 13 on 2026-12-18 (the run of pull request #23). Seven fuzz targets run in CI's `native-host` job and in `verify-full`. See [docs/testing.md](docs/testing.md).
+The loader's logic is unit-tested on the build machine, and the built DLL is inspected; running it needs Windows.
+`eng/loader-run.ps1` runs it in a stand-in game in CI on GitHub's Windows machine, and seven fuzz targets run in CI's
+`native-host` job and in `verify-full`. See [docs/testing.md](docs/testing.md).
 
 ## Keeping this document true
 

@@ -1,11 +1,9 @@
 # Dependencies: everything Relight uses, and why
 
-This is the one list of every package, tool, action and vendored file the project uses: where each runs, why
-it is here, how it is pinned, and who publishes it. It was checked against primary sources on 2026-12-16 (the
-audit at the end). A new dependency needs a reason and a row here; anything shipped also needs a line in
-[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
-
-How everything is held in place:
+The one list of every package, tool, action and vendored file the project uses: where it runs, why it is here,
+how it is pinned, and who publishes it. Last checked against primary sources on 2026-12-16
+([the audit](#the-audit-of-2026-12-16)). A new dependency needs a reason and a row here; anything shipped also
+needs a line in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 | Kind | Pinned by | Checked by |
 |---|---|---|
@@ -17,15 +15,14 @@ How everything is held in place:
 
 ### nuget.org's signing certificates
 
-Since 2026-12-18 `nuget.config` sets `signatureValidationMode` to `require` and lists nuget.org's repository
-certificates under `trustedSigners`: a package is restored only when nuget.org's own signature is on it. NuGet
-checks this on Windows and Linux, so the Windows gate in CI and the release build enforce it; on macOS NuGet does
-not check signatures by default, and Microsoft advises against turning it on there.
-
-It was seen working on 2026-12-18 in a Linux container (`mcr.microsoft.com/dotnet/sdk:10.0.405`, digest
-`sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e`) with an empty package folder: with the
-listed certificates the locked restore took all 41 packages; with a wrong fingerprint every package was refused
-with NU3034 ("signed but not by a trusted signer").
+`nuget.config` sets `signatureValidationMode` to `require` and lists nuget.org's repository certificates under
+`trustedSigners`: a package is restored only with nuget.org's own signature on it. NuGet checks this on Windows
+and Linux, so CI and the release build enforce it; on macOS NuGet does not check signatures by default, and
+Microsoft advises against turning it on there. Seen working on 2026-12-18 in a Linux container
+(`mcr.microsoft.com/dotnet/sdk:10.0.405`, digest
+`sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e`) with an empty package folder: the
+locked restore took all 41 packages, and with a wrong fingerprint every package was refused with NU3034 ("signed
+but not by a trusted signer").
 
 When nuget.org adds or replaces a certificate (it announces this ahead), restores fail with NU3034 in CI. Refresh
 the list, check the new fingerprints against nuget.org's announcement, and commit `nuget.config`:
@@ -67,15 +64,15 @@ A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.d
 
 | Item | Version | Publisher | Notes |
 |---|---|---|---|
-| xunit.v3 (and its 8 packages) | 4.0.4 | xunit org, .NET Foundation | brings Microsoft.Testing.Platform 2.5.3 and its Telemetry extension, which would send usage data through Microsoft.ApplicationInsights 2.23.0: every gate and CI job sets `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1` (`eng/lib.ps1`), and `POWERSHELL_TELEMETRY_OPTOUT=1` (`eng/lib.ps1`, the CI and release workflows): no usage data from PowerShell either, which every `pwsh` sends at its start |
+| xunit.v3 (and its 8 packages) | 4.0.4 | xunit org, .NET Foundation | brings Microsoft.Testing.Platform 2.5.3, whose Telemetry extension would send usage data through Microsoft.ApplicationInsights 2.23.0. Every gate and CI job sets `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1` (`eng/lib.ps1`), and `POWERSHELL_TELEMETRY_OPTOUT=1` (`eng/lib.ps1`, the CI and release workflows), since every `pwsh` sends usage data at its start otherwise |
 | TestableIO.System.IO.Abstractions.TestingHelpers | 23.1.1 | TestableIO | `MockFileSystem` behind the pretend PC |
 | Microsoft.Testing.Extensions.CodeCoverage | 18.12.0 | Microsoft | the coverage floor in `eng/verify.ps1`; Microsoft's own licence (not open source); brings Mono.Cecil 0.11.6 (archived by its author on 2026-12-12), DiaSymReader, DependencyModel |
 | Microsoft.Win32.Registry 5.0.0, System.Security.AccessControl 6.0.1, Microsoft.Bcl.AsyncInterfaces 6.0.0 | | Microsoft | old, brought by xunit's runner; tests only |
 
 ## Tools on the developer's Mac
 
-This is everything that is installed: the `Brewfile` at the root (`brew bundle`; `pwsh eng/mac.ps1` says what
-is missing) and Apple's command line tools. The commands are in [contributing.md](contributing.md#setup).
+Everything installed: the `Brewfile` at the root (`brew bundle`; `pwsh eng/mac.ps1` says what is missing) and
+Apple's command line tools. The commands are in [contributing.md](contributing.md#setup).
 
 | Tool | From | Why it is installed and not fetched |
 |---|---|---|
@@ -88,9 +85,8 @@ is missing) and Apple's command line tools. The commands are in [contributing.md
 | csharp-ls 0.29.0 | a .NET global tool (`dotnet tool install --global csharp-ls --version 0.29.0`, run from the home folder so `global.json` does not pick the SDK), optional | the editor's C# language server for the `csharp-lsp` plugin; no gate uses it. It targets .NET 11, so it needs the .NET 11 runtime (the unversioned `dotnet-sdk` cask). `pwsh eng/mac.ps1` checks both when it is installed |
 
 Fetched by `eng/tools.ps1` (pinned in `eng/pinned-tools.ps1`, SHA-256 checked, into `artifacts/tools/`). Every
-script that runs one hashes the kept download again first and refuses a copy that is not the pinned file. A
-copy on PATH (Homebrew's gitleaks or actionlint, say) is never used on a developer's machine, only in CI and only
-when it reports the pinned version:
+script that runs one hashes the kept download again first and refuses a copy that is not the pinned file. A copy
+on PATH is used only in CI, and only when it reports the pinned version:
 
 | Tool | Version | Publisher | Used by | Provenance |
 |---|---|---|---|---|
@@ -119,16 +115,16 @@ Windows jobs only; the Mac's gates run locally (`pwsh eng/verify.ps1` on the dev
 ## The audit of 2026-12-16
 
 Every item was checked for use, publisher, release cadence, advisories (GitHub's advisory database and OSV),
-licence and weight. The answers came from the registries, the projects' own repositories and releases, and
-Homebrew's formula data, never from memory.
+licence and weight, from the registries, the projects' own repositories and releases, and Homebrew's formula
+data.
 
-**Nothing was compromised.** There is no advisory against any of the 36 NuGet packages; the empty answers were
-checked against a package with known advisories. Every action's SHA is the commit its named release points to.
-Every SHA-256 in `eng/tools.ps1` (now `eng/pinned-tools.ps1`) equals the upstream digest. The k1dc file and the KPM patch files match their
-upstream byte for byte. None of the actions or tools of the 2025 incidents (tj-actions/changed-files,
+**Nothing was compromised.** No advisory against any of the 36 NuGet packages (the empty answers were checked
+against a package with known advisories). Every action's SHA is the commit its named release points to. Every
+pinned SHA-256 (now in `eng/pinned-tools.ps1`) equals the upstream digest. The k1dc file and the KPM patch files
+match their upstream byte for byte. None of the actions or tools of the 2025 incidents (tj-actions/changed-files,
 reviewdog) is used.
 
-What the audit found, and what was done:
+What it found, and what was done:
 
 | Finding | Done |
 |---|---|
@@ -140,8 +136,3 @@ What the audit found, and what was done:
 | System.IO.Abstractions, Spectre.Console, MinVer, KPM, k1dc: one active human maintainer each | kept: current, widely used, no advisories; the lock files, the 3-day age rule and the hashes are the guard |
 | Mono.Cecil archived 2026-12-12; CodeCoverage under Microsoft's own licence | kept: tests only |
 | LLVM 23.1.8 released 2026-12-15 | kept at 23.1.7: a compiler change changes the loader's bytes, so it moves only with a loader change and its lock |
-
-Packages per lock file, before and after: Core 9 to 7, Infrastructure.Windows 11 to 9, E2E 31 to 29, TestKit
-9 to 7, the rest unchanged (the tool's own set is the same). The Homebrew formulae a new Mac needs for Relight
-went from `llvm lld gitleaks`, plus an always-installed vhs (with ffmpeg and 11 libraries), to
-`powershell llvm lld gh`.

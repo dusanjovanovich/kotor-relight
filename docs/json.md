@@ -1,29 +1,27 @@
 # JSON output
 
-`--json` prints a command's result as one JSON document on stdout, for scripts. It is accepted
-by `status`, `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and `run` (see
-[run](#run)). `report` has no `--json`: it writes a zip that contains the JSON of `status`,
-`doctor` and `verify`.
+`--json` prints a command's result as one JSON document on stdout, for scripts. It is accepted by `status`,
+`doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and `run` (see [run](#run)). `report` has no `--json`:
+it writes a zip that contains the JSON of `status`, `doctor` and `verify`.
 
-Status: version 1.2.0. What 1.1.0 added to 1.0.0 is marked "Added in 1.1.0"; 1.2.0 kept the shape (schema 2); what it
-changed in what rows say is marked "Since 1.2.0".
-This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs` and the types it
-serialises). The output is checked by tests on a simulated PC. On the one real PC tested, it was
-produced inside the report zips (`status.json`, `doctor.json`, `verify.json`); the other commands'
-`--json` output has not been looked at on Windows.
+Status: version 1.2.0, schema 2. Fields added since 1.0.0 are marked "Added in"; what 1.2.0 changed in what rows say
+is marked "Since 1.2.0". This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs` and the types it
+serialises), and the output is checked by tests on a simulated PC. On the one real PC tested, it was produced inside
+the report zips (`status.json`, `doctor.json`, `verify.json`); the other commands' `--json` output has not been looked
+at on Windows.
 
 ## Rules
 
-- The JSON document is the only thing on stdout. Questions, refusals to ask and parse errors go
-  to stderr. A command line that cannot be understood prints no JSON and exits with 2.
-- A command that cannot finish because something on the PC stopped it, or because of a fault in
-  Relight itself, prints an [error](#errors) object instead of a result.
+- The JSON document is the only thing on stdout. Questions, refusals to ask and parse errors go to stderr. A command
+  line that cannot be understood prints no JSON and exits with 2.
+- A command that cannot finish because something on the PC stopped it, or because of a fault in Relight itself,
+  prints an [error](#errors) object instead of a result.
 - Property names are camelCase. Every property is always present; a missing value is `null`.
 - Enum values are strings, written as in the tables below (for example `"Original"`).
-- The exit code means the same as without `--json` (`relight --help` lists the codes; one more,
-  70, means a fault in Relight itself: see [Errors](#errors)).
-- A changing command with `--json` never asks: without `--yes` it refuses (outcome `refused`,
-  exit code 3). Add `--yes` to act, or `--dry-run` to get the plan only.
+- The exit code means the same as without `--json` (`relight --help` lists the codes; 70 means a fault in Relight
+  itself: see [Errors](#errors)).
+- A changing command with `--json` never asks: without `--yes` it refuses (outcome `refused`, exit code 3). Add
+  `--yes` to act, or `--dry-run` to get the plan only.
 
 ## The envelope
 
@@ -47,15 +45,14 @@ Every result is wrapped the same way:
 
 ### Versioning rule
 
-Within one `schemaVersion`, fields may be added. Removing a field, renaming it or changing what
-it means raises `schemaVersion`. A script should read the fields it knows and ignore the rest.
-New values may also be added to the string lists below; treat a value you do not know as
-"unknown", not as an error.
+Within one `schemaVersion`, fields may be added. Removing a field, renaming it or changing what it means raises
+`schemaVersion`. A script should read the fields it knows and ignore the rest. New values may also be added to the
+string lists below; treat a value you do not know as "unknown", not as an error.
 
 ### Schema version 2 (1.1.0)
 
-Interface scaling is removed from Relight ([ADR 0020](adr/0020-interface-scaling-removed.md)), so 1.1.0 raises
-`schemaVersion` from 1 to 2. This is a breaking change for a script that reads these fields:
+Interface scaling was removed in 1.1.0 ([ADR 0020](adr/0020-interface-scaling-removed.md)), so `schemaVersion` went
+from 1 to 2. This breaks a script that reads these fields:
 
 | Removed | Was |
 |---|---|
@@ -64,13 +61,13 @@ Interface scaling is removed from Relight ([ADR 0020](adr/0020-interface-scaling
 | `relight.lastRun.interface.panelsScaled`, `panelsLeft` | Panels enlarged and left at their size |
 | `relight.lastRun.interface.observing`, `panelsSeen`, `stopped` | Observe, panels written down, why the scaler stopped (new in 1.1.0-rc.1) |
 
-`relight.lastRun.interface` stays, with `switchedOff` and `problem` only. Everything else is as in schema 1,
-with the fields added since 1.0.0 (each marked "Added in 1.1.0").
+`relight.lastRun.interface` stays, with `switchedOff` and `problem` only. Everything else is as in schema 1, plus the
+fields marked "Added in 1.1.0".
 
 ## `status`
 
-`result` is the snapshot of the game that every command starts from
-(`src/Relight.Core/Games/GameState.cs`). Exit code 0, also when the game is not found.
+`result` is the snapshot of the game that every command starts from (`src/Relight.Core/Games/GameState.cs`). Exit
+code 0, also when the game is not found.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -116,7 +113,7 @@ with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kind` | string | `Missing`, `Original` (the game's own video library: a 32-bit DLL with its own code and the export table, names and numbers, that Relight's loader forwards), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader: its exports point at another DLL), `Invalid` (not a 32-bit DLL) or `Other` (a 32-bit DLL with its own code and another export table: another mod's file, another version of the library, or some other DLL under that name; added in 1.0.0, in the candidates before it such a file was `Original`) |
+| `kind` | string | `Missing`, `Original` (the game's own video library: a 32-bit DLL with its own code and the export table, names and numbers, that Relight's loader forwards), `RelightProxy` (Relight's loader), `ForeignProxy` (another mod's loader: its exports point at another DLL), `Invalid` (not a 32-bit DLL) or `Other` (a 32-bit DLL with its own code and another export table: another mod's file, another version of the library, or some other DLL under that name; added in 1.0.0, before which such a file was `Original`) |
 | `sha256` | string or null | Fingerprint |
 | `size` | number | Bytes |
 | `exports` | array of strings | Every name the file exports, in the file's order. Before an install (or after Steam put its file back) this is the game's own video library. A file whose table is not exactly the one the loader forwards (`tests/contract/binkw32-exports.txt`) has kind `Other`: `install` refuses it and names each function the loader would not pass on. The report's `status.json` carries the same list |
@@ -150,7 +147,7 @@ with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The crash guard's interface step at that start, below; `null` when the log's first line does not say `ui=off` and the log has no older loader's interface problem. Since schema 2 it has two fields only |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0, `relight-loader 13` in 1.2.0, `relight-loader 14` after 1.2.0, not released yet; 11 was 1.1.0-rc.1); 0 when unknown |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0, `relight-loader 13` in 1.2.0, `relight-loader 14` on `main`, not released; 11 was 1.1.0-rc.1); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
 | `hud` | object or null | The HUD pinning at that start (loader 8 and later); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
@@ -181,7 +178,7 @@ with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 | `passed` | number | Passed on unchanged (another target or format, a negative length, no text, too long) |
 | `noMem` | number | No memory for a copy: passed on unchanged |
 | `missing` | number | No driver function to call: nothing done |
-| `declined` | number | Lookups the workaround declined to wrap (a later lookup of a name that returned another address): the graphics fix got the driver's own function there. The loader's last count, written from log version 10 on; `0` for a log of version 7 to 9, which has no such count. Added in 1.0.0 |
+| `declined` | number | Lookups the workaround declined to wrap (a later lookup of a name that returned another address): the graphics fix got the driver's own function there. The loader's last count, from log version 10 on; `0` for a log of version 7 to 9. Added in 1.0.0 |
 
 `relight.lastRun.hud` (docs/adr/0018):
 
@@ -193,8 +190,8 @@ with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 | `screen` | string or null | The screen size it was pinned to, as `"1920x1080"` |
 | `moved` | number | Controls moved (`moved=` in the log's `hud pinned` line); a control that the loader stretched (version 9 and later) is not among them |
 | `kept` | number | Controls left where they were |
-| `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of the `hud pinned` line, loader 9 and later); `0` for a log of loader 8, which has no such count. Added in 1.0.0. In the JSON it comes after `problem` |
-| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is then `false` but nothing is wrong), or `a HUD layout was seen; the line that says what became of it was lost` (log version 10: a HUD did load, and the log does not say what became of it; `pinned` is `false` because it is not known, and nothing is known to be wrong. Added in 1.0.0) |
+| `stretched` | number | Controls stretched across the wider screen (the `stretched=` count of the `hud pinned` line, loader 9 and later); `0` for a log of loader 8. Added in 1.0.0. In the JSON it comes after `problem` |
+| `problem` | string or null | Why it is not pinned: the loader's words after `hud not pinned: ` or after `hud skipped: ` (the crash guard), `off in relight.cfg`, `no HUD layout seen yet` (at `healthy` no HUD had loaded; `pinned` is `false` but nothing is wrong), or `a HUD layout was seen; the line that says what became of it was lost` (log version 10: a HUD did load and the log does not say what became of it; `pinned` is `false` because it is not known, and nothing is known to be wrong. Added in 1.0.0) |
 
 `relight.lastRun.interface` (schema 2; the interface scaler it once described is removed):
 
@@ -212,8 +209,7 @@ with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 
 ## `doctor` and `verify`
 
-Both print the same shape (`src/Relight.Core/Doctor/CheckResult.cs`). Exit code 0 when
-`healthy`, otherwise 1.
+Both print the same shape (`src/Relight.Core/Doctor/CheckResult.cs`). Exit code 0 when `healthy`, otherwise 1.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -230,34 +226,42 @@ Each check:
 | `detail` | string | What was found |
 | `advice` | string or null | What to do. Always present for `Warn` and `Fail` |
 
-The ids of `doctor` (19), in today's order: `platform`, `not-elevated`, `this-copy`, `game-found`, `exe-build`,
-`game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`, `fault-tolerant-heap`,
-`settings-file`, `game-path`, `virtualstore`, `screen`, `graphics-card`, `relight`, `last-run`
-(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated`, `other-files` and `flawless-widescreen` in 1.0.0-rc.6,
-`graphics-card` in 1.0.0-rc.7; added checks need no new `schemaVersion`). `graphics-card` names the graphics adapters and
-warns when the graphics fix is on with Intel Arc graphics and nothing else (Intel's current OpenGL driver crashed the
-game with it); since 1.0.0-rc.8 it is `Pass` there once the last start's log shows Relight's workaround for Intel's
-driver in and a good end. Since 1.0.0-rc.9, with the fix on by default on Intel Arc, the time before such a start
-is a note in `detail`, not a warning. It is `Skip` where the adapters cannot be read. Checks are added between
-releases, so the order is not fixed: go by `id`, not by position.
+Checks are added between releases (an added check needs no new `schemaVersion`), and in `verify` a row can be there
+or not, so the order is not fixed: go by `id`, not by position.
 
-The ids of `verify`: `install`, then, only when an install record can be read,
-`files`, `payload`, `backups`, `exe`, `settings`, `graphics-card` (only when it warns, as in
-`doctor`; added in 1.0.0-rc.7), `last-run`, `windows-record`. Because a row can be there or not, the order
-is not fixed: go by `id`, not by position. The last one
-("Windows crash record") is `Skip` when not on Windows, `Pass` when Windows recorded no crash of
-the game in seven days, `Warn` for a crash (naming the file and whose it is; since 1.0.0-rc.9 a crash recorded
-before the last start that ended well, `healthy` in a newer loader log, is a `Pass` with a note instead) and `Fail` when
-Windows refused to load Relight's loader or the graphics fix. A refusal of the loader older than
-the loader's latest log is over (the loader has run since); a refusal of the graphics fix is over
-only when that newer log also says `k1dc loaded`. One that is over is named in a `Pass`. Since 1.2.0 the row
-also reads Windows' "Application Hang" record (event 1002: the game stopped answering and Windows closed it). The
-newest record being a hang is a `Warn` (a refusal not yet over stays the `Fail`, naming the hang after it) that says "not responding", when, and how long after its start, with
-advice to run `relight report` first; a hang before the last good start (one that reached `healthy`, or closed in an orderly way at least ten
-seconds after `applying` with `gate reached`) is in the past, like a crash; heap damage with the save fix on never is. The
-`last-run` row of a start that died, or of the start the crash guard skipped after it, adds the hang of that
-start to its `detail` when there is one. The JSON shape is unchanged: a hang is told only in `detail` and
-`advice`, and is never a crash (see `crash` under `run`).
+The ids of `doctor` (19), in today's order: `platform`, `not-elevated`, `this-copy`, `game-found`, `exe-build`,
+`game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`,
+`fault-tolerant-heap`, `settings-file`, `game-path`, `virtualstore`, `screen`, `graphics-card`, `relight`, `last-run`
+(`fault-tolerant-heap` and `virtualstore` added in 1.0.0-rc.3, `not-elevated`, `other-files` and
+`flawless-widescreen` in 1.0.0-rc.6, `graphics-card` in 1.0.0-rc.7).
+
+`graphics-card` names the graphics adapters. With the graphics fix on and Intel Arc graphics as the only adapter
+(Intel's current OpenGL driver crashed the game with the fix), it is `Pass` once the last start's log shows Relight's workaround for Intel's
+driver in and a good end, and before such a start a `Pass` with a note in `detail` (since 1.0.0-rc.9; it was a warning
+before). It warns when that log shows the workaround not in, or the start died. It is `Skip` where the adapters cannot
+be read.
+
+The ids of `verify`: `install`, then, only when an install record can be read, `files`, `payload`, `backups`, `exe`,
+`settings`, `graphics-card` (only when it warns, as in `doctor`; added in 1.0.0-rc.7), `last-run`, `windows-record`.
+
+`windows-record` ("Windows crash record") is:
+
+- `Skip` when not on Windows;
+- `Pass` when Windows recorded no crash of the game in seven days;
+- `Warn` for a crash, naming the file and whose it is. Since 1.0.0-rc.9 a crash recorded before the last start that
+  ended well (`healthy` in a newer loader log) is a `Pass` with a note instead;
+- `Fail` when Windows refused to load Relight's loader or the graphics fix. A refusal of the loader older than the
+  loader's latest log is over (the loader has run since); a refusal of the graphics fix is over only when that newer
+  log also says `k1dc loaded`. One that is over is named in a `Pass`.
+
+Since 1.2.0 the row also reads Windows' "Application Hang" record (event 1002: the game stopped answering and Windows
+closed it). The newest record being a hang is a `Warn` that says "not responding", when, and how long after its
+start, with advice to run `relight report` first; a refusal not yet over stays the `Fail`, naming the hang after it.
+A hang before the last good start (one that reached `healthy`, or closed in an orderly way at least ten seconds after
+`applying` with `gate reached`) is in the past, like a crash; heap damage with the save fix on never is. The
+`last-run` row of a start that died, or of the start the crash guard skipped after it, adds the hang of that start to
+its `detail` when there is one. The JSON shape is unchanged: a hang is told only in `detail` and `advice`, and is
+never a crash (see `crash` under `run`).
 
 ## `install`, `uninstall`, `restore`
 
@@ -285,9 +289,9 @@ start to its `detail` when there is one. The JSON shape is unchanged: a hang is 
 
 ## `run`
 
-One document when `run` ends, whatever the outcome. What `run` prints for people (starting,
-waiting, the plan of a size change) goes to stderr. The game's start and the wait are as without
-`--json`; a size change needs `--yes`, as any change with `--json` does.
+One document when `run` ends, whatever the outcome. What `run` prints for people (starting, waiting, the plan of a
+size change) goes to stderr. The game's start and the wait are as without `--json`; a size change needs `--yes`, as
+any change with `--json` does.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -336,9 +340,8 @@ Each `bundled` entry:
 
 ## Errors
 
-When a command with `--json` cannot finish, stdout holds this object instead of a result. The
-same message and advice also go to stderr as text. It was an addition to schema version 1 (a
-command that fails used to print nothing on stdout); it is unchanged in schema version 2.
+When a command with `--json` cannot finish, stdout holds this object instead of a result. The same message and
+advice also go to stderr as text. It was added in schema version 1 and is unchanged in schema version 2.
 
 ```json
 {

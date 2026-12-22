@@ -4,9 +4,8 @@ The short version, the licence of contributions and the code of conduct are in
 [CONTRIBUTING.md](../CONTRIBUTING.md). This page has the detail for building and changing the code.
 
 The project is developed on macOS. The GitHub workflows run the Windows side: the gate on GitHub's Windows
-machine for every ready pull request, and the release build (1.0.0 was the first, on 2026-12-15). The built
-tool and loader have run on one real Windows PC, up to the candidate 1.2.0-rc.1 (2026-12-18) with loader 13, the
-loader of 1.2.0 ([testing.md](testing.md#the-pc-check-of-loader-13)).
+machine for every ready pull request, and the release build. What has run on a real PC is in
+[testing.md](testing.md#what-was-tested-where).
 
 ## Setup
 
@@ -23,61 +22,61 @@ pwsh eng/mac.ps1                             # says what is still missing; chang
 ```
 
 The `Brewfile` at the root is the one list of what comes from Homebrew. A gate's own tool never does: gitleaks,
-actionlint and zizmor are pinned downloads, and a copy of them on PATH is not used outside CI.
+actionlint and zizmor are pinned downloads, and a copy on PATH is not used outside CI.
 
-- .NET SDK: the exact version pinned in `global.json` (the `dotnet-sdk@10` cask; when Homebrew has moved past
-  that version, install the pinned one from Microsoft). Another SDK alongside is fine. Homebrew's `powershell`
-  formula depends on Homebrew's own `dotnet` formula, whose `dotnet` sees only its own SDK; linked, it sits ahead of
-  the cask's on the PATH and the build finds no SDK for `global.json`. `brew unlink dotnet` puts the cask's first
-  (`pwsh` does not need the link), and `pwsh eng/mac.ps1` says when a `brew upgrade` has linked it again.
-- LLVM (clang, lld-link and the llvm tools) builds the loader and runs the fuzzing; Apple's clang has no
-  libFuzzer. LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts
-  at another folder and wins over Homebrew's. clang and lld-link must be the same LLVM version: `native.ps1`
-  prints both, and `-UpdateLock` refuses a mix. When Homebrew moves past the version in `native/LOADER.lock`,
-  `pwsh eng/mac.ps1` prints a note and the loader built on the Mac is a developer build (the table below); the
-  lock moves only with a deliberate loader change, since CI and the release build with the locked version.
-- Python: macOS's own `python3` runs `eng/make-icon.py` (standard library only).
-- git: `git config --global transfer.fsckObjects true` makes git check every object it fetches.
-- Homebrew checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`). Put
+- **.NET SDK:** the exact version in `global.json` (the `dotnet-sdk@10` cask; when Homebrew has moved past it,
+  install the pinned one from Microsoft). Another SDK alongside is fine. Homebrew's `powershell` brings
+  Homebrew's own `dotnet` formula, which sees only its own SDK; linked, it sits ahead of the cask's on the PATH
+  and the build finds no SDK for `global.json`. `brew unlink dotnet` fixes that (`pwsh` does not need the link),
+  and `pwsh eng/mac.ps1` says when a `brew upgrade` has linked it again.
+- **LLVM** (clang, lld-link and the llvm tools) builds the loader and runs the fuzzing; Apple's clang has no
+  libFuzzer. LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts at
+  another folder and wins over Homebrew's. clang and lld-link must be the same version: `native.ps1` prints
+  both, and `-UpdateLock` refuses a mix. When Homebrew moves past the version in `native/LOADER.lock`,
+  `pwsh eng/mac.ps1` prints a note and the loader built on the Mac is a developer build (table below). The lock
+  moves only with a deliberate loader change, since CI and the release build with the locked version.
+- **Python:** macOS's own `python3` runs `eng/make-icon.py` (standard library only).
+- **git:** `git config --global transfer.fsckObjects true` makes git check every object it fetches.
+- **Homebrew** checks each bottle's build record when `HOMEBREW_VERIFY_ATTESTATIONS=1` is set (it uses `gh`). Put
   `export HOMEBREW_VERIFY_ATTESTATIONS=1` in `~/.zprofile` after `gh auth login`.
-- Screenshots only: `brew install vhs`, then `pwsh eng/screens.ps1`, then `brew uninstall vhs ffmpeg`. vhs
-  brings ffmpeg and its codec libraries; `brew autoremove --dry-run` lists what is left over, but it lists every
-  library nothing needs any more, not only these, so remove by name what vhs brought. Without vhs that step says
-  "SKIPPED" and passes. vhs drives a native browser, so run a screenshot session outside any sandbox.
-- A Release build (`dotnet build -c Release`, which is what `eng/pack.ps1` publishes) stops when the loader is
-  not in `artifacts/payload/`. Run `pwsh eng/native.ps1` first.
+- **Screenshots only:** `brew install vhs`, then `pwsh eng/screens.ps1`, then `brew uninstall vhs ffmpeg`. vhs
+  brings ffmpeg and its codec libraries; `brew autoremove --dry-run` lists every library nothing needs any more,
+  not only these, so remove by name what vhs brought. Without vhs the step says "SKIPPED" and passes. vhs drives
+  a native browser, so run a screenshot session outside any sandbox.
+- **A Release build** (`dotnet build -c Release`, what `eng/pack.ps1` publishes) stops when the loader is not in
+  `artifacts/payload/`. Run `pwsh eng/native.ps1` first.
 
 What you get depends on the LLVM you have:
 
 | LLVM on the machine | What `pwsh eng/native.ps1` gives | The tool built after it |
 |---|---|---|
-| Version 23.1.7, the one in `native/LOADER.lock` | The release loader: its SHA-256 must equal the lock, or the gate fails | Can install; `eng/pack.ps1` can pack it |
-| Another version | A loader with another fingerprint. The script says it is a developer build, not the release loader | Carries that loader. `eng/pack.ps1` refuses to pack it |
+| 23.1.7, the version in `native/LOADER.lock` | The release loader: its SHA-256 must equal the lock, or the gate fails | Can install; `eng/pack.ps1` can pack it |
+| Another version | A loader with another fingerprint. The script says it is a developer build | Carries that loader. `eng/pack.ps1` refuses to pack it |
 | None | The cross-build is skipped with a message | A developer build without a loader: `relight about` and `relight doctor` say so, and `relight install` refuses |
 
-So you need LLVM 23.1.7 to build what a release contains. With `RELIGHT_REQUIRE_NATIVE=1` (set in CI's
-Windows and `native-host` jobs and in the release workflow), the second and third rows are failures, not skips.
+So you need LLVM 23.1.7 to build what a release contains. With `RELIGHT_REQUIRE_NATIVE=1` (set in CI's Windows
+and `native-host` jobs and in the release workflow), the second and third rows are failures, not skips.
 
-If you change the loader on purpose, its fingerprint changes. Record it with
-`pwsh eng/native.ps1 -UpdateLock`, commit `native/LOADER.lock` with the change, and say why in the commit
-message. Never update the lock to make a gate pass.
+If you change the loader on purpose, its fingerprint changes. Record it with `pwsh eng/native.ps1 -UpdateLock`,
+commit `native/LOADER.lock` with the change, and say why in the commit message. Never update the lock to make a
+gate pass.
 
 ## Everyday commands
 
 | Command | When | What it runs |
 |---|---|---|
-| `pwsh eng/install-hooks.ps1` | once per clone, before the first push | turns on the pre-push guard (`eng/hooks/pre-push`): no path on the internal list, no address but a GitHub noreply one, no tag but `vX.Y.Z` or `vX.Y.Z-rc.N`, no tag at all from an automated coding tool's shell (`CLAUDECODE` set: tags are pushed by hand from a normal terminal), never `main`, no secret gitleaks finds ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) |
-| `pwsh eng/check.ps1` | before each commit | the eng scripts' own tests (`eng/scripts-check.ps1`: every script parses, every scenario of `loader-run.ps1` has its shape; the gate helpers, the pinned tools' lookup, the guides' converter and that the built guides are current, the docs check's own test); format check; build with analyzers; unit and command-line tests; the maintainer's local hook tests (SKIPPED in a clone without them); the tests of the first-test, signing and pre-push guard scripts |
-| `pwsh eng/verify.ps1` | before a pull request is marked ready | the native build and the loader run (Windows only) first, then check + coverage floor (88%, hand-written code), end-to-end tests, dependency audit, docs check, leak check, package age, secret scan (gitleaks) and the workflows' lint (actionlint, zizmor) |
-| `pwsh eng/native.ps1` | after changing `native/` | the loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
-| `pwsh eng/loader-run.ps1` | on Windows | the loader in the stand-in game, 64 scenarios; on macOS it says SKIPPED. It runs in CI on GitHub's Windows machine (passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17; all 59 of loader 13 on 2026-12-18) |
-| `pwsh eng/docs-check.ps1` | after changing docs | every relative link points at a file that is in the repository (not a gitignored one); every script in `eng/` the docs name exists; every how-it-works chapter has a diagram and a "How we know" section; the user-facing pages name the version of `CHANGELOG.md`'s newest release in the places a release updates (the README's release line, the known-limits heading and its links, the guides' titles; `eng/docs-check-test.ps1` tests this part, in `eng/check.ps1`); the built guides in `docs/guides/` are what their sources build (`eng/guides.ps1 -Check`) |
-| `pwsh eng/leak-check.ps1` | before a push (part of verify) | no tracked file is on the internal list (`eng/internal-paths.txt`) or holds this computer's user name, home folder or host name (read at run time), an address other than a GitHub noreply one, or image metadata (PNG/ICO text chunks); `-SelfTest` proves it catches each |
-| `pwsh eng/verify-full.ps1` | before a release | verify + the native fuzzing (seven targets, 25 s each; CI's `native-host` job runs them on every pull request that changes code) + the Windows zip + fresh screenshots |
-| `pwsh eng/pack.ps1` | to try the tool on Windows | builds the loader, then `artifacts/release/`: the tool zip and `SHA256SUMS.txt` ([releasing.md](releasing.md)). With `-SelfTest` it also writes the self-test kit to `artifacts/selftest/`: a developer tool for a test on a Windows PC, never part of a release ([testing.md](testing.md#the-stand-in-game)) |
-| `pwsh eng/screens.ps1` | after changing what the tool prints | re-renders `docs/screens/*.png` |
-| `dotnet run --project src/Relight.Cli -- status` | while developing | runs the tool from source |
-| `dotnet format Relight.slnx` | when `check` complains about format | fixes it |
+| `pwsh eng/install-hooks.ps1` | Once per clone, before the first push | Turns on the pre-push guard ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning) lists what it refuses) |
+| `pwsh eng/check.ps1` | Before each commit | The eng scripts' own tests (`eng/scripts-check.ps1`); format check; build with analyzers; unit and command-line tests; the maintainer's local hook tests (SKIPPED in a clone without them); the tests of the first-test, signing and pre-push guard scripts |
+| `pwsh eng/verify.ps1` | Before a pull request is marked ready | The native build and the loader run (Windows only) first, then check, the coverage floor (88% of hand-written code), end-to-end tests, dependency audit, docs check, leak check, package age, secret scan (gitleaks) and the workflows' lint (actionlint, zizmor) |
+| `pwsh eng/verify-full.ps1` | Before a release | verify, the native fuzzing (seven targets, 25 s each; CI's `native-host` job runs them on every pull request that changes code), the Windows zip and fresh screenshots |
+| `pwsh eng/native.ps1` | After changing `native/` | The loader's unit tests, cross-build, inspection, comparison with `native/LOADER.lock` |
+| `pwsh eng/loader-run.ps1` | On Windows | The loader in the stand-in game, 64 scenarios; SKIPPED on macOS. CI runs it on GitHub's Windows machine ([testing.md](testing.md#the-stand-in-game)) |
+| `pwsh eng/docs-check.ps1` | After changing docs | Every relative link points at a tracked file; every script in `eng/` the docs name exists; every how-it-works chapter has a diagram and a "How we know" section; the user-facing pages name the latest release where a release updates them (tested by `eng/docs-check-test.ps1`, in `check`); the built guides match their sources (`eng/guides.ps1 -Check`) |
+| `pwsh eng/leak-check.ps1` | Before a push (part of verify) | No tracked file is on the internal list (`eng/internal-paths.txt`) or holds this computer's user name, home folder or host name (read at run time), an address other than a GitHub noreply one, or image metadata (PNG/ICO text chunks); `-SelfTest` proves it catches each |
+| `pwsh eng/pack.ps1` | To try the tool on Windows | Builds the loader, then `artifacts/release/`: the tool zip and `SHA256SUMS.txt` ([releasing.md](releasing.md)). `-SelfTest` also writes the self-test kit to `artifacts/selftest/`, a developer tool never part of a release ([testing.md](testing.md#the-stand-in-game)) |
+| `pwsh eng/screens.ps1` | After changing what the tool prints | Re-renders `docs/screens/*.png` |
+| `dotnet run --project src/Relight.Cli -- status` | While developing | Runs the tool from source |
+| `dotnet format Relight.slnx` | When `check` complains about format | Fixes it |
 
 The scripts are quiet when things pass. Read the last line and the exit code.
 
@@ -100,41 +99,38 @@ silent pass. These switches turn such a skip into a failure; CI and the release 
 - No network code anywhere. No game files or real game bytes anywhere.
 - Warnings are errors. A switched-off analyzer rule needs its reason next to it in `.editorconfig`.
 - A check or refusal is never weakened to make something pass. If one is wrong, fix it with a test.
-- You will see short IDs in comments and commit messages (`H-N3`, `M5e/L1`, `M6/T12`...). They point into the
-  maintainers' own review notes, which are not published. The comment next to each says what was found.
+- Short IDs in comments and commit messages (`H-N3`, `M5e/L1`, `M6/T12`...) point into the maintainers' own
+  review notes, which are not published. The comment next to each says what was found.
 
 ## Branches, pull requests and commits
 
-GitHub is the source of truth: `main` moves only through a pull request, squash-merged on GitHub.
+`main` moves only through a pull request, squash-merged on GitHub.
 
 1. Branch from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
 2. Commit as you go, each commit after `pwsh eng/check.ps1` passed.
-3. Push the branch (`git push -u origin fix/<what>`) and open a **draft** pull request
-   (`gh pr create --draft`). A draft runs no CI.
-4. When the change is done, run `pwsh eng/verify.ps1` locally and read its exit code, then `gh pr ready`. CI
-   runs once, sized to the change ([releasing.md](releasing.md#ci-minutes)).
-5. The maintainer reviews it and squash-merges it. Afterwards: `git switch main && git pull --ff-only`.
+3. Push the branch (`git push -u origin fix/<what>`) and open a **draft** pull request (`gh pr create --draft`).
+   A draft runs no CI.
+4. When the change is done, run `pwsh eng/verify.ps1` locally and read its exit code, then `gh pr ready`. CI runs
+   once, sized to the change ([releasing.md](releasing.md#ci-minutes)).
+5. The maintainer reviews it and squash-merges it once `ci passed` is green. Afterwards:
+   `git switch main && git pull --ff-only`.
 
 Merging, tagging, releasing, starting a workflow by hand and changing a repository setting or a remote are the
-maintainer's ([releasing.md](releasing.md)).
-Nobody pushes `main` or force-pushes someone else's branch.
+maintainer's ([releasing.md](releasing.md)). Nobody pushes `main` or force-pushes someone else's branch.
 
 - `main` is always green. Work happens on `feat/<name>`, `fix/...`, `docs/...`, `ci/...`, `chore/...`.
 - Conventional Commits. Scopes: `core`, `cli`, `infra`, `native`, `tests`, `docs`, `eng`, `ci`, `deps`,
   `release`. Subjects are lowercase and describe the result, not the action:
-  `feat(cli): doctor warns about old-windows compatibility modes`.
-- The body says why, in two to four lines.
+  `feat(cli): doctor warns about old-windows compatibility modes`. The body says why, in two to four lines.
 - A pull request's title becomes the squash commit's subject on `main`: a plain sentence that describes the
   result (`The gate tables say where the native fuzzing runs`).
-- A pull request is merged only when `ci passed` is green on it. CI runs Linux and Windows jobs; the Mac's gates
-  run locally (`pwsh eng/verify.ps1`) before a pull request is marked ready.
 
 ## Dependencies
 
-Versions live in `Directory.Packages.props`. Lock files are committed, and CI restores in locked mode. Adding a
-package means a reason, its licence in `THIRD_PARTY_NOTICES.md`, and a look at what it pulls in. Prefer no
-dependency: the snapshot helper is 40 lines of our own, because the library we tried first required a
-sponsorship declaration to build.
+Versions live in `Directory.Packages.props`. Lock files are committed, and CI restores in locked mode. A new
+package needs a reason, a row in [dependencies.md](dependencies.md), its licence in `THIRD_PARTY_NOTICES.md`,
+and a look at what it pulls in. Prefer no dependency: the snapshot helper is 40 lines of our own, because the
+library we tried first required a sponsorship declaration to build.
 
 ## Docs
 
