@@ -28,8 +28,9 @@ got plain output from 1.1.0-rc.2; the other two were not exercised there.
 Loader 13 ran in the stand-in game in CI on 2026-12-18, and the same day in the real game on that
 one PC; loader 12 did the same on 2026-12-17 ([testing](testing.md#what-was-tested-where)). The stand-in suite `eng/loader-run.ps1` and the
 GitHub workflows have run in CI on GitHub's machines since 2026-12-15, in the stand-in game, not the
-real one: all 50 scenarios with loader 11 on 2026-12-16, all 54 with loader 12 on 2026-12-17, and all 59 with
-loader 13 on 2026-12-18 (CI run 50369265580). On the development Mac they are skipped.
+real one: all 50 scenarios with loader 11 on 2026-12-16, all 54 with loader 12 on 2026-12-17, all 59 with
+loader 13 on 2026-12-18 (CI run 50369265580), and all 64 with loader 14 on 2026-12-22 (CI run 50943150765). On the
+development Mac they are skipped.
 
 ## Solution layout
 
@@ -678,4 +679,5 @@ The loader has run in the real game and in the self-test kit's stand-in game on 
 version 13 (1.2.0-rc.1, 2026-12-18). In CI on GitHub's Windows
 machine (since 2026-12-15) the Microsoft build compiles every target, and `eng/loader-run.ps1` runs
 the loader in the stand-in game: all 50 scenarios with loader 11 on 2026-12-16, the 54 of
-loader 12 on 2026-12-17, and the 59 of loader 13 on 2026-12-18 (run 50369265580).
+loader 12 on 2026-12-17, the 59 of loader 13 on 2026-12-18 (run 50369265580), and the 64 of loader 14 on
+2026-12-22 (run 50943150765).

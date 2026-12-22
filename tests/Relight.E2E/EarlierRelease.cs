@@ -31,7 +31,7 @@ internal static class EarlierRelease
     /// <summary>The loader 1.1.0 shipped (sha256 03140DFA...6541F58 in native/LOADER.lock at the tag).</summary>
     public const int Loader12 = 12;
 
-    /// <summary>The host as 1.2.0, released 2026-12-21: its version and its loader (loader 13; a stand-in seeded 13).</summary>
+    /// <summary>The host as 1.2.0, released 2026-12-18: its version and its loader (loader 13; a stand-in seeded 13).</summary>
     public static Dictionary<string, string> V120 => As("1.2.0", Loader13);
 
     /// <summary>The loader 1.2.0 shipped (loader 13, the one before loader 14's put-back change, M15).</summary>

@@ -62,7 +62,8 @@ down only say more about the same points.
 - **The Windows stand-in suite runs in CI only.** `eng/loader-run.ps1` runs Relight's loader in a stand-in game, on
   Windows only. It first ran on GitHub's Windows machine in CI on 2026-12-15 (runs 49560710607 and 49611853690),
   with all 41 scenarios of that time passing; all 50 passed with loader 11 on 2026-12-16, and all 54 with loader
-  12 on 2026-12-17 (run 50048396346), and all 59 with loader 13 on 2026-12-18 (run 50369265580). That is a stand-in game, not the real one. The self-test kit uses the same
+  12 on 2026-12-17 (run 50048396346), all 59 with loader 13 on 2026-12-18 (run 50369265580), and all 64 with
+  loader 14 on 2026-12-22 (run 50943150765; on `main`, not released). That is a stand-in game, not the real one. The self-test kit uses the same
   stand-in programs. It passed on the PC with 1.0.0-rc.9 (five tests) and with 1.1.0-rc.1 (six tests by then,
   2026-12-16), with loader 12 (five tests, 2026-12-17), and with loader 13 in 1.2.0-rc.1 (2026-12-18). The kit is a developer tool and not part of a release
   ([testing.md](testing.md#the-stand-in-game)).

@@ -157,7 +157,7 @@ public sealed class UpgradeTests : IDisposable
     [InlineData("1.2.0", EarlierRelease.Loader13)]
     public async Task A_folder_left_by_a_release_is_in_order_the_update_brings_only_the_loader_and_uninstall_leaves_the_pc_as_it_was(string release, int loader)
     {
-        // 1.1.0 (2026-12-17) and 1.2.0 (2026-12-21) are what players have: the update from each must bring only the loader.
+        // 1.1.0 (2026-12-17) and 1.2.0 (2026-12-18) are what players have: the update from each must bring only the loader.
         Arrange();
         var pristine = pc.Tree();
         var cfg = release == "1.1.0" ? await EarlierRelease.LeftByV110(pc, "2560x1440") : await EarlierRelease.LeftByV120(pc, "2560x1440");
