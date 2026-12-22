@@ -10,6 +10,13 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
+## [1.3.0-rc.1] - 2026-12-22
+
+A release candidate of 1.3.0, published as a pre-release to rehearse the release and for a check on a real PC; it is
+not a release. It brings loader 14 and three small fixes. Built, and checked by unit tests on a simulated PC and on
+made-up memory. Its loader, version 14, passed all 64 stand-in scenarios in CI on 2026-12-22. Not yet run on a real
+PC.
+
 ### Fixed
 
 - **Loader 14 never takes write away from a page of the game's code.** After writing a patch, the loader puts each
@@ -369,6 +376,7 @@ The first version that changes anything: `install`, `uninstall`, `restore` and `
 backups. Before it, a read-only tool with `status`, `doctor` and `about`. Not run on a real game.
 
 [Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.2.0...HEAD
+[1.3.0-rc.1]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.3.0-rc.1
 [1.2.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.2.0
 [1.2.0-rc.1]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.2.0-rc.1
 [1.1.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.1.0
