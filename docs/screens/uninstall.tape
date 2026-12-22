@@ -4,7 +4,7 @@ Output artifacts/screens/uninstall.txt
 Set Shell bash
 Set FontSize 18
 Set Columns 117
-Set Rows 36
+Set Rows 40
 Set Padding 24
 Set Margin 24
 Set MarginFill "#161b22"
