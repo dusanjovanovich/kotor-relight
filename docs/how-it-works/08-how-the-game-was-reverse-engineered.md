@@ -3,15 +3,10 @@
 Every address in this series was found by someone looking at a finished program with no source code. That
 work is called reverse engineering. Knowing how it is done tells you how much to trust its results.
 
-We have done no reverse engineering of the game ourselves. The nearest we came was in two places:
-
-- On 2026-12-14 we read the crash dumps of the second PC test: where each crash happened, the memory pages'
-  protections, the threads' stacks (chapters 3 and 6).
-- For 1.0.0 we compared the game's code in those dumps with the bytes Relight expects at each of its patch
-  sites, and the game's own HUD layout files with Relight's HUD rule (chapters 7 and 10).
-
-This chapter describes how others did it, how much of it is proven, and what Relight does about the
-difference.
+We have done no reverse engineering of the game ourselves. The nearest we came was reading the crash dumps of a
+PC test on 2026-12-14 (chapters 3 and 6), comparing the game's code in them with the bytes Relight expects at its
+patch sites, and comparing the game's own HUD layout files with Relight's HUD rule (chapter 10). This chapter
+describes how others did it, how much of it is proven, and what Relight does about the difference.
 
 ## The tools
 
@@ -22,9 +17,8 @@ difference.
 | **Debugger** | Runs the real program under control: stop at a chosen address, look at memory and registers, continue. | x32dbg |
 | Byte comparison | Lists every byte that differs between two files or between a file and memory. | upstream's own scripts |
 
-A disassembler or decompiler reads the file without running it ("static"). A debugger watches the program
-run ("dynamic"). Static reading tells you what the code can do. Only dynamic observation tells you what it
-did.
+A disassembler or decompiler reads the file without running it ("static"); a debugger watches the program run
+("dynamic"). Static reading tells you what the code can do. Only dynamic observation tells you what it did.
 
 ## The method in general
 
@@ -63,15 +57,13 @@ The footholds in more detail:
 | Comparing builds | Two versions of a file that differ in a known way show exactly which bytes carry the difference. | KMRP's inventory of every byte that differs between the clean exe and its reference build; the comparison of decrypted Steam code with the CD build (below). |
 | Watching at run time | Stop at a function and read real values. | Font measurements read at a breakpoint in the text-drawing function; the time at which Steam's code becomes readable; which memory ranges are free. |
 
-Short patterns are a trap. Upstream records a community helper that searched for the six bytes
-`00 00 C7 44 24 10` to find one movie site. That sequence occurs 250 times in the exe, and its first match
-is in unrelated code. This is why a patch site is identified by a fixed address plus the full expected
-bytes, never by a short pattern alone.
+Short patterns are a trap. A community helper searched for the six bytes `00 00 C7 44 24 10` to find one movie
+site; that sequence occurs 250 times in the exe, and its first match is in unrelated code. So a patch site is
+identified by a fixed address plus the full expected bytes, never by a short pattern alone.
 
 ## Earlier community patches as maps
 
-Nobody started from zero. Each generation of tools published where it writes, and the next generation read
-that.
+Nobody started from zero. Each generation of tools published where it writes, and the next one read that.
 
 | Earlier work | What it gave later projects |
 |--------------|-----------------------------|
@@ -84,7 +76,7 @@ that.
 | The shared Ghidra archive | Function names and structure for the whole engine |
 
 KMRP's notes say its authors checked such borrowed addresses against their own copy of the clean exe before
-using them. That is the right habit, and it is the one Relight copies.
+using them. Relight copies that habit.
 
 ## How the specific findings were made
 
@@ -106,12 +98,12 @@ The Steam exe's code is encrypted on disk, so it cannot be disassembled from the
 the code out of a running Steam game after the wrapper had decrypted it (chapter 3) and compared it with the
 clean CD 1.03 file: all 3,387,856 bytes of `.text` were identical.
 
-This is what makes the whole project practical. All the reverse engineering was done on the clean exe,
-where tools work normally, and every address carries over unchanged to the Steam game in memory.
+That is what makes the project practical: all the reverse engineering was done on the clean exe, where tools
+work normally, and every address carries over unchanged to the Steam game in memory.
 
 ## How much of this is proven
 
-Three things about upstream's documentation should be said plainly.
+Three things about upstream's documentation, said plainly:
 
 1. **Much of it was produced with AI assistance.** By its own account, the reverse-engineering notes were
    largely written by AI coding agents working the debugger and disassembler under the author's direction.
@@ -125,15 +117,14 @@ Three things about upstream's documentation should be said plainly.
    only, every site in a table, corrections kept visible, anything untested labelled untested. That is why we
    can tell which statements are strong and which are not.
 
-Our own contribution, before the PC tests, was reading. Our code review checked upstream's hook tables and
-generated machine code by hand and found them consistent with each other. But the game's exe was not
-available to it, so it compared not one address or original byte with the real program. That came later,
-with the crash dumps (below).
+Before the PC tests, our own contribution was reading. Our code review checked upstream's hook tables and
+generated machine code by hand and found them consistent with each other, but without the game's exe it could
+compare no address or original byte with the real program. That came later, with the crash dumps (below).
 
 ## How Relight treats every address
 
-An address from a document is a claim. Relight plans to move each claim up a ladder, and to record where
-on the ladder it stands.
+An address from a document is a claim. Relight plans to move each claim up a ladder, and to record where on the
+ladder it stands.
 
 ```
    level 0  CLAIMED      written in an upstream document or hook table
@@ -150,32 +141,24 @@ on the ladder it stands.
 ```
 
 | Rule | Meaning | Planned for |
-|------|---------|-------------|
+|------|---------|-------|
 | Byte-guarded | No site is written unless every expected original byte is there (chapter 5). A wrong address therefore cannot corrupt the game; at worst the mod declines to apply. On Steam the bytes alone are not enough: the wrapper still writes over code that already looks right (seen in the real game's crash dumps, 2026-12-14; chapter 3), so the site's page must also be executable, and the loader normally waits for the start gate | Since 0.1.0; the page rule since 1.0.0-rc.7 |
-| Verified against the binary before use | Before a site ships in a release, its bytes are confirmed against the real game on a real PC, not only against documents. | Every release |
-| Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project), its level on the ladder, and the date and hardware of any test. | Since 0.1.0 |
-| Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right. | From the start |
+| Verified against the binary before use | Before a site ships in a release, its bytes are confirmed against the real game on a real PC, not only against documents | Every release |
+| Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project), its level on the ladder, and the date and hardware of any test | Since 0.1.0 |
+| Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right | From the start |
 
-As of version 1.0.0 every site Relight can patch is at level 2. The four crash-guard sites got there in the
-second test on a real Windows PC (2026-12-13), when the loader found their expected original bytes in the
-real, decrypted game (`memfix applied 4/4`). We compared the others on the development machine with the
-game's code as that PC's crash dumps hold it. All 33 sites hold exactly the bytes Relight expects: the crash
-guards' 4, widescreen's 1, the HUD pinning's 10 together with the then dormant interface scaler's hooks and
-numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1. Loaders 12 and 13,
-without the scaler, patch 8 of them. The graphics fix's own check found its 28 sites as it expects them.
+Where Relight's sites stand, on the one PC tested (an Intel Arc laptop, Intel driver 32.0.101.8991):
 
-Level 3 means seen working on named hardware. Our named hardware is one laptop with Intel Arc graphics and
-Intel driver 32.0.101.8991, and on 2026-12-14 three things reached level 3 there: the widescreen site at four
-sizes, the HUD pinning's two hooks (version 1.0.0-rc.9), and the graphics fix with its lighting. The save
-fix's site followed with 1.1.0-rc.1 (2026-12-16), in observe and in on, on the same PC. The crash guards
-went in on every start there without harm. But the crashes they guard against are rare, and nobody has seen
-one prevented. Nothing on any other hardware is at level 3.
+| Level | What is there |
+|-------|---------------|
+| 2, bytes match | Every site Relight can patch, as of 1.0.0. The four crash-guard sites matched in the real game on 2026-12-13 (`memfix applied 4/4`). The rest were compared on the development machine with the game's code as that PC's crash dumps hold it: all 33 sites held exactly the bytes Relight expects (the crash guards' 4, widescreen's 1, the HUD pinning's 10 together with the then dormant interface scaler's hooks and numbers, that scaler's 16 rows, the line-breaker guard's 1 and the save fix's 1). Loaders 12 to 14, without the scaler, patch 8 of them. The graphics fix's own check found its 28 sites as it expects them |
+| 3, seen working | The widescreen site at four sizes, the HUD pinning's two hooks and the graphics fix with its lighting (2026-12-14); the save fix's site, in observe and in on (2026-12-16). The crash guards went in on every start without harm, but the crashes they guard against are rare, and nobody has seen one prevented |
+| Elsewhere | Nothing on any other hardware is at level 3 |
 
-The second test itself reached no level 3, because every start with Relight's changes applied crashed. The
-crash dumps showed why. The crash guards were written while Steam was still unpacking the code: a timing bug
-in Relight's loader (chapter 3), not a wrong address. And Intel's OpenGL driver crashed inside the graphics
-fix (chapter 6). 1.0.0-rc.7 fixed the first and 1.0.0-rc.8 worked around the second; with 1.0.0-rc.8 no
-start crashed.
+The first test that started the game reached no level 3: every start with Relight's changes crashed. The crash
+dumps showed why, and neither cause was a wrong address: a timing bug in Relight's loader wrote the crash guards
+while Steam was still unpacking the code (chapter 3), and Intel's OpenGL driver crashed inside the graphics fix
+(chapter 6).
 
 ## The legal and ethical frame
 

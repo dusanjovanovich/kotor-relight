@@ -1,51 +1,43 @@
 # Security
 
 Relight changes how a game runs on someone's everyday PC. This page is for players who want to know what they are
-running, and for reviewers who want to check it. It says what Relight protects, from what, where the guards are in
-the code, and how to check a download. How to report a problem privately is in [SECURITY.md](../SECURITY.md). The
-full safety rules, each with the tests that enforce it, are in [safety.md](safety.md).
+running, and for reviewers who want to check it: what Relight protects, from what, where the guards are in the code,
+and how to check a download. How to report a problem privately is in [SECURITY.md](../SECURITY.md). The safety rules,
+each with its reason and the tests that enforce it, are in [safety.md](safety.md).
 
 **Status.** Version 1.2.0 is the latest release. The guards below are enforced by unit and end-to-end tests on a
 simulated PC, and by build checks. Relight has been tried on one real PC, a laptop with Intel Arc graphics and
-Windows 11; what was seen there is in the [README](../README.md#what-is-tested) and [testing.md](testing.md).
-Where a guard has not yet run on Windows, this page does not claim it has. The loader of 1.2.0 (version 13) ran in
-the real game on that PC with the candidate 1.2.0-rc.1 (2026-12-18), the loader of 1.1.0 (version 12) with the
-candidate 1.1.0-rc.2 (2026-12-17), and the loader of 1.0.0 (version 10) with the candidate 1.0.0-rc.11
-(2026-12-15); earlier tests used versions 5 to 9 and 11.
+Windows 11; the loader of 1.2.0 (version 13) ran in the real game there with the candidate 1.2.0-rc.1 (2026-12-18).
+What ran where is in [testing.md](testing.md#what-was-tested-where). Where a guard has not yet run on Windows, this
+page does not claim it has.
 
-The repository went up on GitHub as a private repository on 2026-12-15 and was made public on 2026-12-17. While it was private there were no
-build attestations, and CodeQL, the OpenSSF Scorecard and dependency review did not run. So 1.0.0 has checksums
-only; 1.1.0, the first release made since then, is the first with attestations. The scans first ran on 2026-12-17,
-and every run passed; the alerts they raised are [below](#code-scanning-alerts). `eng/setup-repo.ps1` sets up the repository settings
-described below: rulesets, immutable releases, the approval step.
+The repository was made public on 2026-12-17. Before that there were no build attestations, and CodeQL, the OpenSSF
+Scorecard and dependency review did not run, so 1.0.0 has checksums only and 1.1.0 is the first release with
+attestations. The scans have run since 2026-12-17; the alerts they raised are [below](#code-scanning-alerts).
+`eng/setup-repo.ps1` sets up the repository settings described below: rulesets, immutable releases, the approval
+step.
 
 ## Principles
 
-- **Least privilege.** Relight never asks for administrator rights (its manifest says `asInvoker`), and refuses to
-  change anything when it is started elevated through UAC ("Run as administrator"). It writes only the user's own
-  registry hive (HKCU), and there one compatibility value for the game's exe. The machine-wide hive (HKLM) is only
-  read. Without elevation there is no confused deputy: anything Relight can be tricked into writing, the user
-  could already write.
-- **No network code at all.** No downloads, no update check, no telemetry, no crash upload. The build fails on any
-  use of HTTP, sockets or DNS in shipped code. `relight run` asks Windows to open a `steam://` link; what Steam
-  then does is Steam's business.
-- **Fingerprint before touching anything.** The game's exe must match a SHA-256 on a list built into the tool.
-  Nothing can add to that list at run time. An unknown exe is never changed.
-- **Plan, ask, apply under a lock, with a re-check.** A change is shown as a full plan first. Only `y` or `yes`
-  typed at a real terminal counts; piped input is never a yes. After the yes, Relight takes a lock (a file opened
-  with no sharing) and builds the plan again. If anything moved while the question was on screen, it stops.
-- **Exact undo through the journal.** Every change is written to a journal before it is made, with what was there
-  before. Undo puts back only what is still exactly what Relight wrote.
-- **The game's exe is never edited on disk.** Patches are made in memory, inside the game's own process, and only
-  after every byte to be replaced was checked against the expected original, all or none per group.
-- **Atomic writes.** A file is staged, flushed, read back, then swapped in. A run cut off at any moment can be
-  finished or undone.
-- **A way out of every state.** From any state, `install`, `uninstall` or `restore` makes progress, and the game's
-  video library is never left missing.
-- **Redaction in reports.** `relight report` replaces the user name, home folder and PC name before anything goes
-  into the zip. It sends nothing.
-- **Pinned, checksummed third-party files.** The one file not built from source here, Synchro's graphics fix, is
-  pinned by SHA-256 and checked by both the tool and the loader.
+- **Least privilege.** No administrator rights (the manifest says `asInvoker`), and nothing changed when started
+  elevated through UAC. It writes only the user's own registry hive (HKCU), and there one compatibility value for the
+  game's exe; HKLM is only read. Without elevation there is no confused deputy: anything Relight can be tricked into
+  writing, the user could already write ([rule 5](safety.md#5-least-privilege)).
+- **No network code at all.** The build fails on any use of HTTP, sockets or DNS in shipped code. `relight run` asks
+  Windows to open a `steam://` link; what Steam then does is Steam's business ([rule 6](safety.md#6-no-network)).
+- **Fingerprint before touching anything.** The game's exe must match a SHA-256 on a list built into the tool, and
+  nothing can add to that list at run time ([rule 1](safety.md#1-refuse-on-unknown-state)).
+- **Plan, ask, apply under a lock, with a re-check.** Only `y` or `yes` typed at a real terminal counts. After the
+  yes, Relight takes a lock (a file opened with no sharing), builds the plan again, and stops if anything moved
+  ([rule 3](safety.md#3-plan-show-confirm-apply)).
+- **Exact undo through the journal**, written before any change, and **atomic writes**: staged, flushed, read back,
+  then swapped in ([rule 4](safety.md#4-journal-before-acting)). From any state, `install`, `uninstall` or `restore`
+  makes progress, and the game's video library is never left missing ([rule 4a](safety.md#4a-a-way-out-of-every-state)).
+- **The game's exe is never edited on disk.** Patches are made in memory, in the game's own process, after every
+  byte to be replaced was checked, all or none per group ([rule 8](safety.md#8-fail-whole-fail-loud)).
+- **Redaction in reports**, and **pinned third-party files**: the one file not built here, Synchro's graphics fix, is
+  pinned by SHA-256 and checked by both the tool and the loader ([rules 7](safety.md#7-bundled-binaries-are-pinned)
+  and [11](safety.md#11-what-is-left-behind-and-what-leaves-the-pc)).
 
 ## Threat model
 
@@ -63,7 +55,7 @@ described below: rulesets, immutable releases, the approval step.
 
 | Threat | What Relight does |
 |---|---|
-| A tampered download | Checksums and a bill of materials for every release file; build-provenance attestations from the first release after the repository became public ([How to check a download](#how-to-check-a-download)) |
+| A tampered download | Checksums and a bill of materials for every release file; build-provenance attestations from 1.1.0 ([How to check a download](#how-to-check-a-download)) |
 | A tampered or swapped graphics fix | Its SHA-256 is checked when the tool reads its own payload, and again by the loader each time the game starts. The loader holds the file open, so it cannot be swapped between the check and the load |
 | Another mod's DLL in the game folder | A `binkw32.dll` that is not the game's own (another mod's proxy) is recognised and left alone. Relight neither installs over it nor removes it |
 | A swapped game exe | Fingerprinted at the first look, and again right before `relight run` starts it |
@@ -76,34 +68,32 @@ described below: rulesets, immutable releases, the approval step.
 
 ### Trust boundaries
 
-- **The game folder.** Writable by the user and by other mods. Everything read from it is untrusted: the exe is
+- **The game folder.** Writable by the user and by other mods, so everything read from it is untrusted: the exe is
   fingerprinted, the video library is parsed with every offset range-checked, and settings and logs are read with
   limits.
 - **The data folder**, `%LOCALAPPDATA%\Relight` or the folder named by `RELIGHT_HOME`. Writable by the user. The
   journal and backups there are checked before they are believed, and a backup goes back only with its recorded
   fingerprint.
 - **Environment variables.** Read as given; Relight's own two are checked ([below](#environment-variables)).
-- **The journal and the logs.** Relight writes them, but anyone who can log in as the user can edit files on disk.
-  They are treated as input, not as truth.
+- **The journal and the logs.** Relight writes them, but anyone who can log in as the user can edit them. They are
+  treated as input, not as truth.
 - **The third-party `.asi`.** Synchro's graphics fix is not built from source here. It ships exactly as released
-  upstream and is trusted only because its SHA-256 matches the pin (`third_party/k1dc/MANIFEST.json`, compiled
-  into the loader). Since 1.0.0-rc.8 the loader reads the loaded fix's headers and import table in memory to find
-  one slot. Every offset is checked against the image's size first (`rl_image_size`, `rl_find_import`).
+  upstream and is trusted only because its SHA-256 matches the pin (`third_party/k1dc/MANIFEST.json`, compiled into
+  the loader). The loader reads the loaded fix's headers and import table in memory to find one slot; every offset is
+  checked against the image's size first (`rl_image_size`, `rl_find_import`).
 
 ### Out of scope
 
 - The game itself, its bugs and its own handling of files.
 - Steam, its client, its network use and its copy protection.
-- The internals of Synchro's graphics fix. Relight pins and loads it, and reports what it logs, but does not
-  review or control what it does inside the game. One exception, since 1.0.0-rc.8: the loader sees the names the
-  fix looks up through `GetProcAddress`, and changes the answer for two of them
+- The internals of Synchro's graphics fix. Relight pins and loads it, and reports what it logs, but does not review
+  or control what it does inside the game. One exception: the loader sees the names the fix looks up through
+  `GetProcAddress`, and changes the answer for two of them
   ([safety.md, rule 7a](safety.md#7a-one-import-slot-of-the-graphics-fix-changed-in-memory)).
 - A compromised Windows account. Anyone who can run code as the user can already change the game, the saves and
   Relight's files. Relight does not try to defend against that.
 
 ## What Relight never does
-
-Relight never does any of these:
 
 - Ask for administrator rights, or change anything when started elevated.
 - Write the machine-wide registry, system folders or any other program's folder.
@@ -114,64 +104,61 @@ Relight never does any of these:
 - Delete a copy of your saves, unless asked with `--purge --delete-saves-backup`.
 - Follow a link when it deletes.
 - Load any DLL into the game but the one whose fingerprint is compiled into the loader.
-- Pause the game's threads, or write to or inject into another process. One thing it does do: while it waits,
-  `relight run` keeps a read-only handle to the game's process, to see when the game ends and with which exit
-  code. It reads nothing else from the process and changes nothing in it.
+- Pause the game's threads, or write to or inject into another process. While it waits, `relight run` keeps a
+  read-only handle to the game's process, to see when the game ends and with which exit code; it reads nothing else
+  from the process and changes nothing in it.
 - Ask you to add an antivirus exclusion, or to switch off SmartScreen, Smart App Control or any other protection.
 - Send a report anywhere. You decide whether to attach it.
 
 ## What stays on your PC, and what the loader changes
 
-Nothing leaves your PC by Relight's doing. The tool writes one log a day under `%LOCALAPPDATA%\Relight\logs`. After
-a fault of its own it also writes a crash file there, with your names taken out. Both are deleted after 30 days.
-The log holds the commands you ran and what they found, including your game folder path.
+Nothing leaves your PC by Relight's doing. The tool writes one log a day under `%LOCALAPPDATA%\Relight\logs`, and
+after a fault of its own a crash file there, with your names taken out. Both are deleted after 30 days. The log holds
+the commands you ran and what they found, including your game folder path.
 
-The loader writes `relight\relight.log` in the game folder each time the game starts. `relight report` collects
-these into one zip on your own disk, with names replaced, lists what it put in, and asks you to look before
-attaching it anywhere. A game folder outside your home folder keeps its path as it is.
-`relight uninstall --purge` removes the logs and Relight's record for the game.
+The loader writes `relight\relight.log` in the game folder each time the game starts. `relight report` collects these
+into one zip on your own disk, with names replaced, lists what it put in, and asks you to look before attaching it
+anywhere. A game folder outside your home folder keeps its path as it is. `relight uninstall --purge` removes the logs
+and Relight's record for the game.
 
-What the loader changes in the running game is all in memory and only in the game's own process. Each group goes
-in only if every byte it replaces is the one expected:
+What the loader changes in the running game is all in memory and only in the game's own process. Each group goes in
+only if every byte it replaces is the one expected:
 
+- On every start that changes anything: for the first moments of the start, a few of the game's own import slots.
+  This is the start gate ([ADR 0013](adr/0013-start-gate.md)); what happens when the gate is missed is a
+  [design limit](known-issues.md#design-limits).
 - Four crash guards: small jumps at four fixed places in the game's code.
-- With widescreen on: two numbers of one comparison and, for the first moments of the start, a few of the game's
-  own import slots. This is the start gate ([ADR 0013](adr/0013-start-gate.md)); what happens when the gate is
-  missed is a [design limit](known-issues.md#design-limits).
-- With widescreen and the HUD pinning on (since 1.0.0-rc.9): hooks in two of the game's functions. Through them
-  the HUD's controls are moved to the screen's edges, and the few that reach across the layout are stretched
-  ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). Relight has no interface scaler. The one of
-  [ADR 0014](adr/0014-interface-first-wave.md) and [ADR 0019](adr/0019-interface-scaling-from-a-census.md) (hooks,
-  layout numbers, row heights, fonts, a line-breaker guard) is removed in loader 12
-  ([ADR 0020](adr/0020-interface-scaling-removed.md)).
-- With the graphics fix on: one import slot of the fix itself (Windows' `GetProcAddress`) points at Relight's
-  code, so that the fix's fragment programs reach the graphics driver with a zero byte at the end. The fix's file
-  is not changed. This is the workaround for Intel's driver, new in 1.0.0-rc.8 and seen working on the real PC on
-  2026-12-14 ([ADR 0017](adr/0017-wrapping-one-call-of-the-graphics-fix.md)).
-- With the experimental save fix on: a call to Relight's code at one place in the game's save routine. It is off
-  by default, and can damage saves if it is wrong for this game
-  ([ADR 0016](adr/0016-fixes-from-kmrp-research.md), [safety.md](safety.md)).
+- With widescreen on: two numbers of one comparison.
+- With widescreen and the HUD pinning on: hooks in two of the game's functions. Through them the HUD's controls are
+  moved to the screen's edges, and the few that reach across the layout are stretched
+  ([ADR 0018](adr/0018-pin-the-hud-retire-interface-scaling.md)). Relight has no interface scaler: the one of
+  [ADR 0014](adr/0014-interface-first-wave.md) and [ADR 0019](adr/0019-interface-scaling-from-a-census.md) is
+  removed since loader 12 ([ADR 0020](adr/0020-interface-scaling-removed.md)).
+- With the graphics fix on: one import slot of the fix itself (Windows' `GetProcAddress`) points at Relight's code,
+  so that the fix's fragment programs reach the graphics driver with a zero byte at the end. The fix's file is not
+  changed. This is the workaround for Intel's driver, seen working on the real PC on 2026-12-14
+  ([ADR 0017](adr/0017-wrapping-one-call-of-the-graphics-fix.md)).
+- With the experimental save fix on: a call to Relight's code at one place in the game's save routine. It is off by
+  default, and can damage saves if it is wrong for this game ([ADR 0016](adr/0016-fixes-from-kmrp-research.md),
+  [safety.md](safety.md#8b-the-save-fix-experimental)).
 
-Eight things this design does not do, each decided and left as it is for 1.0, are listed in plain words under
-[Design limits](known-issues.md#design-limits) in the known issues.
+What this design does not do, decided and left as it is, is listed in plain words under
+[Design limits](known-issues.md#design-limits).
 
 ## Environment variables
 
-Relight honours two variables of its own:
+Relight honours two variables of its own ([safety.md, rule 5](safety.md#5-least-privilege)):
 
-- **`RELIGHT_HOME`** moves the data folder. Purge and tidy delete Relight's files there, so it must be a folder of
-  Relight's own. A drive's root and the user's home folder are refused, and so is any folder that already holds
-  something and lacks Relight's mark. A missing or empty folder is used, and so is one holding nothing but an
-  earlier Relight's data (`games\<id>`, `logs`, `lock`). The first command that changes something marks it with
-  `relight-data-folder.txt`; read-only commands create neither the folder nor the mark. Purge removes the mark
-  with the folder.
+- **`RELIGHT_HOME`** moves the data folder. It must be missing, empty, marked by Relight with
+  `relight-data-folder.txt`, or hold only an earlier Relight's data; a drive's root and the user's home folder are
+  refused. Read-only commands create neither the folder nor the mark.
 - **`RELIGHT_STEAM_ROOT`** names a Steam folder to look in for the game, before the one the registry names. It is
-  there for testing. It changes only where the game is looked for: a game found through it passes every check a
-  game found through Steam passes, and nothing is written because of it.
+  there for testing and changes only where the game is looked for: a game found through it passes every check, and
+  nothing is written because of it.
 
-System variables read: `LOCALAPPDATA` and `ProgramFiles(x86)` (where to look), `USERPROFILE` or `HOME` (the
-Desktop for a report, and what to redact), `USERNAME` or `USER` and `COMPUTERNAME` (what to redact), `NO_COLOR`
-and `TERM` (whether to use colour).
+System variables read: `LOCALAPPDATA` and `ProgramFiles(x86)` (where to look), `USERPROFILE` or `HOME` (the Desktop
+for a report, and what to redact), `USERNAME` or `USER` and `COMPUTERNAME` (what to redact), `NO_COLOR` and `TERM`
+(whether to use colour).
 
 ## How to check a download
 
@@ -182,11 +169,11 @@ Get-FileHash .\relight-<version>-win-x64.zip -Algorithm SHA256
 ```
 
 The hash must equal the line for that file. This catches a broken or swapped download. But the checksum file comes
-from the same place as the zip, and someone who could replace one could replace both. It is the weaker check.
+from the same place as the zip, and someone who could replace one could replace both, so it is the weaker check.
 
 The stronger check is GitHub's build-provenance attestation: a signed statement of which repository, workflow and
-commit built the file. Version 1.0.0 has none (see Status, above). 1.1.0, the first release made since the repository
-became public on 2026-12-17, is the first that has one. From then on, with the GitHub command-line tool (`gh`):
+commit built the file. 1.1.0 and later have one; 1.0.0 has none (see Status, above). With the GitHub command-line
+tool (`gh`):
 
 ```
 gh attestation verify relight-<version>-win-x64.zip --repo dusanjovanovich/kotor-relight
@@ -206,56 +193,52 @@ Then unzip it and compare the `.asi` with `sha256`. After an install, the file i
 
 Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.md)). Expect:
 
-- **SmartScreen** ("Windows protected your PC", "Unknown publisher") on the first run. Check the download as
-  above, then choose "More info" and "Run anyway".
-- **Smart App Control**, where it is switched on, may block the exe, or the loader inside the game, with no way
-  past it. Relight offers none. `relight uninstall` puts the game back.
-- **Antivirus programs** may flag the loader. No engine flagged the loader of 1.0.0; three flagged an earlier one,
-  and one the loader of the candidate 1.1.0-rc.1. None flagged the loader of 1.1.0 or of 1.2.0. The next section says which, why, and what to do.
+- **SmartScreen** ("Windows protected your PC", "Unknown publisher") on the first run. Check the download as above,
+  then choose "More info" and "Run anyway".
+- **Smart App Control**, where it is switched on, may block the exe, or the loader inside the game, with no way past
+  it. Relight offers none. `relight uninstall` puts the game back.
+- **Antivirus programs** may flag the loader. None flagged the loaders of 1.0.0, 1.1.0 or 1.2.0; earlier candidates
+  were flagged by a few. The next section says which, why, and what to do.
 
 ## What antivirus scanners say about Relight
 
 The latest scan is of 1.2.0, the latest release (2026-12-18): no engine flagged its `relight.exe`, its zip or its
-loader (version 13). Before it, no engine flagged the files of 1.1.0 (2026-12-17; its loader 0 of 69) or of 1.0.0's
-last candidate, 1.0.0-rc.11 (2026-12-15); one engine flagged the loader of the candidate 1.1.0-rc.1, and three the
-loader of an earlier candidate of 1.0.0. (The loader is the small `binkw32.dll` that Relight puts into the game
-folder.) A scanner's verdict can also change with its next update. This section gives the files of each release,
-newest first, then the history, the reason, a way to check the file yourself, and what to do.
+loader (version 13). No engine flagged the files of 1.1.0 or of 1.0.0's last candidate either; one engine flagged the
+loader of the candidate 1.1.0-rc.1, and three the loader of an earlier candidate of 1.0.0. (The loader is the small
+`binkw32.dll` that Relight puts into the game folder.) A scanner's verdict can change with its next update.
 
-**1.2.0, the latest release.** The loader of 1.2.0 is version 13 (SHA-256 `2ad1eed2…`, the value in
-`native/LOADER.lock`; 52,224 bytes). On 2026-12-18 the maintainer uploaded the files of the test build 1.2.0-rc.1
-(the loader, `relight.exe` and the zip), and then `relight.exe` and the zip of the release, to VirusTotal. No engine
-flagged any of them; exact engine counts were not recorded.
+Each release's loader is the one in `native/LOADER.lock` at that release's tag (`v1.2.0`, `v1.1.0`, `v1.0.0`). On
+`main` the lock holds the loader in development (loader 14 now, not released).
+
+**1.2.0, the latest release.** On 2026-12-18 the maintainer uploaded the files of the test build 1.2.0-rc.1 (the
+loader, `relight.exe` and the zip), and then `relight.exe` and the zip of the release, to VirusTotal. No engine
+flagged any of them; exact engine counts were not recorded. The loader is the file 1.2.0 ships (52,224 bytes) and
+that ran in the PC check of loader 13; the exe and the zip were scanned on the day of the release, from the published
+files.
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
-| `binkw32.dll`, the loader of 1.2.0 (version 13, SHA-256 `2AD1EED21A75A792314D8BBD9F97D4D11BBDF5CC58543354CB46AAB73386734D`, the value in `native/LOADER.lock`) | None | None |
+| `binkw32.dll`, the loader of 1.2.0 (version 13, SHA-256 `2AD1EED21A75A792314D8BBD9F97D4D11BBDF5CC58543354CB46AAB73386734D`, the lock at `v1.2.0`) | None | None |
 | `relight.exe` of 1.2.0, as GitHub built it for the release (SHA-256 `BCFFFA7F21B3DEC8198ACB9141FB0BA5AAB1D9AD6AC92C03BB5C275A29E1964F`) | None | None |
 | `relight-1.2.0-win-x64.zip`, the release download (SHA-256 `987E4A11D3BF99B647230C9A1BA1CE30C4604DD4D82B165C603D266D12C12EDD`) | None | None |
 
-The loader is the same file that 1.2.0 ships and that ran in the PC check of loader 13. The exe and the zip were
-scanned on the day of the release, from the published files.
-
-**1.1.0.** The loader of 1.1.0 is version 12 (SHA-256 `03140dfa…`, the value in
-`native/LOADER.lock`; 50,176 bytes, without the interface scaler). On 2026-12-17 the maintainer uploaded it to
-VirusTotal (https://www.virustotal.com), and then the exe and the zip of the release:
+**1.1.0.** On 2026-12-17 the maintainer uploaded the loader to VirusTotal (https://www.virustotal.com), and then the
+exe and the zip of the release, from the draft release before it was published. The loader is the file 1.1.0 ships
+(50,176 bytes, without the interface scaler) and that ran in the PC check of loader 12.
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
-| `binkw32.dll`, the loader of 1.1.0 (version 12, SHA-256 `03140DFA84BFF1B7A12956D5632D728FECEFC800213586B1D33424D6D6541F58`, the value in `native/LOADER.lock`) | 0 of 69 | None |
+| `binkw32.dll`, the loader of 1.1.0 (version 12, SHA-256 `03140DFA84BFF1B7A12956D5632D728FECEFC800213586B1D33424D6D6541F58`, the lock at `v1.1.0`) | 0 of 69 | None |
 | `relight.exe` of 1.1.0, as GitHub built it for the release (SHA-256 `C56CF629CB111CAE22B9FAB9FFF94D84E3224CEE21F58E084E683F147F90F5B6`) | None | None |
 | `relight-1.1.0-win-x64.zip`, the release download (SHA-256 `B433433E16B3FF08EFA3590E81DBE66E22BE52D3F1F3FC2C666E5027EA3A82D0`) | None | None |
 
-The loader is the same file that 1.1.0 ships and that ran in the PC check of loader 12. The exe and the zip were
-scanned on the same day, from the draft release, before it was published; the release notes say the same.
-
-**1.0.0.** On 2026-12-15 the files of the last candidate, 1.0.0-rc.11, were uploaded one by one to VirusTotal. Its
-code is the code of 1.0.0, and its loader is the loader of 1.0.0.
+**1.0.0.** On 2026-12-15 the files of the last candidate, 1.0.0-rc.11, were uploaded one by one. Its code is the
+code of 1.0.0, and its loader is the loader of 1.0.0.
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
 | `relight.exe`, the tool | 0 of 67 | None |
-| `binkw32.dll`, the loader (version 10, SHA-256 `ad365f6a…`, the value in `native/LOADER.lock`) | 0 of 69 | None |
+| `binkw32.dll`, the loader (version 10, SHA-256 `ad365f6a…`, the lock at `v1.0.0`) | 0 of 69 | None |
 
 **The candidate of 1.1.0** (never published). On 2026-12-16 the files of 1.1.0-rc.1 were uploaded:
 
@@ -263,13 +246,13 @@ code is the code of 1.0.0, and its loader is the loader of 1.0.0.
 |---|---|---|
 | The tool zip `relight-1.1.0-rc.1-win-x64.zip` (SHA-256 `f99edb28…`) | 0 of 64 | None |
 | `relight.exe`, the tool (SHA-256 `3c1545fd…`) | 0 of 65 | None |
-| `binkw32.dll`, the loader (version 11, SHA-256 `754eb467…`, the value `native/LOADER.lock` held for that candidate) | 1 of 69 | Cynet, without a family name |
-| The self-test kit's zip (a developer tool, not in the release) | 7 of 50 | Stand-ins that imitate the Steam game's layout, as above |
+| `binkw32.dll`, the loader (version 11, SHA-256 `754eb467…`, the lock at `v1.1.0-rc.1`) | 1 of 69 | Cynet, without a family name |
+| The self-test kit's zip (a developer tool, not in the release) | 7 of 50 | Stand-ins that imitate the Steam game's layout, as below |
 
-The one label on loader 11 is again a model's score, like those on version 9; what moved it is not known. The
-installed loader ran through the whole test walk on the tested PC.
+The one label on loader 11 is a model's score, like those on version 9; what moved it is not known. The installed
+loader ran through the whole test walk on the tested PC.
 
-**The history.** Files of earlier candidates of 1.0.0, scanned on 2026-12-15:
+**Earlier candidates of 1.0.0**, scanned on 2026-12-15:
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
@@ -277,84 +260,78 @@ installed loader ran through the whole test walk on the tested PC.
 | The stand-in game of the self-test kit (a developer tool) | 16 of 69 | It imitates the layout of the Steam game's exe, and scanners read that layout as "packed" |
 | The other stand-in files of the self-test kit | 1 to 4 of 69 each | |
 
-The three labels on the version 9 loader came from machine-learning models, which score the shape of a file. None
-of the three named a known malware family. Microsoft Defender did not block the installed loader on the tested PC
-in any test.
+The three labels on the version 9 loader came from machine-learning models, which score the shape of a file; none
+named a known malware family. Microsoft Defender did not block the installed loader on the tested PC in any test.
+Version 10 does the same job, but carries version information (a file description, a product name and a copyright
+line), because heuristic models give a bare DLL a worse score, and has ten hardening items. Its scan is clean; which
+change moved the three models is not known.
 
-Version 10 followed. It does the same job as version 9. It carries version information (a file description, a
-product name and a copyright line), because heuristic models give a bare DLL a worse score, and it has ten
-hardening items. Its scan is clean. Which of the changes moved the three models is not known.
-
-**A verdict can change.** A scanner's models are updated often, and the loader still has the shape described
-below. A clean scan on one day does not promise a clean scan later, so the advice in this section stays.
-
-**Why a heuristic may flag the loader.** The loader openly does four things:
+**Why a heuristic may flag the loader.** The loader openly does four things that malware also does:
 
 - It is a small DLL without a code signature.
-- It stands in for the game's video library. It has that library's name, so the game loads it, and it passes
-  every video call on to the real library.
+- It stands in for the game's video library: it has that library's name, so the game loads it, and it passes every
+  video call on to the real library.
 - It loads one more DLL into the game: the graphics fix.
 - It changes the game's code in memory.
 
-Malware does the same four things, and a model that sees only the file cannot know what they are for. In Relight
-each one is documented ([how it works, chapter 4](how-it-works/04-getting-code-into-the-game.md) and
+A model that sees only the file cannot know what they are for. In Relight each one is documented
+([how it works, chapter 4](how-it-works/04-getting-code-into-the-game.md) and
 [chapter 5](how-it-works/05-hooks-and-byte-patches.md)) and limited. The loader loads only the one file whose
 fingerprint is compiled into it, and it changes the game's code only where the original bytes are exactly the
-expected ones. The loader is plain C in `native/loader`. It is not packed, and it imports nineteen ordinary
-`kernel32.dll` functions and nothing else.
+expected ones. It is plain C in `native/loader`, not packed, and imports nineteen ordinary `kernel32.dll` functions
+and nothing else. A clean scan on one day does not promise a clean scan later, so the advice below stays.
 
 **How anyone can check the loader.**
 
 1. Read the source in `native/loader`.
 2. Compare fingerprints. The loader is built reproducibly: the same source and the same compiler version give the
-   same file, byte for byte. Its SHA-256 is in `native/LOADER.lock`. `relight about` prints the SHA-256 of the
-   loader inside your copy of Relight. This command prints the SHA-256 of the installed file:
+   same file, byte for byte. Its SHA-256 is in `native/LOADER.lock` at the release's tag. `relight about` prints the
+   SHA-256 of the loader inside your copy of Relight, and this prints the SHA-256 of the installed file:
    `Get-FileHash "<game folder>\binkw32.dll" -Algorithm SHA256`. The three numbers must be equal.
 3. Look the SHA-256 up on VirusTotal. That needs no upload.
 
-**If an antivirus program removes or blocks `binkw32.dll`.** The game then does not start, because it needs a file
-of that name. Nothing else is damaged, and your saves are not touched. `relight verify` shows what is missing. Any
-of these three ways brings the game back:
+**If an antivirus program removes or blocks `binkw32.dll`.** The game then does not start, because it needs a file of
+that name. Nothing else is damaged, and your saves are not touched. `relight verify` shows what is missing. Any of
+these brings the game back:
 
 - To keep Relight: restore the file from the antivirus program's quarantine, or allow it there, and run
-  `relight install`. Whether to allow a file is your decision. Relight never asks you to switch protection off or
-  to add an exclusion.
+  `relight install`. Whether to allow a file is your decision. Relight never asks you to switch protection off or to
+  add an exclusion.
 - To remove Relight: `relight uninstall`. It puts the game's own video library back.
-- Without the tool: Steam > the game > Properties > Installed Files > "Verify integrity of game files". Steam's
-  check is expected to put the game's own file back; other projects' notes say so, and we have not observed it.
+- Without the tool: Steam > the game > Properties > Installed Files > "Verify integrity of game files". Steam's check
+  is expected to put the game's own file back; other projects' notes say so, and we have not observed it.
 
-**Reports to the vendors.** The project has sent no false-positive report: the scan of 1.0.0's loader was clean, so
-none was needed. If a scanner flags a file of Relight on your PC, you can help in two steps:
+**Reports to the vendors.** The project has sent no false-positive report: the released loaders scanned clean. If a
+scanner flags a file of Relight on your PC:
 
-1. Check the download first (the hash and, where the release has one, the attestation, above). If a check fails,
-   do not run the file, and report it privately ([SECURITY.md](../SECURITY.md)).
+1. Check the download first (the hash and, where the release has one, the attestation, above). If a check fails, do
+   not run the file, and report it privately ([SECURITY.md](../SECURITY.md)).
 2. If the checks pass, tell the vendor through its false-positive form (Microsoft:
    https://www.microsoft.com/wdsi/filesubmission ), and tell the project ([SUPPORT.md](../SUPPORT.md)). Include the
    product's name and version, the exact label, the file and the Relight version.
 
 **What the project decided because of this.**
 
-- The self-test kit is no longer part of a release. Its stand-in game drew the most detections, and a player does
-  not need it. It is a developer tool now ([testing.md](testing.md#the-stand-in-game)).
-- Loader version 10 carries version information.
-- Before a release is published, the maintainer uploads the tool zip, `relight.exe` and the loader to VirusTotal.
-  A label from Microsoft's scanner, or a named malware family from several major engines, holds the release back
-  until it is understood and answered.
+- The self-test kit is not part of a release. Its stand-in game drew the most detections, and a player does not need
+  it. It is a developer tool ([testing.md](testing.md#the-stand-in-game)).
+- The loader carries version information (since version 10).
+- Before a release is published, the maintainer uploads the tool zip, `relight.exe` and the loader to VirusTotal. A
+  label from Microsoft's scanner, or a named malware family from several major engines, holds the release back until
+  it is understood and answered.
 - The released loader must be the locked one: its SHA-256 equals the value in `native/LOADER.lock`.
 - Code signing would help most. Why version 1 is unsigned, and the plan: [ADR 0015](adr/0015-signing.md).
 
 ## The self-contained .NET runtime
 
-`relight.exe` carries its own .NET runtime (.NET 10), so nothing has to be installed and no other program's
-runtime is used. The other side: Windows Update does not patch the runtime inside it. A security fix in .NET
-reaches users only through a new Relight release.
+`relight.exe` carries its own .NET runtime (.NET 10), so nothing has to be installed and no other program's runtime
+is used. The other side: Windows Update does not patch the runtime inside it. A security fix in .NET reaches users
+only through a new Relight release.
 
-The release policy: the SDK is pinned (`global.json`), and Dependabot proposes .NET updates monthly. (From
-2026-12-15 until the repository was made public on 2026-12-17, only security updates arrived.) When a .NET security
-update concerns something Relight uses (reading files, JSON, text, the console), a patch release is made with the
-fixed runtime. That is best effort by a solo maintainer. Relight has no network code and runs only for the length
-of one command, which keeps most .NET advisories out of its reach. The loader inside the game is plain C and does
-not use .NET at all. Only the latest release is supported ([SECURITY.md](../SECURITY.md)).
+The SDK is pinned (`global.json`), and Dependabot proposes .NET updates monthly. When a .NET security update concerns
+something Relight uses (reading files, JSON, text, the console), a patch release is made with the fixed runtime. That
+is best effort by a solo maintainer. Relight has no network code and runs only for the length of one command, which
+keeps most .NET advisories out of its reach. The loader inside the game is plain C and does not use .NET at all. Only
+the latest release is supported ([SECURITY.md](../SECURITY.md)).
 
 ## Where the guards are
 
@@ -385,12 +362,9 @@ For reviewers who want to read the real code rather than this page:
 
 Before 1.0.0 the whole repository was reviewed once more, with extra depth on what had changed since 1.0.0-rc.6.
 These reviews were directed by the maintainer and carried out with AI coding tools. **They are not an independent,
-third-party audit.** No finding was rated high or critical. Everything found is listed here with what became of
-it.
-
-A last pass before 1.0.0 (loader version 10) closed ten hardening items in the loader and the open items in the
-tool. What was weighed and left as it is, is no longer "open": those eight points are the
-[design limits](known-issues.md#design-limits) in the known issues.
+third-party audit.** No finding was rated high or critical. Everything found is listed here with what became of it. A
+last pass before 1.0.0 (loader version 10) closed ten hardening items in the loader and the open items in the tool;
+what was weighed and left as it is became the [design limits](known-issues.md#design-limits).
 
 | Review | Scope and method |
 |---|---|
@@ -449,94 +423,84 @@ tool. What was weighed and left as it is, is no longer "open": those eight point
 
 Closed in the tool in the last pass before 1.0.0:
 
-- `uninstall`'s plan and its engine place the settings step by one shared rule, so the plan shows the order that
-  is carried out.
+- `uninstall`'s plan and its engine place the settings step by one shared rule, so the plan shows the order that is
+  carried out.
 - `doctor`'s Screen row, when the install record cannot be read, advises a command that works there.
 - The tool reads the first line of the loader's log exactly as the loader's crash guard reads it.
 - The game's video library is recognised by its export table. A foreign DLL under that name is called what it is,
   and `install` refuses it.
-- When an install is changed several times and stops half-way, the record remembers the one earlier value that is
-  on the PC.
+- When an install is changed several times and stops half-way, the record remembers the one earlier value that is on
+  the PC.
 - The tool reads and shows loader 10's new lines, among them the `declined` count.
 
 ### In the tests and scripts
 
-- The Windows-only scenario script (`eng/loader-run.ps1`) had two mistakes that would have stopped its first run.
-  Both are fixed, and a new gate step checks the shape of every scenario on any machine.
-- Test logs are now built in the loader's real order and wording, and one test holds every line the tool looks for
+- The Windows-only scenario script (`eng/loader-run.ps1`) had two mistakes that would have stopped its first run. Both
+  are fixed, and a gate step checks the shape of every scenario on any machine.
+- Test logs are built in the loader's real order and wording, and one test holds every line the tool looks for
   against the loader's source.
-- The end-to-end suite grew from 15 to 101 tests of the real program, and found the last three rows of the table
-  "in the tool" above. In the last pass it grew to 119: `--version` and the help's first lines are asserted on the
-  real program, and a real process is killed at eighteen moments of install, uninstall and restore, then finished
-  by a second run.
-- Three fuzz targets were added (the HUD hooks, the workaround for Intel's driver, the save fix's handler), seven
-  in all.
+- The end-to-end suite grew from 15 to 101 tests of the real program, and found the last three rows of the table "in
+  the tool" above. In the last pass it grew to 119: `--version` and the help's first lines are asserted on the real
+  program, and a real process is killed at eighteen moments of install, uninstall and restore, then finished by a
+  second run.
+- Three fuzz targets were added (the HUD hooks, the workaround for Intel's driver, the save fix's handler), seven in
+  all.
 - `summary.json`, which the full gate writes, names the coverage floor the run was held to.
 
 ### What these reviews did not cover
 
-- Nothing ran on Windows on the development machine. The loader's Windows scenarios (41) ran in the stand-in game
-  in CI on GitHub's Windows machine, first on 2026-12-15, after these reviews. The loader itself has run in the
-  real game on one PC only, a laptop with Intel Arc graphics and Windows 11: versions up to 10 with the
-  candidates of 1.0.0 (the last, 1.0.0-rc.11, on 2026-12-15), version 11 with 1.1.0-rc.1 (2026-12-16), version 12, the loader of 1.1.0, which passed the
-  owner's PC check on 2026-12-17 with the test build 1.1.0-rc.2 ([testing](testing.md#the-pc-check-of-loader-12)),
-  and version 13, the loader of 1.2.0, in the PC check of 2026-12-18 with the test build 1.2.0-rc.1
-  ([testing](testing.md#the-pc-check-of-loader-13)).
-- The loader's refusal paths that play cannot trigger, some of them new in version 10. Two of them (a log that
-  cannot be created, a missed start gate with widescreen on) were checked by those scenarios in the stand-in game.
-  The rest (a previous log that cannot be read, a log that is created but cannot be written, a graphics-fix file
-  over 64 MiB, a protection that cannot be put back, a missed start gate without widescreen) were checked on the
-  build machine only. None was checked in the real game. Most of the rest have since gained stand-in scenarios in
-  CI; [not yet verified](testing.md#not-yet-verified) has the current list.
+- Nothing ran on Windows on the development machine. The loader's Windows scenarios first ran in CI's stand-in game on
+  2026-12-15, after these reviews. The loader has run in the real game on one PC only
+  ([testing](testing.md#what-was-tested-where)).
+- The loader's refusal paths that play cannot trigger, some of them new in version 10. At the time two of them (a log
+  that cannot be created, a missed start gate with widescreen on) were checked in the stand-in game, and the rest (a
+  previous log that cannot be read, a log that is created but cannot be written, a graphics-fix file over 64 MiB, a
+  protection that cannot be put back, a missed start gate without widescreen) on the build machine only. None was
+  checked in the real game. Most have since gained stand-in scenarios in CI; [not yet verified](testing.md#not-yet-verified)
+  has the current list.
 - Graphics drivers other than the one PC's, and the save fix in the real game.
-- The third-party graphics fix's own code: it is loaded by fingerprint, not reviewed
-  ([out of scope](#out-of-scope)).
+- The third-party graphics fix's own code: it is loaded by fingerprint, not reviewed ([out of scope](#out-of-scope)).
 
 ## Supply chain and releases
 
-- **Pinned everything.** Every GitHub Action is pinned to a commit SHA, with `persist-credentials: false`. Every
-  tool the gates and workflows download (LLVM, gitleaks, actionlint, zizmor) is a pinned version, refused unless
-  its SHA-256 matches (`eng/pinned-tools.ps1`); the kept download is hashed again before every use, and a
-  copy on PATH counts only in CI. NuGet packages are pinned by lock files and the .NET SDK by `global.json`,
-  a package must carry nuget.org's repository signature (`nuget.config`; NuGet checks it on Windows and Linux, so
-  in CI and the release build), and a new package must be a few days old before it is taken
-  (`eng/supply-chain.ps1`; in CI a nuget.org that cannot be asked fails the check).
-  [dependencies.md](dependencies.md) lists every package, tool, action and vendored file, with who publishes it
-  and why it is here, and the audit of 2026-12-16 that checked each one.
+- **Pinned everything.** Every GitHub Action is pinned to a commit SHA, with `persist-credentials: false`. Every tool
+  the gates and workflows download (LLVM, gitleaks, actionlint, zizmor) is a pinned version, refused unless its
+  SHA-256 matches (`eng/pinned-tools.ps1`); the kept download is hashed again before every use, and a copy on PATH
+  counts only in CI. NuGet packages are pinned by lock files and the .NET SDK by `global.json`. A package must carry
+  nuget.org's repository signature (`nuget.config`; NuGet checks it on Windows and Linux, so in CI and the release
+  build), and a new package must be a few days old before it is taken (`eng/supply-chain.ps1`; in CI a nuget.org that
+  cannot be asked fails the check). [dependencies.md](dependencies.md) lists every package, tool, action and vendored
+  file, with who publishes it and why it is here, and the audit of 2026-12-16 that checked each one.
 - **Locked release restore.** `eng/pack.ps1` restores the exe's packages in locked mode, so every NuGet package
   compiled into the exe is held to its lock-file content hash. Pack fails if a lock file would change.
 
   Not covered: the .NET runtime pack (`Microsoft.NETCore.App.Runtime.win-x64`) and the apphost pack are
-  `PackageDownload`s, which NuGet does not record in `packages.lock.json`. They come from nuget.org at the version
-  of the SDK that `global.json` pins exactly (`rollForward: disable`), and NuGet checks their repository
-  signature. That is a decision for now, not an oversight
-  ([decided without an ADR](adr/README.md#decided-without-an-adr)): the two packs are held by Microsoft's
-  signature and the exact SDK pin, not by a hash committed here. A pack step that compares each pack's
-  `.nupkg.sha512` with a committed value would close the gap, and is the next step if that trust is ever in
+  `PackageDownload`s, which NuGet does not record in `packages.lock.json`. They come from nuget.org at the version of
+  the SDK that `global.json` pins exactly (`rollForward: disable`), and NuGet checks their repository signature. That
+  is a decision, not an oversight ([decided without an ADR](adr/README.md#decided-without-an-adr)): the two packs are
+  held by Microsoft's signature and the exact SDK pin, not by a hash committed here. A pack step that compares each
+  pack's `.nupkg.sha512` with a committed value would close the gap, and is the next step if that trust is ever in
   doubt.
 - **Checks on every change.** On every pull request that is ready for review, gitleaks reads the whole history for
-  secrets (a change to docs only runs the docs and workflow checks), actionlint and zizmor check the workflows,
-  and a dependency audit fails on any known-vulnerable package. Since the repository became public (2026-12-17),
-  CodeQL also scans the C# and the C, dependency review runs on pull requests, and the OpenSSF Scorecard rates the
-  repository's habits.
-- **Dependabot** proposes updates monthly, and waits seven days after an upstream release, so a hijacked release
-  has time to be noticed and pulled. Version updates were paused while the repository was private, until
-  2026-12-17; security updates arrived all along.
+  secrets (a change to docs only runs the docs and workflow checks), actionlint and zizmor check the workflows, and a
+  dependency audit fails on any known-vulnerable package. CodeQL scans the C# and the C, dependency review runs on
+  pull requests, and the OpenSSF Scorecard rates the repository's habits.
+- **Dependabot** proposes updates monthly, and waits seven days after an upstream release, so a hijacked release has
+  time to be noticed and pulled.
 - **Least-privilege workflows.** No permissions at the top of any workflow; each job gets only what it needs. No
   `pull_request_target`, no `workflow_run`, no secrets. Pull requests from forks need approval to run.
 - **The loader lock.** `native/LOADER.lock` holds the SHA-256 of the reviewed loader and the compiler version.
   `eng/pack.ps1` builds the loader afresh, packs nothing if it differs, and checks that the exe carries it byte for
   byte.
-- **Releases.** GitHub's machines build them from a tagged commit on `main`, in a job with a read-only token. A
-  second job, which runs no repository code, waits for the maintainer's approval. It checks the release files (the
-  tool zip, the bill of materials, `SHA256SUMS.txt`) against their checksums, makes build-provenance attestations
-  for every file, attests the bill of materials to the zip, and then creates a **draft**. Nothing is public until
-  the maintainer has reviewed the draft and pressed Publish.
+- **Releases.** GitHub's machines build them from a tagged commit on `main`, in a job with a read-only token. A second
+  job, which runs no repository code, waits for the maintainer's approval. It checks the release files (the tool zip,
+  the bill of materials, `SHA256SUMS.txt`) against their checksums, makes build-provenance attestations for every
+  file, attests the bill of materials to the zip, and then creates a **draft**. Nothing is public until the
+  maintainer has reviewed the draft and pressed Publish.
 
-  Published releases cannot be changed (immutable releases are on), and a ruleset keeps version tags from being
-  moved or deleted: a mistake is fixed by the next version. While the repository was private (until 2026-12-17), a
-  job without the approval step and the attestations made the draft; 1.0.0 was made that way. The steps are in
-  [releasing.md](releasing.md).
+  Published releases cannot be changed (immutable releases are on), and a ruleset keeps version tags from being moved
+  or deleted: a mistake is fixed by the next version. 1.0.0 was made while the repository was private, by a job
+  without the approval step and the attestations. The steps are in [releasing.md](releasing.md).
 - **The pre-push guard.** `eng/hooks/pre-push`, turned on per clone with `pwsh eng/install-hooks.ps1`, refuses:
   - a push to `main` (changes go through pull requests);
   - any tag pushed from an automated coding tool's shell (release tags are pushed by hand);
@@ -545,25 +509,23 @@ Closed in the tool in the last pass before 1.0.0:
   - an address that is not a GitHub noreply one;
   - a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N`.
 
-  Its tests are `eng/pre-push-test.ps1`, part of `check`. The hook is local, so a contributor can skip it.
-  GitHub's rulesets are the server-side guard for `main` and the version tags; they have been in place since the
-  repository became public on 2026-12-17, and there was none while it was private.
+  Its tests are `eng/pre-push-test.ps1`, part of `check`. The hook is local, so a contributor can skip it. GitHub's
+  rulesets are the server-side guard for `main` and the version tags (since 2026-12-17).
 - **Signed commits.** Commits on `main` are squash merges, which GitHub signs with its own key. Since 2026-12-21 the
   maintainer's commits on work branches are signed with an SSH key as well. No ruleset requires a signature yet; a
   `main` ruleset can require signed commits once that is decided (2026-12-18: after the machine signs).
-- **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file would publish
-  internal notes, a personal email address, the build machine's user or host name, or text metadata inside an
-  image.
+- **The leak gate.** `eng/leak-check.ps1`, part of every `verify`, fails when a tracked file would publish internal
+  notes, a personal email address, the build machine's user or host name, or text metadata inside an image.
 
 ### Code scanning alerts
 
 The first scans (2026-12-17) raised one CodeQL alert and seven Scorecard ones.
 
 - **CodeQL, `cpp/overflowing-snprintf`**, in a host test (`native/tests/host_tests.c`). A test log was built with
-  `len += snprintf(...)`, which would move past the buffer if a write were ever cut short. At those sizes it could
-  not be. The test now appends through a helper that fails the test instead. Fixed.
-- **Scorecard** rates habits, not code. Three alerts were dismissed on GitHub as "won't fix" on 2026-12-18, each
-  with the reason below (code review, branch protection, binary artifacts). The others clear by themselves as the
+  `len += snprintf(...)`, which would move past the buffer if a write were ever cut short. At those sizes it could not
+  be. The test now appends through a helper that fails the test instead. Fixed.
+- **Scorecard** rates habits, not code. Three alerts were dismissed on GitHub as "won't fix" on 2026-12-18, each with
+  the reason below (code review, branch protection, binary artifacts). The others clear by themselves as the
   repository ages and new merges are counted, or wait for the badge:
 
 | Check | Why it stays |

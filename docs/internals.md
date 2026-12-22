@@ -1,36 +1,19 @@
 # Internals
 
-The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section
-true to the code; when they disagree, the code is right and this page is the bug.
+The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section true to the code;
+when they disagree, the code is right and this page is the bug.
 
 State: version 1.2.0 (loader version 13; interface scaling removed since 1.1.0,
-[ADR 0020](adr/0020-interface-scaling-removed.md)). The .NET side is checked by unit tests on a
-simulated PC. The native side is built, inspected, and unit-tested in its portable parts.
+[ADR 0020](adr/0020-interface-scaling-removed.md)). `main` has loader 14, not released and not yet run on a real PC.
+The .NET side is checked by unit tests on a simulated PC. The native side is built, inspected, and unit-tested in its
+portable parts; the loader runs in CI's stand-in game on Windows.
 
-Relight has run on one real PC, an Intel Arc laptop with Windows 11. What was seen there:
-
-| Version | Date | Seen |
-|---|---|---|
-| 1.0.0-rc.5 | 2026-12-13 | A crash on every start with its changes applied. The crash dumps showed two causes: the crash guards were written while Steam was still unpacking the code, and Intel's OpenGL driver crashed inside the graphics fix. The first was fixed in 1.0.0-rc.7, the second worked around in 1.0.0-rc.8 |
-| 1.0.0-rc.8 | 2026-12-14 | No start crashed |
-| 1.0.0-rc.9 (log version 8) | 2026-12-14 | The HUD pinning ran; `verify` and `doctor` were fully green ([known issues](known-issues.md#what-the-pc-tests-found)) |
-| 1.0.0-rc.10 (log version 9) | 2026-12-15 | The three-column HUD rule |
-| 1.0.0-rc.11, the code of 1.0.0 (log version 10) | 2026-12-15 | A fight, saving and loading at 2560x1440 and 1920x1200; `verify` and `doctor` green |
-| 1.1.0-rc.1 (log version 11) | 2026-12-16 | The save fix (observe, then on) and the self-test kit's six tests. The candidate's interface scaler ran and failed ([testing](testing.md#questions-only-this-test-can-answer)); loader 12 removes it |
-| 1.1.0-rc.2, the loader of 1.1.0 (log version 12) | 2026-12-17 | [The PC check of loader 12](testing.md#the-pc-check-of-loader-12): install, widescreen and the HUD at two sizes, the save fix observing, the crash guard, the self-test kit's five tests, uninstall. The first start after the fresh install stayed black ([known issues](known-issues.md#movies-are-black-with-widescreen)) |
-| 1.2.0-rc.1, the loader of 1.2.0 (log version 13) | 2026-12-18 | [The PC check of loader 13](testing.md#the-pc-check-of-loader-13): an update over 1.1.0, a fresh install, widescreen and the HUD with a save, the save fix observing, the crash guard and `relight.died.log`, the legacy console, `doctor` as administrator, `first-test.ps1` under Windows PowerShell 5.1, the self-test kit, uninstall keeping the logs. No black start. The released 1.2.0 zip ran on the same PC afterwards |
-
-So the Windows adapters behind the checks of `verify` and `doctor` have run on that one PC; nothing
-more is claimed for them. Those added after 1.1.0-rc.1 (a registry value's kind, the folder
-identity, the console mode) have run in CI on Windows (2026-12-17). On that PC the same day, the legacy console
-got plain output from 1.1.0-rc.2; the other two were not exercised there.
-
-Loader 13 ran in the stand-in game in CI on 2026-12-18, and the same day in the real game on that
-one PC; loader 12 did the same on 2026-12-17 ([testing](testing.md#what-was-tested-where)). The stand-in suite `eng/loader-run.ps1` and the
-GitHub workflows have run in CI on GitHub's machines since 2026-12-15, in the stand-in game, not the
-real one: all 50 scenarios with loader 11 on 2026-12-16, all 54 with loader 12 on 2026-12-17, all 59 with
-loader 13 on 2026-12-18 (CI run 50369265580), and all 64 with loader 14 on 2026-12-22 (CI run 50943150765). On the
-development Mac they are skipped.
+Relight has run on one real PC, an Intel Arc laptop with Windows 11, last with 1.2.0-rc.1 and the released 1.2.0 on
+2026-12-18; what was seen there, version by version, is in [testing.md](testing.md#what-was-tested-where). So the
+Windows adapters behind the checks of `verify` and `doctor` have run on that one PC, and nothing more is claimed for
+them. Those added after 1.1.0-rc.1 (a registry value's kind, the folder identity, the console mode) run in CI on
+Windows; on that PC the legacy console got plain output from 1.1.0-rc.2, and the other two were not exercised there.
+On the development Mac the Windows-only tests and the stand-in suite are skipped.
 
 ## Solution layout
 
@@ -48,22 +31,22 @@ development Mac they are skipped.
 | `native/` | 32-bit C: the loader, a stand-in game for testing it, unit tests; `LOADER.lock` | - |
 | `third_party/` | Pinned files that ship or are copied from; never edited | - |
 
-Shared build settings are in `Directory.Build.props`: nullable, warnings as errors,
-`AnalysisLevel=latest-all`, central package versions with lock files, version from git tags.
-Analyzer rules that are switched off are listed in `.editorconfig`, each with its reason.
+Shared build settings are in `Directory.Build.props`: nullable, warnings as errors, `AnalysisLevel=latest-all`,
+central package versions with lock files, version from git tags. Analyzer rules that are switched off are listed in
+`.editorconfig`, each with its reason.
 
 ## The game profile
 
 `src/Relight.Core/Profiles/kotor1-steam.json` is embedded in Core and read once. It lists:
 
-- **builds**: each known exe with its SHA-256, size and whether Relight supports it. Only Steam's
-  build is supported; the others are recognised so the tool can say what it found.
-- **signatures**: other mods (and Relight itself), each recognised when all of its files exist in
-  the game folder. A kind says what it means: `conflict`, `loader`, `info`, `relight`.
+- **builds**: each known exe with its SHA-256, size and whether Relight supports it. Only Steam's build is supported;
+  the others are recognised so the tool can say what it found.
+- **signatures**: other mods (and Relight itself), each recognised when all of its files exist in the game folder.
+  A kind says what it means: `conflict`, `loader`, `info`, `relight`.
 - **iniKeys**: the settings `status` shows.
 
-The profile cannot be changed at run time. Tests swap in a profile through
-`IGameProfileProvider`; the shipped program always uses the embedded one.
+The profile cannot be changed at run time. Tests swap in a profile through `IGameProfileProvider`; the shipped program
+always uses the embedded one.
 
 ## Finding the game
 
@@ -71,46 +54,48 @@ The profile cannot be changed at run time. Tests swap in a profile through
 
 1. `--game-dir`: must contain `swkotor.exe`.
 2. Steam roots: the variable `RELIGHT_STEAM_ROOT` (development), the registry value
-   `HKCU\Software\Valve\Steam\SteamPath`; `%ProgramFiles(x86)%\Steam` only when the registry names no
-   folder that exists (an old Steam folder left there must not make the game look installed twice).
+   `HKCU\Software\Valve\Steam\SteamPath`; `%ProgramFiles(x86)%\Steam` only when the registry names no folder that
+   exists (an old Steam folder left there must not make the game look installed twice).
 3. For each root, the libraries listed in `steamapps/libraryfolders.vdf`.
 4. In each library, `steamapps/appmanifest_32370.acf` gives the folder name (`installdir`).
 
-A game folder found in two libraries is one game when both names lead to the same folder (a junction
-left after Steam was moved, a link): the folders found are compared by their final paths, which the port
-`IFolderIdentity` asks Windows for (`GetFinalPathNameByHandle` on a folder opened for its attributes only;
-`WindowsFolderIdentity`). Where Windows cannot tell, the names are compared as text, as before, and two
-names are two copies.
+A game folder found in two libraries is one game when both names lead to the same folder (a junction left after Steam
+was moved, a link): the folders are compared by their final paths, which `IFolderIdentity` asks Windows for
+(`GetFinalPathNameByHandle` on a folder opened for its attributes only; `WindowsFolderIdentity`). Where Windows
+cannot tell, the names are compared as text, and two names are two copies.
 
-The folder name comes from a file, so it is checked: a name containing a path separator, a drive
-colon or `..` is ignored. `VdfReader` is a small tokenizer for Valve's text format; it only needs
-"all values of key X".
+The folder name comes from a file, so it is checked: a name containing a path separator, a drive colon or `..` is
+ignored. `VdfReader` is a small tokenizer for Valve's text format; it only needs "all values of key X".
 
 ## The snapshot
 
-`GameInspector.Inspect` returns a `GameState`: location, exe (kind, size, fingerprint, build),
-detected components, ini settings, the compatibility-flags registry value, whether the game is
-running, whether the registry is simulated, what `binkw32.dll` is (`BinkInfo`) and Relight's own
-state (`RelightInfo`). It is immutable. Everything else works from it.
+`GameInspector.Inspect` returns a `GameState`: location, exe (kind, size, fingerprint, build), detected components,
+ini settings, the compatibility-flags registry value, whether the game is running, whether the registry is
+simulated, what `binkw32.dll` is (`BinkInfo`) and Relight's own state (`RelightInfo`). It is immutable; everything
+else works from it. It also carries the main screen (`DisplayInfo`: how it is driven now and every mode it offers,
+from `IDisplayModes`), the widescreen size an install was set up for (`RelightInfo.Wide`, from the journal) and, for
+the exe, which of the start gate's four Windows functions it imports (`ExeInfo.StartCalls`, read with
+`PeImage.Imports`).
 
-`GameState` also carries the main screen (`DisplayInfo`: how it is driven now and every mode it
-offers, from the `IDisplayModes` port), the widescreen size an install was set up for
-(`RelightInfo.Wide`, read from the journal) and, for the exe, which of the start gate's four
-Windows functions it imports (`ExeInfo.StartCalls`, read from the file with `PeImage.Imports`).
+`PeImage.Read` reads a library's export table (names, numbers, forwards), and `StateReader.Describe` tells the kinds
+of `binkw32.dll` apart from it:
 
-`PeImage.Read` reads a library's export table (names, numbers, forwards), and `StateReader.Describe` tells the
-kinds of `binkw32.dll` apart from it: Relight's loader (it exports `RelightLoader`), another mod's proxy (exports
-that only point at another DLL), the game's own (its own code, and exactly the names and numbers the bundled
-loader forwards, which are those of `tests/contract/binkw32-exports.txt`), a library with its own code and another
-table (`Other`: another mod's stub-style proxy, another version, a stray DLL; `status` and `doctor` say so and
-`install` refuses it), or not a 32-bit library at all. A developer build without the loader has no table to compare
-with and judges by shape alone. Removal still judges by shape (`BinkInfo.HasOwnCode`): a library a game update
-brought is left as it is, whatever its table. The reader checks every offset and never
-throws on bad input (a test feeds it every truncation and a wrong byte at every position).
+- Relight's loader: it exports `RelightLoader`;
+- another mod's proxy: exports that only point at another DLL;
+- the game's own: its own code, and exactly the names and numbers the bundled loader forwards
+  (`tests/contract/binkw32-exports.txt`);
+- `Other`: its own code and another table (another mod's stub-style proxy, another version, a stray DLL); `status`
+  and `doctor` say so and `install` refuses it;
+- not a 32-bit library at all.
+
+A developer build without the loader has no table to compare with and judges by shape alone. Removal judges by shape
+(`BinkInfo.HasOwnCode`): a library a game update brought is left as it is, whatever its table. The reader checks
+every offset and never throws on bad input (a test feeds it every truncation and a wrong byte at every position).
 
 ## Changing things
 
-Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
+Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)); the rules it keeps are in
+[safety.md](safety.md), rules 3 to 5.
 
 ```
  relight install
@@ -127,85 +112,77 @@ Everything is in `src/Relight.Core/Changes/` ([ADR 0010](adr/0010-journal.md)).
 | Class | Job |
 |---|---|
 | `GameFiles` | The names of everything Relight puts in the game folder, in one place |
-| `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game folder's final path (`IFolderIdentity`), so one folder has one record whatever name it is reached by. Before 1.1.0 each name had its own. A folder an earlier Relight made under the name given is used through that name while it holds the record; copies of saves left there stay there, and a new record always goes under the final path. Two records for one folder are refused, and `--forget-record` sets both aside. A record is believed for another name of the same folder, its compatibility-flags step included, and is then used under the name it was read by. `WindowsFolderIdentity` answers only for drive-letter paths (no share, no device) |
+| `Journal`, `JournalStore` | The record and where it lives: `<data>\games\<id>\journal.json`, backups beside it. `<id>` is 16 hex digits of the SHA-256 of the game folder's final path (`IFolderIdentity`), so one folder has one record whatever name it is reached by (before 1.1.0 each name had its own; how an older folder is used is in safety.md, rule 4). A record is believed for another name of the same folder, its compatibility-flags step included, and is then used under the name it was read by. `WindowsFolderIdentity` answers only for drive-letter paths (no share, no device) |
 | `AtomicFile` | Write to `<name>.relight-new`, flush, read back, rename over; check again after; retry three times if another program holds the file or access is denied |
-| `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `hud` 0/1 (since 1.0.0-rc.9; acted on only with widescreen), `savefix` 0/1/2, the legacy keys `ui`, `uifonts` and `uirows` (`LegacyKeys`: an earlier version's interface settings, listed in `Present`, never `Unknown` or `Ignored`, with no effect whatever their value; `StateReader` notes them and install takes them out), the first 4096 bytes. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
-| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs, including the loader's format number, the save fix's counts, (version 7 and later) the lines of the workaround for Intel's driver, with and without version 10's `declined=`, and (version 8 and later) the `hud` lines |
-| `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. How it treats the exe's compatibility flags is described below the list of steps |
+| `LoaderConfig` | `relight.cfg` as the loader reads it (the C# twin of `native/loader/cfg.c`): BOM skipped, exact keys, last value wins, a switch is on only for `1`, sizes from the list, `hud` 0/1 (acted on only with widescreen), `savefix` 0/1/2, the first 4096 bytes. The legacy keys `ui`, `uifonts` and `uirows` (`LegacyKeys`: an earlier version's interface settings) are listed in `Present`, never `Unknown` or `Ignored`, and have no effect whatever their value; `StateReader` notes them and install takes them out. `Sound` = everything honoured; `Ignored`/`Unknown` name the rest (a line is shown with characters outside printable ASCII as `?`, cut at 40 characters). Both readers are driven by `tests/contract/cfg` |
+| `StateReader` | Compares a journal with the disk: each step is `Before`, `After` or `Other`. Works out `RelightStatus`; judges `relight.cfg` by meaning (`LoaderConfig`), not by fingerprint. Reads the loader's and the fix's logs: the loader's format number, the save fix's counts, the lines of the workaround for Intel's driver (version 7 and later, with and without version 10's `declined=`) and the `hud` lines (version 8 and later) |
+| `InstallPlanner` | Refusals first, then the steps. Keeps the original "before" values when building on an existing journal. The exe's compatibility flags: below |
 | `RemovalPlanner` | What `uninstall` and `restore` will do: the undo steps, the notes about the saves copies and the logs, and with `--purge` the data to remove; with `--forget-record` a journal built from the recognised files and the record set aside. Refuses when the game is in two libraries. Only reads |
-| `ChangeEngine` | `Install` (saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`, and at a third reset first keeps the old `relight.previous2.log` in `kept-logs`), `Remove` (undo, newest first; never leaves Relight's loader without its original and calls it done; with `keepLogs`, every removal but a purge, the logs it used to delete go to `games\<id>\kept-logs\<UTC time>\` by `KeepLog`: staged, checked, then deleted from the game folder, a link deleted unread, a failed copy falling back to the delete with a note, the newest three sets kept by `PruneKeptLogs`), `ForOrphan` (a journal for files found without one), `Purge` (Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed), `TidyDataFolder` (after the last game's data is gone: the tool's own logs and the empty data folder). `Checkpoint` is the hook tests crash from |
+| `ChangeEngine` | `Install`: saves copied as `incomplete-saves-<stamp>` and renamed when complete, after a room check; `Cancellation` observed between files of that copy only, giving `Cancelled`; `CopySavesAs` for the copy before the save fix; a guard reset renames the loader's log to `relight.previous.log`, and at a third reset first keeps the old `relight.previous2.log` in `kept-logs`. `Remove`: undo, newest first; never leaves Relight's loader without its original and calls it done; with `keepLogs` (every removal but a purge) the logs go to `games\<id>\kept-logs\<UTC time>\` by `KeepLog`, the newest three sets kept by `PruneKeptLogs`. `ForOrphan`: a journal for files found without one. `Purge`: Relight's record, logs and, if asked, the saves copies for one game; refuses while that game is still installed. `TidyDataFolder`: after the last game's data is gone, the tool's own logs and the empty data folder. `Checkpoint` is the hook tests crash from |
 | `Verifier`, `LastRun` | What `relight verify` checks, including the Windows crash record (`ICrashLog`: crashes, hangs and refusals, `CrashKind`). After a start that died, or the skipped start after it, `last-run` adds that start's hang (newer than the install, not newer than the skipped start's beginning) and, after a skipped start, that the graphics fix's log is still the earlier start's |
 | `IniEditor` | The one reader and writer of `swkotor.ini` (status reads with it too): the first section of a name, the first key in it. Changes one value and keeps every other byte: handled as bytes, line endings and the spaces around a value kept, no final line end added |
 
-The steps of an install, in order: the graphics fix, the settings file, the licences, the game's
-own video library under its kept name, the ini keys (`V-Sync`, `RefreshRate`, and with widescreen
-`Width` and `Height`), the registry words (each old compatibility mode taken off, then
-`HIGHDPIAWARE` added), and last the loader over `binkw32.dll`. Undo runs them
-backwards, so the game's file comes back first.
+The steps of an install, in order: the graphics fix, the settings file, the licences, the game's own video library
+under its kept name, the ini keys (`V-Sync`, `RefreshRate`, and with widescreen `Width` and `Height`), the registry
+words (each old compatibility mode taken off, then `HIGHDPIAWARE` added), and last the loader over `binkw32.dll`.
+Undo runs them backwards, so the game's file comes back first.
 
-**Widescreen.** `InstallOptions.Resolution` is `Keep` (not said: keep what an earlier install set
-up), `Off`, `Native` or `Exact`. `InstallPlanner.Widescreen` decides the size and refuses a new
-request that is not on `ScreenSize.Allowed`, that the screen does not offer at 32-bit, or when
-the ini cannot be written. `RefreshRate` picks a rate the screen offers at the size the game will
-ask for. When widescreen is switched off, the earlier install's `Width`/`Height` steps are
-"retired": `ChangeEngine.Install` undoes them first, while the earlier journal still describes
-them, and only then writes the new journal. A step whose value an earlier install wrote
-differently carries that value as `Prior`, for files and for settings, so a crash between two
-versions leaves nothing unowned. One such value is kept, and it is the one on the PC when the plan is made
-(`InstallPlanner.PriorOf`): when the record before already calls what is there Relight's, that is remembered,
-whatever that record's newest value was. So changes that stop half-way, however many in a row, leave a record
-that still owns what the PC holds. If the loader's crash guard has a strike, the plan gains a step
-and install renames the loader's log to `relight.previous.log`.
+**Widescreen.** `InstallOptions.Resolution` is `Keep` (not said: keep what an earlier install set up), `Off`,
+`Native` or `Exact`. `InstallPlanner.Widescreen` decides the size and refuses a new request that is not on
+`ScreenSize.Allowed`, that the screen does not offer at 32-bit, or when the ini cannot be written. `RefreshRate`
+picks a rate the screen offers at the size the game will ask for. When widescreen is switched off, the earlier
+install's `Width`/`Height` steps are "retired": `ChangeEngine.Install` undoes them first, while the earlier journal
+still describes them, and only then writes the new journal.
 
-**Parts.** `InstallOptions.GraphicsFix` and `CrashFixes` are `bool?`: null keeps what the
-present `relight.cfg` says (on for a first install). `SaveFix` is `Keep`, `Off`, `Observe` or
-`On`; `On` is refused on a first install, and adds the warning and, unless a copy from before the
-save fix exists, `CopySavesAs = "before-save-fix"`. A UTF-16 ini is refused
-(`IniEditor.IsPlainText`); a DPI override of the user's (`DPIUNAWARE`, `GDIDPISCALING`) is left
-alone with a note; a missing kept original is repaired from the backup.
+A step whose value an earlier install wrote differently carries that value as `Prior`, for files and for settings,
+so a crash between two versions leaves nothing unowned. One such value is kept: the one on the PC when the plan is
+made (`InstallPlanner.PriorOf`). When the record before already calls what is there Relight's, that is remembered,
+whatever that record's newest value was, so changes that stop half-way, however many in a row, leave a record that
+still owns what the PC holds. If the loader's crash guard has a strike, the plan gains a step and install renames the
+loader's log to `relight.previous.log`.
 
-**Compatibility flags.** `InstallPlanner` takes each old compatibility mode off the exe's per-user
-flags as its own `RegistryTokenRemoved` step, before the `HIGHDPIAWARE` step, which is worked out
-from the value without them. A record with such a step is written as format 2 (`Journal.SchemaFor`).
+**Parts.** `InstallOptions.GraphicsFix` and `CrashFixes` are `bool?`: null keeps what the present `relight.cfg` says
+(on for a first install). `SaveFix` is `Keep`, `Off`, `Observe` or `On`; `On` is refused on a first install, and adds
+the warning and, unless a copy from before the save fix exists, `CopySavesAs = "before-save-fix"`. A UTF-16 ini is
+refused (`IniEditor.IsPlainText`); a DPI override of the user's (`DPIUNAWARE`, `GDIDPISCALING`) is left alone with a
+note; a missing kept original is repaired from the backup.
 
-It refuses when the per-user flags are of another kind than plain text
-(`GameState.CompatibilityFlagsOfOtherKind`). They are read with `IRegistryStore.ReadValue`, which
-tells a value that is absent from one that is a list, a number, binary data or REG_EXPAND_SZ;
-`ReadString` reads a list, a number or binary data as null, as before, and REG_EXPAND_SZ as its expanded text
-(the fake does the same since 1.2.0: `FakeRegistry.SetExpandString`). A per-user key Windows does not let this
-user open (a SecurityException) comes out of every per-user call as an `UnauthorizedAccessException`
-(`RegistryRefusal`): exit code 1 "blocked" with advice, not exit 70. Such a value counts as
-`Other` in `StateReader`. The engine never writes over it (a change between plan and apply stops
-the install) and never deletes it at undo (it says so). `doctor`'s `compat-mode`, `verify`'s
-settings check and `status` say what it is (docs/safety.md rules 1 and 5). `compat-mode` still
-names a mode set for all users beside it, and `verify` still names settings changed by hand.
-Checked by unit tests on a simulated PC; the Windows adapter's test (`RealRegistryValueTests`)
-passed in CI on Windows on 2026-12-17.
+**Compatibility flags.** `InstallPlanner` takes each old compatibility mode off the exe's per-user flags as its own
+`RegistryTokenRemoved` step, before the `HIGHDPIAWARE` step, which is worked out from the value without them. A record
+with such a step is written as format 2 (`Journal.SchemaFor`).
 
-A recorded compatibility step is judged by the value it names, the exe's path in the record
-(`StateReader.StateOf`), not by the exe's current path. Under a second name of the folder (a
-junction) the two differ, and since Windows keeps the flags per path, that is another value. The
-removal plan (`ChangeEngine.LeavesFlagsAlone`, the engine's own rule), `verify` and an install
-carrying a step over all decide from the recorded value, so the plan the user confirms is what is
-done. The advice names that value when it is not the one of the name in use
-(`GameFiles.FlagsNamedElsewhere`). `verify`'s settings check judges only the values recorded steps
-name; a value of another kind under the name in use that no step names is `doctor`'s to report.
+It refuses when the per-user flags are of another kind than plain text (`GameState.CompatibilityFlagsOfOtherKind`).
+They are read with `IRegistryStore.ReadValue`, which tells a value that is absent from one that is a list, a number,
+binary data or REG_EXPAND_SZ. `ReadString` reads a list, a number or binary data as null, and REG_EXPAND_SZ as its
+expanded text (the fake does the same since 1.2.0: `FakeRegistry.SetExpandString`). A per-user key Windows does not
+let this user open (a SecurityException) comes out of every per-user call as an `UnauthorizedAccessException`
+(`RegistryRefusal`): exit code 1 "blocked" with advice, not exit 70. Such a value counts as `Other` in `StateReader`.
+The engine never writes over it (a change between plan and apply stops the install) and never deletes it at undo (it
+says so). `doctor`'s `compat-mode`, `verify`'s settings check and `status` say what it is (safety.md rules 1 and 5);
+`compat-mode` still names a mode set for all users beside it, and `verify` still names settings changed by hand.
+Checked by unit tests on a simulated PC; the Windows adapter's test (`RealRegistryValueTests`) runs in CI on Windows.
 
-A compatibility change the record made under another name of the folder is carried over at the
-value it names while it is still in effect there, judged at that value, and dropped once the player
-has undone it there. The same-name steps are worked out from the value of the name in use, as
-before. So uninstall puts both values back after a reinstall under the other name
-(`JunctionTests`). A Windows version Relight took off one value never counts as its own in the
-other, where the player may have chosen it since.
+A recorded compatibility step is judged by the value it names, the exe's path in the record (`StateReader.StateOf`),
+not by the exe's current path. Under a second name of the folder (a junction) the two differ, and since Windows keeps
+the flags per path, that is another value. The removal plan (`ChangeEngine.LeavesFlagsAlone`, the engine's own rule),
+`verify` and an install carrying a step over all decide from the recorded value, so the plan the user confirms is
+what is done. The advice names that value when it is not the one of the name in use (`GameFiles.FlagsNamedElsewhere`).
+`verify`'s settings check judges only the values recorded steps name; a value of another kind under the name in use
+that no step names is `doctor`'s to report.
 
-**Removal.** `uninstall` and `restore` take `--purge` and, only with it,
-`--delete-saves-backup`. Without `--purge` the copy of the saves, the game's logs kept in
-`kept-logs` and Relight's logs stay in the data folder, and the plan's notes say where. With `--purge` alone only the saves copy stays. After a
-purge that was confirmed and carried out, `TidyDataFolder` deletes the tool's daily logs and crash
-files (`relight-*.log` and `crash-*.txt`, nothing else) and then each of its folders that is empty,
-unless another game still has a record; the data folder itself goes after the lock is let go
-(with Relight's mark, when `RELIGHT_HOME` named it). The command's own log line is then not written, so nothing is created after
-the tidy-up.
+A compatibility change the record made under another name of the folder is carried over at the value it names while
+it is still in effect there, judged at that value, and dropped once the player has undone it there. The same-name
+steps are worked out from the value of the name in use. So uninstall puts both values back after a reinstall under
+the other name (`JunctionTests`). A Windows version Relight took off one value never counts as its own in the other,
+where the player may have chosen it since.
+
+**Removal.** `uninstall` and `restore` take `--purge` and, only with it, `--delete-saves-backup`. Without `--purge`
+the copy of the saves, the game's logs kept in `kept-logs` and Relight's logs stay in the data folder, and the plan's
+notes say where. With `--purge` alone only the saves copy stays. After a purge that was confirmed and carried out,
+`TidyDataFolder` deletes the tool's daily logs and crash files (`relight-*.log` and `crash-*.txt`, nothing else) and
+then each of its folders that is empty, unless another game still has a record; the data folder itself goes after the
+lock is let go (with Relight's mark, when `RELIGHT_HOME` named it). The command's own log line is then not written, so
+nothing is created after the tidy-up.
 
 Relight's states:
 
@@ -220,13 +197,12 @@ Relight's states:
 
 ## Doctor checks
 
-Each check is a small class implementing `IDoctorCheck` and registered in
-`RelightApp.BuildServices` (the order there is the order shown). A check declares whether it needs
-the game; if it does and the game was not found, the runner reports it as skipped. A warning or
-failure always carries advice (a test enforces it).
+Each check is a small class implementing `IDoctorCheck`, registered in `RelightApp.BuildServices`; the order there is
+the order shown. A check declares whether it needs the game; if it does and the game was not found, the runner
+reports it as skipped. A warning or failure always carries advice (a test enforces it).
 
-Nineteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `not-elevated`, `this-copy`,
-`game-found`, `exe-build`, `game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`,
+Nineteen checks, in the order of `RelightApp.BuildServices`: `platform`, `not-elevated`, `this-copy`, `game-found`,
+`exe-build`, `game-closed`, `other-mods`, `other-files`, `flawless-widescreen`, `video-library`, `compat-mode`,
 `fault-tolerant-heap`, `settings-file`, `game-path`, `virtualstore`, `screen`, `graphics-card`, `relight`, `last-run`.
 
 | Id | Fails when | Warns when |
@@ -237,7 +213,7 @@ Nineteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `game-found` | the game was not found | - |
 | `exe-build` | exe unknown or missing | a known build that is not Steam's |
 | `game-closed` | - | the game is running |
-| `other-mods` | a conflicting mod is present | a loader is present |
+| `other-mods` | a conflicting mod is present, or a second copy of the graphics fix | a loader is present |
 | `other-files` | - | `.asi` plugins in the game folder (other than Synchro's, which `other-mods` fails) or in `scripts\`, `plugins\`, `update\`; `opengl32.dll` or `atioglxx.dll` in the game folder; interface files (`.gui`) in `Override`, counted and named as a menu or widescreen mod's; leftovers of an on-disk widescreen patch (`swkotor.bak*`, `hires_patcher.exe`, `swkotorc.undom1`). Reads the game folder through `IFileSystem` (names only); never a refusal |
 | `flawless-widescreen` | - | a `FlawlessWidescreen` process is running now (`IProcessInspector`); `run` prints the same warning before it starts the game |
 | `compat-mode` | - | the per-user value is of another kind than plain text (install then refuses; a mode for all users is named beside it), or an old compatibility mode is set on the exe: an older Windows (`WIN*`, `VISTA*`, `NT4*`), `640X480`, `256COLOR` or `16BITCOLOR` (`GameFiles.IsCompatibilityMode`), per user (install takes it off) or for all users (warned only) |
@@ -249,15 +225,12 @@ Nineteen checks, shown in the order of `RelightApp.BuildServices`: `platform`, `
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
 | `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
 | `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (they may not show, and the game can crash when one starts; the advice names the driver's GPU scaling or a custom 640x480 resolution) (skipped where the screen cannot be read). With a record that cannot be read, or a newer Relight's, the advice names the way out of that first, since `install` refuses there |
-| `graphics-card` | - | up to 1.0.0-rc.8: the graphics fix is on with Intel Arc graphics (an Intel adapter named Arc, or the Xe2 OpenGL driver `igxe2*`), where Intel's current OpenGL driver crashed with it. It passes once the last start's log (version 7 or later) shows the workaround for Intel's driver in, programs handed over terminated (none passed on unterminated or without a driver function), and the game still running after half a minute (`healthy`). Since 1.0.0-rc.9, with the fix on by default on Arc and the workaround seen working on the real PC, the case before such a start is a note, not a warning. The adapters come from the machine-wide display class key (`GraphicsAdapters`, read only); skipped when they cannot be read. `verify` shows the same row only when it warns |
-
-`other-mods` also fails on a second copy of the graphics fix in the game folder.
+| `graphics-card` | - | Intel Arc graphics (an Intel adapter named Arc, or the Xe2 OpenGL driver `igxe2*`) with no other adapter beside it and the graphics fix on, when the last start's log shows the workaround for Intel's driver not in, or that start died. It passes once a start (log version 7 or later) shows the workaround in, programs handed over terminated (none passed on unterminated, without a driver function or declined), and the game still running after half a minute (`healthy`); before such a start it passes with a note (up to 1.0.0-rc.8 that case was a warning). The adapters come from the machine-wide display class key (`GraphicsAdapters`, read only); skipped when they cannot be read. `verify` shows the same row only when it warns |
 
 ## Reports
 
-`relight report [--output <file>]` reads and writes one zip; it changes nothing else.
-`ReportBuilder` (Core) collects the entries, `ReportWriter` (Cli) writes the zip and prints the
-list.
+`relight report [--output <file>]` reads and writes one zip; it changes nothing else. `ReportBuilder` (Core) collects
+the entries, `ReportWriter` (Cli) writes the zip and prints the list.
 
 | Entry in the zip | From |
 |---|---|
@@ -271,28 +244,27 @@ list.
 | `relight/relight-YYYYMMDD.log` | The tool's own logs, the last five |
 | `relight/crash-YYYYMMDD-HHMMSS.txt` | The tool's crash files (exit code 70), the newest three |
 
-`Redactor` works on every entry. It replaces the user name, the home folder and the PC name (from
-the environment) by `<user>`, `<home>` and `<pc>`; any other folder under `Users` or `home` by
-`<user>`; and the organisation in a work OneDrive folder (`OneDrive - <org>`). A user name of one
-or two letters is looked for only inside `Users` or `home` folders. A PC name of one or two letters
-is not looked for at all (it would match ordinary words), and the home folder only when longer
-than three characters. Each name is also looked for in the spelling JSON gives it
-(`JsonEncodedText.Encode`: `'`, `&`, `+`, letters outside ASCII as `\uXXXX`). If one search takes
-more than five seconds, the whole text is replaced by `[left out: Relight could not take the names
-out of this text in time]`; the report is still written.
+`Redactor` works on every entry. It replaces the user name, the home folder and the PC name (from the environment) by
+`<user>`, `<home>` and `<pc>`; any other folder under `Users` or `home` by `<user>`; and the organisation in a work
+OneDrive folder (`OneDrive - <org>`). A user name of one or two letters is looked for only inside `Users` or `home`
+folders. A PC name of one or two letters is not looked for at all (it would match ordinary words), and the home
+folder only when longer than three characters. Each name is also looked for in the spelling JSON gives it
+(`JsonEncodedText.Encode`: `'`, `&`, `+`, letters outside ASCII as `\uXXXX`). If one search takes more than five
+seconds, the whole text is replaced by `[left out: Relight could not take the names out of this text in time]`; the
+report is still written.
 
-Of a file over 4 MB only the last 4 MB are read, and a file over a million characters keeps its
-end, from the start of a line. A file that cannot be read becomes `<name>.unreadable.txt` with the
-reason. The zip is written to a new `<name>.<random>.partial` beside the target and then moved to
-its name, never over a file. Without `--output` the zip goes to the Desktop folder
-of the user profile if it exists, otherwise to the current folder, as
+Of a file over 4 MB only the last 4 MB are read, and a file over a million characters keeps its end, from the start of
+a line. A file that cannot be read becomes `<name>.unreadable.txt` with the reason. The zip is written to a new
+`<name>.<random>.partial` beside the target and then moved to its name, never over a file. Without `--output` the zip
+goes to the Desktop folder of the user profile if it exists, otherwise to the current folder, as
 `relight-report-<date>-<time>.zip`; an existing file is never overwritten (exit code 3).
 
 ## The command line
 
-`RelightApp.RunAsync(args, host)` is the whole program. `AppHost` carries everything from outside:
-the two text writers, the file system, registry, process list, environment, profile, clock,
-version and whether stdout is a terminal. `Program.cs` builds the real one; tests build fakes.
+`RelightApp.RunAsync(args, host)` is the whole program. `AppHost` carries everything from outside: the two text
+writers, stdin and whether it is a terminal, the file system, registry, process list, environment, profile, clock,
+version, whether stdout is a terminal, the payload store and the lock. `Program.cs` builds the real one; tests build
+fakes.
 
 | Command | Its own options |
 |---|---|
@@ -304,17 +276,16 @@ version and whether stdout is a terminal. `Program.cs` builds the real one; test
 | `report` | `--output <file>`, `-o` |
 | `about` | `--licenses`, `--json` |
 
-Options are accepted only where they mean something. `--game-dir` and `--no-color` are
-recursive, so they work on every command, before or after its name. `--json` is on `status`,
-`doctor`, `verify`, `about`, `run` and the three changing commands. An option that takes one of a
-few words (`CommandKit.OneOf`: `--graphics-fix`, `--crash-fixes`, `--hud`, `--save-fix`,
-`--verbosity`) takes them in any case; any other word is a parse error. The options of a changing command
-(`install`, `uninstall`, `restore`) are `--json`, `--dry-run`, `--yes`/`-y`, `--no-input`,
-`--verbosity quiet|normal|detailed` (also `q`, `n`, `d`, `m`, `diag`, `minimal`, `diagnostic`) and `-q`/`-v`;
-`detailed` adds an "Exactly" block with every recorded
-change and its fingerprints. Anywhere else these options are a parse error. Parse errors go to
-stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`, and
-`relight --help` lists them:
+Options are accepted only where they mean something; anywhere else they are a parse error. `--game-dir` and
+`--no-color` are recursive, so they work on every command, before or after its name. `--json` is on `status`,
+`doctor`, `verify`, `about`, `run` and the three changing commands. An option that takes one of a few words
+(`CommandKit.OneOf`: `--graphics-fix`, `--crash-fixes`, `--hud`, `--save-fix`, `--verbosity`) takes them in any case;
+any other word is a parse error. The options of a changing command (`install`, `uninstall`, `restore`) are `--json`,
+`--dry-run`, `--yes`/`-y`, `--no-input`, `--verbosity quiet|normal|detailed` (also `q`, `n`, `d`, `m`, `diag`,
+`minimal`, `diagnostic`) and `-q`/`-v`; `detailed` adds an "Exactly" block with every recorded change and its
+fingerprints. Parse errors go to stderr with exit code 2.
+
+Exit codes come from one enum, `Relight.Core.ExitCode`, and `relight --help` lists them:
 
 | Code | Means |
 |---|---|
@@ -326,79 +297,69 @@ stderr with exit code 2. Exit codes come from one enum, `Relight.Core.ExitCode`,
 | 70 | a fault in Relight itself: caught once in `RelightApp.RunAsync`, `CrashFile` writes `logs\crash-<stamp>.txt` (redacted). `relight --help` lists it |
 | 130 | Ctrl+C, or the question was answered with no |
 
-An `IOException`, `UnauthorizedAccessException` or `InvalidDataException` that reaches
-`RunAsync` is exit code 1 with one sentence and advice ("blocked"); anything else is 70
-("internal"). In `--json` mode both also print a `JsonError` object on stdout.
+An `IOException`, `UnauthorizedAccessException` or `InvalidDataException` that reaches `RunAsync` is exit code 1 with
+one sentence and advice ("blocked"); anything else is 70 ("internal"). In `--json` mode both also print a `JsonError`
+object on stdout.
 
-`install`, `uninstall` and `restore` all run through `ChangeFlow.Run`. The plan goes to stdout,
-the question to stderr. `AppHost` also carries stdin, whether it is a terminal, the payload store
-and the lock.
+`install`, `uninstall` and `restore` all run through `ChangeFlow.Run`. The plan goes to stdout, the question to stderr.
 
 ## Drawing
 
 Only `src/Relight.Cli/Terminal/` references Spectre.Console.
 
-- `Theme.cs`: the colours and the two symbol sets (rich and plain). Nowhere else names a colour. One blue
-  (`Accent`, #4fa8f5) carries headings, the product name and plan numbers; amber (`Warn`) means a warning and
-  red (`Fail`) a failure, nothing else. `Emblem` is the start screen's seven-step blue ramp, `Dim` its prompt sign.
-- `Screen.cs`: decides once per command whether output is rich. Rich needs a real terminal, no
-  `--no-color`, no `NO_COLOR`, `TERM` not `dumb`, and a console that understands escape codes; the
-  port `IConsoleEscapes` is asked last. Its Windows adapter (`WindowsConsoleEscapes`) reads the
-  console's output mode (`GetConsoleMode`) and, when escape-code processing is off, adds that one
-  switch (`ENABLE_VIRTUAL_TERMINAL_PROCESSING`, `SetConsoleMode`) and nothing else. Those decisions
-  are in `Core/Ports/ConsoleEscapesSwitch.cs`, tested against a pretend console. No console, output
-  to a file or a pipe, or a console that refuses (the legacy console) means plain output.
-  `RelightApp.RunAsync` puts the mode it found back at the end of every run, the crash path
-  included: the console is the shell's too, as with the code page. Spectre.Console's own detection
-  is not used, as it also switches the console's line endings and puts neither back. `ForceColor`
-  (tests, snapshots, screenshots) never asks. Checked by unit tests on a simulated PC; the Windows
-  adapter's test (`RealConsoleEscapesTests`) passed in CI on Windows on 2026-12-17. Plain output is
-  ASCII only (a test checks).
-- `Views.cs`: one static class per screen. `HomeView` draws the start screen: on a rich terminal
-  wide enough for the emblem and the tagline, the emblem coloured by character along the blue ramp,
-  the letter-spaced name, the tagline, the version, `GET STARTED` with a thin rule and the first
-  three commands; narrow or plain, the name, the tagline and the commands only, as plain text.
-- The emblem: `eng/make-icon.py` holds the Star Forge as one brightness function and writes it as
-  characters (`--ascii 44 21 --shape forge` -> `Terminal/emblem-forge.txt`, embedded); the program icon
-  (`assets/relight.ico`) is drawn from the same function. A backup shape (an eclipse) was removed on
-  2026-12-16. A test pins the file: 20-22 rows, 44-48 columns, ramp characters only, mirror symmetric,
-  a hot core of a few `@`.
+- `Theme.cs`: the colours and the two symbol sets (rich and plain). Nowhere else names a colour. One blue (`Accent`,
+  #4fa8f5) carries headings, the product name and plan numbers; amber (`Warn`) means a warning and red (`Fail`) a
+  failure, nothing else. `Emblem` is the start screen's seven-step blue ramp, `Dim` its prompt sign.
+- `Screen.cs`: decides once per command whether output is rich. Rich needs a real terminal, no `--no-color`, no
+  `NO_COLOR`, `TERM` not `dumb`, and a console that understands escape codes; the port `IConsoleEscapes` is asked
+  last. Its Windows adapter (`WindowsConsoleEscapes`) reads the console's output mode (`GetConsoleMode`) and, when
+  escape-code processing is off, adds that one switch (`ENABLE_VIRTUAL_TERMINAL_PROCESSING`, `SetConsoleMode`) and
+  nothing else. Those decisions are in `Core/Ports/ConsoleEscapesSwitch.cs`, tested against a pretend console. No
+  console, output to a file or a pipe, or a console that refuses (the legacy console) means plain output.
+  `RelightApp.RunAsync` puts the mode it found back at the end of every run, the crash path included: the console is
+  the shell's too, as with the code page. Spectre.Console's own detection is not used, as it also switches the
+  console's line endings and puts neither back. `ForceColor` (tests, snapshots, screenshots) never asks. Checked by
+  unit tests on a simulated PC; the Windows adapter's test (`RealConsoleEscapesTests`) runs in CI on Windows. Plain
+  output is ASCII only (a test checks).
+- `Views.cs`: one static class per screen. `HomeView` draws the start screen: on a rich terminal wide enough for the
+  emblem and the tagline, the emblem coloured by character along the blue ramp, the letter-spaced name, the tagline,
+  the version, `GET STARTED` with a thin rule and the first three commands; narrow or plain, the name, the tagline and
+  the commands only, as plain text.
+- The emblem: `eng/make-icon.py` holds the Star Forge as one brightness function and writes it as characters
+  (`--ascii 44 21 --shape forge` -> `Terminal/emblem-forge.txt`, embedded); the program icon (`assets/relight.ico`)
+  is drawn from the same function. A test pins the file: 20-22 rows, 44-48 columns, ramp characters only, mirror
+  symmetric, a hot core of a few `@`.
 
 When stdout is not a terminal the width is fixed at 100 columns so piped output is stable.
 
 ## JSON
 
-`--json` wraps the result in `{ schemaVersion, relightVersion, command, result }`. Property names
-are camelCase and enums are strings. Serialisation uses source generation
-(`Output/JsonOutput.cs`), which keeps the door open for ahead-of-time compilation. Every field,
-and the rule for changing the format, is in [json.md](json.md). A command that cannot finish
-prints `{ schemaVersion, relightVersion, error: { kind, exitCode, message, advice } }` instead.
+`--json` wraps the result in `{ schemaVersion, relightVersion, command, result }`. Property names are camelCase and
+enums are strings. Serialisation uses source generation (`Output/JsonOutput.cs`), which keeps the door open for
+ahead-of-time compilation. Every field, and the rule for changing the format, is in [json.md](json.md). A command that
+cannot finish prints `{ schemaVersion, relightVersion, error: { kind, exitCode, message, advice } }` instead.
 
 ## Logging
 
-`FileLog` appends one line per event to `%LOCALAPPDATA%\Relight\logs\relight-YYYYMMDD.log`. A log
-that cannot be written never fails a command. The first write of a run deletes `relight-*.log` and
-`crash-*.txt` there that are older than 30 days.
+`FileLog` appends one line per event to `%LOCALAPPDATA%\Relight\logs\relight-YYYYMMDD.log`. A log that cannot be
+written never fails a command. The first write of a run deletes `relight-*.log` and `crash-*.txt` there that are older
+than 30 days.
 
-`RELIGHT_HOME` moves the folder. It must be missing, empty, marked by Relight with
-`relight-data-folder.txt`, or hold only an earlier Relight's layout
-(`SystemEnvironment.DataFolderFor`). Only a changing command creates and marks it, through
-`IEnvironment.ClaimDataFolder` in `ChangeFlow`; while such a folder is not there, the log writes
-nothing.
+`RELIGHT_HOME` moves the folder; what it may name is safety.md's rule 5 (`SystemEnvironment.DataFolderFor`). Only a
+changing command creates and marks it, through `IEnvironment.ClaimDataFolder` in `ChangeFlow`; while such a folder is
+not there, the log writes nothing.
 
 ## The payload
 
-`IPayloadStore` is what the tool carries inside itself. `EmbeddedPayloadStore` reads it from
-embedded resources: the pinned graphics fix and its manifest (always), the licence texts, and the
-loader (when `eng/native.ps1` has put it in `artifacts/payload/`). Every read is checked against
-the item's fingerprint. A build without the loader says `Complete == false`: it is a developer
-build, `about` and `doctor` (`this-copy`) say so, and `install` refuses. `relight about` lists
-each bundled file with its SHA-256, so a user can compare the loader with `native/LOADER.lock`.
+`IPayloadStore` is what the tool carries inside itself. `EmbeddedPayloadStore` reads it from embedded resources: the
+pinned graphics fix and its manifest (always), the licence texts, and the loader (when `eng/native.ps1` has put it in
+`artifacts/payload/`). Every read is checked against the item's fingerprint. A build without the loader says
+`Complete == false`: it is a developer build, `about` and `doctor` (`this-copy`) say so, and `install` refuses.
+`relight about` lists each bundled file with its SHA-256, so a user can compare the loader with `native/LOADER.lock`.
 
 ## Native
 
-`native/loader/` is Relight's `binkw32.dll` ([ADR 0009](adr/0009-own-loader.md),
-[ADR 0013](adr/0013-start-gate.md)):
+`native/loader/` is Relight's `binkw32.dll` ([ADR 0009](adr/0009-own-loader.md), [ADR 0013](adr/0013-start-gate.md)):
 
 | File | Holds |
 |---|---|
@@ -407,10 +368,10 @@ each bundled file with its SHA-256, so a user can compare the loader with `nativ
 | `log.c` | The log file and the paths |
 | `gate.c` | The start gate: the borrowed import slots and their wrappers |
 | `apply.c` | Checking a group's original bytes and writing it, all or none |
-| `interface.c` | Switching the HUD pinning on (groups `uinames` and `hud`); writing the notes from the ring to the log. Loader 11's interface scaler and observe are removed ([ADR 0020](adr/0020-interface-scaling-removed.md)) |
+| `interface.c` | Switching the HUD pinning on (groups `uinames` and `hud`); writing the notes from the ring to the log |
 | `save.c` | The save fix's Windows side: the cdecl thunk to the game's `free`, readable memory, the evidence logged once, switching the group on, flushing the counts (every few seconds and at exit) |
-| `diag.c` | The extra step of the diagnostic build; not in the shipped loader. The diagnostic build is not part of a release since 1.0.0; it is still compiled by the gates |
-| `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `uinames` (the layout-start call site) and `hud` (the panel-loaded call site), for the HUD pinning, `savefix` (one call site); a fix kind other than width and height builds nothing, and the builder that turns a group into bytes, including the call-site wrapper and the cdecl thunk |
+| `diag.c` | The extra step of the diagnostic build; not in the shipped loader. Not part of a release since 1.0.0; still compiled by the gates |
+| `patches.c` | The patch groups as data: `memfix` (four stub sites), `wide` (one in-place site with two values), `uinames` (the layout-start call site) and `hud` (the panel-loaded call site) for the HUD pinning, `savefix` (one call site); a fix kind other than width and height builds nothing. Also the builder that turns a group into bytes, including the call-site wrapper and the cdecl thunk |
 | `savefix.c`, `savefix.h` | The save fix's handler: observe (a ring of 64 pointers with their first bytes; counts of saves, hits, distinct, repeats, changed) and on (the checks, the free, disarming) |
 | `ui.c`, `ui.h` | What the game calls: the panel-loaded and layout-name functions; the HUD pinning rule (`hud_place`) and its move-whole-or-put-back engine; the ring its notes go to |
 | `cfg.c` | `relight.cfg`: switches and numbers, read as `LoaderConfig` reads them (contract files); the list of sizes the loader accepts; `rl_ini_size` for `swkotor.ini` |
@@ -422,26 +383,35 @@ each bundled file with its SHA-256, so a user can compare the loader with `nativ
 | `k1dc_pin.h` | The fingerprint of the one file the loader may load |
 | `win.h`, `kernel32.def`, `crt.c` | Hand-written declarations and the two functions a compiler may call behind your back, so no SDK and no C runtime are needed |
 
-`loader.c`, `log.c`, `gate.c`, `apply.c`, `interface.c`, `save.c`, `k1dc.c` and `diag.c` talk to Windows.
-The others (`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `savefix.c`, `glwrap.c`) are
-portable C with unit tests in `native/tests/host_tests.c`; `glwrap.c` also through a simulated end-to-end
-run (a made-up graphics fix image, the real slot search and write, a fake `GetProcAddress` and
-`wglGetProcAddress`, and a fake driver that ignores the length, as Intel's does). The built loader is
-52,224 bytes (loader 13; 50,176 for loader 12) and imports exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows'
-`GetProcAddress` through the value it found in the fix's slot).
+`loader.c`, `log.c`, `gate.c`, `apply.c`, `interface.c`, `save.c`, `k1dc.c` and `diag.c` talk to Windows. The others
+(`sha256.c`, `cfg.c`, `patches.c`, `imports.c`, `guard.c`, `ui.c`, `savefix.c`, `glwrap.c`) are portable C with unit
+tests in `native/tests/host_tests.c`; `glwrap.c` also through a simulated end-to-end run (a made-up graphics fix image,
+the real slot search and write, a fake `GetProcAddress` and `wglGetProcAddress`, and a fake driver that ignores the
+length, as Intel's does). The built loader is 52,224 bytes (loaders 13 and 14; 50,176 for loader 12) and imports
+exactly nineteen `kernel32.dll` functions; the workaround adds none (it calls Windows' `GetProcAddress` through the
+value it found in the fix's slot).
 
-The log, `relight\relight.log`, is what `StateReader` parses. Its version is 14 on `main` after 1.2.0 (not
-released; not yet run on a real PC), 13 in 1.2.0 (ran on one PC, as 1.2.0-rc.1, on 2026-12-18), 12 in 1.1.0,
-11 in 1.1.0-rc.1, 10 in 1.0.0, 9 in 1.0.0-rc.10, 8 in 1.0.0-rc.9 and 7 in 1.0.0-rc.8;
-`Payload.LoaderFormat` gives the same number as the loader's version in `relight about`. If the log
-cannot be created, the loader releases the gate and applies nothing. It does the same when a line
-has not reached the file (`log_broken`). It asks this after the first line and, since version 12,
-again after `applying`, before the graphics fix or any patch. That second stop has a stand-in
-scenario (PR #12): a log fault that only the test loaders have (a file `relight\test-log-fault`;
-every write after the first line then counts as failed). It passed in CI on 2026-12-17 (run
-50048396346). The first stop has one too since loader 14's pull request (M15): with a file
-`relight\test-log-fault-first` the test loaders count the very first line as failed, and nothing is loaded or
-changed. In order:
+### The loader's log
+
+The log, `relight\relight.log`, is what `StateReader` parses. Its version, from the first line, is the loader's
+version; `Payload.LoaderFormat` gives the same number in `relight about`:
+
+| Log version | Loader of |
+|---|---|
+| 14 | `main` after 1.2.0 (not released; not yet run on a real PC) |
+| 13 | 1.2.0 (ran on one PC, as 1.2.0-rc.1, on 2026-12-18) |
+| 12 | 1.1.0 |
+| 11 | 1.1.0-rc.1 |
+| 10 | 1.0.0 |
+| 9, 8, 7 | 1.0.0-rc.10, 1.0.0-rc.9, 1.0.0-rc.8 |
+
+If the log cannot be created, the loader releases the gate and applies nothing. It does the same when a line has not
+reached the file (`log_broken`). It asks this after the first line and, since version 12, again after `applying`,
+before the graphics fix or any patch. Both stops have stand-in scenarios, using log faults only the test loaders
+have: with a file `relight\test-log-fault` every write after the first line counts as failed, and with a file
+`relight\test-log-fault-first` (since loader 14) the very first line does, and nothing is loaded or changed.
+
+The lines, in order:
 
 ```
 relight-loader 14 strikes=N ui=on|off   (ui=off: the crash guard keeps the HUD pinning off; in version 11 also
@@ -489,7 +459,7 @@ code page 0xADDRESS (<group>): the protection could not be put back; it stays wr
                                          Windows refused the page's protection back, and the page stays
                                          writable. Loader 13 first tried "read and execute" and then wrote
                                          "...; it is read and execute now (error E)" when that worked; loader 14
-                                         asks once and never takes a right away (M15). The line does not
+                                         asks once and never takes a right away. The line does not
                                          begin with the group's name: verify takes the first line that does
                                          for the group's result)
 putting back <group> after a failed write at 0xADDRESS
@@ -572,112 +542,100 @@ exit t=N                                (when the game closes, normally or ended
                                          first "applying hud" if it is still missing, the notes, and the counts)
 ```
 
-Version 13 keeps the log of a start that died. When the crash guard finds that the previous start died with
-Relight's changes in, and so skips this start, the loader's thread copies the previous log to
-`relight\relight.died.log` before it creates the new log (never in `DllEntry`, which runs under Windows' loader
-lock). It copies what fits of the first MiB (`RL_DIED_LOG_MAX`; the log's writer has a 512 KB budget, so a log of
-ours is shorter), with the imports it already had. The copy is made only when the first bytes are in hand, so a log
-that gives nothing leaves an earlier copy as it was. A failed copy never stops the start or the new log: the new
-log only says what became of it (`died log ...`, above). There is no copy after a start that died with the HUD
-changed while the count is below two (that start is not skipped), on the start switched off after a start that
-applied nothing (that log has no `applying`; the copy of the start that died stays), or when the previous log
-could not be read. The decision and the copy are `rl_guard_keep_died` and `rl_copy_log` in `guard.c`, checked by
-host tests and by the `guard` fuzz target. Four stand-in scenarios are written for a died start copied byte for
-byte, one longer than a MiB, the switched-off start and a previous log that cannot be read through; they run in
-CI on Windows only, and passed there with the other 55 on 2026-12-18 (run 50369265580). On the one test PC the
-copy ran in the PC check of loader 13 (1.2.0-rc.1, 2026-12-18), by the maintainer's account. The copy reopens the log by its
-path on the loader's thread; what it holds is evidence only, the guard's decision was made in `DllEntry`. The
-tool knows the file: `report` takes it through the redaction, uninstall keeps it in `kept-logs` and `--purge`
-deletes it (`GameFiles.DiedLog`).
+**The log of a start that died** (version 13; the rule is safety.md's rule 9). When the crash guard finds that the
+previous start died with Relight's changes in, and so skips this start, the loader's thread copies the previous log
+to `relight\relight.died.log` before it creates the new log (never in `DllEntry`, which runs under Windows' loader
+lock). It copies what fits of the first MiB (`RL_DIED_LOG_MAX`; the log's writer has a 512 KB budget, so a log of ours
+is shorter), with the imports it already had. The copy is made only when the first bytes are in hand, so a log that
+gives nothing leaves an earlier copy as it was. A failed copy never stops the start or the new log: the new log only
+says what became of it (`died log ...`, above). There is no copy:
+
+- after a start that died with the HUD changed while the count is below two (that start is not skipped);
+- on the start switched off after a start that applied nothing (that log has no `applying`; the copy of the start
+  that died stays);
+- when the previous log could not be read.
+
+The decision and the copy are `rl_guard_keep_died` and `rl_copy_log` in `guard.c`, checked by host tests and by the
+`guard` fuzz target. Four stand-in scenarios cover a died start copied byte for byte, one longer than a MiB, the
+switched-off start and a previous log that cannot be read through (Windows only, in CI). The copy reopens the log by
+its path on the loader's thread; what it holds is evidence only, as the guard's decision was made in `DllEntry`. The
+tool knows the file: `report` takes it through the redaction, uninstall keeps it in `kept-logs` and `--purge` deletes
+it (`GameFiles.DiedLog`).
 
 The time lines of version 13 (`k1dc t=`, `gate t=`, `alive t=`) are lines of their own, because the crash guard
-(`guard.c`) and the tool read `k1dc loaded` and `gate reached` as whole lines. The crash guard takes none of them
-for a word (contract cases 53 to 57). `layout` lines get no time.
+(`guard.c`) and the tool read `k1dc loaded` and `gate reached` as whole lines. The crash guard takes none of them for a
+word (contract cases 53 to 57). `layout` lines get no time.
 
-The HUD lines in the order a start writes them: `hud hooks in` and `hud applied` before `done`; then, when the
-game first loads a HUD (in a game, after the main menu), `applying hud`, the `layout` line of that HUD, its
-`hud control` and `hud stretch` lines, and `hud pinned`. Since version 8 no `uinames applied` is written (version 7
-and older did), although the HUD pinning uses that call site (group `uinames`).
+The HUD lines in the order a start writes them: `hud hooks in` and `hud applied` before `done`; then, when the game
+first loads a HUD (in a game, after the main menu), `applying hud`, the `layout` line of that HUD, its `hud control`
+and `hud stretch` lines, and `hud pinned`. Since version 8 no `uinames applied` is written (version 7 and older did),
+although the HUD pinning uses that call site (group `uinames`).
 
-The crash guard reads the HUD lines in two ways (`guard.c`; [safety.md](safety.md#9-kill-switch-and-crash-guard)).
-The older rule: a start that died before `healthy` with `applying hud` in its log counts against the HUD pinning
-alone.
-The rule new in version 9: `applying hud t=` with no `hud held` after it means the game ended within five seconds of the HUD's first change.
-That holds whatever came before, also after `healthy`.
-The next start then writes `ui=off` in its first line and `hud skipped: ...`, until `relight install` is run.
-Nothing else is switched off and no strike is counted. A log of version 11 may hold `applying ui` (its scaler or
-observe): a start that died after it, or a session with it (and `applying t=`) that has no `exit`, however long
-after `healthy`, still counts, so the next start of loader 12 keeps the HUD pinning off (`hud skipped: ...`), and
-`verify` says so; a plain `relight install` resets the guard and puts the HUD pinning back.
+The crash guard reads the HUD lines by the rules in [safety.md](safety.md#9-kill-switch-and-crash-guard), rule 9,
+those for a log of version 11 included: the next start then writes `ui=off` in its first line and `hud skipped: ...`,
+until `relight install` is run.
 
-`StateReader` reads a log of up to 2 MB whole. A longer one (an older loader, or something else at
-that path) is read as its first and last megabyte, leaving out the line cut at each seam, so the
-first line's `strikes=`, `exit` and the newest save-fix counts are always seen. `verify` reads
-`stopped: ... cannot be read (error N)` as its own reason (error 32: another program holds the
-file; 5: no access), says when the panel notes stopped at the size limit, and calls the save-fix
-counts missing when the size limit was reached and the game did not exit normally.
+### How the tool reads the log
 
-With a log of version 7 and the fix loaded, `verify`'s last-run row says "Intel driver workaround
-in: N program(s) handed over terminated" (N from `terminated=`), or names the reason it is not in.
-A `declined=` count that is not 0 (version 10) is a worry of its own, "N lookup(s) declined", and
-keeps doctor's graphics-card row from calling the workaround seen at work. With a log of version 8
-or later and widescreen, the row says "HUD pinned to WxH (N element(s) moved)" from the `hud
-pinned` line, or gives the reason from `hud not pinned:`. `status --json` and `verify --json` carry
-the same as `relight.lastRun.hud`, and the setting as `relight.hud` ([json.md](json.md)).
+`StateReader` reads a log of up to 2 MB whole. A longer one (an older loader, or something else at that path) is read
+as its first and last megabyte, leaving out the line cut at each seam, so the first line's `strikes=`, `exit` and the
+newest save-fix counts are always seen. `verify` reads `stopped: ... cannot be read (error N)` as its own reason
+(error 32: another program holds the file; 5: no access), says when the panel notes stopped at the size limit, and
+calls the save-fix counts missing when the size limit was reached and the game did not exit normally.
 
-A log of version 11 whose session had the old scaler in (a `ui applied s=` or `ui stopped:` line;
-`ui stopped:` alone also marks a log whose first line cannot be read, as only loader 11 wrote it)
-makes the last-run row a warning, however the session ended: the scaler changed the game's code in
-ways it could not put back while the game ran. Its advice is `relight install`, which takes the
-settings out and puts in this version's loader ("close the game, then" while it runs). That holds
-while the folder still has an earlier version's interface scaling, told by the files and not by
-the log (`RelightInfo.EarlierInterfaceLeft`: `ui`, `uifonts` or `uirows` in `relight.cfg`, or a
-loader of Relight's that is not this version's or cannot be compared with it; a folder whose files
-the reader did not get to, such as an interrupted install, counts as still having it). After the
-install has taken them out, a session that ended with `exit` leaves the guard alone, so its log
-stays until the next start. It is then described as a session from before this version was
-installed, without a warning and without advising an install that has nothing to do. A session
-that only observed is described without counts ("the interface scaling or observing of an earlier
-version was on"). The advice after that version's guard took the interface out is `relight
-install` too; no advice names `--ui-scale`. The words of loaders 1 to 7 ("ui not applied", "ui
-skipped") are shown only for their logs.
+With a log of version 7 and the fix loaded, `verify`'s last-run row says "Intel driver workaround in: N program(s)
+handed over terminated" (N from `terminated=`), or names the reason it is not in. A `declined=` count that is not 0
+(version 10) is a worry of its own, "N lookup(s) declined", and keeps doctor's graphics-card row from calling the
+workaround seen at work. With a log of version 8 or later and widescreen, the row says "HUD pinned to WxH (N
+element(s) moved)" from the `hud pinned` line, or gives the reason from `hud not pinned:`. `status --json` and
+`verify --json` carry the same as `relight.lastRun.hud`, and the setting as `relight.hud` ([json.md](json.md)).
 
-An install of 1.0.0-rc.8 or 1.1.0-rc.1 may have left `ui`, `uifonts` or `uirows` lines. `status`
-notes them, worded by the loader in the game folder: for this version's, "the loader does not
-take"; for an earlier one of Relight's, "may act on them; 'relight install' puts in this version's
-loader and removes them"; for none of Relight's, or with no payload to compare with, neither. A
-plain `install` removes them with a note.
+A log of version 11 whose session had the old scaler in (a `ui applied s=` or `ui stopped:` line; `ui stopped:` alone
+also marks a log whose first line cannot be read, as only loader 11 wrote it) makes the last-run row a warning,
+however the session ended: the scaler changed the game's code in ways it could not put back while the game ran. Its
+advice is `relight install`, which takes the settings out and puts in this version's loader ("close the game, then"
+while it runs). That holds while the folder still has an earlier version's interface scaling, told by the files and
+not by the log (`RelightInfo.EarlierInterfaceLeft`: `ui`, `uifonts` or `uirows` in `relight.cfg`, or a loader of
+Relight's that is not this version's or cannot be compared with it; a folder whose files the reader did not get to,
+such as an interrupted install, counts as still having it). After the install has taken them out, a session that
+ended with `exit` leaves the guard alone, so its log stays until the next start; it is then described as a session
+from before this version was installed, without a warning and without advising an install that has nothing to do. A
+session that only observed is described without counts ("the interface scaling or observing of an earlier version
+was on"). The advice after that version's guard took the interface out is `relight install` too; no advice names
+`--ui-scale`. The words of loaders 1 to 7 ("ui not applied", "ui skipped") are shown only for their logs.
 
-`relight.cfg` keys acted on, as of version 12 (as in version 10): `enabled`, `k1dc`, `memfix`, `width`, `height`,
-`hud`, `savefix`. Version 11 also acted on `ui`, `uifonts` and `uirows` (the scaler); version 12 ignores them like
-any key it does not know ([ADR 0020](adr/0020-interface-scaling-removed.md)). The contract cases in
-`tests/contract/cfg` hold both readers to the rules of version 12, the cases with old interface lines included.
+An install of 1.0.0-rc.8 or 1.1.0-rc.1 may have left `ui`, `uifonts` or `uirows` lines. `status` notes them, worded by
+the loader in the game folder: for this version's, "the loader does not take"; for an earlier one of Relight's, "may
+act on them; 'relight install' puts in this version's loader and removes them"; for none of Relight's, or with no
+payload to compare with, neither. A plain `install` removes them with a note.
+
+`relight.cfg` keys acted on since version 12 (as in version 10): `enabled`, `k1dc`, `memfix`, `width`, `height`,
+`hud`, `savefix`. Version 11 also acted on `ui`, `uifonts` and `uirows` (the scaler); later versions ignore them like
+any key they do not know ([ADR 0020](adr/0020-interface-scaling-removed.md)). The contract cases in
+`tests/contract/cfg` hold both readers to these rules, the cases with old interface lines included.
+
+### Call sites, builds and checks
 
 **Call sites.** A site of kind `RL_CALL` is replaced by a jump to a wrapper built at run time:
-`pushfd, pushad, cld, push esp, mov eax,<our function>, call eax, add esp,4, popad, popfd`,
-then the site's original bytes, then a jump back. Our function gets one pointer, `struct
-rl_frame`: the saved registers, with the game's stack right behind. It may read; it changes
-nothing there.
+`pushfd, pushad, cld, push esp, mov eax,<our function>, call eax, add esp,4, popad, popfd`, then the site's original
+bytes, then a jump back. Our function gets one pointer, `struct rl_frame`: the saved registers, with the game's stack
+right behind. It may read; it changes nothing there.
 
-`native/diag/` documents a separate build of the same source with one extra step
-(`-DRELIGHT_DIAG`), for the save-leak question; since loader version 4 observe mode logs the core
-of the same evidence in the normal loader. `eng/native.ps1` builds it apart and checks the
-shipped loader does not contain it. Since 1.0.0 that build is not part of a release: it is kept
-and compiled, dormant.
+`native/diag/` documents a separate build of the same source with one extra step (`-DRELIGHT_DIAG`), for the
+save-leak question; since loader version 4 observe mode logs the core of the same evidence in the normal loader.
+`eng/native.ps1` builds it apart and checks the shipped loader does not contain it. It is not part of a release since
+1.0.0: it is kept and compiled, dormant.
 
-`eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result, compares its
-SHA-256 with `native/LOADER.lock` and copies it to `artifacts/payload/` (which it empties first, so an older
-loader is never picked up). The lock names the LLVM version, 23.1.7. The same fingerprint from another LLVM
-version is not expected: such a build is reported as a developer build, and fails where
-`RELIGHT_REQUIRE_NATIVE=1` is set. A different fingerprint from the locked version fails until
-`pwsh eng/native.ps1 -UpdateLock` records it on purpose. `eng/loader-run.ps1` runs the loader in the stand-in
-game, on Windows only. `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second
-opinion: the loader, its diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in
-`native/loader` is missing from its own list or from `CMakeLists.txt`.
+`eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result, compares its SHA-256
+with `native/LOADER.lock` and copies it to `artifacts/payload/` (which it empties first, so an older loader is never
+picked up). The lock names the LLVM version, 23.1.7. The same fingerprint from another LLVM version is not expected:
+such a build is reported as a developer build, and fails where `RELIGHT_REQUIRE_NATIVE=1` is set. A different
+fingerprint from the locked version fails until `pwsh eng/native.ps1 -UpdateLock` records it on purpose.
+`native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second opinion: the loader, its
+diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in `native/loader` is missing from
+its own list or from `CMakeLists.txt`.
 
-The loader has run in the real game and in the self-test kit's stand-in game on one PC, up to
-version 13 (1.2.0-rc.1, 2026-12-18). In CI on GitHub's Windows
-machine (since 2026-12-15) the Microsoft build compiles every target, and `eng/loader-run.ps1` runs
-the loader in the stand-in game: all 50 scenarios with loader 11 on 2026-12-16, the 54 of
-loader 12 on 2026-12-17, the 59 of loader 13 on 2026-12-18 (run 50369265580), and the 64 of loader 14 on
-2026-12-22 (run 50943150765).
+`eng/loader-run.ps1` runs the loader in the stand-in game, on Windows only: in CI on GitHub's Windows machine, where
+all 64 scenarios passed with loader 14 on 2026-12-22. The loader has run in the real game and in the self-test kit's
+stand-in game on one PC, up to version 13 (1.2.0-rc.1, 2026-12-18). The results per loader are in
+[testing.md](testing.md#what-was-tested-where).
