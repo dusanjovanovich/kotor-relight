@@ -19,9 +19,10 @@ relight doctor      health checks, with advice for each problem
 relight verify      checks the install and reads what happened the last time the game started
 ```
 
-If the game will not start at all, `relight uninstall` puts everything back. If even that is not possible, use
-Steam > the game > Properties > Installed Files > "Verify integrity of game files", then delete `relight_bink.dll`
-and the `relight` folder from the game folder.
+If the game will not start at all, `relight uninstall` puts everything back. If even that is not possible, by
+hand in the game folder: delete `binkw32.dll`, rename `relight_bink.dll` (the game's own file) to `binkw32.dll`, and
+delete the `relight` folder. With no `relight_bink.dll` there, use Steam > the game > Properties > Installed Files >
+"Verify integrity of game files".
 
 ## What to attach
 

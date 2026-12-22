@@ -166,7 +166,7 @@ starting the game after each step. Before each next step, run `.\relight report`
 | A crash later in a long session | The game itself crashes now and then; Relight's crash guard sees only early crashes. `.\relight verify` names the file Windows' crash record points at. `nvoglv32.dll` is the graphics driver: update it, try `--graphics-fix off`, report it. |
 | `doctor`: `[FAIL]` for the game exe or other mods | Relight refuses a game it cannot identify, or one with a mod that changes the same parts. The line says what to do. |
 | Movies, or the first start after an install, stay black with sound | Seen once on the test PC. What to do: [known issues](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/known-issues.md#movies-are-black-with-widescreen). |
-| The game does not start at all | `.\relight uninstall`. If even that fails: in Steam, the game, Properties, Installed Files, "Verify integrity of game files"; then delete `relight_bink.dll` and the `relight` folder from the game folder. |
+| The game does not start at all | `.\relight uninstall`. If even that fails, by hand in the game folder: delete `binkw32.dll`, rename `relight_bink.dll` (the game's own file) to `binkw32.dll`, and delete the `relight` folder. With no `relight_bink.dll` there: in Steam, the game, Properties, Installed Files, "Verify integrity of game files". |
 
 ## 7. Reading the log {#log nav="7 The log"}
 

@@ -403,8 +403,8 @@ waiting to be done, and none needs anything from you.
 
 1. **When the start gate is missed, the crash guards still go in.** Widescreen is left out, but the crash guards (and
    the save fix, if on) are written into code the game may already be running. The original bytes are checked
-   first, but a game thread could meet a half-written instruction. The log says `gate missed`, and `verify` reports
-   widescreen as "too late".
+   first, but a game thread could meet a half-written instruction, so a crash at that moment cannot be ruled out. The
+   log says `gate missed`, and `verify` reports widescreen as "too late".
 2. **The graphics fix is loaded before the start gate answers**, so it is in the game also on a start where the gate
    is missed. `--graphics-fix off` takes it out.
 3. **The save fix's observe mode cannot prove that a buffer is still in use.** A clean count is evidence, not proof:

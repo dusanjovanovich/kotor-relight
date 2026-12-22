@@ -3,9 +3,9 @@
 Relight changes how another program runs on someone's everyday PC. This page lists what could go wrong, the rules
 that answer it, and what enforces each rule.
 
-Every rule here is built and checked by tests: unit tests on a simulated PC, host tests of the loader on made-up
-memory, and scenarios of `eng/loader-run.ps1` in CI's stand-in game on Windows. Tests cannot replace seeing a rule
-run, though. Relight has run on one real PC only, the maintainer's Intel Arc laptop with Windows 11; the loader of
+Every rule here is built, and what enforces each is named with it. The tests are unit tests on a simulated PC, host
+tests of the loader on made-up memory, and scenarios of `eng/loader-run.ps1` in CI's stand-in game on Windows. Tests
+cannot replace seeing a rule run, though. Relight has run on one real PC only, the maintainer's Intel Arc laptop with Windows 11; the loader of
 1.2.0 (version 13) ran there on 2026-12-18. What ran where is in
 [testing.md](testing.md#what-was-tested-where), what has not run yet under [Not yet verified](testing.md#not-yet-verified),
 and what the design does not do under [design limits](known-issues.md#design-limits) and

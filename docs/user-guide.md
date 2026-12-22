@@ -222,6 +222,8 @@ with many saves can end in a crash while saving ([known issues](known-issues.md#
 | `.\relight install --save-fix on` | Gives that memory back. **If the fix is wrong for this game, it can damage the save being written, including an older save that is being overwritten** |
 | `.\relight install --save-fix off` | Off (the default) |
 
+So far the fix has run on one PC only.
+
 The order is fixed on purpose:
 
 1. Install without it first. `--save-fix on` is refused on a first install.

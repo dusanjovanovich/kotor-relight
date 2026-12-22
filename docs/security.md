@@ -246,7 +246,7 @@ code of 1.0.0, and its loader is the loader of 1.0.0.
 |---|---|---|
 | The tool zip `relight-1.1.0-rc.1-win-x64.zip` (SHA-256 `f99edb28…`) | 0 of 64 | None |
 | `relight.exe`, the tool (SHA-256 `3c1545fd…`) | 0 of 65 | None |
-| `binkw32.dll`, the loader (version 11, SHA-256 `754eb467…`, the lock at `v1.1.0-rc.1`) | 1 of 69 | Cynet, without a family name |
+| `binkw32.dll`, the loader (version 11, SHA-256 `754eb467…`, the value `native/LOADER.lock` held for that candidate) | 1 of 69 | Cynet, without a family name |
 | The self-test kit's zip (a developer tool, not in the release) | 7 of 50 | Stand-ins that imitate the Steam game's layout, as below |
 
 The one label on loader 11 is a model's score, like those on version 9; what moved it is not known. The installed
