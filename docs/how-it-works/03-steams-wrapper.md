@@ -92,7 +92,7 @@ files" compares the game folder with that list and downloads again whatever is m
 | File | Effect of Verify integrity |
 |------|----------------------------|
 | `swkotor.exe` | Restored to Steam's original if it was changed or replaced: the community's standard undo for an exe swap. |
-| `binkw32.dll` | Expected to be restored to the original (from Steam's design; not observed by us). For a proxy mod (chapter 4) this switches the mod off: the game runs unmodified. |
+| `binkw32.dll` | Restored to the original (seen on the test PC, 2026-12-22). For a proxy mod (chapter 4) this switches the mod off: the game runs unmodified. |
 | Files Steam does not know (added by a mod) | Left where they are, per upstream's description of its own install: after a verify, the renamed original `binkw32Hooked.dll` is still there as a duplicate. |
 
 Upstream describes this from the design and has not run it. Relight detects the state, says so, and
@@ -238,10 +238,10 @@ So, on every start that changes anything in the game:
    │                                       │   reads swkotor.ini, checks the size: accepted
 ```
 
-The hold is normally a few milliseconds and never longer than about three seconds: after that the call goes
-through whatever the loader's thread is doing. Nothing is suspended from outside and no thread is paused by
-force; the game simply sits inside a function call a little longer than usual. That is also why Relight needs
-no thread pausing (chapter 5).
+The hold is normally a few milliseconds and never longer than about three seconds when the loader's thread does not
+answer: after that the call goes through. While that thread is writing its patches the call waits for it to finish,
+twelve seconds at most. Nothing is suspended from outside and no thread is paused by force; the game simply sits
+inside a function call a little longer than usual. That is also why Relight needs no thread pausing (chapter 5).
 
 **If the gate is never reached**, the loader's thread watches the code itself. A place counts as ready only
 when it holds the expected code **and** its page is executable, so Steam has finished with it.
@@ -291,7 +291,7 @@ What ran where: [testing.md](../testing.md#what-was-tested-where).
 | Decrypted at about 332 ms; window 20 ms later; applied at 457, 501, 913 ms; KPM polls every 15 ms for up to 30 s, then leaves the game unpatched; Steam tested upstream only in menus and character creation at 1920x1080 | KMRP: `docs/kpm-edition.md` (sections 1a, 4, 7 "Not verified"), `docs/audit-2026-12-findings.md` | No - from upstream docs (one PC) |
 | Late start-up steps can leave the game half-configured | Our review of KMRP `src/controller-native/K1KpmApplier.cpp` (read only, nothing run) | No - code reading only |
 | What the game reads first inside the race window | not established | - |
-| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s, 250 ms grace (widescreen only), "too late" instead of a late apply; since 1.0.0-rc.7 set on every start that changes anything | Relight source: `native/loader/gate.c` (`set_gate`, `gate`), `native/loader/loader.c` (`loader_thread`) | Built and inspected; `gate reached` in the real game since the second PC test (2026-12-13), on every start since 1.0.0-rc.8 (seen on the real PC, 2026-12-14) |
+| The start gate: slots swapped at load, calls from `.bind` passed through, first call from the code section held at most about 3 s (12 s while the patches are being written), 250 ms grace (widescreen only), "too late" instead of a late apply; since 1.0.0-rc.7 set on every start that changes anything | Relight source: `native/loader/gate.c` (`set_gate`, `gate`), `native/loader/loader.c` (`loader_thread`) | Built and inspected; `gate reached` in the real game since the second PC test (2026-12-13), on every start since 1.0.0-rc.8 (seen on the real PC, 2026-12-14) |
 | How Steam's unpacker works (private memory; code pages writable and not executable until a last pass is done; then read-and-execute), and the crash about 1 s in: the unpacker writing to one of the three pages the crash guards had patched and set to read-and-execute | The crash dumps of the second PC test, read on the development Mac (kept outside this repository); Relight source of 1.0.0-rc.5 (`native/loader/apply.c`, `loader.c`) | Seen in the real game's crash dumps (2026-12-14) |
 | Since 1.0.0-rc.7: patch only executable pages, each page's own protection put back, no early fallback without widescreen | Relight source: `native/loader/apply.c` (`write_code`, `group_is_ready`), `patches.c` (`rl_code_settled`, `rl_protect_after`), `loader.c`; `native/tests/host_tests.c`; the scenario "crash guards without widescreen wait for Steam to finish unwrapping" in `eng/loader-run.ps1` (the stand-in game's `steamrw` mode) | Unit-tested (the two rules, seen to fail with the old rule); built and inspected; the scenario passes in CI's stand-in game. In the game: seen on the real PC (2026-12-14, version 1.0.0-rc.8), the crash guards in at the gate without widescreen, no crash |
 | Finding an import slot by name, safely, in a mapped program | Relight source: `native/loader/imports.c`; `native/tests/host_tests.c` (`test_imports`) | Unit-tested. Checked against the real game's code (the crash dumps): the reader finds the gate's three imported functions in the real game image, and the graphics fix's `GetProcAddress` slot |

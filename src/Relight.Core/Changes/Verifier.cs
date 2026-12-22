@@ -245,7 +245,7 @@ public sealed class Verifier(IFileSystem files, IPayloadStore payload, JournalSt
         var over = all.Where(r => r.Blocked && logTime > r.When && (Loader(r) || state.Relight.LastRun.Lines.Contains("k1dc loaded"))).ToList();
         // A crash from before the last start that ended well is past (M5h): that start ran past half a minute
         // ("healthy"), or closed in an orderly way after the first ten seconds, and did not die, so an older record
-        // says nothing about the install as it is now (the owner's PC check of 1.2.0-rc.1: a start closed at the
+        // says nothing about the install as it is now (the PC check of 1.2.0-rc.1: a start closed at the
         // main menu after 23 s kept a hang of the day before a warning).
         var goodStart = GoodStartAt(state, logTime);
         // Heap damage with the save fix on since the install is never past (rule 8b): a later start may not have saved,

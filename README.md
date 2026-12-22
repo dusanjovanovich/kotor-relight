@@ -20,7 +20,7 @@ administrator rights and no internet connection, and one command puts everything
 
 ![The relight start screen](docs/screens/home.png)
 
-> **Latest release: 1.2.0.** So far it has been tried on one real PC, a laptop with Intel Arc
+> **Latest release: 1.3.0.** So far it has been tried on one real PC, a laptop with Intel Arc
 > graphics and Windows 11, and not yet on AMD or NVIDIA graphics. On any other PC, run `relight doctor` first. If
 > something looks wrong, `relight uninstall` undoes everything.
 
@@ -95,7 +95,7 @@ choose "More info" and "Run anyway".
 
 The tool is checked by unit tests on a simulated PC, and the loader (the part that runs inside the game) on made-up
 memory and in CI's stand-in game. On real hardware it has run on **one** PC: a laptop with Intel Arc graphics and
-Windows 11, where 1.2.0's test build passed its check on 2026-12-18. AMD and NVIDIA graphics, other Intel chips,
+Windows 11, where 1.3.0's test build passed its check on 2026-12-22. AMD and NVIDIA graphics, other Intel chips,
 Windows 10 and other mods next to Relight have not been tried. What ran where, date by date:
 [docs/testing.md](docs/testing.md#what-was-tested-where).
 
@@ -169,8 +169,8 @@ file by file: [how it works, chapter 9](docs/how-it-works/09-what-relight-change
 
 ## Known limits
 
-The complete list for 1.2.0, with what to do about each, is in
-[docs/known-issues.md](docs/known-issues.md#known-limits-of-120). In short: one PC tried; seven widescreen sizes;
+The complete list for 1.3.0, with what to do about each, is in
+[docs/known-issues.md](docs/known-issues.md#known-limits-of-130). In short: one PC tried; seven widescreen sizes;
 menus and text keep their small original size, as Relight has no interface scaling
 ([why](docs/known-issues.md#interface-scaling-is-removed-110)); no full-size movies or larger fonts; the save fix is
 experimental; the crash guard counts only a start that dies in its first half minute; not code-signed; English only.
@@ -179,19 +179,18 @@ same page.
 
 ## FAQ
 
-**My antivirus or SmartScreen warns about it.** Relight is not code-signed ([why](docs/adr/0015-signing.md)), and
-its loader stands in for the game's video library and changes the game's code in memory, as malware does, so a
-scanner that judges a file by its shape may question it. On VirusTotal no engine flagged the files of 1.2.0
-(2026-12-18), but verdicts change. Check the download's hash ([how](#verify-a-download)). `relight about` prints the
-loader's SHA-256, which must equal that of the `binkw32.dll` in your game folder and, for 1.2.0, the one in
-`native/LOADER.lock` at the tag `v1.2.0` (the lock on `main` holds the newest, unreleased loader). Relight never asks
-you to switch protection off or to add an exclusion. If an antivirus removes the loader:
-[known issues](docs/known-issues.md#antivirus-programs-and-smart-app-control). Every scan so far:
+**My antivirus or SmartScreen warns about it.** Relight is not code-signed ([why](docs/adr/0015-signing.md)), and its
+loader stands in for the game's video library and changes the game's code in memory, as malware does, so a scanner
+that judges a file by its shape may question it. On VirusTotal no engine flagged the files of 1.3.0's test build
+(2026-12-22), but verdicts change. Check the download's hash ([how](#verify-a-download)). `relight about` prints the
+loader's SHA-256, which must equal that of the `binkw32.dll` in your game folder and, for 1.3.0, the one in
+`native/LOADER.lock` at the tag `v1.3.0` (the lock on `main` can be a newer, unreleased loader's). Relight never asks
+you to switch protection off or to add an exclusion. If an antivirus removes the loader: [known
+issues](docs/known-issues.md#antivirus-programs-and-smart-app-control). Every scan so far:
 [docs/security.md](docs/security.md#what-antivirus-scanners-say-about-relight).
 
-**Steam's "Verify integrity of game files" undid it.** That is expected: Steam's check should put the game's own
-`binkw32.dll` back (other projects' notes say so; we have not observed it ourselves). `relight install` puts the
-loader back.
+**Steam's "Verify integrity of game files" undid it.** That is expected: Steam's check puts the game's own
+`binkw32.dll` back. `relight install` puts the loader back.
 
 **Does it touch my saves or Steam Cloud?** It never writes into your saves, and copies them to its data folder
 before the first install and before the save fix is switched on. Steam Cloud is not a full backup for this game: it

@@ -115,7 +115,7 @@ Not sent. The maintainer sends it, after the first public release, through SignP
 > **Uninstall.** Every change is written to a journal before it is made. `relight uninstall`
 > restores everything from that journal; tests compare the whole folder before and after.
 >
-> **The loader.** Plain C, about 32 KB, no C runtime, not packed. It imports nineteen functions
+> **The loader.** Plain C, about 51 KB, no C runtime, not packed. It imports nineteen functions
 > from kernel32.dll and nothing else; the build fails on any other import. It loads exactly one
 > other file, and only if its SHA-256 equals a value compiled in. It never touches another process.
 >

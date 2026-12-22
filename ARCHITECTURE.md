@@ -3,14 +3,13 @@
 The map, on one page. Detail lives in [docs/internals.md](docs/internals.md); the reasons behind
 the big choices are in [docs/adr](docs/adr/README.md).
 
-State: version 1.2.0. Everything on this page is built. The tool is checked by unit tests on a simulated PC, and the
+State: version 1.3.0. Everything on this page is built. The tool is checked by unit tests on a simulated PC, and the
 native code by unit tests on made-up memory and in CI's stand-in game. Both have run on one real PC, a laptop with
 Intel Arc graphics and Windows 11, and on no other ([docs/testing.md](docs/testing.md#what-was-tested-where)).
 
-The loader of 1.2.0 is version 13; it ran in the real game on that PC as the candidate 1.2.0-rc.1 on 2026-12-18
-([the PC check of loader 13](docs/testing.md#the-pc-check-of-loader-13)). `main` has loader 14 (not released, not yet
-run on a real PC): a refused put-back of a code page's protection leaves the page writable instead of taking write
-away. All 64 stand-in scenarios passed with it in CI on 2026-12-22.
+The loader of 1.3.0 is version 14; it ran in the real game on that PC as the candidate 1.3.0-rc.1 on 2026-12-22
+([the PC check of loader 14](docs/testing.md#the-pc-check-of-loader-14)). All 64 stand-in scenarios passed with it in CI
+on 2026-12-22.
 
 ## What it is
 
@@ -121,10 +120,12 @@ any command, anything unexpected   RelightApp.RunAsync catches it once: one sent
 then, each time the game starts:
    Windows loads binkw32.dll (ours) ──► video calls are forwarded to relight_bink.dll
         ├─ DllEntry: read relight.cfg (as Core's LoaderConfig does: tests/contract/cfg);
+        │            CRASH GUARD: read the last start's log, decide whether to skip this start;
         │            on every start that changes anything, set the START GATE
         │            (a few of the game's Windows import slots point at our wrappers)
         └─ one thread: open the log (none: release the gate, apply nothing)
-                       ──► crash guard ──► check the game ──► load the pinned fix
+                       ──► stop when the crash guard said so
+                       ──► check the game ──► load the pinned fix
                            ──► point the fix's GetProcAddress slot at ours (its fragment
                                programs then reach the driver with a zero byte at the end)
                        ──► wait: the game's first own call is held at the gate

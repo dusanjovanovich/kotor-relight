@@ -1,4 +1,4 @@
-# Relight 1.2.0 with Intel graphics: set up, check, troubleshoot, undo
+# Relight 1.3.0 with Intel graphics: set up, check, troubleshoot, undo
 
 For Star Wars: Knights of the Old Republic (Steam), made for Windows 11. About 30 minutes. The same guide with
 tick boxes and copy buttons is [intel.html](intel.html), also in the release zip (folder `guides`). Other cards:
@@ -24,7 +24,7 @@ scaling, so menus and text look small at high resolutions (section 2).
 
 > **Tested on one real PC**, the maintainer's Intel Arc laptop (driver 32.0.101.8991, Windows 11), up to
 > 3840x2160: no crash, the graphics fix, widescreen, the HUD, saving and loading, combat and dialogue.
-> Relight 1.2.0 has loader version 13; it passed its check on that PC on 2026-12-18. Not yet tried: AMD and NVIDIA
+> Relight 1.3.0 has loader version 14; its test build passed its check on that PC on 2026-12-22. Not yet tried: AMD and NVIDIA
 > graphics, older Intel graphics, Windows 10, other mods next to Relight.
 > [What ran where](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/testing.md#what-was-tested-where).
 
@@ -37,17 +37,17 @@ opened as administrator.
 ## 1. Get the files and check them
 
 From [the Releases page](https://github.com/dusanjovanovich/kotor-relight/releases) download
-`relight-1.2.0-win-x64.zip` and `SHA256SUMS.txt`.
+`relight-1.3.0-win-x64.zip` and `SHA256SUMS.txt`.
 
 | # | Do | What you should see |
 |---|---|---|
-| 1.1 | Put both files in a folder that stays, such as `Documents\relight`: you need `relight.exe` again to repair or undo. Right-click inside the folder, "Open in Terminal" (Windows 10: Shift+right-click, "Open PowerShell window here"), and run: `Get-FileHash .\relight-1.2.0-win-x64.zip -Algorithm SHA256` | The number equals the zip's line in `SHA256SUMS.txt` (letter case does not matter). If not, download again; do not run it. |
-| 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then "Extract All". | A folder `relight-1.2.0-win-x64`. |
-| 1.3 | Open a terminal in `relight-1.2.0-win-x64` and run: `.\relight --version` | A version that starts with `1.2.0`. Relight is not code-signed, so Windows may say "Windows protected your PC": "More info", "Run anyway". With no such button, see section 6. |
+| 1.1 | Put both files in a folder that stays, such as `Documents\relight`: you need `relight.exe` again to repair or undo. Right-click inside the folder, "Open in Terminal" (Windows 10: Shift+right-click, "Open PowerShell window here"), and run: `Get-FileHash .\relight-1.3.0-win-x64.zip -Algorithm SHA256` | The number equals the zip's line in `SHA256SUMS.txt` (letter case does not matter). If not, download again; do not run it. |
+| 1.2 | Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then "Extract All". | A folder `relight-1.3.0-win-x64`. |
+| 1.3 | Open a terminal in `relight-1.3.0-win-x64` and run: `.\relight --version` | A version that starts with `1.3.0`. Relight is not code-signed, so Windows may say "Windows protected your PC": "More info", "Run anyway". With no such button, see section 6. |
 
 > **Antivirus.** `install` puts Relight's loader into the game folder as `binkw32.dll`: an unsigned DLL that stands
 > in for the game's video library and changes the game's code in memory, as malware does, so a scanner may flag
-> it. On VirusTotal no engine flagged 1.2.0 (2026-12-18); verdicts can change.
+> it. On VirusTotal no engine flagged 1.3.0's test build (2026-12-22); verdicts can change.
 > [Details](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight).
 > If a scanner removes the file, see section 6.
 
@@ -82,7 +82,7 @@ To change the size, run `install` again with another `--resolution`. Do not chan
 |---|---|---|
 | 3.1 | Start the game from Steam, or with `.\relight run` which waits until you close it and then shows what `verify` shows. | The picture fills the screen. The intro movies and main menu stay small and centred: expected. |
 | 3.2 | Load a save or start a new game; if you can, fight, change area, save and load. | Minimap top-left, menu buttons top-right, portraits bottom-left, action bar bottom-right, combat queue bottom centre. No black or flickering surfaces or wrong colours. |
-| 3.3 | Quit from the game's menu after five to ten minutes, then: `.\relight verify` | **The install is whole.** "Last game start" reads like "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 1920x1080 in place; HUD pinned to 1920x1080 (9 element(s) moved)", with your size and numbers. On Arc the workaround part matters most (section 5). "HUD pinned" appears only after you were in the game itself. |
+| 3.3 | Quit from the game's menu after five to ten minutes, then: `.\relight verify` | **The install is whole.** "Last game start" reads like "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 1920x1080 in place; HUD pinned to 1920x1080 (67 element(s) moved, 3 stretched)", with your size and numbers. On Arc the workaround part matters most (section 5). "HUD pinned" appears only after you were in the game itself. |
 | 3.4 | `.\relight doctor` | **Everything looks good.** The state to come back to after any change. |
 
 ## 4. Change a setting
@@ -137,7 +137,7 @@ starting the game after each step. Before each next step, run `.\relight report`
 
 | # | Do | What it tells you |
 |---|---|---|
-| 6.1 | **The game closed in its first seconds:** start it again. That start runs without Relight's changes, the next one tries again. | Two failed starts in a row: `verify` says "Relight is switched off by its crash guard: two starts in a row did not finish." `.\relight install` tries again. |
+| 6.1 | **The game closed in its first seconds:** start it again. That start runs without Relight's changes, the next one tries again. | Two failed starts in a row: `verify` says "The loader stopped: two starts in a row did not finish; switched off until 'relight install' is run." `.\relight install` tries again. |
 | 6.2 | **The picture is wrong (black, flickering, garbled), or the game closes when the 3D picture appears:** `.\relight install --graphics-fix off` | If this helps, the graphics fix is involved on your card. Everything else still works. |
 | 6.3 | **The HUD is wrong, or the game closes when a save loads:** start again. If the game ended within five seconds of the HUD appearing, the pinning is off by itself (`.\relight install` puts it back). Otherwise: `.\relight install --hud original` | The game's own HUD layout. Report it with a photo of the whole screen. |
 | 6.4 | **Nothing helps:** `.\relight uninstall` | The game is as it was before Relight (section 9). |
@@ -159,11 +159,11 @@ starting the game after each step. Before each next step, run `.\relight report`
 ## 7. Reading the log
 
 `verify` reads the log for you. To read it yourself: `relight\relight.log` in the game folder, one per start.
-Relight 1.2.0 has loader version 13.
+Relight 1.3.0 has loader version 14.
 
 | Line | Meaning |
 |---|---|
-| `relight-loader 13 strikes=0 ui=on` | No failed start counted; HUD pinning allowed. |
+| `relight-loader 14 strikes=0 ui=on` | No failed start counted; HUD pinning allowed. |
 | `died log kept` | The last start died, so this one applies nothing; its log is in `relight\relight.died.log`. |
 | `applying t=N` | Relight starts changing things; a start that dies after this counts as failed. |
 | `k1dc loaded`, `k1dc nul guard in` | The graphics fix and the Intel workaround are in. |
@@ -236,4 +236,4 @@ installed." Keep the folder with `relight.exe` as long as Relight is installed: 
 
 ---
 
-Relight 1.2.0. Project: https://github.com/dusanjovanovich/kotor-relight
+Relight 1.3.0. Project: https://github.com/dusanjovanovich/kotor-relight

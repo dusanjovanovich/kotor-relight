@@ -2,7 +2,8 @@
 
 Status: accepted (2026-12-12). Amends 0009 (its "nothing else runs under the loader lock"). Amended
 2026-12-14 (1.0.0-rc.7): the gate is set on every start that changes anything, not only for widescreen
-(see the end of Consequences).
+(see the end of Consequences). Since then the sizes are seven (1.0.0-rc.7), and the game's first call waits up to
+twelve seconds while the patches are being written, three when the loader's thread does not answer.
 
 ## Context
 

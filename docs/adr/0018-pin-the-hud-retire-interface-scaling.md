@@ -135,7 +135,8 @@ combat queue was whole in the middle, and the target arrows were at the screen's
 ## Amendment (1.1): the HUD is moved whole or put back
 
 Decided on 2026-12-16 ("the HUD pinning's skip and widen-anyway become all-or-nothing"); built and checked by
-unit tests on made-up memory, not yet run on a real PC.
+unit tests on made-up memory. The HUD has moved whole on the real PC since loader 11 (2026-12-16); the putting back
+has not been seen there.
 
 **Before.** The second pass skipped a control that had changed since the first look and moved the rest; when
 the game's function misbehaved, the controls moved so far stayed moved and the panel got the screen's size.

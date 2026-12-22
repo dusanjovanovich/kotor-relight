@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Relight 1.2.0: guide for AMD Radeon</title>
+<title>Relight 1.3.0: guide for AMD Radeon</title>
 <style>
   :root {
     --bg: #0b0f17; --panel: #111827; --line: #1f2a3d; --text: #d7dce5; --dim: #8a8f98;
@@ -64,7 +64,7 @@
 <main>
 <header>
   <div class="titlerow"><p class="title">RELIGHT</p><span class="badge">AMD Radeon</span></div>
-  <p class="tagline">Relight 1.2.0 with an AMD Radeon card: set up, check, troubleshoot, undo</p>
+  <p class="tagline">Relight 1.3.0 with an AMD Radeon card: set up, check, troubleshoot, undo</p>
   <p class="sub">For Star Wars: Knights of the Old Republic (Steam), made for Windows 11. About 30 minutes. This page works offline, and your ticks are remembered in this browser.</p>
   <p class="progress">Progress: <b id="count">0</b> of <b id="total">0</b> steps ticked · <button class="reset" id="reset" type="button">Clear ticks</button></p>
 </header>
@@ -81,18 +81,18 @@
 <li><b>Exact undo:</b> <code>relight uninstall</code> and <code>relight restore</code> put back everything Relight changed.</li>
 </ul>
 <p>Relight needs no installer and no administrator rights, and never uses the network. It never changes the game's exe or your saves; before the first install it copies the saves to its own data folder. It has no interface scaling, so menus and text look small at high resolutions (section 2).</p>
-<div class="note"><b>Tested on one real PC</b>, the maintainer's Intel Arc laptop (driver 32.0.101.8991, Windows 11), up to 3840x2160: no crash, the graphics fix, widescreen, the HUD, saving and loading, combat and dialogue. Relight 1.2.0 has loader version 13; it passed its check on that PC on 2026-12-18. Not yet tried: AMD and NVIDIA graphics, older Intel graphics, Windows 10, other mods next to Relight. <a href="https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/testing.md#what-was-tested-where">What ran where</a>.</div>
+<div class="note"><b>Tested on one real PC</b>, the maintainer's Intel Arc laptop (driver 32.0.101.8991, Windows 11), up to 3840x2160: no crash, the graphics fix, widescreen, the HUD, saving and loading, combat and dialogue. Relight 1.3.0 has loader version 14; its test build passed its check on that PC on 2026-12-22. Not yet tried: AMD and NVIDIA graphics, older Intel graphics, Windows 10, other mods next to Relight. <a href="https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/testing.md#what-was-tested-where">What ran where</a>.</div>
 <div class="warn"><b>Untested on AMD graphics.</b> Nothing is known against it, and every step can be undone, but your report is how it gets tested (section 8), even when everything works.</div>
 <p><b>You need:</b> Windows 10 or 11 (64-bit); the game from Steam, started once and closed; a normal terminal, not one opened as administrator.</p>
 
 <h2 id="files"><span class="num">1</span>Get the files and check them</h2>
-<p>From <a href="https://github.com/dusanjovanovich/kotor-relight/releases">the Releases page</a> download <code>relight-1.2.0-win-x64.zip</code> and <code>SHA256SUMS.txt</code>.</p>
+<p>From <a href="https://github.com/dusanjovanovich/kotor-relight/releases">the Releases page</a> download <code>relight-1.3.0-win-x64.zip</code> and <code>SHA256SUMS.txt</code>.</p>
 <table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What you should see</th></tr></thead><tbody>
-<tr><td><input type="checkbox" aria-label="Step 1.1 done"></td><td class="n">1.1</td><td>Put both files in a folder that stays, such as <code>Documents\relight</code>: you need <code>relight.exe</code> again to repair or undo. Right-click inside the folder, "Open in Terminal" (Windows 10: Shift+right-click, "Open PowerShell window here"), and run:<div class="cmd"><span>Get-FileHash .\relight-1.2.0-win-x64.zip -Algorithm SHA256</span></div></td><td>The number equals the zip's line in <code>SHA256SUMS.txt</code> (letter case does not matter). If not, download again; do not run it.</td></tr>
-<tr><td><input type="checkbox" aria-label="Step 1.2 done"></td><td class="n">1.2</td><td>Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then "Extract All".</td><td>A folder <code>relight-1.2.0-win-x64</code>.</td></tr>
-<tr><td><input type="checkbox" aria-label="Step 1.3 done"></td><td class="n">1.3</td><td>Open a terminal in <code>relight-1.2.0-win-x64</code> and run:<div class="cmd"><span>.\relight --version</span></div></td><td>A version that starts with <code>1.2.0</code>. Relight is not code-signed, so Windows may say "Windows protected your PC": "More info", "Run anyway". With no such button, see section 6.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 1.1 done"></td><td class="n">1.1</td><td>Put both files in a folder that stays, such as <code>Documents\relight</code>: you need <code>relight.exe</code> again to repair or undo. Right-click inside the folder, "Open in Terminal" (Windows 10: Shift+right-click, "Open PowerShell window here"), and run:<div class="cmd"><span>Get-FileHash .\relight-1.3.0-win-x64.zip -Algorithm SHA256</span></div></td><td>The number equals the zip's line in <code>SHA256SUMS.txt</code> (letter case does not matter). If not, download again; do not run it.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 1.2 done"></td><td class="n">1.2</td><td>Right-click the zip, "Properties", tick "Unblock" if it is there, OK. Then "Extract All".</td><td>A folder <code>relight-1.3.0-win-x64</code>.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 1.3 done"></td><td class="n">1.3</td><td>Open a terminal in <code>relight-1.3.0-win-x64</code> and run:<div class="cmd"><span>.\relight --version</span></div></td><td>A version that starts with <code>1.3.0</code>. Relight is not code-signed, so Windows may say "Windows protected your PC": "More info", "Run anyway". With no such button, see section 6.</td></tr>
 </tbody></table>
-<div class="note"><b>Antivirus.</b> <code>install</code> puts Relight's loader into the game folder as <code>binkw32.dll</code>: an unsigned DLL that stands in for the game's video library and changes the game's code in memory, as malware does, so a scanner may flag it. On VirusTotal no engine flagged 1.2.0 (2026-12-18); verdicts can change. <a href="https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight">Details</a>. If a scanner removes the file, see section 6.</div>
+<div class="note"><b>Antivirus.</b> <code>install</code> puts Relight's loader into the game folder as <code>binkw32.dll</code>: an unsigned DLL that stands in for the game's video library and changes the game's code in memory, as malware does, so a scanner may flag it. On VirusTotal no engine flagged 1.3.0's test build (2026-12-22); verdicts can change. <a href="https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight">Details</a>. If a scanner removes the file, see section 6.</div>
 <p>Every command below is typed in that terminal, as <code>.\relight ...</code>. <code>.\relight --help</code> lists the commands, <code>.\relight install --help</code> the options of one.</p>
 
 <h2 id="install"><span class="num">2</span>Install</h2>
@@ -116,7 +116,7 @@
 <table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What you should see</th></tr></thead><tbody>
 <tr><td><input type="checkbox" aria-label="Step 3.1 done"></td><td class="n">3.1</td><td>Start the game from Steam, or with<div class="cmd"><span>.\relight run</span></div>which waits until you close it and then shows what <code>verify</code> shows.</td><td>The picture fills the screen. The intro movies and main menu stay small and centred: expected.</td></tr>
 <tr><td><input type="checkbox" aria-label="Step 3.2 done"></td><td class="n">3.2</td><td>Load a save or start a new game; if you can, fight, change area, save and load.</td><td>Minimap top-left, menu buttons top-right, portraits bottom-left, action bar bottom-right, combat queue bottom centre. No black or flickering surfaces or wrong colours.</td></tr>
-<tr><td><input type="checkbox" aria-label="Step 3.3 done"></td><td class="n">3.3</td><td>Quit from the game's menu after five to ten minutes, then:<div class="cmd"><span>.\relight verify</span></div></td><td><b>The install is whole.</b> "Last game start" reads like "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 1920x1080 in place; HUD pinned to 1920x1080 (9 element(s) moved)", with your size and numbers. The "Intel driver workaround" is in on every card: a driver that follows the OpenGL specification never reads the byte it adds. These words come from the Intel test PC; nobody has seen this line on AMD yet, so please report what yours says. "HUD pinned" appears only after you were in the game itself.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 3.3 done"></td><td class="n">3.3</td><td>Quit from the game's menu after five to ten minutes, then:<div class="cmd"><span>.\relight verify</span></div></td><td><b>The install is whole.</b> "Last game start" reads like "Graphics fix loaded; Intel driver workaround in: 67 program(s) handed over terminated; crash guards applied; widescreen 1920x1080 in place; HUD pinned to 1920x1080 (67 element(s) moved, 3 stretched)", with your size and numbers. The "Intel driver workaround" is in on every card: a driver that follows the OpenGL specification never reads the byte it adds. These words come from the Intel test PC; nobody has seen this line on AMD yet, so please report what yours says. "HUD pinned" appears only after you were in the game itself.</td></tr>
 <tr><td><input type="checkbox" aria-label="Step 3.4 done"></td><td class="n">3.4</td><td><div class="cmd"><span>.\relight doctor</span></div></td><td><b>Everything looks good.</b> The state to come back to after any change.</td></tr>
 </tbody></table>
 
@@ -154,7 +154,7 @@
 <div class="stop"><b>First, always:</b> run <code>.\relight report</code> <b>before you start the game again</b>: the next start replaces the log. Rename the zip (<code>problem-1.zip</code>) and keep it.</div>
 <p>Then run <code>.\relight verify</code>; it usually names the cause and the command to try. Otherwise go down this ladder, starting the game after each step. Before each next step, run <code>.\relight report</code> again (<code>problem-2.zip</code>, ...).</p>
 <table class="steps"><thead><tr><th></th><th>#</th><th>Do</th><th>What it tells you</th></tr></thead><tbody>
-<tr><td><input type="checkbox" aria-label="Step 6.1 done"></td><td class="n">6.1</td><td><b>The game closed in its first seconds:</b> start it again. That start runs without Relight's changes, the next one tries again.</td><td>Two failed starts in a row: <code>verify</code> says "Relight is switched off by its crash guard: two starts in a row did not finish." <code>.\relight install</code> tries again.</td></tr>
+<tr><td><input type="checkbox" aria-label="Step 6.1 done"></td><td class="n">6.1</td><td><b>The game closed in its first seconds:</b> start it again. That start runs without Relight's changes, the next one tries again.</td><td>Two failed starts in a row: <code>verify</code> says "The loader stopped: two starts in a row did not finish; switched off until 'relight install' is run." <code>.\relight install</code> tries again.</td></tr>
 <tr><td><input type="checkbox" aria-label="Step 6.2 done"></td><td class="n">6.2</td><td><b>The picture is wrong (black, flickering, garbled), or the game closes when the 3D picture appears:</b> set <code>Frame Buffer=0</code> (section 5), then<div class="cmd"><span>.\relight install</span></div>to reset the crash guard.</td><td>If this helps, the game's frame buffer effects do not agree with your Radeon driver: the known AMD problem.</td></tr>
 <tr><td><input type="checkbox" aria-label="Step 6.3 done"></td><td class="n">6.3</td><td><b>Still wrong:</b><div class="cmd"><span>.\relight install --graphics-fix off</span></div></td><td>If this helps, the graphics fix is involved on your card. Everything else still works.</td></tr>
 <tr><td><input type="checkbox" aria-label="Step 6.4 done"></td><td class="n">6.4</td><td><b>The HUD is wrong, or the game closes when a save loads:</b> start again. If the game ended within five seconds of the HUD appearing, the pinning is off by itself (<code>.\relight install</code> puts it back). Otherwise:<div class="cmd"><span>.\relight install --hud original</span></div></td><td>The game's own HUD layout. Report it with a photo of the whole screen.</td></tr>
@@ -174,9 +174,9 @@
 </tbody></table>
 
 <h2 id="log"><span class="num">7</span>Reading the log</h2>
-<p><code>verify</code> reads the log for you. To read it yourself: <code>relight\relight.log</code> in the game folder, one per start. Relight 1.2.0 has loader version 13.</p>
+<p><code>verify</code> reads the log for you. To read it yourself: <code>relight\relight.log</code> in the game folder, one per start. Relight 1.3.0 has loader version 14.</p>
 <table class="ref"><thead><tr><th>Line</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>relight-loader 13 strikes=0 ui=on</code></td><td>No failed start counted; HUD pinning allowed.</td></tr>
+<tr><td><code>relight-loader 14 strikes=0 ui=on</code></td><td>No failed start counted; HUD pinning allowed.</td></tr>
 <tr><td><code>died log kept</code></td><td>The last start died, so this one applies nothing; its log is in <code>relight\relight.died.log</code>.</td></tr>
 <tr><td><code>applying t=N</code></td><td>Relight starts changing things; a start that dies after this counts as failed.</td></tr>
 <tr><td><code>k1dc loaded</code>, <code>k1dc nul guard in</code></td><td>The graphics fix and the Intel workaround are in.</td></tr>
@@ -219,12 +219,12 @@
 </tbody></table>
 <p>Each shows its plan and asks first. Your saves in the game folder are never touched. Afterwards <code>.\relight status</code> says "Not installed." Keep the folder with <code>relight.exe</code> as long as Relight is installed: it repairs and removes it.</p>
 
-<p class="foot">Relight 1.2.0 · <a href="https://github.com/dusanjovanovich/kotor-relight">https://github.com/dusanjovanovich/kotor-relight</a> · Also in the release zip (folder <code>guides</code>) and the repository (<code>docs/guides</code>).</p>
+<p class="foot">Relight 1.3.0 · <a href="https://github.com/dusanjovanovich/kotor-relight">https://github.com/dusanjovanovich/kotor-relight</a> · Also in the release zip (folder <code>guides</code>) and the repository (<code>docs/guides</code>).</p>
 </main>
 
 <script>
 (function () {
-  var key = "relight-guide-1.2.0-amd";
+  var key = "relight-guide-1.3.0-amd";
   var boxes = Array.prototype.slice.call(document.querySelectorAll("table.steps input[type=checkbox]"));
   var saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { saved = {}; }

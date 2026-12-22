@@ -38,6 +38,13 @@ function Get-MetadataChunks([string]$Path) {
     return $found
 }
 
+# The last frame must still show the command at its top: output longer than the tape's rows scrolls it away, and the
+# picture starts in the middle (uninstall.png shipped so in 1.2.0, after the kept logs made its output longer).
+function Test-CommandShown([string]$Text) {
+    $last = @($Text -split '(?m)^\u2500{20,}\r?$' | Where-Object { $_.Trim() })[-1]
+    return "$last".TrimStart() -match '^> relight'
+}
+
 $failed = $false
 foreach ($tape in Get-ChildItem docs/screens -Filter *.tape) {
     $text = Join-Path $RepoRoot "artifacts/screens/$($tape.BaseName).txt"
@@ -49,6 +56,9 @@ foreach ($tape in Get-ChildItem docs/screens -Filter *.tape) {
     $wrong = $shown -match 'command not found|No such file or directory|not recognized'
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $png) -or -not $shown -or $wrong) {
         Write-Output "  FAIL $($tape.Name)$(if ($wrong) { ': the terminal shows a shell error, not the tool' } elseif (-not $shown) { ': no text output to check' })"
+        $failed = $true
+    } elseif (-not (Test-CommandShown $shown)) {
+        Write-Output "  FAIL $($tape.Name): the command has scrolled off the top; give the tape more rows (Set Rows)"
         $failed = $true
     } elseif (($chunks = @(Get-MetadataChunks $png)).Count -gt 0) {
         Write-Output "  FAIL $($tape.BaseName).png: metadata chunks $($chunks -join ', ')"

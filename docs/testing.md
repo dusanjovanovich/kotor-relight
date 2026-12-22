@@ -197,7 +197,7 @@ the text snapshots.
 
 Each window is sized to its text with `Set Columns` and `Set Rows`. The tool draws at 100 columns and its
 longest lines (paths in the data folder) need about 116, so the command screens are 117 columns wide; the start
-screen is 80 columns with a larger font. Rows are the lines the screen uses plus one blank line under the last
+screen is 96 columns with a larger font. Rows are the lines the screen uses plus one blank line under the last
 prompt, so a change in what the tool prints can need a new `Rows` value: a screenshot must start at its command
 line. The window sits in a 24-pixel margin of `#161b22`, the grey of GitHub's dark theme (VHS cannot make a
 margin transparent). `eng/screens.ps1` fails a PNG that carries a text, EXIF or time chunk.
@@ -219,7 +219,7 @@ confirmation rule dropped, one wrong original byte at the save site, or a plante
 
 The development Mac cannot run anything that needs Windows. CI's Windows job covers part of it: it runs the
 loader inside a process (`eng/loader-run.ps1`, in the stand-in game) and the Windows-only tests of the tool's
-adapters (`RealLinkTests`, `RealConsoleEscapesTests`, `RealRegistryValueTests`, `WindowsAdapterTests`,
+adapters (`RealLinkTests`, `RealJunctionTests`, `RealConsoleEscapesTests`, `RealRegistryValueTests`, `WindowsAdapterTests`,
 `WindowsConsoleTests`).
 
 What needs the real game, Steam, a real graphics driver, Windows' event logs or Microsoft Defender is checked
@@ -230,11 +230,9 @@ and the stages of `first-test.ps1`. One real PC has run each release so far
 
 ## What was tested where
 
-**Now (2026-12-22).** The latest release, 1.2.0, ships loader 13. Loader 13 ran in CI's stand-in game (all 59
-scenarios) and, as the candidate 1.2.0-rc.1, in the real game on the one test PC on 2026-12-18
-([the PC check of loader 13](#the-pc-check-of-loader-13)); the released zip then ran on the same PC. Loader 14
-is on `main`, not released: built, checked by the host tests and by all 64 stand-in scenarios in CI, not yet run
-on a real PC. The only walk in full was of 1.1.0-rc.1 (loader 11) on 2026-12-16.
+**Now (2026-12-22).** The latest release, 1.3.0, ships loader 14. It ran in CI's stand-in game (all 64 scenarios) and,
+as the candidate 1.3.0-rc.1, in the real game on the one test PC on 2026-12-22 ([the PC check of loader
+14](#the-pc-check-of-loader-14)). The only walk in full was of 1.1.0-rc.1 (loader 11) on 2026-12-16.
 
 The real PC is always the same one: the maintainer's laptop with Intel Arc graphics (`doctor` names it "Intel(R)
 Arc(TM) 140V GPU (8GB)", Intel driver 32.0.101.8991), Windows 11, the Steam game, a 1920x1200 panel, a 4K
@@ -246,7 +244,8 @@ Newest first:
 
 | Date | Where | What ran | What it shows |
 |---|---|---|---|
-| 2026-12-22 | CI, Windows | `eng/loader-run.ps1` with loader 14: all 64 scenarios (run 50943150765). Before the fix, loader 13 failed the five new ones as planned (run 50912275709) | Loader 14 in the stand-in game |
+| 2026-12-22 | Real PC | [The PC check of loader 14](#the-pc-check-of-loader-14), with 1.3.0-rc.1 | Every step as written; no black start |
+| 2026-12-22 | CI, Windows | `eng/loader-run.ps1` with loader 14: all 64 scenarios (run 50943150765, and again in the release run of 1.3.0-rc.1, 51042014529). Before the fix, loader 13 failed the five new ones as planned (run 50912275709) | Loader 14 in the stand-in game |
 | 2026-12-22 | Development Mac | `pwsh eng/verify.ps1`: unit and command-line tests, 129 end-to-end tests on a simulated PC (three Windows-only, skipped), the loader's host tests with the address and undefined-behaviour checkers, the contract cases (both readers to the same digest), the cross-built loader 14 equal to `native/LOADER.lock` | Checked by unit tests on a simulated PC |
 | 2026-12-18 | Real PC | The released `relight-1.2.0-win-x64.zip`, as downloaded from GitHub | It checked out |
 | 2026-12-18 | Real PC | [The PC check of loader 13](#the-pc-check-of-loader-13), with 1.2.0-rc.1 | Every step as written; no black start |
@@ -262,7 +261,7 @@ Newest first:
 | 2026-12-14 | Real PC | 1.0.0-rc.8: stage A (steps 11 to 18), stage B at 1920x1080, 1920x1200 and 3840x2160, the saving routine (points 1 to 9) | No crash; the fix's lighting back; 67 programs per drawing context handed over terminated; `verify` and `doctor` green; the start gate reached and widescreen in place; saving and loading, also an old save from Steam Cloud; high graphics settings (8x anti-aliasing among them) fine. The saving routine again with 1.0.0-rc.9 |
 | 2026-12-13 | Real PC | 1.0.0-rc.5: stage 1 on a copy, then the Steam install | Stage 1: install, verify and a byte-exact restore on the copy; `first-test.ps1` Prepare, Check and Finish ok. Every start with Relight's changes crashed and widescreen failed (fixed in 1.0.0-rc.7); the crash guard counted a real crash and kept everything out of the next start |
 | 2026-12-13 | Real PC | The first PC test, of a candidate before 1.0.0-rc.5 | Install refused the Steam game's own `binkw32.dll`: the loader forwarded 59 of its 85 functions (fixed in 1.0.0-rc.5) |
-| **Not yet** | | Whether Windows' Administrator protection changes what `doctor` sees; AMD, NVIDIA, older Intel graphics, Windows 10, other mods | [Not yet verified](#not-yet-verified) |
+| **Not yet** | | AMD, NVIDIA, older Intel graphics, Windows 10, other mods | [Not yet verified](#not-yet-verified) |
 
 **The walk of 1.1.0-rc.1 (2026-12-16).** Its record is the report zips and the PowerShell transcript of that
 day, and the maintainer's word for the steps they do not show.
@@ -277,6 +276,21 @@ day, and the maintainer's word for the steps they do not show.
 | Taking it out | `relight uninstall` on the Steam install put the game's own `binkw32.dll` back, removed every file and setting it had added and the logs the game wrote, and kept the seven saves copies |
 | Interface scaling (removed since) | Observe held; `on` failed ([below](#questions-only-this-test-can-answer)) |
 | By the maintainer's account only (no separate result in that day's report zips) | Step 12a (the refusal of an elevated run), steps 20 and 21 (`enabled=0`, Steam's file check), the memory check of the saving routine, steps 27, 29 and 30 (Alt-Tab, two screens, movies), steps 31 to 34 (the crash guard by hand), steps 44 and 45 (`--hud original`, 1920x1080 on a 4K screen; the transcript shows `--hud original` refused together with that candidate's interface scaling) |
+
+### The PC check of loader 14
+
+On 2026-12-22 the maintainer walked a shortened check with the candidate 1.3.0-rc.1 (the draft pre-release of the tag
+`v1.3.0-rc.1`, scanned clean on VirusTotal): the self-test kit; an update over the installed 1.2.0 without
+uninstalling it; widescreen and the HUD with a fight, saving and loading; the save fix observing; `verify` and
+`report`; the crash guard (a start ended from Task Manager, then one without the changes) and `relight.died.log`;
+uninstall; a fresh install and its first start; Steam's "Verify integrity of game files", after which `status` said the
+game's own video library was back and `install` repaired it; `doctor` in an administrator terminal, which refused.
+Every step went as written, by the maintainer's account. Windows' Administrator protection was on: the elevated terminal was
+recognised and refused all the same.
+
+Left out, because nothing in them changed since 1.2.0: the legacy console, `first-test.ps1` under Windows PowerShell
+5.1 and the guides' crash-dump steps. Loader 14's one change, a page Windows refuses to put back, cannot be caused in
+the real game; it is seen in CI's stand-in game only.
 
 ### The PC check of loader 13
 
@@ -339,7 +353,8 @@ trigger (the 41 scenarios of 2026-12-15, the six of 2026-12-16); the version res
 (2026-12-16); loader 12 in the real game, the legacy console's plain output and the refusal of an elevated
 `doctor` (2026-12-17); `first-test.ps1` under Windows PowerShell 5.1 and the guides' crash-dump steps
 (2026-12-18); a log whose very first line fails, and the putting back after a failed write, now stand-in
-scenarios (2026-12-22, run 50943150765).
+scenarios (2026-12-22, run 50943150765); the refusal of an elevated `doctor` with Windows' Administrator protection on
+(2026-12-22, the PC check of loader 14).
 
 Still open:
 
@@ -347,7 +362,6 @@ Still open:
 |---|---|---|
 | Four rare paths on Windows that no test reaches: a patch across a page boundary; the "Steam still unwrapping" refusals; the failure branches of switching the HUD pinning on (`apply_interface`); a negative number in `log_signed` | Neither a stand-in scenario nor the host tests can set them up | Not planned; a public limit. Each is small and reviewed by hand |
 | In `first-test.ps1`: a Steam folder reached through a junction, on a real PC | `first-test-test.ps1` covers it with a real junction in CI (2026-12-17); nobody has set a PC up for it | A junction by hand on a PC |
-| Whether Windows' Administrator protection changes what `doctor` sees | `doctor` in an administrator terminal refused with "Not run as administrator" on 2026-12-17 and 2026-12-18; whether Administrator protection was on was not noted either time | `doctor` as administrator on a PC with Administrator protection known to be on |
 | AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)); an AMD test from the public release |
 | The save fix on other PCs and game builds | It ran on one PC (1.1.0-rc.1, 2026-12-16): observe over three saves, then on for three sessions, nothing refused. It can damage saves if it is wrong for a game build, so it stays experimental and off by default | Players who send an observe log ([below](#the-save-fix-observe-first)) |
 
@@ -389,7 +403,7 @@ A player skips this stage: the kit is not part of a release. A developer testing
 | # | Do | What you should see |
 |---|---|---|
 | 5 | In the self-test folder, double-click `run-all.cmd` | Five lines ending in `PASS`: crash guards and graphics fix; widescreen and the start gate; the HUD pinning; save fix; the workaround for Intel's driver |
-| 6 | Open the result files (`result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-hud.txt`, `result-4-savefix.txt`, `result-5-gl.txt`) | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with the loader's version (`relight-loader 10` in 1.0.0, `12` in 1.1.0, `13` in 1.2.0) and have `applying t=`, `k1dc loaded`, `k1dc nul guard in` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `hud hooks in` and `hud applied`, and after `done`: `applying hud`, three `hud control` lines (the middle one moved by half), one `hud stretch` line and `hud pinned mipc28x6 800x600 to 1920x1200: moved=3 kept=1 stretched=1`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0`; the fifth also a line `k1dc nul guard handed=N calls=N terminated=N ...` with `terminated` above 0 and `nomem=0` |
+| 6 | Open the result files (`result-1-basic.txt`, `result-2-widescreen.txt`, `result-3-hud.txt`, `result-4-savefix.txt`, `result-5-gl.txt`) | Each has `fakegame: PASS` and `fakegame exit code: 0`. The logs start with the loader's version (`relight-loader 10` in 1.0.0, `12` in 1.1.0, `13` in 1.2.0, `14` in 1.3.0) and have `applying t=`, `k1dc loaded`, `k1dc nul guard in` and `memfix applied 4/4`; the second also `gate reached`, `wide applied 1920x1200`, `gate released held=N ms`; the third also `hud hooks in` and `hud applied`, and after `done`: `applying hud`, three `hud control` lines (the middle one moved by half), one `hud stretch` line and `hud pinned mipc28x6 800x600 to 1920x1200: moved=3 kept=1 stretched=1`; the fourth also `savefix applied mode=on` and `savefix freed=3 saves=1 hits=5 refused=2 disarmed=0`; the fifth also a line `k1dc nul guard handed=N calls=N terminated=N ...` with `terminated` above 0 and `nomem=0` |
 
 Any `FAIL`, or an error window from Windows: stop here, keep the result files and send them. The game has not
 been touched. A new loader runs here first, so this is the most likely failure of the walk, and the cheapest.
@@ -445,7 +459,7 @@ puts the game's own files back, as stage 1 proved on the copy. Open a terminal i
 | 14 | `.\relight install --dry-run` | A nine-step plan (one more step for each old compatibility mode set on `swkotor.exe` for your account, such as `WINXPSP3` or `640X480`, which install takes off; note them); nothing changed (`.\relight verify` says not installed) |
 | 15 | `.\relight install`, answer `y` | Ends with "Relight is installed."; `echo $LASTEXITCODE` prints 0 |
 | 16 | Wait ten seconds, `.\relight verify` | "The install is whole." Windows Security > Protection history shows nothing new |
-| 17 | `.\relight run`. When the game is up, load a save, look around, quit the game | "Asked Steam to start the game.", then "Waiting for the game to appear...". The game starts. Walls and characters are lit; grass on Dantooine has no streaks; a movie plays. After you quit: "The game has been closed." and the verify screen. If `run` says the game did not appear, start the game from Steam yourself, note it, and use `.\relight verify` afterwards |
+| 17 | `.\relight run`. When the game is up, load a save, look around, quit the game | "Asked Steam to start the game.", then "Waiting for the game to appear...". The game starts. Walls and characters are lit; grass on Dantooine has no streaks; a movie plays. After you quit: "The game has been closed (it ran ...)." and the verify screen. If `run` says the game did not appear, start the game from Steam yourself, note it, and use `.\relight verify` afterwards |
 | 18 | `.\relight verify` | "Last game start": graphics fix loaded, crash guards applied, `hooks installed=28/28`, accepted by the game, "Intel driver workaround in: N program(s) handed over terminated" with N above 0. "Windows crash record": no crash recorded (or older records only, named as from before the last good start) |
 | 19 | [The saving routine](#the-saving-routine) at the game's own size | Every check of the routine as written there |
 | 20 | In the game folder, `relight\relight.cfg`: change `enabled=1` to `enabled=0`, start the game, quit | Looks as it did before Relight. `.\relight status` notes it is switched off in its settings file. `.\relight verify`: "The loader stopped: switched off in relight.cfg" (`[warn]`, nothing broken). Then `.\relight install`: its notes say it switches Relight on again |
@@ -467,7 +481,7 @@ Only after stage A has passed.
 | 22 | `.\relight status --json` | `exe.startCalls` lists at least one function (keep the list); `display.modes` lists your screen's modes |
 | 23 | On the built-in screen (or the only one): `.\relight install --resolution <size> --dry-run` with the screen's width and height (for example 1920x1080), then without `--dry-run`. Name the size; do not use `native`: a laptop panel may run at a size that is not one of the seven (2880x1800, for example), and `native` would then be refused | The plan sets that Width and Height and a RefreshRate your screen offers; exit code 0 |
 | 24 | Start the game from Steam, load a save | It runs at that size. Menus are small and centred; the mouse lands where it points; the 3D view fills the screen. The HUD runs along the screen's edges: minimap top-left, menu buttons top-right, party portraits bottom-left, action bar bottom-right, and in a fight the combat queue in the middle of the bottom row. Take a photo or screenshot of the whole screen |
-| 25 | `.\relight verify` | "Last game start": `widescreen <size> in place` and "HUD pinned to <size> (N element(s) moved)". In `relight\relight.log`: `gate reached`, `wide applied <size>`, `gate released held=N ms` (note N), `hud hooks in`, `hud applied`; then, from the moment the save has loaded, `applying hud`, the `hud control` and `hud stretch` lines and `hud pinned mipc28x6 800x600 to <size>: moved=N kept=M stretched=K` |
+| 25 | `.\relight verify` | "Last game start": `widescreen <size> in place` and "HUD pinned to <size> (N element(s) moved, K stretched)". In `relight\relight.log`: `gate reached`, `wide applied <size>`, `gate released held=N ms` (note N), `hud hooks in`, `hud applied`; then, from the moment the save has loaded, `applying hud`, the `hud control` and `hud stretch` lines and `hud pinned mipc28x6 800x600 to <size>: moved=N kept=M stretched=K` |
 | 26 | [The saving routine](#the-saving-routine) at that size, with the memory check | Every check of the routine; note the two memory numbers |
 | 27 | In the game, in full screen: Alt-Tab to the desktop and back, twice | Note how long the game takes to come back, and any freeze or black picture. A slow return is the game's own (it reloads everything; [known-issues.md](known-issues.md)) |
 | 28 | If there is a second screen, connect it. On it: `.\relight install --resolution <size>` for each of 1600x900, 1680x1050, 1920x1080, 1920x1200, 2560x1440, 2560x1600 and 3840x2160 that it offers (a refused size names the ones it does offer). At each: steps 24 and 25, and at 3840x2160 the saving routine with the memory check | Same as 24 and 25 at each size, with a photo of the whole screen each time. At 1600x900 the log names the 1600x1200 layout (`mipc216x12`). At 3840x2160 the interface is tiny (expected); note any small squares or blocks in the menus' background textures, with a screenshot. After switching screens without reinstalling, `.\relight doctor` warns that the saved size is not offered |
@@ -592,15 +606,15 @@ beside it.
 | # | By hand | Why |
 |---|---|---|
 | a | Delete `<game>\binkw32.dll` and rename `<game>\relight_bink.dll` to `binkw32.dll` (it is the game's own file). With no `relight_bink.dll` there: Steam > the game > Properties > Installed Files > "Verify integrity of game files" | The game's own video library is back; nothing of Relight loads any more |
-| b | Delete the folder `<game>\relight` (and `<game>\relight_bink.dll`, if Steam's check put `binkw32.dll` back while it was there) | Relight's files: the kept original, the graphics fix, `relight.cfg`, `LICENSES.txt`, `relight.log`, `relight.previous.log` |
+| b | Delete the folder `<game>\relight` (and `<game>\relight_bink.dll`, if Steam's check put `binkw32.dll` back while it was there) | Relight's files: the kept original, the graphics fix, `relight.cfg`, `LICENSES.txt`, `relight.log` and its earlier copies (`relight.previous.log`, `relight.previous2.log`, `relight.died.log`) |
 | c | Delete, if they were not there before Relight: `<game>\logs\K1DriverCompat.log`, `<game>\K1DriverCompat.ini`, `<game>\K1DriverCompat.toml`, `<game>\K1DriverCompat Troubleshooting.toml`; and any file in `<game>` whose name ends in `.relight-new` | Written by the graphics fix while the game ran; a half-written file of an interrupted install |
 | d | Settings: copy `%LOCALAPPDATA%\Relight\games\<id>\backups\swkotor.ini` over `<game>\swkotor.ini`. Or set the screen size in the game's own options | Install changed `V-Sync`, `RefreshRate` and, with widescreen, `Width` and `Height` under `[Graphics Options]` |
 | e | Registry Editor: `HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`. Find the value named after the full path of `swkotor.exe`. Remove the word `HIGHDPIAWARE` from it; if nothing but `~` is left, delete the value. If install took an old compatibility mode off (the plan said so), you may set it again in the exe's Properties > Compatibility, though the game runs better without it | The one per-user compatibility flag install added |
 | f | Look into `%LOCALAPPDATA%\Relight` (the copies of your saves are under `games\<id>\backups\saves-<date>-<time>` and, if the save fix was ever switched on, `saves-<date>-<time>-before-save-fix`; keep them if you want them), then delete the folder | Relight's record, backups, logs and crash files |
 
 After a to f nothing of Relight is on the PC. Step a alone is enough to play: the rest are leftovers that do
-nothing. That Steam's file check restores `binkw32.dll` and leaves the other files is taken from other projects'
-notes; we have not observed it.
+nothing. That Steam's file check restores `binkw32.dll` was seen on the test PC on 2026-12-22; that it leaves the other
+files is taken from other projects' notes.
 
 ### The save-leak diagnostic (not shipped)
 

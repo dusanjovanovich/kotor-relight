@@ -1,10 +1,10 @@
 #!/usr/bin/env pwsh
 # What this Mac is missing for Relight, in one look (docs/contributing.md, Setup). Changes nothing.
 #   - the Brewfile's entries, read from Homebrew's folders (install with `brew bundle`). Not `brew bundle check`:
-#     it writes Homebrew's cache and asks the network, which Claude Code's sandbox refuses (seen 2026-12-19)
+#     it writes Homebrew's cache and asks the network, which a sandboxed editor session refuses (seen 2026-12-19)
 #   - Homebrew's LLVM at the version native/LOADER.lock names: another one is a note, not a failure (the loader built
 #     here is then a developer build, which eng/native.ps1 marks SKIPPED; CI and the release build the shipped loader
-#     with the locked LLVM: the owner, 2026-12-21)
+#     with the locked LLVM: decided 2026-12-21)
 #   - the .NET SDK version global.json pins (rollForward is off), through the `dotnet` on the PATH: Homebrew's dotnet
 #     formula (which its powershell formula depends on) hides the cask's SDKs when it is linked (seen 2026-12-21)
 #   - the pinned tools in artifacts/tools, each checked against its pin (pwsh eng/tools.ps1 -Name ...)

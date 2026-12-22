@@ -4,7 +4,7 @@
 `doctor`, `verify`, `about`, `install`, `uninstall`, `restore` and `run` (see [run](#run)). `report` has no `--json`:
 it writes a zip that contains the JSON of `status`, `doctor` and `verify`.
 
-Status: version 1.2.0, schema 2. Fields added since 1.0.0 are marked "Added in"; what 1.2.0 changed in what rows say
+Status: version 1.3.0, schema 2. Fields added since 1.0.0 are marked "Added in"; what 1.2.0 changed in what rows say
 is marked "Since 1.2.0". This page is written from the code (`src/Relight.Cli/Output/JsonOutput.cs` and the types it
 serialises), and the output is checked by tests on a simulated PC. On the one real PC tested, it was produced inside
 the report zips (`status.json`, `doctor.json`, `verify.json`); the other commands' `--json` output has not been looked
@@ -30,7 +30,7 @@ Every result is wrapped the same way:
 ```json
 {
   "schemaVersion": 2,
-  "relightVersion": "1.2.0",
+  "relightVersion": "1.3.0",
   "command": "status",
   "result": { }
 }
@@ -147,7 +147,7 @@ code 0, also when the game is not found.
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The crash guard's interface step at that start, below; `null` when the log's first line does not say `ui=off` and the log has no older loader's interface problem. Since schema 2 it has two fields only |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0, `relight-loader 13` in 1.2.0, `relight-loader 14` on `main`, not released; 11 was 1.1.0-rc.1); 0 when unknown |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0, `relight-loader 13` in 1.2.0, `relight-loader 14` in 1.3.0; 11 was 1.1.0-rc.1); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
 | `hud` | object or null | The HUD pinning at that start (loader 8 and later); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |
@@ -346,7 +346,7 @@ advice also go to stderr as text. It was added in schema version 1 and is unchan
 ```json
 {
   "schemaVersion": 2,
-  "relightVersion": "1.2.0",
+  "relightVersion": "1.3.0",
   "error": {
     "kind": "blocked",
     "exitCode": 1,

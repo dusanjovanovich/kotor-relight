@@ -2,9 +2,9 @@
 
 From download to uninstall: every command, every option, and what to do when something goes wrong.
 
-This guide describes version 1.2.0, the latest release. It has run on one real PC, a laptop with Intel Arc graphics
+This guide describes version 1.3.0, the latest release. It has run on one real PC, a laptop with Intel Arc graphics
 and Windows 11, and not yet on AMD or NVIDIA graphics ([what ran where](testing.md#what-was-tested-where)).
-What 1.2.0 does not do, and what has not been tried, is in [the known limits](known-issues.md#known-limits-of-120).
+What 1.3.0 does not do, and what has not been tried, is in [the known limits](known-issues.md#known-limits-of-130).
 The screens shown here are the tool's real output on a simulated PC.
 
 For one path from the download to a checked install, use the guide for your graphics card:
@@ -124,12 +124,12 @@ A plain install, in order:
 - adds a `relight` folder with the graphics fix, a settings file and licence texts;
 - keeps the game's own video library as `relight_bink.dll`;
 - sets V-Sync and a refresh rate your screen offers;
-- adds one per-user compatibility flag for high DPI, unless you already chose a high-DPI setting of your own (that
-  is left alone);
 - takes an old compatibility mode off the game's exe if one is set for you (`WINXPSP3` and other older Windows
   versions, `640X480`, `256COLOR`, `16BITCOLOR`), because these break Relight's in-memory changes and can give black
   screens. Each word is its own recorded step, put back by `uninstall` and `restore`. A mode set for all users is
   only warned about;
+- adds one per-user compatibility flag for high DPI, unless you already chose a high-DPI setting of your own (that
+  is left alone);
 - last, replaces `binkw32.dll` with Relight's loader.
 
 The complete list is in [chapter 9](how-it-works/09-what-relight-changes-on-your-pc.md). Ctrl+C during the copy of
@@ -282,10 +282,11 @@ Or let Relight start the game and check afterwards:
 - **Refusals:** exit code 3 when Relight is not installed or not in order, when the game is already running, and on
   anything but Windows. If Windows cannot start the game, exit code 1.
 - **A failed start:** a game that ended within 15 seconds did not get past its opening. `run` says "The game ended
-  after N s (exit code ...): a failed start.", shows Windows' crash record of it when there is one, asks you to run
-  `relight report`, and exits with 1. Exit code 0 with no crash record and no `gate reached` in the loader's log is
-  Steam's stub handing a direct start on to Steam: `run` goes on waiting. After a longer game, `run` exits with
-  verify's exit code.
+  after N s (exit code ...): a failed start." when there is a sign of failure (a crash record, an exit code other than
+  0, or a log the crash guard counts), otherwise "an early end, within 15 s of its start." It shows Windows' crash
+  record when there is one, asks you to run `relight report`, and exits with 1. Exit code 0 with no crash record and
+  no `gate reached` in the loader's log is Steam's stub handing a direct start on to Steam: `run` goes on waiting.
+  After a longer game, `run` exits with verify's exit code.
 - **As administrator,** `run --resolution` is refused like `install`. A plain `run` goes ahead but warns that a game
   it starts directly runs as administrator too.
 
@@ -631,7 +632,7 @@ last starts (the newest three sets). The output says where. To leave nothing beh
 
 `--purge` removes Relight's record and logs for this game, kept game logs included. `--delete-saves-backup`, only
 with `--purge`, also deletes the copies of your saves; without it they are kept and the plan says where. Your saves
-in the game folder are never touched. The last line then reads "Nothing of Relight is left for this game." Delete the
+in the game folder are never touched. The last line then ends with "Nothing of Relight is left for this game." Delete the
 folder with `relight.exe` yourself, and that is all there is.
 
 ![relight uninstall --purge: everything put back and removed](screens/uninstall-purge.png)

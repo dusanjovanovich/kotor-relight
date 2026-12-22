@@ -70,7 +70,7 @@ whole screen and the zip from `relight report`. Issues about the HUD carry the l
 Relight has run on one real PC, a laptop with Intel Arc graphics, Windows 11 and the Steam game, and not yet on AMD
 or NVIDIA graphics ([what ran where](docs/testing.md#what-was-tested-where)). A report from another PC is welcome,
 even when everything works: post it in Discussions, with your graphics chip and driver version.
-What 1.2.0 does not do is listed in [the known limits](docs/known-issues.md#known-limits-of-120).
+What 1.3.0 does not do is listed in [the known limits](docs/known-issues.md#known-limits-of-130).
 
 ## What is out of scope
 

@@ -10,12 +10,14 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
-## [1.3.0-rc.1] - 2026-12-22
+## [1.3.0] - 2026-12-22
 
-A release candidate of 1.3.0, published as a pre-release to rehearse the release and for a check on a real PC; it is
-not a release. It brings loader 14 and small fixes. Built, and checked by unit tests on a simulated PC and on
-made-up memory. Its loader, version 14, passed all 64 stand-in scenarios in CI on 2026-12-22. Not yet run on a real
-PC.
+A small release: loader 14, which never leaves a page of the game's code with fewer rights than it had, and fixes for
+rare cases of the tool. Built, and checked by unit tests on a simulated PC and on made-up memory. Its loader, version
+14, passed all 64 stand-in scenarios in CI on 2026-12-22, and a check on one real PC (an Intel Arc laptop, Windows 11)
+with the test build 1.3.0-rc.1 the same day ([testing](docs/testing.md#the-pc-check-of-loader-14)): an update over 1.2.0,
+widescreen and the HUD with a save, the save fix observing, the crash guard, an uninstall, a fresh install and
+Steam's file check. Every part went as written. Not yet tried on AMD or NVIDIA graphics.
 
 ### Fixed
 
@@ -25,8 +27,8 @@ PC.
   if Windows refuses, the page stays writable and the log says so (`code page ... it stays writable`), as loader
   13 already did when both requests were refused. In the real game the loader patches a page only once Steam has
   made it executable ("read and execute"), so there the two loaders differ only for a page that was writable, as
-  when a group that failed is put back while Steam is still unwrapping it. Built, checked by host tests on the
-  build machine and in the stand-in game in CI; not yet run on a real PC.
+  when a group that failed is put back while Steam is still unwrapping it. Checked by host tests on the
+  build machine and in the stand-in game in CI; Windows was never seen to refuse this in the real game.
 - The release zip's licence file no longer lists `Microsoft.NET.ILLink.Tasks`, a package used only for the build.
 - `uninstall --forget-record` no longer looks at a network path named in a record it does not believe. A game path
   or target such as `\\host\share\swkotor.exe` made it ask Windows whether that folder exists, which opens a
@@ -38,8 +40,8 @@ PC.
   tests.
 - `verify` no longer says that a change "is in" when the loader took it out again after a failed write and Windows
   refused a page its protection during that. Checked by unit tests.
-- The steps for taking Relight out by hand (README, SUPPORT, the guides) no longer depend on Steam's file check,
-  which we have not seen put `binkw32.dll` back: rename the kept `relight_bink.dll` instead.
+- The steps for taking Relight out by hand (README, SUPPORT, the guides) no longer depend on Steam's file check:
+  rename the kept `relight_bink.dll` back to `binkw32.dll`.
 
 ### For developers
 
@@ -47,6 +49,15 @@ PC.
   fails part-way through a group and is rolled back, a log whose very first line fails, and the copy of the last
   start's log (`relight.died.log`) that cannot be made or fails part-way. Two limits in
   [testing](docs/testing.md#not-yet-verified) are gone with them.
+- The docs were read against the code, and about forty statements corrected, among them what `--purge` leaves, where
+  `report` writes without a Desktop folder, and how long the start gate can hold the game (twelve seconds at most, not
+  three).
+- `eng/screens.ps1` fails when a screenshot's command has scrolled off the top, as the uninstall one's had in 1.2.0.
+
+## [1.3.0-rc.1] - 2026-12-22
+
+The release candidate of 1.3.0, made as a draft pre-release (never published) to rehearse the release and for the
+check on a real PC; it is not a release. Everything in it is listed under 1.3.0.
 
 ## [1.2.0] - 2026-12-18
 
@@ -379,7 +390,8 @@ Widescreen at 1920x1080, 1920x1200 and 3840x2160, the start gate and the crash g
 The first version that changes anything: `install`, `uninstall`, `restore` and `verify`, with a journal and
 backups. Before it, a read-only tool with `status`, `doctor` and `about`. Not run on a real game.
 
-[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/dusanjovanovich/kotor-relight/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.3.0
 [1.3.0-rc.1]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.3.0-rc.1
 [1.2.0]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.2.0
 [1.2.0-rc.1]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/v1.2.0-rc.1

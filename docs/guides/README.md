@@ -1,6 +1,6 @@
 # Guides for your graphics card
 
-There are three guides for Relight 1.2.0, one for each family of graphics cards. Each takes you from the download
+There are three guides for Relight 1.3.0, one for each family of graphics cards. Each takes you from the download
 to a checked install in the same nine sections; only section 5, "Your card", and a few lines of the
 troubleshooting differ.
 
@@ -11,17 +11,17 @@ troubleshooting differ.
 | NVIDIA GeForce | [nvidia.md](nvidia.md) | [nvidia.html](nvidia.html) |
 
 The Markdown and the HTML say the same. The HTML pages add tick boxes and copy buttons, load nothing from the
-internet, and are in the release zip, `relight-1.2.0-win-x64.zip`, in the folder `guides`.
+internet, and are in the release zip, `relight-1.3.0-win-x64.zip`, in the folder `guides`.
 
 **Which card do I have?** Run `.\relight doctor`: its line "Graphics card" names every card in the PC, and it
 changes nothing. On a laptop with two, follow the guide of the card the game runs on. To choose it: Settings,
 System, Display, Graphics, add `swkotor.exe`, and pick "High performance" for the second chip.
 
-**What has been tested.** Only Intel Arc, on one PC: the maintainer's laptop with Windows 11, where 1.2.0 passed
-its check on 2026-12-18. Older Intel graphics, AMD, NVIDIA, Windows 10 and other mods next to Relight are not yet
+**What has been tested.** Only Intel Arc, on one PC: the maintainer's laptop with Windows 11, where 1.3.0's
+test build passed its check on 2026-12-22. Older Intel graphics, AMD, NVIDIA, Windows 10 and other mods next to Relight are not yet
 tried, so a report from you helps even when everything works (section 8 of each guide). What ran where is in
 [testing.md](../testing.md#what-was-tested-where); the known limits in
-[known issues](../known-issues.md#known-limits-of-120); what antivirus scanners say in
+[known issues](../known-issues.md#known-limits-of-130); what antivirus scanners say in
 [security.md](../security.md#what-antivirus-scanners-say-about-relight).
 
 ## For maintainers

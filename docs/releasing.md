@@ -21,9 +21,9 @@ them, not to publish them.
 ## What a release consists of
 
 Three files: `relight-<version>-win-x64.zip` (the tool), `SHA256SUMS.txt` (the SHA-256 of each file), and
-`relight-<version>.spdx.json`, a software bill of materials listing the NuGet packages compiled into the exe.
-`pwsh eng/pack.ps1` writes the first two to `artifacts/release/`; the release workflow adds the bill of
-materials and its line in `SHA256SUMS.txt`.
+`relight-<version>.spdx.json`, a software bill of materials: the tool's NuGet packages (the few used only for the
+build included) and the parts of the .NET runtime. `pwsh eng/pack.ps1` writes the first two to `artifacts/release/`;
+the release workflow adds the bill of materials and its line in `SHA256SUMS.txt`.
 
 The workflow also stores two signed statements with GitHub (attestations): **build provenance** for each of the
 three files (which repository, workflow and commit built it, on GitHub's machine), and the **bill of

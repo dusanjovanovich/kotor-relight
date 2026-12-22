@@ -152,7 +152,8 @@ today is in [internals.md](../internals.md#native).
 
 Rules the loader keeps, and why:
 
-- **Nothing happens in the entry function except starting a thread.** Windows holds a lock while it loads DLLs
+- **The entry function does nothing that waits and loads no library.** It reads two small files (`relight.cfg` and the
+  last start's log), sets the start gate (a few pointers, chapter 3) and starts one thread. Windows holds a lock while it loads DLLs
   (the "loader lock"); code that waits or loads further DLLs under it can stall the start.
 - **Exactly one file can be loaded**, and only if its fingerprint equals the one compiled in
   (`native/loader/k1dc_pin.h`). The file is held open while it is fingerprinted and loaded, so it cannot be
@@ -174,7 +175,7 @@ Relight first planned to build KOTOR Patch Manager's runtime from source. On 202
 | It applies hooks one by one, stops at the first that fails, and keeps the ones already written | A partly patched game | The crash guards are all-or-nothing, with put-back on failure (chapter 5) |
 | It logs only to the Windows debugger channel | A player cannot see what happened | A log file the tool reads back |
 | The save-leak patch needs `sqlite3.dll` and an address database; the runtime contains a machine-code generator and a TOML parser | Much more code inside the game than our job needs | A few thousand lines of plain C, one dependency |
-| Its `DllMain` parses the config and loads DLLs directly | Work under the loader lock | One `CreateThread` call |
+| Its `DllMain` parses the config and loads DLLs directly | Work under the loader lock | Two small file reads, a few pointer writes and one `CreateThread` call |
 
 Synchro's graphics fix needs none of that runtime. Its standalone build is an ordinary DLL that finds and hooks
 its own 28 places, so loading it is enough.
