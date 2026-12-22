@@ -181,7 +181,7 @@ same page.
 
 **My antivirus or SmartScreen warns about it.** Relight is not code-signed ([why](docs/adr/0015-signing.md)), and its
 loader stands in for the game's video library and changes the game's code in memory, as malware does, so a scanner
-that judges a file by its shape may question it. On VirusTotal no engine flagged the files of 1.3.0's test build
+that judges a file by its shape may question it. On VirusTotal no engine flagged the files of 1.3.0
 (2026-12-22), but verdicts change. Check the download's hash ([how](#verify-a-download)). `relight about` prints the
 loader's SHA-256, which must equal that of the `binkw32.dll` in your game folder and, for 1.3.0, the one in
 `native/LOADER.lock` at the tag `v1.3.0` (the lock on `main` can be a newer, unreleased loader's). Relight never asks

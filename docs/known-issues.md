@@ -254,7 +254,7 @@ play.
 
 Relight's loader, `binkw32.dll`, stands in for the game's video library and changes the game's code in memory.
 Malware does the same, so antivirus programs sometimes flag such files, for any mod built that way (McAfee, Trapmine
-and Arctic Wolf have, in public reports). No engine on VirusTotal flagged the files of 1.3.0's test build (2026-12-22), but
+and Arctic Wolf have, in public reports). No engine on VirusTotal flagged the files of 1.3.0 (2026-12-22), but
 verdicts change. Microsoft Defender did not block the installed loader on the tested PC. Every scan, and how to check
 the loader against its published SHA-256: [security.md](security.md#what-antivirus-scanners-say-about-relight).
 

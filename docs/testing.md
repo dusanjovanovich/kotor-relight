@@ -244,8 +244,10 @@ Newest first:
 
 | Date | Where | What ran | What it shows |
 |---|---|---|---|
+| 2026-12-22 | Real PC | `relight --version` from the zip of the 1.3.0 release (the draft, before it was published) | It starts and names 1.3.0 |
+| 2026-12-22 | Development Mac | The published `relight-1.3.0-win-x64.zip`, downloaded without signing in: `SHA256SUMS.txt`, the build attestation | The zip that was scanned, built from the tagged commit |
 | 2026-12-22 | Real PC | [The PC check of loader 14](#the-pc-check-of-loader-14), with 1.3.0-rc.1 | Every step as written; no black start |
-| 2026-12-22 | CI, Windows | `eng/loader-run.ps1` with loader 14: all 64 scenarios (run 50943150765, and again in the release run of 1.3.0-rc.1, 51042014529). Before the fix, loader 13 failed the five new ones as planned (run 50912275709) | Loader 14 in the stand-in game |
+| 2026-12-22 | CI, Windows | `eng/loader-run.ps1` with loader 14: all 64 scenarios (run 50943150765, and again in the release runs of 1.3.0-rc.1, 51042014529, and 1.3.0, 51065207564). Before the fix, loader 13 failed the five new ones as planned (run 50912275709) | Loader 14 in the stand-in game |
 | 2026-12-22 | Development Mac | `pwsh eng/verify.ps1`: unit and command-line tests, 129 end-to-end tests on a simulated PC (three Windows-only, skipped), the loader's host tests with the address and undefined-behaviour checkers, the contract cases (both readers to the same digest), the cross-built loader 14 equal to `native/LOADER.lock` | Checked by unit tests on a simulated PC |
 | 2026-12-18 | Real PC | The released `relight-1.2.0-win-x64.zip`, as downloaded from GitHub | It checked out |
 | 2026-12-18 | Real PC | [The PC check of loader 13](#the-pc-check-of-loader-13), with 1.2.0-rc.1 | Every step as written; no black start |
