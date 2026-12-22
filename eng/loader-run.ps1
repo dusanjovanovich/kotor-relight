@@ -142,8 +142,9 @@ Scenario 'import pages that cannot be put back: said in the log, the gate and th
 $stays = '(memfix): the protection could not be put back; it stays writable (error 87)'
 Scenario 'code pages that cannot be given their protection back: said in the log, left writable, the guards work' 'patched' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-failcode.dll') "$work/binkw32.dll" -Force } @("code page 0x0041F000 $stays", "code page 0x0046B000 $stays", "code page 0x004A8000 $stays", 'memfix applied 4/4') $true -LogLacks @('read and execute now')
 # A write that fails at the third crash guard (binkw32-test-failwrite.dll): the two already written are put back, so
-# the stand-in finds its code as it was (M14/N2).
-Scenario 'a write that fails at the third crash guard: the two before it are put back, the game is untouched' 'vanilla' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-failwrite.dll') "$work/binkw32.dll" -Force } @('putting back memfix after a failed write at 0x004A847C', 'memfix not applied: write failed at 0x004A847C; original code put back') $true -LogLacks @('memfix applied')
+# the stand-in finds its code as it was (M14/N2). The first guard's page is refused its protection back during that
+# rollback: it stays writable, and the stand-in writes there afterwards (native review, M15).
+Scenario 'a write that fails at the third crash guard: the two before it are put back, a page refused its protection stays writable, the game is untouched' 'vanilla' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-failwrite.dll') "$work/binkw32.dll" -Force } @("putting back memfix after a failed write at 0x004A847C`r`ncode page 0x0041F000 $stays`r`nmemfix not applied: write failed at 0x004A847C; original code put back") $true -LogLacks @('memfix applied', 'read and execute now')
 # A log whose very first line fails (the test loaders' fault file relight\test-log-fault-first, native/loader/log.c):
 # the loader's first question to log_broken. Nothing is loaded or changed (open item 1.4).
 Scenario 'a log whose very first line fails: nothing is loaded or changed' 'vanilla' { New-Item -ItemType File "$work/relight/test-log-fault-first" | Out-Null } @("relight-loader $loaderVersion strikes=0 ui=on") $false -LogLacks @('applying', 'k1dc', 'gate', 'memfix', 'done', 'healthy')

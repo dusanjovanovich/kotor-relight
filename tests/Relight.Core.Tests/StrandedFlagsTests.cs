@@ -68,6 +68,7 @@ public class StrandedFlagsTests
     [InlineData("//host/share/swkotor.exe")]
     [InlineData(@"\\host\share\swkotor.exe")]
     [InlineData(@"\\?\UNC\host\share\swkotor.exe")]
+    [InlineData(@"\??\UNC\host\share\swkotor.exe")]
     public void A_flag_of_a_network_path_is_never_touched_nor_named(string remote)
     {
         var (game, rig) = WithUnreadableRecord(Flag(remote));

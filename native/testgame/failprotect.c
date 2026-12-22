@@ -16,7 +16,11 @@
  *                      the stand-in writes to.
  *   RL_FAIL_WRITE      binkw32-test-failwrite.dll. The request for write at 0x004A847C, the third of the four
  *                      crash guards, is refused, so the group stops there and the two guards already written are
- *                      put back (apply_group; M14/N2).
+ *                      put back (apply_group; M14/N2). The protection of the first guard's page is then refused
+ *                      once more, when that rollback puts it back (the fourth request there: the patch, its
+ *                      put-back, the rollback's write, its put-back), so the page must stay writable on the
+ *                      rollback path too: the rollback asks without the "Steam still unwrapping" check, where a
+ *                      page can be read and write (native review, M15).
  *
  * Built with clang only (an asm label names the import pointer): native/CMakeLists.txt builds none of the stand-in
  * game. */
@@ -58,9 +62,15 @@ static BOOL WINAPI refuse(void *address, DWORD size, DWORD protect, DWORD *old)
     return VirtualProtect(address, size, protect, old);
 }
 #elif defined(RL_FAIL_WRITE)
+static int asked_first_guard;   /* requests at the first guard so far */
+
 static BOOL WINAPI refuse(void *address, DWORD size, DWORD protect, DWORD *old)
 {
     if (game_code(address, size) && writes(protect) && (unsigned long)address == 0x004A847Cul) {
+        SetLastError(87);
+        return 0;
+    }
+    if (game_code(address, size) && (unsigned long)address == 0x0041FEB5ul && ++asked_first_guard == 4) {
         SetLastError(87);
         return 0;
     }

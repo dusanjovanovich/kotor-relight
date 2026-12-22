@@ -290,7 +290,9 @@ int rl_write_slot(volatile u32 *slot, u32 value, u32 now, rl_protect_fn protect)
  * one request, for what it was (rl_protect_after). When Windows refuses it, the page stays
  * "execute, read and write", never with fewer rights than it had, and the caller says so in the
  * log (M13/ERR-001; loader 14, M14/N1: no "read and execute" fallback, which took write away from
- * a page that had it). protect gives the protection it replaced; 0: not changed. */
+ * a page that had it). Modifiers such as PAGE_GUARD are not rights and are not put back
+ * (rl_protect_after keeps the low byte only; native review, M15). protect gives the protection it
+ * replaced; 0: not changed. */
 #define RL_BACK_AS_BEFORE 0
 #define RL_BACK_LEFT_WRITABLE 2     /* refused; the page is still "execute, read and write" */
 typedef int (*rl_protect_range_fn)(void *at, u32 len, u32 protect, u32 *old);

@@ -46,6 +46,7 @@ $refused = [System.Collections.Generic.List[string]]::new()
 # Settings GitHub accepted without an error but left off, as read back afterwards (2026-12-19: the generic patterns
 # and validity checks of secret scanning, on this public repository of a personal account).
 $leftOff = [System.Collections.Generic.List[string]]::new()
+$mustBeOn = [System.Collections.Generic.List[string]]::new()   # settings that must read back as on, or the script fails
 
 # Every change goes through here, so the dry run prints the whole plan, bodies included.
 function Invoke-Api {
@@ -124,12 +125,17 @@ Invoke-Api PATCH "repos/$slug" -What 'secret scanning and push protection' -Body
             secret_scanning_validity_checks       = @{ status = 'enabled' }
         }
     })
-# GitHub answers this request with success even for the parts it does not offer here: read each one back.
+# GitHub answers this request with success even for the parts it does not offer here: read each one back. The jq
+# text is in single quotes: in double quotes PowerShell ended the string at \" and gh got a broken expression, so
+# nothing was ever read back (safety review M15/M1, 2026-12-22). Secret scanning and push protection are free for a
+# public repository: either one off, or unreadable, is a failure; the other two are notes.
 foreach ($feature in 'secret_scanning', 'secret_scanning_push_protection', 'secret_scanning_non_provider_patterns', 'secret_scanning_validity_checks') {
-    $status = Read-Api "repos/$slug" ".security_and_analysis.$feature.status // \"missing\""
+    $status = Read-Api "repos/$slug" ('.security_and_analysis.' + $feature + '.status // "missing"')
     if ($Apply -and $status -ne 'enabled') {
-        $leftOff.Add("$feature is $status")
-        Write-Output "   left off by GitHub: $feature ($status)"
+        $said = if ($status) { $status } else { 'could not be read back' }
+        if ($feature -in 'secret_scanning', 'secret_scanning_push_protection') { $mustBeOn.Add("$feature is $said") }
+        else { $leftOff.Add("$feature is $said") }
+        Write-Output "   left off by GitHub: $feature ($said)"
     }
 }
 Invoke-Api PUT "repos/$slug/private-vulnerability-reporting" -What 'private vulnerability reporting'
@@ -249,6 +255,11 @@ if (-not $Apply) { Write-Output 'Dry run: nothing was sent.'; exit 0 }
 if ($refused.Count -gt 0) {
     Write-Output "GitHub refused $($refused.Count) setting(s); everything else is set:"
     $refused | ForEach-Object { Write-Output "  - $_" }
+    exit 1
+}
+if ($mustBeOn.Count -gt 0) {
+    Write-Output "setup-repo: FAILED, $($mustBeOn.Count) setting(s) that must be on did not read back as on:"
+    $mustBeOn | ForEach-Object { Write-Output "  - $_" }
     exit 1
 }
 if ($leftOff.Count -gt 0) {
