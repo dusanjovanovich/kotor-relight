@@ -53,7 +53,7 @@ From [the Releases page](https://github.com/dusanjovanovich/kotor-relight/releas
 > [!NOTE]
 > **Antivirus.** `install` puts Relight's loader into the game folder as `binkw32.dll`: an unsigned DLL that stands
 > in for the game's video library and changes the game's code in memory, as malware does, so a scanner may flag
-> it. On VirusTotal no engine flagged 1.3.0's test build (2026-12-22); verdicts can change.
+> it. On VirusTotal no engine flagged 1.3.0 (2026-12-22); verdicts can change.
 > [Details](https://github.com/dusanjovanovich/kotor-relight/blob/main/docs/security.md#what-antivirus-scanners-say-about-relight).
 > If a scanner removes the file, see section 6.
 

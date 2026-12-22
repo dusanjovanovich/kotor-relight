@@ -203,24 +203,24 @@ Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.m
 
 ## What antivirus scanners say about Relight
 
-The latest scan is of 1.3.0, the latest release, before it was published (2026-12-22): no engine flagged the
-`relight.exe`, the zip or the loader (version 14) of its test build 1.3.0-rc.1. No engine flagged the files of 1.2.0,
-of 1.1.0 or of 1.0.0's last candidate either; one engine flagged the loader of the candidate 1.1.0-rc.1, and three the
-loader of an earlier candidate of 1.0.0. (The loader is the small `binkw32.dll` that Relight puts into the game
-folder.) A scanner's verdict can change with its next update.
+The latest scan is of 1.3.0, the latest release (2026-12-22): no engine flagged its `relight.exe`, its zip or its loader
+(version 14). No engine flagged the files of 1.2.0, of 1.1.0 or of 1.0.0's last candidate either; one engine flagged the
+loader of the candidate 1.1.0-rc.1, and three the loader of an earlier candidate of 1.0.0. (The loader is the small
+`binkw32.dll` that Relight puts into the game folder.) A scanner's verdict can change with its next update.
 
 Each release's loader is the one in `native/LOADER.lock` at that release's tag (`v1.3.0`, `v1.2.0`, `v1.1.0`,
 `v1.0.0`). On `main` the lock can be a newer loader's, still in development.
 
-**1.3.0, the latest release.** On 2026-12-22 the maintainer uploaded the files of the test build 1.3.0-rc.1 to
+**1.3.0, the latest release.** On 2026-12-22 the maintainer uploaded the files of the test build 1.3.0-rc.1 (the loader,
+`relight.exe` and the zip), and then `relight.exe` and the zip of the release, from the draft before it was published, to
 VirusTotal. No engine flagged any of them; exact engine counts were not recorded. The loader is the file 1.3.0 ships
 (52,224 bytes) and that ran in the PC check of loader 14.
 
 | File | Engines that flagged it | Labels |
 |---|---|---|
 | `binkw32.dll`, the loader of 1.3.0 (version 14, SHA-256 `6D5590EF7C9A1C63142543DD3AA0749B38682C03CFEB0A6A8268A51D906BC9A6`, the lock at `v1.3.0`) | None | None |
-| `relight.exe` of 1.3.0-rc.1 (SHA-256 `1148F9026E2AA8140EBB742D9A51D48BACF4EC676D317E3EE110E2B6B1002777`) | None | None |
-| `relight-1.3.0-rc.1-win-x64.zip` (SHA-256 `7F92B1F7EC5770E4F541221210ECB413E76F5C219DE5E3736F6FF428F8BAA338`) | None | None |
+| `relight.exe` of 1.3.0, as GitHub built it for the release (SHA-256 `12E87DAECE2DB1239AF4AC6E2F7D73C81D0D117536750B3D8A1D77CC160381F4`) | None | None |
+| `relight-1.3.0-win-x64.zip`, the release download (SHA-256 `92AA83511495CC72CF392D5F5354989804210C4402273E6C775E00C7628C6A32`) | None | None |
 
 **1.2.0.** On 2026-12-18 the maintainer uploaded the files of the test build 1.2.0-rc.1 (the
 loader, `relight.exe` and the zip), and then `relight.exe` and the zip of the release, to VirusTotal. No engine
