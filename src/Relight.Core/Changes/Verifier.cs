@@ -809,10 +809,13 @@ public static partial class LastRun
 
         // Loader 13 and later: a page of the game's code it changed stayed writable for that session. Loader 13's "it is
         // read and execute now" (gone with loader 14, M14/N1) is not a worry: the code cannot be written, only the
-        // page's other rights were not those before.
+        // page's other rights were not those before. A group put back after a failed write can leave such a page too: then
+        // nothing of it is in, and the line must not say so (native review of 1.3.0).
         foreach (var group in run.Lines.Select(l => CodePageLeftWritable().Match(l)).Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal))
         {
-            worries.Add($"a page of the game's code that {group} changed could not get its protection back (the change is in; that memory stayed writable for that session; if it happens at every start, send 'relight report')");
+            worries.Add(run.Lines.Any(l => l.StartsWith(group + " not applied", StringComparison.Ordinal))
+                ? $"a page of the game's code could not get its protection back while {group} was going in ({group} was not applied; that memory stayed writable for that session; if it happens at every start, send 'relight report')"
+                : $"a page of the game's code that {group} changed could not get its protection back (the change is in; that memory stayed writable for that session; if it happens at every start, send 'relight report')");
         }
     }
 

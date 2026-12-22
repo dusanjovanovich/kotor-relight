@@ -160,8 +160,9 @@ accepted in any case. `relight --help` lists the exit codes.
 - **It refuses what it does not recognise:** an exe that is not Steam's build, another mod's loader, a video
   library with functions it does not pass on, or the game running.
 - **No network.** The tool has no network code at all. It never downloads, updates or reports anything.
-- **A way out of every state.** If the tool itself cannot run: Steam > the game > Properties > Installed Files >
-  "Verify integrity of game files", then delete `relight_bink.dll` and the `relight` folder from the game folder.
+- **A way out of every state.** If the tool itself cannot run, in the game folder: delete `binkw32.dll`, rename
+  `relight_bink.dll` (the game's own file) to `binkw32.dll`, and delete the `relight` folder. With no
+  `relight_bink.dll` there, use Steam's "Verify integrity of game files".
 
 Every promise, and the test that enforces it, is in [docs/safety.md](docs/safety.md). What changes on your PC,
 file by file: [how it works, chapter 9](docs/how-it-works/09-what-relight-changes-on-your-pc.md).

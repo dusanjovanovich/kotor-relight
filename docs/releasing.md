@@ -206,7 +206,8 @@ Two ways to try the release workflow before the real tag, both from `main`:
 - [ ] **CHANGELOG.md:** move the entries under `## [Unreleased]` into a section `## [X.Y.Z] - <date>`, in the
       words a player would use. Point the `[Unreleased]` link line at `vX.Y.Z...HEAD`, and add the link line
       `[X.Y.Z]: https://github.com/dusanjovanovich/kotor-relight/releases/tag/vX.Y.Z`. The workflow refuses a
-      tag without its section. Bump the patch number for fixes, the minor number for new features.
+      tag without its section. Bump the patch number for fixes, the minor number for new features or a new
+      loader version.
 - [ ] **The version in the user-facing pages:** `README.md` (the latest release), `SUPPORT.md`, `ARCHITECTURE.md`
       (State), the known-limits heading in `docs/known-issues.md` and every link to its anchor, the status lines
       of the other docs, `docs/guides/README.md` (its opening line and the zip's name), and the three guides

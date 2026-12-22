@@ -298,8 +298,9 @@ and the `relight` folder are expected to stay (Steam does not know them), as har
 `swkotor.ini`, the HKCU value and `%LOCALAPPDATA%\Relight` is not established; they are expected untouched.
 
 `relight status`, `doctor` and `verify` then say **reverted by Steam**. `relight install` puts the loader back (one
-step); `relight uninstall` removes the rest. This is also the emergency exit that needs no tool at all: run Steam's
-verify, then delete `relight_bink.dll` and the `relight` folder.
+step); `relight uninstall` removes the rest. The emergency exit that needs no tool at all does not depend on Steam:
+delete `binkw32.dll`, rename `relight_bink.dll` to `binkw32.dll`, and delete the `relight` folder. Steam's verify is
+for when `relight_bink.dll` is gone too.
 
 What Steam's verify really leaves behind has not been observed by us; the tests imitate it by putting the original
 `binkw32.dll` back.
