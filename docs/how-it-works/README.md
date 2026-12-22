@@ -4,15 +4,13 @@ This series is for a software developer who has never modded a game. It explains
 changed without its source code, how this game (Star Wars: Knights of the Old Republic, 2003) was taken apart by
 the community, and why Relight has each of its safety rules.
 
-It describes version 1.2.0, the latest release (loader 13). The tool installs, verifies and removes the loader,
-the Intel graphics fix and four crash guards. It can make the engine run at one of seven screen sizes
-(`--resolution`) and pins the HUD to the screen's edges (`--hud`). `main` has loader 14, not released: a refused
-put-back of a code page's protection leaves the page writable and logged, instead of "read and execute"
-(chapter 5).
+It describes version 1.3.0, the latest release (loader 14). The tool installs, verifies and removes the loader, the
+Intel graphics fix and four crash guards. It can make the engine run at one of seven screen sizes (`--resolution`) and
+pins the HUD to the screen's edges (`--hud`).
 
 ## What was seen on a real PC
 
-Every test so far ran on one laptop with Intel Arc graphics and Windows 11, between 2026-12-13 and 2026-12-18.
+Every test so far ran on one laptop with Intel Arc graphics and Windows 11, between 2026-12-13 and 2026-12-22.
 
 - In the second test (1.0.0-rc.5) every start with Relight's changes applied crashed. The crash dumps showed two
   causes: Relight's crash guards went in while Steam was still unpacking the game's code (chapter 3), and Intel's
@@ -20,9 +18,8 @@ Every test so far ran on one laptop with Intel Arc graphics and Windows 11, betw
   and worked around the second.
 - From the third test (1.0.0-rc.8, 2026-12-14) on, no start crashed. Later tests added the HUD pinning
   (chapters 7 and 10), the save fix in the real game (1.1.0-rc.1, 2026-12-16), and the PC checks of loader 12
-  (1.1.0-rc.2) and loader 13 (1.2.0-rc.1, then the released 1.2.0 zip). Interface scaling failed there and 1.1.0
+  (1.1.0-rc.2), loader 13 (1.2.0-rc.1, then the released 1.2.0 zip) and loader 14 (1.3.0-rc.1). Interface scaling failed there and 1.1.0
   removed it.
-- Loader 14 ran only in CI's stand-in game (all 64 scenarios, 2026-12-22). It has not yet run on a real PC.
 
 AMD and NVIDIA graphics have not been tried at all. The run-by-run record is in
 [testing.md](../testing.md#what-was-tested-where).
@@ -81,7 +78,7 @@ version; everything before it was a local candidate. The full list is in [CHANGE
 | 1.1.0-rc.1 | Loader 11: interface scaling back as an experiment (ADR 0019), the HUD moved whole or put back |
 | 1.1.0 | Loader 12: interface scaling removed ([ADR 0020](../adr/0020-interface-scaling-removed.md)); `--json` schema 2; a game folder reached by two names is one game; plain output on a console without escape codes; compatibility settings of another registry kind refused |
 | 1.2.0 | Loader 13: the log of a start that died kept in `relight.died.log`, the times of a start logged; the game's logs kept by uninstall; Windows' "not responding" records read by `verify` and `report` |
-| `main`, not released | Loader 14: a refused put-back of a page's protection leaves the page writable and logged |
+| 1.3.0 | Loader 14: a refused put-back of a page's protection leaves the page writable and logged, instead of "read and execute" (chapter 5); a network path in a record is never looked at; no data folder under the current folder |
 
 Enlarged menus and text, sharp fonts, full-size movies and other sizes are not in version 1.
 

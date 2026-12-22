@@ -163,11 +163,12 @@ What the fingerprint is for, in Relight:
 ```
    relight reads swkotor.exe ──► SHA-256 ──► compare with the known list
                                                    │
-           ┌───────────────────────┬───────────────┴────────────┬──────────────────────────┐
-           ▼                       ▼                            ▼                          ▼
-      Steam build            GOG / editable               known exe + other          anything else
-    "supported target"     "recognised, not a            mod's patches              "unknown: refuse
-                            Steam install"               (UniWS etc.)                to change anything"
+           ┌───────────────────────────────────────┼───────────────────────────┐
+           ▼                                       ▼                           ▼
+      Steam build                           GOG / editable              anything else
+    "supported target"                    "recognised, not a         (a patched exe too)
+                                           Steam install"             "unknown: refuse
+                                                                       to change anything"
 ```
 
 - `relight status` (read-only) reports which case applies.

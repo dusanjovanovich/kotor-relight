@@ -5,9 +5,9 @@ running, and for reviewers who want to check it: what Relight protects, from wha
 and how to check a download. How to report a problem privately is in [SECURITY.md](../SECURITY.md). The safety rules,
 each with its reason and the tests that enforce it, are in [safety.md](safety.md).
 
-**Status.** Version 1.2.0 is the latest release. The guards below are enforced by unit and end-to-end tests on a
+**Status.** Version 1.3.0 is the latest release. The guards below are enforced by unit and end-to-end tests on a
 simulated PC, and by build checks. Relight has been tried on one real PC, a laptop with Intel Arc graphics and
-Windows 11; the loader of 1.2.0 (version 13) ran in the real game there with the candidate 1.2.0-rc.1 (2026-12-18).
+Windows 11; the loader of 1.3.0 (version 14) ran in the real game there with the candidate 1.3.0-rc.1 (2026-12-22).
 What ran where is in [testing.md](testing.md#what-was-tested-where). Where a guard has not yet run on Windows, this
 page does not claim it has.
 
@@ -156,9 +156,9 @@ Relight honours two variables of its own ([safety.md, rule 5](safety.md#5-least-
   there for testing and changes only where the game is looked for: a game found through it passes every check, and
   nothing is written because of it.
 
-System variables read: `LOCALAPPDATA` and `ProgramFiles(x86)` (where to look), `USERPROFILE` or `HOME` (the Desktop
-for a report, and what to redact), `USERNAME` or `USER` and `COMPUTERNAME` (what to redact), `NO_COLOR` and `TERM`
-(whether to use colour).
+System variables read: `LOCALAPPDATA`, `ProgramFiles(x86)` and `ProgramData` (where to look), `USERPROFILE` or `HOME`
+(the Desktop for a report, and what to redact), `USERNAME` or `USER` and `COMPUTERNAME` (what to redact), `NO_COLOR`
+and `TERM` (whether to use colour).
 
 ## How to check a download
 
@@ -180,8 +180,9 @@ gh attestation verify relight-<version>-win-x64.zip --repo dusanjovanovich/kotor
 gh attestation verify relight-<version>-win-x64.zip --repo dusanjovanovich/kotor-relight --predicate-type https://spdx.dev/Document/v2.3
 ```
 
-The first must succeed and name `.github/workflows/release.yml` in this repository. The second shows the software
-bill of materials (`relight-<version>.spdx.json`, also a release file): the NuGet packages compiled into the exe.
+The first must succeed and name `.github/workflows/release.yml` in this repository. The second shows the software bill
+of materials (`relight-<version>.spdx.json`, also a release file): the tool's NuGet packages, the few used only for
+the build included, and the parts of the .NET runtime.
 
 **The bundled graphics fix.** `third_party/k1dc/MANIFEST.json` names Synchro's upstream release (`origin`), the
 SHA-256 of that release zip (`originSha256`), and the SHA-256 of the `.asi` inside it (`sha256`). To check that
@@ -197,20 +198,31 @@ Relight is new and, in version 1, not code-signed ([ADR 0015](adr/0015-signing.m
   then choose "More info" and "Run anyway".
 - **Smart App Control**, where it is switched on, may block the exe, or the loader inside the game, with no way past
   it. Relight offers none. `relight uninstall` puts the game back.
-- **Antivirus programs** may flag the loader. None flagged the loaders of 1.0.0, 1.1.0 or 1.2.0; earlier candidates
+- **Antivirus programs** may flag the loader. None flagged the loaders of 1.0.0, 1.1.0, 1.2.0 or 1.3.0; earlier candidates
   were flagged by a few. The next section says which, why, and what to do.
 
 ## What antivirus scanners say about Relight
 
-The latest scan is of 1.2.0, the latest release (2026-12-18): no engine flagged its `relight.exe`, its zip or its
-loader (version 13). No engine flagged the files of 1.1.0 or of 1.0.0's last candidate either; one engine flagged the
-loader of the candidate 1.1.0-rc.1, and three the loader of an earlier candidate of 1.0.0. (The loader is the small
-`binkw32.dll` that Relight puts into the game folder.) A scanner's verdict can change with its next update.
+The latest scan is of 1.3.0, the latest release, before it was published (2026-12-22): no engine flagged the
+`relight.exe`, the zip or the loader (version 14) of its test build 1.3.0-rc.1. No engine flagged the files of 1.2.0,
+of 1.1.0 or of 1.0.0's last candidate either; one engine flagged the loader of the candidate 1.1.0-rc.1, and three the
+loader of an earlier candidate of 1.0.0. (The loader is the small `binkw32.dll` that Relight puts into the game
+folder.) A scanner's verdict can change with its next update.
 
-Each release's loader is the one in `native/LOADER.lock` at that release's tag (`v1.2.0`, `v1.1.0`, `v1.0.0`). On
-`main` the lock holds the loader in development (loader 14 now, not released).
+Each release's loader is the one in `native/LOADER.lock` at that release's tag (`v1.3.0`, `v1.2.0`, `v1.1.0`,
+`v1.0.0`). On `main` the lock can be a newer loader's, still in development.
 
-**1.2.0, the latest release.** On 2026-12-18 the maintainer uploaded the files of the test build 1.2.0-rc.1 (the
+**1.3.0, the latest release.** On 2026-12-22 the maintainer uploaded the files of the test build 1.3.0-rc.1 to
+VirusTotal. No engine flagged any of them; exact engine counts were not recorded. The loader is the file 1.3.0 ships
+(52,224 bytes) and that ran in the PC check of loader 14.
+
+| File | Engines that flagged it | Labels |
+|---|---|---|
+| `binkw32.dll`, the loader of 1.3.0 (version 14, SHA-256 `6D5590EF7C9A1C63142543DD3AA0749B38682C03CFEB0A6A8268A51D906BC9A6`, the lock at `v1.3.0`) | None | None |
+| `relight.exe` of 1.3.0-rc.1 (SHA-256 `1148F9026E2AA8140EBB742D9A51D48BACF4EC676D317E3EE110E2B6B1002777`) | None | None |
+| `relight-1.3.0-rc.1-win-x64.zip` (SHA-256 `7F92B1F7EC5770E4F541221210ECB413E76F5C219DE5E3736F6FF428F8BAA338`) | None | None |
+
+**1.2.0.** On 2026-12-18 the maintainer uploaded the files of the test build 1.2.0-rc.1 (the
 loader, `relight.exe` and the zip), and then `relight.exe` and the zip of the release, to VirusTotal. No engine
 flagged any of them; exact engine counts were not recorded. The loader is the file 1.2.0 ships (52,224 bytes) and
 that ran in the PC check of loader 13; the exe and the zip were scanned on the day of the release, from the published
@@ -299,7 +311,7 @@ these brings the game back:
   add an exclusion.
 - To remove Relight: `relight uninstall`. It puts the game's own video library back.
 - Without the tool: Steam > the game > Properties > Installed Files > "Verify integrity of game files". Steam's check
-  is expected to put the game's own file back; other projects' notes say so, and we have not observed it.
+  puts the game's own file back (seen on the test PC, 2026-12-22).
 
 **Reports to the vendors.** The project has sent no false-positive report: the released loaders scanned clean. If a
 scanner flags a file of Relight on your PC:
@@ -343,7 +355,7 @@ For reviewers who want to read the real code rather than this page:
 | Video library is the game's own | `PeImage` (bounded parsing), `InstallPlanner` | `ChangeTests.Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read` |
 | Atomic writes, deletes that never follow links | `AtomicFile` (`src/Relight.Core/Changes`) | `AtomicFileTests`, `FaultInjectionTests` |
 | Journal validation | `JournalStore` in `src/Relight.Core/Changes/Journal.cs` | `ChangeTests.A_journal_that_names_anything_but_relights_own_files_is_not_believed` |
-| Link refusal (`relight` in the game folder; the data folder itself, `games`, `games\<id>`, its `backups` folder and the `logs` folder) | `AtomicFile.IsLink`, used by `InstallPlanner` and `RemovalPlanner` | `ReparsePointTests` |
+| Link refusal (`relight` in the game folder; the data folder itself, `games`, `games\<id>`, its `backups` and `kept-logs` folders, and the `logs` folder) | `AtomicFile.IsLink`, used by `InstallPlanner` and `RemovalPlanner` | `ReparsePointTests` |
 | Elevated refusal | `WindowsProcessToken` (`src/Relight.Infrastructure.Windows/WindowsAdapters.cs`), the planners, doctor's `not-elevated` check | `ElevationTests`, `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice` |
 | `RELIGHT_HOME` marker | `SystemEnvironment.DataFolderFor` and `Claim` (`src/Relight.Infrastructure`), called from `ChangeFlow` | `RealDiskTests.Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own`, `A_data_folder_from_an_earlier_relight_without_a_mark_is_accepted_and_marked_when_claimed`; `BehaviourTests.Only_a_command_that_changes_something_claims_the_data_folder` |
 | Plan, yes, lock, plan again | `ChangeFlow` (`src/Relight.Cli`), `FileInstanceLock` | `BehaviourTests.Nothing_is_changed_without_a_yes` |
@@ -465,12 +477,13 @@ Closed in the tool in the last pass before 1.0.0:
 
 - **Pinned everything.** Every GitHub Action is pinned to a commit SHA, with `persist-credentials: false`. Every tool
   the gates and workflows download (LLVM, gitleaks, actionlint, zizmor) is a pinned version, refused unless its
-  SHA-256 matches (`eng/pinned-tools.ps1`); the kept download is hashed again before every use, and a copy on PATH
-  counts only in CI. NuGet packages are pinned by lock files and the .NET SDK by `global.json`. A package must carry
-  nuget.org's repository signature (`nuget.config`; NuGet checks it on Windows and Linux, so in CI and the release
-  build), and a new package must be a few days old before it is taken (`eng/supply-chain.ps1`; in CI a nuget.org that
-  cannot be asked fails the check). [dependencies.md](dependencies.md) lists every package, tool, action and vendored
-  file, with who publishes it and why it is here, and the audit of 2026-12-16 that checked each one.
+  SHA-256 matches (`eng/pinned-tools.ps1`); the kept download of the last three is hashed again before every use, and
+  a copy of them on PATH counts only in CI. NuGet packages are pinned by lock files and the .NET SDK by `global.json`.
+  A package must carry nuget.org's repository signature (`nuget.config`; NuGet checks it on Windows and Linux, so in
+  CI and the release build), and a new package must be a few days old before it is taken (`eng/supply-chain.ps1`; in
+  CI a nuget.org that cannot be asked fails the check). [dependencies.md](dependencies.md) lists every package, tool,
+  action and vendored file, with who publishes it and why it is here, and the audit of 2026-12-16 that checked each
+  one.
 - **Locked release restore.** `eng/pack.ps1` restores the exe's packages in locked mode, so every NuGet package
   compiled into the exe is held to its lock-file content hash. Pack fails if a lock file would change.
 

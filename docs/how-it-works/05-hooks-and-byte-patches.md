@@ -337,7 +337,7 @@ default ([ADR 0016](../adr/0016-fixes-from-kmrp-research.md)).
                              image, not within 1 MB of the stack, and readable. The call goes
                              through a small generated thunk:
                                53 57 55 56 8B F4 FF 76 18 FF 56 14
-                               8B C6 2B C4 8B E6 5E 5D 5F 5B C3
+                               FC 8B C6 2B C4 8B E6 5E 5D 5F 5B C3
                              which puts the stack and EBX, EDI, EBP, ESI back itself and returns
                              how many bytes the function left on it. A one-argument C function
                              leaves 4; anything else switches the fix off for the rest of the
@@ -373,7 +373,7 @@ A patch that makes the game die at start could make it unstartable. The loader g
 log, and nothing else: no extra file, no extra Windows function.
 
 The log (`relight\relight.log`) starts with `relight-loader 14 strikes=N ui=on|off`. The number is the loader's
-version, which is also the log format: 13 in 1.2.0, 14 on `main` (not released). Four lines matter:
+version, which is also the log format: 13 in 1.2.0, 14 in 1.3.0. Four lines matter:
 
 | Line | Written when |
 |------|--------------|
@@ -519,7 +519,7 @@ applies copies on Steam without reporting a play-test. So they are byte-guarded,
 | The crash guard's rule (strikes, skip once, stay off after two, cleared by a good start) | Our own source, `native/loader/guard.c`; `native/tests/host_tests.c` (`test_guard`) | Unit-tested; in the second PC test it counted one crash and kept everything out of the next start, and missed crashes the game's runtime turned into a normal exit. The rule for a close within ten seconds past the gate (since 1.0.0-rc.7): unit-tested and shared contract cases (`tests/contract/guard`); no crash for it to count in the PC tests since |
 | `relight install` resets the guard; read-only commands do not | `WidescreenTests.Install_resets_the_crash_guard_and_only_install_does` | Tested on a fake game |
 | A page is patched only when executable; each page's own protection is put back (since 1.0.0-rc.7) | Our own source, `native/loader/apply.c` (`write_code`, `group_is_ready`), `patches.c` (`rl_code_settled`, `rl_protect_after`); `native/tests/host_tests.c` | Unit-tested (seen to fail with the old rule); built and inspected; seen on the real PC (2026-12-14, version 1.0.0-rc.8): no crash at start |
-| A refused put-back leaves the page writable, never with fewer rights than it had (loader 14; loader 13 fell back to "read and execute", which took write away) | Our own source, `native/loader/patches.c` (`rl_protect_back`), `apply.c` (`write_code`); `native/tests/host_tests.c` (`test_protect_back`); the scenario "code pages that cannot be given their protection back" in `eng/loader-run.ps1` | Unit-tested (seen to fail against loader 13); in CI's stand-in game loader 13 crashed the stand-in (run 50912275709) and loader 14 passed (2026-12-22); not yet run on a real PC |
+| A refused put-back leaves the page writable, never with fewer rights than it had (loader 14; loader 13 fell back to "read and execute", which took write away) | Our own source, `native/loader/patches.c` (`rl_protect_back`), `apply.c` (`write_code`); `native/tests/host_tests.c` (`test_protect_back`); the scenario "code pages that cannot be given their protection back" in `eng/loader-run.ps1` | Unit-tested (seen to fail against loader 13); in CI's stand-in game loader 13 crashed the stand-in (run 50912275709) and loader 14 passed (2026-12-22); no refused put-back was ever seen in the real game |
 | The loader's wait, re-check, all-or-none, put-back and log lines | Our own source, `native/loader/loader.c`, `apply.c`, `log.c` | Built and inspected; the stand-in game (`native/testgame/`) runs them in CI's scenarios, all 64 of loader 14 passed on 2026-12-22 ([testing.md](../testing.md#what-was-tested-where)). The loader has run in the real game in every PC test since the second |
 | Our four sites share no byte or page with the graphics fix's 28 | `native/tests/host_tests.c`, from the site list in `third_party/k1dc/MANIFEST.json` | Unit-tested |
 | Upstream's two patches list only the GOG and CD builds; KMRP applies copies on Steam; the save-leak fix's ownership analysis was not redone | KPM patch manifests; KMRP: `docs/kpm-edition.md` (section 5), `src/controller-native/kotor1.hooks.toml`, `docs/audit-2026-12-findings.md` | No - from upstream docs |

@@ -5,11 +5,11 @@ that answer it, and what enforces each rule.
 
 Every rule here is built, and what enforces each is named with it. The tests are unit tests on a simulated PC, host
 tests of the loader on made-up memory, and scenarios of `eng/loader-run.ps1` in CI's stand-in game on Windows. Tests
-cannot replace seeing a rule run, though. Relight has run on one real PC only, the maintainer's Intel Arc laptop with Windows 11; the loader of
-1.2.0 (version 13) ran there on 2026-12-18. What ran where is in
+cannot replace seeing a rule run, though. Relight has run on one real PC only, the maintainer's Intel Arc laptop with
+Windows 11; the loader of 1.3.0 (version 14) ran there on 2026-12-22. What ran where is in
 [testing.md](testing.md#what-was-tested-where), what has not run yet under [Not yet verified](testing.md#not-yet-verified),
 and what the design does not do under [design limits](known-issues.md#design-limits) and
-[the known limits](known-issues.md#known-limits-of-120).
+[the known limits](known-issues.md#known-limits-of-130).
 
 ## What could go wrong
 
@@ -48,14 +48,14 @@ plain text Windows writes. A value of another kind is unknown state too (rule 5)
 
 *Enforced by:* `GameTests.One_changed_byte_makes_the_exe_unknown`; `ChangeTests.Install_refuses_and_touches_nothing`
 (six cases) and `Install_refuses_a_video_library_it_does_not_fully_cover_or_cannot_read`; the E2E test
-`The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `group_is_stock` (scenario "one site
-is one byte off" in `eng/loader-run.ps1`).
+`EndToEndTests.The_real_program_refuses_to_change_a_game_it_cannot_identify`; in the loader, `group_is_stock`
+(scenario "one site is one byte off" in `eng/loader-run.ps1`).
 
 ### 2. Read-only means read-only
 
 `status`, `doctor`, `verify` and `about` change no file, setting or registry value. Their only side effect is a line
-in Relight's own log. `report` reads the same things and writes one more file: the zip, where the user says or on
-the Desktop (rule 11).
+in Relight's own log. `report` reads the same things and writes one more file: the zip, where the user says, on the
+Desktop, or in the current folder when there is no Desktop folder (rules 5 and 11).
 
 None of them creates or marks a data folder named by `RELIGHT_HOME`, and while that folder does not exist they write
 no log line either. Only a command that changes something creates and marks it, after the yes.
@@ -239,15 +239,17 @@ CI on Windows). A key closed to this user stops the command with exit code 1 and
 *Enforced by:* `CompatibilityModeTests`, the `OldCompatibilityModes` scenarios of `FaultInjectionTests`, and
 `UndoPropertyTests`: the registry value after uninstall is the one before install, byte for byte.
 
-**The data folder** is `%LOCALAPPDATA%\Relight`. The environment variable `RELIGHT_HOME` moves it; the tests and
-`first-test.ps1` use it, and it works in the shipped exe too. Purge and tidy delete Relight's files and empty folders
-there, so it must be a folder of Relight's own. A drive's root or the user's home folder is refused, and so is any
-folder that already holds something and lacks Relight's mark. A missing or empty folder is used, and so is one
-holding nothing but an earlier Relight's data (`games\<id>\...`, `logs` with its logs, the `lock` file), since
+**The data folder** is `%LOCALAPPDATA%\Relight`. When Windows names no such folder for the user, Relight stops with
+advice (since 1.3.0); it never falls back to the current folder. The environment variable `RELIGHT_HOME` moves it; the
+tests and `first-test.ps1` use it, and it works in the shipped exe too. Purge and tidy delete Relight's files and
+empty folders there, so it must be a folder of Relight's own. A drive's root or the user's home folder is refused, and
+so is any folder that already holds something and lacks Relight's mark. A missing or empty folder is used, and so is
+one holding nothing but an earlier Relight's data (`games\<id>\...`, `logs` with its logs, the `lock` file), since
 version 1.0.0-rc.5 and older wrote no mark. The first command that changes something marks the folder with
 `relight-data-folder.txt` (rule 2); purge removes the mark with the folder.
 
-*Enforced by:* `RealDiskTests.Relights_data_folder_is_never_a_drive_root_or_the_home_folder`,
+*Enforced by:* `RealDiskTests.Without_a_local_application_data_folder_the_data_folder_is_never_the_current_folder`,
+`Relights_data_folder_is_never_a_drive_root_or_the_home_folder`,
 `Relights_data_folder_given_by_variable_is_empty_or_marked_as_relights_own`,
 `A_data_folder_from_an_earlier_relight_without_a_mark_is_accepted_and_marked_when_claimed`;
 `RemovalTests.Purge_removes_the_mark_relight_left_in_a_data_folder_named_by_variable`.
@@ -287,11 +289,11 @@ administrator too, and advises starting it from Steam or a normal terminal.
 
 *Enforced by:* `ElevationTests` and `BehaviourTests.An_elevated_run_is_refused_with_exit_3_and_plain_advice`, against
 a stand-in. On the one PC tested, `doctor` in an administrator terminal failed its check with "Not run as
-administrator" (2026-12-17 and 2026-12-18), so the real token was read; no `install` refused there (exit 3) is on
-record.
+administrator" (2026-12-17, 2026-12-18, and 2026-12-22 with Administrator protection on), so the real token was
+read; no `install` refused there (exit 3) is on record.
 
-One exception, asked for by name: `relight report` writes its zip to the Desktop folder, or to the place given with
-`--output`. It never overwrites a file that is already there.
+One exception, asked for by name: `relight report` writes its zip to the Desktop folder (without one, to the current
+folder), or to the place given with `--output`. It never overwrites a file that is already there.
 
 ### 6. No network
 
@@ -631,10 +633,10 @@ died does it first copy the old log to `relight\relight.died.log`. Any other cra
 `ContractTests.Every_guard_case_is_read_as_the_loader_reads_it` (the tool's `LoaderRun.DiedAfterApplying` says what
 `rl_guard_died` says, the times included); the scenarios "applying is written before the graphics fix is loaded" and
 "an exit three seconds after applying is a start that died" in `eng/loader-run.ps1`;
-`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`, `KeptLogsTests` (the logs a removal and a
-third reset keep), `Trouble_at_the_last_start_is_reported_with_advice`,
+`WidescreenTests.Install_resets_the_crash_guard_and_only_install_does`, `Trouble_at_the_last_start_is_reported_with_advice`,
 `A_start_that_died_is_reported_at_once_and_its_log_survives_the_repair` and
-`A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`;
+`A_crash_guard_that_has_switched_relight_off_says_so_and_how_to_switch_it_back_on`; `KeptLogsTests` (the logs a
+removal and a third reset keep);
 `BehaviourTests.A_windows_crash_record_during_the_last_start_makes_it_a_crash_though_the_log_ends_in_exit`,
 `A_crash_of_another_start_or_a_log_without_times_leaves_the_last_start_as_it_was` and
 `Editing_the_settings_file_as_the_guide_says_is_not_damage_and_install_keeps_it`; `ContractTests` and
@@ -677,7 +679,7 @@ a hang or a crash came after it (the game then ran without the refused file); th
 row, and a heap-damage crash after the install with the save fix on keeps rule 8b's advice to switch it off first.
 
 *Enforced by:* `BehaviourTests.Verify_says_what_windows_recorded_about_a_crash_and_whose_file_it_was` against a
-stand-in record; `HangRecordTests` (the owner's hang event of 2026-12-17, its matching to a start, the report's
+stand-in record; `HangRecordTests` (the hang event of 2026-12-17 on the test PC, its matching to a start, the report's
 entries). The real reading has run on one PC only: `verify` there on 2026-12-14, and the report of 2026-12-18 with
 1.2.0-rc.1, which read the hang record of 2026-12-17.
 

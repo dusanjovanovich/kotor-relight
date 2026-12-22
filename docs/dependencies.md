@@ -8,7 +8,7 @@ needs a line in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | Kind | Pinned by | Checked by |
 |---|---|---|
 | NuGet packages | central versions in `Directory.Packages.props`, a `packages.lock.json` per project, restore in locked mode, nuget.org as the only source, nuget.org's repository signature required (`nuget.config`) | NuGet's signature check on Windows and Linux (CI and the release build; macOS does not check), NuGet's audit (`NuGetAuditMode=all`, every build), `eng/supply-chain.ps1 -Check age` (no version newer than 3 days; CI fails when nuget.org cannot be asked), `dependency-review-action` on pull requests |
-| Tools the gates download | version and SHA-256 in `eng/pinned-tools.ps1`, downloaded by `eng/tools.ps1` into `artifacts/tools/`, never system-wide | the download is refused and deleted unless its SHA-256 matches; it is kept and hashed again before every use, and the program unpacked from it afresh (`eng/pinned-tools.ps1`); a copy on PATH counts only in CI, at the pinned version |
+| Tools the gates download | version and SHA-256 in `eng/pinned-tools.ps1`, downloaded by `eng/tools.ps1` into `artifacts/tools/`, never system-wide | the download is refused and deleted unless its SHA-256 matches; it is kept and hashed again before every use, and the program unpacked from it afresh (`eng/pinned-tools.ps1`; LLVM's installer, for the Windows jobs, is checked once at download and not kept); a copy on PATH counts only in CI, at the pinned version |
 | GitHub Actions | the full commit SHA, the release named beside it | actionlint and zizmor (`eng/supply-chain.ps1 -Check workflows`) |
 | The loader's compiler | LLVM 23.1.7, recorded in `native/LOADER.lock` with the loader's SHA-256 | `eng/native.ps1` builds and compares; the workflows check the version |
 | Vendored files | `third_party/`, never edited; hashes in its manifests | the manifest test (`FileFormatTests`) and `eng/native.ps1` compare the pinned file with its manifest; `eng/pack.ps1` copies the licences |
@@ -44,7 +44,7 @@ A player runs `relight.exe` (self-contained, one file) and the loader `binkw32.d
 | Microsoft.Extensions.DependencyInjection (+ Abstractions) | 10.0.16 | Microsoft | wiring in `RelightApp` (ADR 0002) | |
 | Microsoft.Extensions.Logging.Abstractions | 10.0.16 | Microsoft | `ILogger`, written by `FileLog` | |
 | System.Diagnostics.EventLog | 10.0.16 | Microsoft | reads Windows' crash records (`WindowsCrashLog`) | Windows adapter only |
-| The loader, `binkw32.dll` | loader 14 on `main`, not released (loader 13 in 1.2.0; loader 12 in 1.1.0) | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
+| The loader, `binkw32.dll` | loader 14 (1.3.0) | built here with LLVM 23.1.7 | the game's fixes, in memory | imports only `kernel32` functions on the whitelist in `eng/native.ps1`; no C runtime |
 | K1 Modern Driver Compatibility (`third_party/k1dc`) | 2.0.1 | Synchro, on Codeberg (one person) | the graphics fix the loader loads | MPL-2.0; the .asi's SHA-256 and size are in `MANIFEST.json` and match the release zip |
 | KotOR Patch Manager patch bytes (`third_party/kpm-patches`) | upstream `760e9239` | LaneDibello, on GitHub (one person) | the grass and texture memory fixes in `native/loader/patches.c` | MIT; byte-identical to upstream |
 
@@ -81,11 +81,12 @@ Apple's command line tools. The commands are in [contributing.md](contributing.m
 | GitHub CLI | Homebrew `gh` | pull requests; Homebrew's bottle check uses it |
 | .NET SDK | Homebrew cask `dotnet-sdk@10` | the exact version in `global.json` |
 | git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` (standard library only) |
-| vhs | Homebrew, for a screenshot session only | `eng/screens.ps1`; brings ffmpeg and its codec libraries, so it is uninstalled after |
+| vhs | Homebrew, for a screenshot session only | `eng/screens.ps1`; brings ffmpeg and its codec libraries, so it is uninstalled after (`docs/contributing.md`) |
 | csharp-ls 0.29.0 | a .NET global tool (`dotnet tool install --global csharp-ls --version 0.29.0`, run from the home folder so `global.json` does not pick the SDK), optional | the editor's C# language server for the `csharp-lsp` plugin; no gate uses it. It targets .NET 11, so it needs the .NET 11 runtime (the unversioned `dotnet-sdk` cask). `pwsh eng/mac.ps1` checks both when it is installed |
 
 Fetched by `eng/tools.ps1` (pinned in `eng/pinned-tools.ps1`, SHA-256 checked, into `artifacts/tools/`). Every
-script that runs one hashes the kept download again first and refuses a copy that is not the pinned file. A copy
+script that runs one hashes the kept download again first and refuses a copy that is not the pinned file (all but
+LLVM, whose installer is checked at download and not kept). A copy
 on PATH is used only in CI, and only when it reports the pinned version:
 
 | Tool | Version | Publisher | Used by | Provenance |

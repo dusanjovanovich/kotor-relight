@@ -3,17 +3,16 @@
 The detail behind [ARCHITECTURE.md](../ARCHITECTURE.md), one section per area. Keep each section true to the code;
 when they disagree, the code is right and this page is the bug.
 
-State: version 1.2.0 (loader version 13; interface scaling removed since 1.1.0,
-[ADR 0020](adr/0020-interface-scaling-removed.md)). `main` has loader 14, not released and not yet run on a real PC.
-The .NET side is checked by unit tests on a simulated PC. The native side is built, inspected, and unit-tested in its
-portable parts; the loader runs in CI's stand-in game on Windows.
+State: version 1.3.0 (loader version 14; interface scaling removed since 1.1.0, [ADR
+0020](adr/0020-interface-scaling-removed.md)). The .NET side is checked by unit tests on a simulated PC. The native
+side is built, inspected, and unit-tested in its portable parts; the loader runs in CI's stand-in game on Windows.
 
-Relight has run on one real PC, an Intel Arc laptop with Windows 11, last with 1.2.0-rc.1 and the released 1.2.0 on
-2026-12-18; what was seen there, version by version, is in [testing.md](testing.md#what-was-tested-where). So the
-Windows adapters behind the checks of `verify` and `doctor` have run on that one PC, and nothing more is claimed for
-them. Those added after 1.1.0-rc.1 (a registry value's kind, the folder identity, the console mode) run in CI on
-Windows; on that PC the legacy console got plain output from 1.1.0-rc.2, and the other two were not exercised there.
-On the development Mac the Windows-only tests and the stand-in suite are skipped.
+Relight has run on one real PC, an Intel Arc laptop with Windows 11, last with 1.3.0-rc.1 on 2026-12-22; what was seen
+there, version by version, is in [testing.md](testing.md#what-was-tested-where). So the Windows adapters behind the
+checks of `verify` and `doctor` have run on that one PC, and nothing more is claimed for them. Those added after
+1.1.0-rc.1 (a registry value's kind, the folder identity, the console mode) run in CI on Windows; on that PC the
+legacy console got plain output from 1.1.0-rc.2, and the other two were not exercised there. On the development Mac
+the Windows-only tests and the stand-in suite are skipped.
 
 ## Solution layout
 
@@ -210,7 +209,7 @@ Nineteen checks, in the order of `RelightApp.BuildServices`: `platform`, `not-el
 | `platform` | - | not on Windows (simulation) |
 | `not-elevated` | Relight runs elevated: a full administrator token (`TokenElevationTypeFull`: User Account Control on and "Run as administrator"); the changing commands then refuse (`IProcessToken`, read with `GetTokenInformation(TokenElevationType)` in `WindowsProcessToken`; a token that cannot be read counts as not elevated) | - |
 | `this-copy` | this is a developer build without the loader, or a bundled file does not match its fingerprint | - |
-| `game-found` | the game was not found | - |
+| `game-found` | the game was not found, or it is in two Steam libraries and none was chosen | - |
 | `exe-build` | exe unknown or missing | a known build that is not Steam's |
 | `game-closed` | - | the game is running |
 | `other-mods` | a conflicting mod is present, or a second copy of the graphics fix | a loader is present |
@@ -223,7 +222,7 @@ Nineteen checks, in the order of `RelightApp.BuildServices`: `platform`, `not-el
 | `virtualstore` | - | Windows keeps a copy of `swkotor.ini`, `saves` or `relight` in `%LOCALAPPDATA%\VirtualStore\<game path without the drive>`, which the game reads instead (skipped where `LOCALAPPDATA` is not set: not Windows). It reads the disk through `IFileSystem`, not the snapshot |
 | `video-library` | `binkw32.dll` is missing, another mod's proxy, not a 32-bit library, or (with Steam's exe) a library with its own code whose export table is not the game's | the same last case with an exe that is not Steam's build (that edition's library may differ) |
 | `relight` | the install is damaged | reverted by Steam, interrupted, or orphaned |
-| `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
+| `last-run` | the crash guard has switched Relight off, or the last start died for the second time in a row | the last start died (the first time), the loader stopped, widescreen came too late, or a part reported a problem (skipped until the game has been started) |
 | `screen` | - | the game's saved size, or its refresh rate, is not a mode of the screen now connected; a widescreen size without Relight's widescreen; no 640x480 for movies (they may not show, and the game can crash when one starts; the advice names the driver's GPU scaling or a custom 640x480 resolution) (skipped where the screen cannot be read). With a record that cannot be read, or a newer Relight's, the advice names the way out of that first, since `install` refuses there |
 | `graphics-card` | - | Intel Arc graphics (an Intel adapter named Arc, or the Xe2 OpenGL driver `igxe2*`) with no other adapter beside it and the graphics fix on, when the last start's log shows the workaround for Intel's driver not in, or that start died. It passes once a start (log version 7 or later) shows the workaround in, programs handed over terminated (none passed on unterminated, without a driver function or declined), and the game still running after half a minute (`healthy`); before such a start it passes with a note (up to 1.0.0-rc.8 that case was a warning). The adapters come from the machine-wide display class key (`GraphicsAdapters`, read only); skipped when they cannot be read. `verify` shows the same row only when it warns |
 
@@ -237,6 +236,7 @@ the entries, `ReportWriter` (Cli) writes the zip and prints the list.
 | `about.txt` | The version, whether this is a developer build, each bundled file with its SHA-256 |
 | `status.json`, `doctor.json`, `verify.json` | The same JSON as `--json` prints |
 | `game/relight.log`, `game/relight.previous.log`, `game/relight.previous2.log`, `game/relight.died.log`, `game/relight.cfg`, `game/K1DriverCompat.log` | The game folder |
+| `game/swkotor.ini-sections.txt` | `swkotor.ini`: the whole `[Graphics Options]` and `[Game Options]` |
 | `relight/journal.json` | The data folder for this game |
 | `kept-logs/<set>/<file>` | The data folder for this game: the newest three sets that removals and crash-guard resets kept (links not followed, staged copies left out) |
 | `windows-record.txt` | `ICrashLog`, the last seven days (only where it is available: Windows): crashes, hangs (event 1002) and refusals |
@@ -307,9 +307,10 @@ object on stdout.
 
 Only `src/Relight.Cli/Terminal/` references Spectre.Console.
 
-- `Theme.cs`: the colours and the two symbol sets (rich and plain). Nowhere else names a colour. One blue (`Accent`,
-  #4fa8f5) carries headings, the product name and plan numbers; amber (`Warn`) means a warning and red (`Fail`) a
-  failure, nothing else. `Emblem` is the start screen's seven-step blue ramp, `Dim` its prompt sign.
+- `Theme.cs`: the colours and the two symbol sets (rich and plain). Nowhere else names a colour. Two blues: `Accent`
+  (#4fa8f5) carries headings, the start screen's title and plan numbers, `Primary` (#4fc3f7) names in the text; amber
+  (`Warn`) means a warning and red (`Fail`) a failure, nothing else. `Emblem` is the start screen's seven-step blue
+  ramp, `Dim` its prompt sign.
 - `Screen.cs`: decides once per command whether output is rich. Rich needs a real terminal, no `--no-color`, no
   `NO_COLOR`, `TERM` not `dumb`, and a console that understands escape codes; the port `IConsoleEscapes` is asked
   last. Its Windows adapter (`WindowsConsoleEscapes`) reads the console's output mode (`GetConsoleMode`) and, when
@@ -398,7 +399,7 @@ version; `Payload.LoaderFormat` gives the same number in `relight about`:
 
 | Log version | Loader of |
 |---|---|
-| 14 | `main` after 1.2.0 (not released; not yet run on a real PC) |
+| 14 | 1.3.0 (ran on one PC, as 1.3.0-rc.1, on 2026-12-22) |
 | 13 | 1.2.0 (ran on one PC, as 1.2.0-rc.1, on 2026-12-18) |
 | 12 | 1.1.0 |
 | 11 | 1.1.0-rc.1 |
@@ -523,6 +524,7 @@ k1dc nul guard handed=N calls=N terminated=N passed=N nomem=N missing=N declined
                                          wglGetProcAddress or glProgramStringARB that gave another address
                                          than the first one seen, which are not wrapped; versions 7 to 9
                                          end the line at "missing=N")
+notes dropped so far: N                 (when the game's hooks had more to say than the ring holds)
 notes: limit reached, ... | savefix: log size limit reached, ...     (past 3000 notes or 512 KB of log:
                                          repeating lines stop. "hud pinned" stops only at the size limit;
                                          "applying hud", healthy, exit and the counts at exit never stop)
@@ -587,7 +589,7 @@ With a log of version 7 and the fix loaded, `verify`'s last-run row says "Intel 
 handed over terminated" (N from `terminated=`), or names the reason it is not in. A `declined=` count that is not 0
 (version 10) is a worry of its own, "N lookup(s) declined", and keeps doctor's graphics-card row from calling the
 workaround seen at work. With a log of version 8 or later and widescreen, the row says "HUD pinned to WxH (N
-element(s) moved)" from the `hud pinned` line, or gives the reason from `hud not pinned:`. `status --json` and
+element(s) moved, K stretched)" from the `hud pinned` line, or gives the reason from `hud not pinned:`. `status --json` and
 `verify --json` carry the same as `relight.lastRun.hud`, and the setting as `relight.hud` ([json.md](json.md)).
 
 A log of version 11 whose session had the old scaler in (a `ui applied s=` or `ui stopped:` line; `ui stopped:` alone
@@ -637,5 +639,5 @@ its own list or from `CMakeLists.txt`.
 
 `eng/loader-run.ps1` runs the loader in the stand-in game, on Windows only: in CI on GitHub's Windows machine, where
 all 64 scenarios passed with loader 14 on 2026-12-22. The loader has run in the real game and in the self-test kit's
-stand-in game on one PC, up to version 13 (1.2.0-rc.1, 2026-12-18). The results per loader are in
+stand-in game on one PC, up to version 14 (1.3.0-rc.1, 2026-12-22). The results per loader are in
 [testing.md](testing.md#what-was-tested-where).

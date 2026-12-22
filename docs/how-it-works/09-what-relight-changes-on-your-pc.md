@@ -18,7 +18,7 @@ game with Relight's changes in, an update, uninstall. What ran where, version by
 | `relight status` | no | the game, its exe, the video library, Relight's state, other mods, settings |
 | `relight doctor` | no | health checks with advice |
 | `relight verify` | no | compares an install with its record and backups, reads what happened at the last game start, and (on Windows) what Windows recorded about a crash or hang of the game |
-| `relight run` | no (starts the game) | starts the game, waits until it is closed, then shows what `verify` shows. While it waits it keeps a read-only handle to the game's process, to see when it ends and with which exit code; it reads nothing else from the process and never writes to it |
+| `relight run` | no (starts the game); with `--resolution` **yes**, the size, as `install` does | starts the game, waits until it is closed, then shows what `verify` shows. While it waits it keeps a read-only handle to the game's process, to see when it ends and with which exit code; it reads nothing else from the process and never writes to it |
 | `relight install` | **yes** | installs; run again it repairs (after a Steam file check, an interrupted run, antivirus removing the loader), updates, and resets the crash guard. Its options choose the parts: widescreen, the HUD, the graphics fix, the crash fixes, the save fix |
 | `relight uninstall` | **yes** | removes Relight and puts back what it changed |
 | `relight restore` | **yes** | uninstall, and also puts `swkotor.ini` back byte for byte as it was before install |
@@ -40,7 +40,9 @@ which only an administrator may change.
 | `swkotor.ini` | the game folder | to show the current screen and graphics settings |
 | The exe's import table | `swkotor.exe`, the part Steam leaves readable | which of the Windows calls the loader's start gate watches this exe imports (chapter 3) |
 | The main screen's modes | Windows (`EnumDisplaySettings`): every size, colour depth and refresh rate it offers, and what it runs at now | to check a wanted size before writing it, and to warn when the saved size is not offered any more |
-| One compatibility value | `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, the value named after the full path of `swkotor.exe` | to warn if an old compatibility mode is set (install takes it off) |
+| The compatibility values of the game's exe | `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`, the value named after the full path of `swkotor.exe`; the same value for all users under `HKLM` | to warn if an old compatibility mode is set (install takes it off) |
+| The graphics cards | the display class key under `HKLM` | to know Intel Arc, and a second card |
+| Windows' VirtualStore | `%LOCALAPPDATA%\VirtualStore`, the game folder's copy | to warn when Windows keeps a second copy of the game's files there |
 | The list of running programs | Windows | to see whether the game is running |
 | `binkw32.dll` and `relight_bink.dll` | the game folder | whose video library this is: the game's, Relight's loader, or another mod's |
 | Relight's record of an install | `%LOCALAPPDATA%\Relight\games\<id>\journal.json` | whether Relight is installed, and whether the files still match |
@@ -73,7 +75,7 @@ Relight's own logs and crash files there that are older than 30 days. After a fa
 | Place | Item | Change | On uninstall |
 |-------|------|--------|--------------|
 | Game folder | `relight\k1-modern-driver-compatibility.asi` | added: Synchro's graphics fix, unmodified (chapter 6) | removed, if its fingerprint is still the one installed |
-| Game folder | `relight\relight.cfg` | added: `enabled=1`, `k1dc=1`, `memfix=1`; with widescreen also `width=` and `height=` (the chosen size) and, unless `--hud original`, `hud=1`; with the save fix `savefix=2` (observe) or `savefix=1` (on). It is meant to be edited by hand ([the kill switch](#fail-safe-behaviours)) | removed, whatever it holds |
+| Game folder | `relight\relight.cfg` | added: `enabled=1`, `k1dc=1`, `memfix=1`; with widescreen also `width=` and `height=` (the chosen size) and `hud=1` (`hud=0` with `--hud original`); with the save fix `savefix=2` (observe) or `savefix=1` (on). It is meant to be edited by hand ([the kill switch](#fail-safe-behaviours)) | removed, whatever it holds |
 | Game folder | `relight\LICENSES.txt` | added: licence texts for the installed files | removed, same rule as the fix |
 | Game folder | `relight_bink.dll` | added: a copy of the game's own `binkw32.dll` (chapter 4) | removed, but only after `binkw32.dll` is the game's own again |
 | Game folder | `binkw32.dll` | replaced by Relight's loader. **Last step of install, first step of uninstall** | the game's own file is put back |
@@ -93,7 +95,7 @@ Written later, when the game runs, not by the tool:
 
 | File | Written by | On uninstall |
 |------|-----------|--------------|
-| `relight\relight.log` | Relight's loader, at every game start (`relight-loader 13 strikes=N ui=on\|off` in 1.2.0), kept open while the game runs to add `healthy` after 30 seconds, the HUD's lines, counts and `exit`. If it cannot be created, the loader applies nothing on that start | moved to `kept-logs` |
+| `relight\relight.log` | Relight's loader, at every game start (`relight-loader 14 strikes=N ui=on\|off` in 1.3.0), kept open while the game runs to add `healthy` after 30 seconds, the HUD's lines, counts and `exit`. If it cannot be created, the loader applies nothing on that start | moved to `kept-logs` |
 | `relight\relight.previous.log`, `relight.previous2.log` | `relight install`, when it resets the crash guard, so the log of the start that went wrong survives the repair (two generations; at a third reset the oldest goes to `kept-logs` first) | moved to `kept-logs` |
 | `relight\relight.died.log` | Relight's loader (since 1.2.0), on a start the crash guard skips: a copy of the log of the start that died, at most its first MiB | moved to `kept-logs` |
 | `logs\K1DriverCompat.log` | the graphics fix | moved to `kept-logs`, unless the file was there before install (then it stays) |
@@ -118,22 +120,23 @@ before install, the game's kept logs, and the tool's logs. The output says where
 | Command | Also removed | Left on the PC |
 |---------|--------------|----------------|
 | `relight uninstall` / `restore` | - | the copy of the saves; the game's kept logs; Relight's logs |
-| `... --purge` | Relight's record and logs for this game, the kept game logs included | the copy of the saves (the output says where) and, as long as that copy is there, the tool's own daily logs |
+| `... --purge` | Relight's record and logs for this game, the kept game logs included | the copy of the saves (the output says where) |
 | `... --purge --delete-saves-backup` | and the copy of the saves made before install | nothing of Relight |
 
 Each of these is a numbered step of the plan you are shown before you say yes. `--delete-saves-backup` is refused
-without `--purge`. Your saves in the game folder are never touched. When no other game has a record or a saves
-copy in the data folder, the tool's own logs and the then empty `%LOCALAPPDATA%\Relight` folder are removed last,
-and nothing is written afterwards. The folder you unzipped `relight.exe` into is yours to delete.
+without `--purge`. Your saves in the game folder are never touched. When no other game has a record in the data
+folder, the tool's own logs and the then empty `%LOCALAPPDATA%\Relight` folder are removed last, and nothing is
+written afterwards. The folder you unzipped `relight.exe` into is yours to delete.
 
 ## The report
 
-`relight report` makes one zip for a bug report: the tool's version, what `status`, `doctor` and `verify` show,
-the game folder's Relight logs and `relight.cfg`, the graphics fix's log, the journal, the kept logs, Windows'
-records of crashes and hangs of the game (the last seven days, on Windows only) and the tool's last five logs.
-Before anything is written, your user name, your home folder and the PC's name are replaced by `<user>`, `<home>`
-and `<pc>`. Nothing is sent anywhere: you open the zip, look, and attach it yourself. The full list of files, and
-where the zip goes, is in the user guide, [section 10](../user-guide.md#10-sending-a-report).
+`relight report` makes one zip for a bug report: the tool's version, what `status`, `doctor` and `verify` show, the
+game folder's Relight logs and `relight.cfg`, two sections of `swkotor.ini` (graphics and game options), the graphics
+fix's log, the journal, the kept logs, Windows' records of crashes and hangs of the game (the last seven days, on
+Windows only) and the tool's last five logs. Before anything is written, your user name, your home folder and the PC's
+name are replaced by `<user>`, `<home>` and `<pc>`. Nothing is sent anywhere: you open the zip, look, and attach it
+yourself. The full list of files, and where the zip goes, is in the user guide, [section
+10](../user-guide.md#10-sending-a-report).
 
 ## What Relight never touches
 
@@ -264,7 +267,7 @@ What `relight status` makes of the journal and the disk together:
 | Reverted by Steam | puts the loader back | removes the rest |
 | Interrupted | finishes the install | undoes it |
 | Damaged (file missing, for example removed by antivirus) | repairs | removes what is still Relight's |
-| Orphaned | refuses; asks for `uninstall` first | removes the files it can recognise for certain; cannot put settings back |
+| Orphaned | refuses; asks for `uninstall` first | `uninstall` removes the files it can recognise for certain and cannot put settings back; `restore` refuses |
 | Damaged: the record cannot be read, or is a newer Relight's | refuses; names `uninstall --forget-record` | refuses without `--forget-record`; with it, `uninstall` removes the files it recognises and sets the record aside ([rule 4a](../safety.md#4a-a-way-out-of-every-state)); `restore` refuses |
 | The game in two Steam libraries | refuses until `--game-dir` names one | the same |
 
@@ -302,8 +305,9 @@ step); `relight uninstall` removes the rest. The emergency exit that needs no to
 delete `binkw32.dll`, rename `relight_bink.dll` to `binkw32.dll`, and delete the `relight` folder. Steam's verify is
 for when `relight_bink.dll` is gone too.
 
-What Steam's verify really leaves behind has not been observed by us; the tests imitate it by putting the original
-`binkw32.dll` back.
+That `binkw32.dll` comes back, that `status` then says so and that `install` repairs it was seen on the test PC on
+2026-12-22 (1.3.0-rc.1). What the check does to the other files was not looked at; the tests imitate it by putting the
+original `binkw32.dll` back.
 
 ## Widescreen and the screen
 
@@ -372,10 +376,10 @@ Known limit: if `relight_bink.dll` is deleted while the loader is in place, Wind
 
 ## The HUD pinning, and the removed interface scaler
 
-An install with widescreen adds one line to `relight\relight.cfg`, `hud=1`, and nothing else on disk. The HUD is
-moved to the screen's edges in memory each time the game starts
-([chapter 10](10-how-the-interface-is-drawn.md#pinning-the-hud)). `relight install --hud original` takes the line
-out; `hud=0` by hand has the same effect at the next start.
+An install with widescreen adds one line to `relight\relight.cfg`, `hud=1`, and nothing else on disk. The HUD is moved
+to the screen's edges in memory each time the game starts ([chapter
+10](10-how-the-interface-is-drawn.md#pinning-the-hud)). `relight install --hud original` writes `hud=0` instead, so a
+later plain install keeps the choice; `hud=0` by hand has the same effect at the next start.
 
 The removed interface scaler wrote `ui=`, `uifonts=` and `uirows=` lines
 ([ADR 0020](../adr/0020-interface-scaling-removed.md)). The loader ignores them, `relight status` notes them, and
@@ -394,7 +398,7 @@ The removed interface scaler wrote `ui=`, `uifonts=` and `uirows=` lines
 | `--resolution`: what is written, what is refused, keep / change / off, and exact undo through all of them; `prior` for settings | `InstallPlanner.cs`, `Journal.cs`, `StateReader.IsOurs`; `WidescreenTests` (among them `A_crash_at_any_moment_of_switching_widescreen_on_or_off_can_still_be_undone_exactly`, which failed before `prior` covered settings), `BehaviourTests` | Tested on a fake game, including a crash at every step of switching on, changing size and switching off |
 | The compatibility value: HKCU, key path, value named after the exe path, the word `HIGHDPIAWARE`, no administrator rights needed | KMRP: `docs/windows-dpi-scaling.md`, `src/patcher/KmrpPatcher.cs` | No - from upstream docs. Our registry code is tested against a stand-in registry; it ran on the one PC tested as part of install, and what it wrote there was not looked at by hand |
 | Real Windows behaviour of the file writes (rename over a file in use, read-only flags, antivirus) | Windows documentation; our code | Install and restore ran on a Windows PC once, on a copy of the game; the edge cases not tried |
-| Verify integrity restores `binkw32.dll` and leaves extra files | KMRP: `docs/kpm-edition.md` (section 1a), which says it was not verified | No - upstream says untested |
+| Verify integrity restores `binkw32.dll` and leaves extra files | KMRP: `docs/kpm-edition.md` (section 1a), which says it was not verified; the PC check of 1.3.0-rc.1 | The restored `binkw32.dll`: yes, on the test PC (2026-12-22). The extra files: no |
 | The graphics fix's run-time files and its change to Soft Shadows / Frame Buffer | Its `INSTALLING-STANDALONE.md` and source (chapter 6) | No - from upstream docs. The list of files it creates may be incomplete |
 | The design rules behind this chapter (journal first, independent undo steps, key-by-key ini restore, detect Steam's verify by fingerprint) | Lessons from KMRP's installer bug history: KMRP `CHANGELOG.md`, `docs/audit-2026-12-findings.md` | No - from upstream docs |
 | The game needs size, colour depth and refresh rate to match one display mode; reading the screen's modes | KMRP: `reverse-engineering/resolution-switch.md`; Relight source: `WindowsDisplayModes.cs` | No - from upstream docs. Our code: tests use a stand-in screen; it ran on the one PC tested as part of install and `doctor` |

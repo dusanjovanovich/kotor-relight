@@ -3,20 +3,20 @@
 Problems you may meet with Relight installed, and what to do about each. Most belong to the game itself and happen
 without Relight too.
 
-This page covers version 1.2.0, the latest release. Relight has run on one real PC, a laptop with Intel Arc graphics
+This page covers version 1.3.0, the latest release. Relight has run on one real PC, a laptop with Intel Arc graphics
 and Windows 11 ([what ran where](testing.md#what-was-tested-where)), so most of this list comes from the game's
 history ([PCGamingWiki](https://www.pcgamingwiki.com/wiki/Star_Wars:_Knights_of_the_Old_Republic), the issues
 reported to KMRP, a much larger mod that Relight's research builds on) and from how Relight is built. Where an item
 was not tried with Relight, it says so.
 
-**Contents:** [the known limits of 1.2.0](#known-limits-of-120) · [what the PC tests found](#what-the-pc-tests-found) ·
+**Contents:** [the known limits of 1.3.0](#known-limits-of-130) · [what the PC tests found](#what-the-pc-tests-found) ·
 [saving](#saving) · [movies](#movies) · [graphics drivers](#graphics-drivers) · [during play](#during-play) ·
 [Windows, security and Steam](#windows-security-and-steam) · [Relight's own limits](#relights-own-limits) ·
 [design limits](#design-limits)
 
-## Known limits of 1.2.0
+## Known limits of 1.3.0
 
-What version 1.2.0 does not do, and what has not been tried, in one list. The sections further down say more.
+What version 1.3.0 does not do, and what has not been tried, in one list. The sections further down say more.
 
 ### What was tried, and what was not
 
@@ -29,15 +29,16 @@ What version 1.2.0 does not do, and what has not been tried, in one list. The se
 - **Some of the loader's refusals cannot be triggered by play.** Most have scenarios in CI's stand-in game; the rest
   are checked on the build machine only ([Not yet verified](testing.md#not-yet-verified)).
 
-### What 1.2.0 does not do
+### What 1.3.0 does not do
 
 - **Only the Steam version, with its English 1.03 executable.** Relight knows that exe by its fingerprint and refuses
   any other: GOG, disc, another language or version, KOTOR II. Relight's own texts are in English.
 - **Menus and text stay small at high resolutions**, and Relight does not enlarge them
   ([more](#the-interface-is-small-at-3840x2160)).
 - **The HUD pinning knows the game's own HUD layouts only.** A mod that replaces them (`mipc*` `.gui` files in
-  `Override`) has not been tried, and its HUD may end up placed wrongly. `.\relight doctor` names such files (check
-  `other-files`); `.\relight install --hud original` leaves the HUD as the game, or the mod, lays it out.
+  `Override`) has not been tried, and its HUD may end up placed wrongly. `.\relight doctor` counts the `.gui` files in
+  `Override` (check `other-files`); `.\relight install --hud original` leaves the HUD as the game, or the mod, lays it
+  out.
 - **No full-size movies, no sharp or larger fonts**, and only the seven sizes. While widescreen is on, change the
   size with `.\relight install --resolution`, not in the game's options ([why](#changing-the-screen-size-in-the-games-options)).
 - **The save fix is experimental.** It has run on one PC with one game build. `on` can damage saves if it is wrong
@@ -253,7 +254,7 @@ play.
 
 Relight's loader, `binkw32.dll`, stands in for the game's video library and changes the game's code in memory.
 Malware does the same, so antivirus programs sometimes flag such files, for any mod built that way (McAfee, Trapmine
-and Arctic Wolf have, in public reports). No engine on VirusTotal flagged the files of 1.2.0 (2026-12-18), but
+and Arctic Wolf have, in public reports). No engine on VirusTotal flagged the files of 1.3.0's test build (2026-12-22), but
 verdicts change. Microsoft Defender did not block the installed loader on the tested PC. Every scan, and how to check
 the loader against its published SHA-256: [security.md](security.md#what-antivirus-scanners-say-about-relight).
 
@@ -263,8 +264,7 @@ these brings the game back:
 - Restore or allow the file in the quarantine, and run `relight install`. That decision is yours: Relight never asks
   you to switch protection off or to add an exclusion.
 - `relight uninstall` puts the game back as it was.
-- Steam's "Verify integrity of game files" is expected to put the game's own file back (other projects' notes say so;
-  we have not observed it ourselves).
+- Steam's "Verify integrity of game files" puts the game's own file back (seen on the test PC, 2026-12-22).
 
 Then please tell us ([SUPPORT.md](../SUPPORT.md#if-an-antivirus-program-flags-or-removes-a-file)). The self-test kit
 for developers is not part of a release; scanners flag its stand-in game by heuristics (16 of 69 engines).
@@ -375,7 +375,7 @@ game draws its interface at its original pixel sizes whatever the screen, and Re
 On a 4K screen, play at 1920x1080 (`.\relight install --resolution 1920x1080`): the screen shows it at exactly twice
 the size, so the interface looks as it does on a 1080p screen. For a sharp picture, switch on integer scaling in the
 graphics driver's settings (Intel's or AMD's), if it offers it. A middle way is 2560x1440: more detail in the scene,
-an interface a third smaller than at 1080p, and a slightly soft picture, because 1440 does not divide 2160 evenly.
+an interface a quarter smaller than at 1080p, and a slightly soft picture, because 1440 does not divide 2160 evenly.
 
 ### Interface scaling is removed (1.1.0)
 

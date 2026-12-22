@@ -144,7 +144,7 @@ ladder it stands.
 |------|---------|-------|
 | Byte-guarded | No site is written unless every expected original byte is there (chapter 5). A wrong address therefore cannot corrupt the game; at worst the mod declines to apply. On Steam the bytes alone are not enough: the wrapper still writes over code that already looks right (seen in the real game's crash dumps, 2026-12-14; chapter 3), so the site's page must also be executable, and the loader normally waits for the start gate | Since 0.1.0; the page rule since 1.0.0-rc.7 |
 | Verified against the binary before use | Before a site ships in a release, its bytes are confirmed against the real game on a real PC, not only against documents | Every release |
-| Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project), its level on the ladder, and the date and hardware of any test | Since 0.1.0 |
+| Recorded with provenance | Each site in Relight's tables carries where it came from (file path or project) | Since 0.1.0 |
 | Synthetic tests are labelled as such | Our test exe is a made-up file with the documented bytes at the documented places. Passing tests prove our code does what the documents say, not that the documents are right | From the start |
 
 Where Relight's sites stand, on the one PC tested (an Intel Arc laptop, Intel driver 32.0.101.8991):
@@ -194,7 +194,7 @@ This is the project's position, not legal advice.
 | Upstream's documentation standard | KMRP: `docs/documentation-standard.md` (referenced at the top of each note) | No - from upstream docs |
 | Our code review had no exe; no address was checked against the binary | Our code review's notes | (statement about our own work) |
 | Licences of the components | KMRP: `THIRD_PARTY_NOTICES.md`, `LICENSE`; our review of KMRP's licences | No - from upstream docs |
-| The provenance ladder and the rules | Relight plan | Not built yet |
+| The provenance ladder and the rules | Relight's own rules | The byte guards and the origins are in the code; the ladder's levels are kept in this chapter only |
 
 Previous: [7. Widescreen](07-widescreen.md) |
 Next: [9. What Relight changes on your PC](09-what-relight-changes-on-your-pc.md)

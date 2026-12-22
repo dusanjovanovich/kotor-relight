@@ -29,9 +29,9 @@ Set-Location $RepoRoot
 
 $folder = Join-Path $RepoRoot 'docs/guides'
 $guides = [ordered]@{
-    intel  = @{ Title = 'Relight 1.2.0: guide for Intel graphics'; Brand = '#3d9be9'; Badge = 'Intel graphics' }
-    amd    = @{ Title = 'Relight 1.2.0: guide for AMD Radeon'; Brand = '#f0575c'; Badge = 'AMD Radeon' }
-    nvidia = @{ Title = 'Relight 1.2.0: guide for NVIDIA GeForce'; Brand = '#8ccf1e'; Badge = 'NVIDIA GeForce' }
+    intel  = @{ Title = 'Relight 1.3.0: guide for Intel graphics'; Brand = '#3d9be9'; Badge = 'Intel graphics' }
+    amd    = @{ Title = 'Relight 1.3.0: guide for AMD Radeon'; Brand = '#f0575c'; Badge = 'AMD Radeon' }
+    nvidia = @{ Title = 'Relight 1.3.0: guide for NVIDIA GeForce'; Brand = '#8ccf1e'; Badge = 'NVIDIA GeForce' }
 }
 $utf8 = [Text.UTF8Encoding]::new($false)
 
@@ -240,7 +240,7 @@ foreach ($name in $guides.Keys) {
     $guide = $guides[$name]
     $pageHead = Set-Placeholder $head '{{title}}' $guide.Title 'head.html'
     $pageHead = Set-Placeholder $pageHead '{{brand}}' $guide.Brand 'head.html'
-    $pageTail = Set-Placeholder $tail '{{key}}' "relight-guide-1.2.0-$name" 'tail.html'
+    $pageTail = Set-Placeholder $tail '{{key}}' "relight-guide-1.3.0-$name" 'tail.html'
     $source = Read-Part "$name.md"
     try {
         $body = ConvertTo-GuideHtml $source $guide.Badge
