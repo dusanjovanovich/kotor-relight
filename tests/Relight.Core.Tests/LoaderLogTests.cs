@@ -415,6 +415,24 @@ public class LoaderLogTests
         Assert.Equal(CheckStatus.Warn, After(LoaderLogBuilder.For(14).Times().CodePageLeft("memfix", writable: true).NulGuardCounts(1, 67, 67).Healthy().Exit(95000)).Status);
     }
 
+    [Fact]
+    public void A_page_left_writable_while_its_group_was_put_back_is_not_called_a_change_that_is_in()
+    {
+        // Native review of 1.3.0: a write fails part way, the group is put back, and Windows refuses a page its
+        // protection during that (loader-run's failwrite scenario). The lines are in the loader's order.
+        string log = LoaderLogBuilder.For(14).Times().PuttingBack("memfix").CodePageLeft("memfix", writable: true).NulGuardCounts(1, 67, 67).Healthy().Exit(95000);
+        const string PuttingBack = "putting back memfix after a failed write at 0x00401000\r\n";
+        const string Page = "code page 0x00401000 (memfix): the protection could not be put back; it stays writable (error 5)\r\n";
+        Assert.Contains(Page, log, StringComparison.Ordinal);
+        log = log.Replace(Page, string.Empty, StringComparison.Ordinal).Replace(PuttingBack, PuttingBack + Page, StringComparison.Ordinal);
+
+        var check = After(log);
+
+        Assert.Equal(CheckStatus.Warn, check.Status);
+        Assert.DoesNotContain("the change is in", check.Detail, StringComparison.Ordinal);
+        Assert.Contains("a page of the game's code could not get its protection back while memfix was going in (memfix was not applied; that memory stayed writable for that session; if it happens at every start, send 'relight report')", check.Detail, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("headers not readable")]
     [InlineData("odd optional header size")]

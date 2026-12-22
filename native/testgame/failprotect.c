@@ -19,8 +19,8 @@
  *                      put back (apply_group; M14/N2). The protection of the first guard's page is then refused
  *                      once more, when that rollback puts it back (the fourth request there: the patch, its
  *                      put-back, the rollback's write, its put-back), so the page must stay writable on the
- *                      rollback path too: the rollback asks without the "Steam still unwrapping" check, where a
- *                      page can be read and write (native review, M15).
+ *                      rollback path too (native review, M15). The stand-in's page is execute, read and write; a
+ *                      page that is only read and write, as while Steam unwraps, is the host tests' case.
  *
  * Built with clang only (an asm label names the import pointer): native/CMakeLists.txt builds none of the stand-in
  * game. */

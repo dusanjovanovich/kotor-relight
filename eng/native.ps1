@@ -45,7 +45,8 @@ if (Compare-Object $onDisk $cmake) { Write-Output "native: FAILED, native/loader
 #    either stops the run with a failing exit code: by default the undefined-behaviour checker only
 #    prints and carries on, which a gate never notices (finding H-T2).
 $hostCc = if ($env:RELIGHT_HOST_CC) { $env:RELIGHT_HOST_CC } else { 'cc' }
-if (-not $IsWindows -and (Get-Command $hostCc -ErrorAction SilentlyContinue)) {
+$hostRan = -not $IsWindows -and [bool](Get-Command $hostCc -ErrorAction SilentlyContinue)
+if ($hostRan) {
     $hostOut = Join-Path $RepoRoot 'native/build/host'
     New-Item -ItemType Directory -Force $hostOut | Out-Null
     Run $hostCc @('-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-g', '-fno-omit-frame-pointer', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
@@ -70,7 +71,8 @@ if (-not $IsWindows -and (Get-Command $hostCc -ErrorAction SilentlyContinue)) {
 }
 if ($HostOnly) {
     if ($IsWindows) { Write-Output 'native: -HostOnly has nothing to run on Windows.'; exit 1 }
-    Write-Output "native: host tests passed ($hostCc)"
+    # Never "passed" after a skip: this line used to follow the SKIPPED one (native review of 1.3.0).
+    if ($hostRan) { Write-Output "native: host tests passed ($hostCc)" }
     exit 0
 }
 

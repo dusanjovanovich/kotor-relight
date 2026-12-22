@@ -13,7 +13,7 @@ kept below as [development history](#development-history-local-candidates-never-
 ## [1.3.0-rc.1] - 2026-12-22
 
 A release candidate of 1.3.0, published as a pre-release to rehearse the release and for a check on a real PC; it is
-not a release. It brings loader 14 and three small fixes. Built, and checked by unit tests on a simulated PC and on
+not a release. It brings loader 14 and small fixes. Built, and checked by unit tests on a simulated PC and on
 made-up memory. Its loader, version 14, passed all 64 stand-in scenarios in CI on 2026-12-22. Not yet run on a real
 PC.
 
@@ -36,6 +36,10 @@ PC.
   no longer keeps its records in a `Relight` folder under wherever it was started. It stops with advice instead:
   sign in with a working profile, or set `RELIGHT_HOME`. Seen 2026-12-19 on the development Mac; checked by unit
   tests.
+- `verify` no longer says that a change "is in" when the loader took it out again after a failed write and Windows
+  refused a page its protection during that. Checked by unit tests.
+- The steps for taking Relight out by hand (README, SUPPORT, the guides) no longer depend on Steam's file check,
+  which we have not seen put `binkw32.dll` back: rename the kept `relight_bink.dll` instead.
 
 ### For developers
 
