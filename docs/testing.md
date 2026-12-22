@@ -17,8 +17,8 @@ in CI on GitHub's machines, and on a real PC with the real game. Each level belo
 | End to end | `tests/Relight.E2E` | The built program as a process: exit codes, JSON, stderr, and that nothing on disk changes (`EndToEndTests`, which also asserts what `--version` prints and the first lines of the help); whole lifecycles as real processes on a real disk, through `tests/Relight.E2E.Host` (`LifecycleTests`: install, change options, Steam's file check, repair, take everything out; a real Ctrl+C during the saves copy; a real process killed at eighteen moments of install, uninstall and restore, each finished by a second run; a read-only ini; a path with spaces, accents and length; an unusable data folder; two processes at once); and since 1.0.0 the flows a player goes through, on a made-up PC (`SimulatedPc`: a game folder, graphics cards, a screen, an earlier release's files): a first install with Intel, Intel Arc, AMD or two cards; widescreen and the HUD options; an update over what rc.8 and rc.9 left; repair after Steam's file check; uninstall, purge and restore leaving every file byte for byte as before; `run`, `report` and the crash guard's reset; an update over what 1.1.0-rc.1 left (its interface settings in `relight.cfg` and a log of loader 11 whose session ended without `exit`: `status` sane, then install takes the settings out, resets the crash guard, which holds that session against the next start, and puts in loader 12); an update over what 1.1.0 left (`status`, `verify` and `doctor` in order, the update brings only loader 13, and uninstall, purge and restore after it leave the PC byte for byte as before); and refusals (two Steam libraries, an unreadable record, unknown settings, a cut-off log, folders that cannot be written). 128 tests (82 test methods, some with several cases; three run on Windows only) | `verify` |
 | Native unit | `native/tests/host_tests.c` via `eng/native.ps1` | The loader's portable parts on the build machine and in CI's Linux job `native-host` (since 2026-12-19): SHA-256 against the standard's vectors and the pinned file, the config parser against the shared contract files, the ini size reader, the exact stub bytes and jump targets, the widescreen bytes for each size, import-table reading on damaged input in exact-size heap copies, the crash guard's rule (also with the log read in short pieces, and an older loader's `applying ui` still read), old `ui=`, `uifonts=` and `uirows=` lines changing nothing, a fix kind other than width and height building nothing, the interface handler (the HUD pinning on made-up HUD panels at 1920x1080, 3840x2160 and 1600x900, its three-column rule against sixteen controls of the game's own 1600x1200 layout, and every one of its refusals) and the save-fix handler against made-up memory whose unreadable parts are poisoned for the address checker, the cdecl call thunk, no shared page with the graphics fix, the image-size reader, and the workaround for Intel's driver in a simulated end-to-end run (a made-up graphics fix image with its `GetProcAddress` import among decoys, the real slot search and write, a fake fix that calls through the slot as the real one does, a fake `wglGetProcAddress` with two drawing contexts, and a fake driver that ignores the length and reads to the first zero byte, as Intel's does: without the workaround every compile fails, with it none) | `verify` |
 | Native fuzzing | `native/fuzz/*.c` via `eng/fuzz.ps1` | libFuzzer on the Mac and in CI's `native-host` job, 25 s per target, every address or undefined-behaviour report fatal: `rl_cfg_parse` always gives a result on the allowed list, `rl_ini_size` and `rl_find_import` never read outside their exact-size input, the crash guard reads a log cut anywhere (short reads, long lines) as it reads it whole and as a plain reference reader does, and, since loader 10, the three handlers the game's thread calls: the HUD hooks over pretend memory with an unreadable window that moves, one wrapped call of the workaround for Intel's driver (the byte after the text is never read), and the save fix's handler over a pretend heap. Seven targets (`cfg`, `ini`, `imports`, `guard`, `ui`, `glwrap`, `savefix`). Seeded from `tests/contract/cfg`; findings in `artifacts/fuzz/<target>/`. On the Mac it needs Homebrew's LLVM (`SKIPPED` without it); in CI's `native-host` job Ubuntu's clang 18 (`RELIGHT_FUZZ_CLANG`), where a skip is a failure (`RELIGHT_REQUIRE_FUZZ=1`). It runs as 64-bit host code (arm64 on the Mac, x86-64 in CI), so it says nothing about the 32-bit build beyond the C itself | `verify-full`, CI |
-| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin and its version information (the number is the loader's version, 13), has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
-| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 59 scenarios with loader 13 (five new for 1.2.0: the log of a start that died kept, cut at a MiB, left alone by the switched-off start and by an unreadable log; the time lines), 54 with loader 12. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17, run 50048396346; all 59 of loader 13 on 2026-12-18, run 50369265580; the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
+| Native inspection | `eng/native.ps1` | The loader is 32-bit, exports exactly the 85 forwards of `tests/contract/binkw32-exports.txt` (same ordinals) plus its marker, the stand-in video library exports the same set, imports nineteen `kernel32.dll` functions and nothing else, carries the pin and its version information (the number is the loader's version, 14), has no floating-point instruction, links to the same bytes twice, and is the one recorded in `native/LOADER.lock`; the test build without the workaround for Intel's driver is built apart, and the shipped loader does not contain its words | `verify` |
+| Loader run | `eng/loader-run.ps1` | The loader inside a stand-in game: 64 scenarios with loader 14 (five new: a code page whose protection cannot be put back, a write that fails and is rolled back, a log whose very first line fails, a copy of the died log that cannot be made or fails part-way), 59 with loader 13 (five new for 1.2.0: the log of a start that died kept, cut at a MiB, left alone by the switched-off start and by an unreadable log; the time lines), 54 with loader 12. It runs only on Windows: in CI on GitHub's Windows machine (41 passed on 2026-12-15; all 50 of loader 11 on 2026-12-16; all 54 of loader 12 on 2026-12-17, run 50048396346; all 59 of loader 13 on 2026-12-18, run 50369265580; the stand-in game only); on the development Mac it prints `skip` in the gate output | `verify` |
 
 Put a test at the lowest level that can prove the thing. A new feature adds at most one end-to-end test.
 
@@ -113,7 +113,7 @@ arrives with a zero byte after its end.
                         relight_bink.dll      stand-in video library
                         relight\*.asi, .cfg   stand-in fix, settings
 
- eng/loader-run.ps1 runs it in 59 scenarios (loader 13), among them:
+ eng/loader-run.ps1 runs it in 64 scenarios (loader 14), among them:
    everything on                 -> fix loaded, the workaround for Intel's driver in, four guards in
    the fix compiling programs    -> contexts A, B, A: each program arrives with its zero byte
    the fix taking its fallback   -> glProgramStringARB looked up through GetProcAddress: the same
@@ -123,6 +123,9 @@ arrives with a zero byte after its end.
    fix file changed / missing    -> not loaded, guards still in
    memfix=0                      -> fix loaded, code untouched
    the log breaks after line one -> "applying" written, then nothing loaded or changed (test loaders only)
+   the log fails at line one     -> nothing loaded or changed (test loaders only)
+   code pages refused back       -> the page left writable and said in the log, the guards work (test loaders only)
+   a write fails at a guard      -> the guards before it put back, the game untouched (test loaders only)
    headers not the Steam build's -> stopped, the reason said, nothing applied (four reasons)
    one site one byte off         -> none of the four guards go in
    guards, Steam still unwrapping -> pages writable and not executable while a last pass rewrites
@@ -131,6 +134,7 @@ arrives with a zero byte after its end.
    widescreen on, game "late"    -> gate missed, guards in, size check untouched, said plainly
    a size not on the list        -> ignored
    last start died / two died    -> nothing applied / stays off
+   its log kept / not kept       -> relight.died.log: the log byte for byte, or why not (read-only, a locked range)
    last start ended well         -> count cleared
    exit 3 s after applying       -> past the gate a start that died; before it (Steam relaunch)
                                     or 20 s after -> a close
@@ -180,7 +184,7 @@ gates still build and check it on every run.
 - What it has shown: on the one real PC, five PASS with 1.0.0-rc.9, all six with 1.1.0-rc.1 (2026-12-16, 282
   checks), five PASS with loader 12 in 1.1.0-rc.2 (2026-12-17, [the PC check of loader 12](#the-pc-check-of-loader-12)),
   and again with loader 13 in 1.2.0-rc.1 (2026-12-18, [the PC check of loader 13](#the-pc-check-of-loader-13)).
-  The five tests are a small part of what the 59 scenarios cover.
+  The five tests are a small part of what the 64 scenarios cover.
 
 ## Snapshots
 
@@ -242,6 +246,9 @@ the tool itself on Windows, the refusal of an elevated run, the compatibility-mo
 Those are tested by hand on Windows ([the walk below](#first-run-on-a-real-pc)).
 
 ## What was tested where
+
+Loader 14 is on `main`, not released (M15): built, checked by the host tests on the build machine and by the 64
+stand-in scenarios in CI; not yet run on a real PC.
 
 The loader of 1.2.0 is loader 13. It ran in CI's stand-in game on 2026-12-18 (all 59 scenarios), and the same day
 in the real game on the one test PC, as the candidate 1.2.0-rc.1 ([the PC check of loader 13](#the-pc-check-of-loader-13));
@@ -367,8 +374,7 @@ Still open:
 
 | What | Why not yet | How it will be verified |
 |---|---|---|
-| The loader's refusal path when a log's first line already fails | A scenario would need the log to fail before the loader has written anything; the other refusal paths that play cannot trigger (a log breaking after its first line, import pages that cannot be put back, the "not the Steam game" reasons) have stand-in scenarios that passed in CI on 2026-12-17 | Unit tests on the build machine (`log_broken` in `native/tests/host_log_tests.c`); a public limit |
-| Five rare paths on Windows that no test reaches: a patch across a page boundary; the putting back of the original bytes after a failed write; the "Steam still unwrapping" refusals; the failure branches of switching the HUD pinning on (`apply_interface`); a negative number in `log_signed` | Neither a stand-in scenario nor the host tests can set them up | Not planned; a public limit. Each is small and reviewed by hand |
+| Four rare paths on Windows that no test reaches: a patch across a page boundary; the "Steam still unwrapping" refusals; the failure branches of switching the HUD pinning on (`apply_interface`); a negative number in `log_signed` | Neither a stand-in scenario nor the host tests can set them up | Not planned; a public limit. Each is small and reviewed by hand |
 | In `first-test.ps1`: a Steam folder reached through a junction, on a real PC | `first-test-test.ps1` covers it with a real junction in CI (2026-12-17); nobody has set a PC up for it | A junction by hand on a PC |
 | Whether Windows' Administrator protection changes what `doctor` sees | `relight doctor` in an administrator terminal was seen on 2026-12-17 and 2026-12-18: it refused with "Not run as administrator". Whether Administrator protection was on was not noted either time | A run of `doctor` as administrator on a PC with Administrator protection known to be on |
 | AMD and NVIDIA graphics; older Intel graphics (not Arc); Windows 10; other mods next to Relight | The project has one test PC | Players' reports through the guides ([Intel](guides/intel.md), [AMD](guides/amd.md), [NVIDIA](guides/nvidia.md)); an AMD test from the public release |

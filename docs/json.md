@@ -150,7 +150,7 @@ with the fields added since 1.0.0 (each marked "Added in 1.1.0").
 | `wide` | string or null | The size the loader made the game accept; `null` if it did not |
 | `gateReached` | boolean | The loader got in before the game's own code ran |
 | `interface` | object or null | The crash guard's interface step at that start, below; `null` when the log's first line does not say `ui=off` and the log has no older loader's interface problem. Since schema 2 it has two fields only |
-| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0, `relight-loader 13` in 1.2.0; 11 was 1.1.0-rc.1); 0 when unknown |
+| `version` | number | The loader's log format from the log's first line (`relight-loader 10` in 1.0.0, `relight-loader 12` in 1.1.0, `relight-loader 13` in 1.2.0, `relight-loader 14` after 1.2.0, not released yet; 11 was 1.1.0-rc.1); 0 when unknown |
 | `saveFix` | object or null | The save fix at that start; `null` when the log says nothing about it |
 | `nulGuard` | object or null | The workaround for Intel's OpenGL driver at that start (loader 7); `null` when the log says nothing about it. Added in 1.0.0-rc.8 |
 | `hud` | object or null | The HUD pinning at that start (loader 8 and later); `null` when the log says nothing about it. Added in 1.0.0-rc.9 |

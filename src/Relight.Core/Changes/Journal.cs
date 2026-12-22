@@ -346,8 +346,9 @@ public sealed class JournalStore(IFileSystem files, IEnvironment environment, IG
             }
 
             // A network path (\\host\share, //host/share, \\?\UNC\..., \\.\...) is never looked at: asking whether it exists
-            // opens a connection and may send the user's credentials (safety review, 2026-12-19).
-            static bool Remote(string path) => path.Length >= 2 && (path[0] is '\\' or '/') && (path[1] is '\\' or '/');
+            // opens a connection and may send the user's credentials (safety review, 2026-12-19). Nor is an NT path
+            // (\??\UNC\...), which Windows hands on as it is (safety review M15/L-a, 2026-12-22).
+            static bool Remote(string path) => path.Length >= 2 && (path[0] is '\\' or '/') && (path[1] is '\\' or '/' or '?');
             if (string.IsNullOrWhiteSpace(journal.GamePath) || journal.GamePath.Any(char.IsControl) || Remote(journal.GamePath) || !SameFolder(journal.GamePath, gamePath))
             {
                 return [];

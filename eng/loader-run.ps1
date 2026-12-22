@@ -18,7 +18,7 @@ if (-not (Test-Path "$self/fakegame.exe")) {
 if (-not $IsWindows) { Write-Output 'loader-run: SKIPPED (this is not Windows; the loader has NOT been run here)'; exit 0 }
 
 $work = Join-Path $RepoRoot 'native/build/selftest-run'
-$global:RelightHeld = $null   # a file a scenario keeps open (four scenarios set it); set here, since strict mode refuses an unset variable
+$global:RelightHeld = $null   # a file a scenario keeps open (six scenarios set it); set here, since strict mode refuses an unset variable
 $global:RelightThen = $null   # a check of other files than the log, set by a scenario's arrange block and run after the game (the died-log scenarios)
 function Scenario {
     param([string]$Name, [string]$Mode, [scriptblock]$Arrange, [string[]]$LogHas, [bool]$FixLoaded, [string[]]$LogLacks = @())
@@ -29,8 +29,21 @@ function Scenario {
         & $Arrange
         Push-Location $work
         try {
-            $output = & ./fakegame.exe @($Mode -split ' ') 2>&1
-            $code = $LASTEXITCODE
+            # At most two minutes: a stand-in game that crashes, and that Windows Error Reporting then holds, must
+            # not keep the job running to its time limit (M15 design review).
+            $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $work 'fakegame.exe'))
+            foreach ($word in ($Mode -split ' ')) { $start.ArgumentList.Add($word) }
+            $start.WorkingDirectory = $work
+            $start.UseShellExecute = $false
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $game = [Diagnostics.Process]::Start($start)
+            $stdout = $game.StandardOutput.ReadToEndAsync()
+            $stderr = $game.StandardError.ReadToEndAsync()
+            if (-not $game.WaitForExit(120000)) { $game.Kill($true); throw 'fakegame did not end within 120 s and was stopped' }
+            $game.WaitForExit()
+            $output = $stdout.Result + $stderr.Result
+            $code = $game.ExitCode
         } finally {
             Pop-Location
             if ($global:RelightHeld) { $global:RelightHeld.Dispose(); $global:RelightHeld = $null }   # a file a scenario kept open
@@ -122,6 +135,19 @@ Scenario 'without the workaround the same programs are misread (the stand-in can
 # binkw32-test-failprotect.dll, native/testgame/failprotect.c): each slot is in and its page stays writable; the log says
 # so for the gate's slots and for the fix's slot, and everything goes in all the same (H-N3, M6/FR ERR-001, LOGIC-003).
 Scenario 'import pages that cannot be put back: said in the log, the gate and the fix''s guard work all the same' 'patched' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-failprotect.dll') "$work/binkw32.dll" -Force } @('k1dc loaded', "k1dc nul guard in`r`nk1dc nul guard: the protection of the fix's import page could not be put back", 'gate reached', 'gate: the protection of ', ' import slot(s) could not be put back', 'memfix applied 4/4', 'gate released') $true
+# Loader 14 (M15): a piece of game code whose protection cannot be put back after a patch (the test loader
+# binkw32-test-failcode.dll, native/testgame/failprotect.c). The loader says so for each page and leaves it as it was
+# while being written (execute, read and write), never with less than it had: the stand-in writes to those pages
+# afterwards (M14/N1, N2; open item 1.5). Loader 13 made them "read and execute", and the stand-in crashed there.
+$stays = '(memfix): the protection could not be put back; it stays writable (error 87)'
+Scenario 'code pages that cannot be given their protection back: said in the log, left writable, the guards work' 'patched' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-failcode.dll') "$work/binkw32.dll" -Force } @("code page 0x0041F000 $stays", "code page 0x0046B000 $stays", "code page 0x004A8000 $stays", 'memfix applied 4/4') $true -LogLacks @('read and execute now')
+# A write that fails at the third crash guard (binkw32-test-failwrite.dll): the two already written are put back, so
+# the stand-in finds its code as it was (M14/N2). The first guard's page is refused its protection back during that
+# rollback: it stays writable, and the stand-in writes there afterwards (native review, M15).
+Scenario 'a write that fails at the third crash guard: the two before it are put back, a page refused its protection stays writable, the game is untouched' 'vanilla' { Copy-Item (Join-Path $RepoRoot 'native/build/x86-clang/binkw32-test-failwrite.dll') "$work/binkw32.dll" -Force } @("putting back memfix after a failed write at 0x004A847C`r`ncode page 0x0041F000 $stays`r`nmemfix not applied: write failed at 0x004A847C; original code put back") $true -LogLacks @('memfix applied', 'read and execute now')
+# A log whose very first line fails (the test loaders' fault file relight\test-log-fault-first, native/loader/log.c):
+# the loader's first question to log_broken. Nothing is loaded or changed (open item 1.4).
+Scenario 'a log whose very first line fails: nothing is loaded or changed' 'vanilla' { New-Item -ItemType File "$work/relight/test-log-fault-first" | Out-Null } @("relight-loader $loaderVersion strikes=0 ui=on") $false -LogLacks @('applying', 'k1dc', 'gate', 'memfix', 'done', 'healthy')
 Scenario 'an exit twenty seconds after applying is a close' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 6 strikes=1 ui=on`r`napplying t=31`r`ndone`r`n`r`nexit t=20031`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4') $true
 # Loader 13 (M13): the log of a start that died is kept as relight\relight.died.log, by the start that is skipped for
 # it, before its own log replaces it; at most its first MiB. Only then: not on the start switched off after a start
@@ -135,6 +161,12 @@ Scenario 'switched off after a start that applied nothing: an earlier relight.di
 # The last log is a start that died, but a range of it past its first 64 KiB is locked: the crash guard's read fails
 # there (33). Nothing is copied: a copy would have taken the first 64 KiB and replaced the earlier relight.died.log.
 Scenario 'the last start''s log cannot be read through: nothing is copied, an earlier relight.died.log is left as it was' 'vanilla' { Set-Content "$work/relight/relight.log" ("relight-loader 12 strikes=0 ui=on`r`napplying t=16`r`n" + ("layout 0x00000000 x`r`n" * 6000)) -NoNewline; Set-Content "$work/relight/relight.died.log" $earlierDied -NoNewline; $global:RelightHeld = [IO.File]::Open("$work/relight/relight.log", 'Open', 'Read', 'ReadWrite'); $global:RelightHeld.Lock(100000, 1); $global:RelightThen = { Assert-DiedLog $earlierDied } } @('stopped: the last start''s log could not be read (error 33); nothing is applied this time') $false -LogLacks @('died log')
+# Loader 13's copy that fails (M14/N3): the copy cannot be created (a read-only relight.died.log: error 5), or a
+# later write fails (another program holds relight.died.log, sharing it, and has locked a range past its first
+# 64 KiB piece: error 33). Either way the start goes on, applies nothing, and its log says what became of the copy.
+$bigDied = "relight-loader 12 strikes=0 ui=on`r`napplying t=16`r`ngate reached`r`ndone`r`n" + ("layout 0x00000000 x`r`n" * 9000)
+Scenario 'the died log cannot be copied (a read-only relight.died.log): said why, the earlier copy left, nothing applied' 'vanilla' { Set-Content "$work/relight/relight.log" $diedLog -NoNewline; Set-Content "$work/relight/relight.died.log" $earlierDied -NoNewline; Set-ItemProperty "$work/relight/relight.died.log" -Name IsReadOnly -Value $true; $global:RelightThen = { Assert-DiedLog $earlierDied } } @("strikes=1 ui=on`r`ndied log not kept whole: 0 bytes (error 5)`r`nstopped: the last start did not finish") $false
+Scenario 'the died log''s copy fails part-way (a locked range): its first piece kept, said why, nothing applied' 'vanilla' { Set-Content "$work/relight/relight.log" $bigDied -NoNewline; Set-Content "$work/relight/relight.died.log" $earlierDied -NoNewline; $global:RelightHeld = [IO.File]::Open("$work/relight/relight.died.log", 'Open', 'Read', 'ReadWrite'); $global:RelightHeld.Lock(100000, 1); $global:RelightThen = { Assert-DiedLog ($bigDied.Substring(0, 65536)) } } @("strikes=1 ui=on`r`ndied log not kept whole: 65536 bytes (error 33)`r`nstopped: the last start did not finish") $false
 Scenario 'two starts in a row died: stays off' 'vanilla' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
 Scenario 'the crash guard also keeps the gate away' 'vanilla' { Set-Content $cfg $wideCfg -NoNewline; Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`n" -NoNewline } @('strikes=2', 'switched off until') $false
 Scenario 'a start that ended well clears the count' 'patched' { Set-Content "$work/relight/relight.log" "relight-loader 2 strikes=1`r`napplying`r`nhealthy`r`nexit`r`n" -NoNewline } @('strikes=0', 'memfix applied 4/4', "`r`nexit t=") $true

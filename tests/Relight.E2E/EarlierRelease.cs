@@ -31,6 +31,12 @@ internal static class EarlierRelease
     /// <summary>The loader 1.1.0 shipped (sha256 03140DFA...6541F58 in native/LOADER.lock at the tag).</summary>
     public const int Loader12 = 12;
 
+    /// <summary>The host as 1.2.0, released 2026-12-21: its version and its loader (loader 13; a stand-in seeded 13).</summary>
+    public static Dictionary<string, string> V120 => As("1.2.0", Loader13);
+
+    /// <summary>The loader 1.2.0 shipped (loader 13, the one before loader 14's put-back change, M15).</summary>
+    public const int Loader13 = 13;
+
     private static Dictionary<string, string> As(string version, int loader) =>
         new() { ["RELIGHT_E2E_VERSION"] = version, ["RELIGHT_E2E_LOADER"] = loader.ToString(CultureInfo.InvariantCulture) };
 
@@ -67,10 +73,15 @@ internal static class EarlierRelease
     /// 1.1.0 installed with '--resolution SIZE': relight.cfg as today's tool writes it (1.1.0 wrote the same keys); the
     /// loader file and the version in the record are that release's. Returns the settings file's text.
     /// </summary>
-    public static async Task<string> LeftByV110(SimulatedPc pc, string size, params string[] more)
+    public static Task<string> LeftByV110(SimulatedPc pc, string size, params string[] more) => LeftBy(pc, V110, size, more);
+
+    /// <summary>1.2.0 installed with '--resolution SIZE', as <see cref="LeftByV110"/> (1.2.0 wrote the same keys too).</summary>
+    public static Task<string> LeftByV120(SimulatedPc pc, string size, params string[] more) => LeftBy(pc, V120, size, more);
+
+    private static async Task<string> LeftBy(SimulatedPc pc, Dictionary<string, string> release, string size, string[] more)
     {
-        var install = await pc.Run(["install", "--yes", "--resolution", size, .. more], V110);
-        Assert.True(install.Exit == 0, $"The install as 1.1.0 failed with {install.Exit}: {install.Out}{install.Error}");
+        var install = await pc.Run(["install", "--yes", "--resolution", size, .. more], release);
+        Assert.True(install.Exit == 0, $"The install as {release["RELIGHT_E2E_VERSION"]} failed with {install.Exit}: {install.Out}{install.Error}");
         return pc.Cfg();
     }
 

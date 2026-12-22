@@ -12,6 +12,15 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ### Fixed
 
+- **Loader 14 never takes write away from a page of the game's code.** After writing a patch, the loader puts each
+  page's protection back. When Windows refused that, loader 13 asked for "read and execute" instead, which took
+  write away from a page that had it, and the game could then crash on its next write there. Loader 14 asks once;
+  if Windows refuses, the page stays writable and the log says so (`code page ... it stays writable`), as loader
+  13 already did when both requests were refused. In the real game the loader patches a page only once Steam has
+  made it executable ("read and execute"), so there the two loaders differ only for a page that was writable, as
+  when a group that failed is put back while Steam is still unwrapping it. Built, checked by host tests on the
+  build machine and in the stand-in game in CI; not yet run on a real PC.
+- The release zip's licence file no longer lists `Microsoft.NET.ILLink.Tasks`, a package used only for the build.
 - `uninstall --forget-record` no longer looks at a network path named in a record it does not believe. A game path
   or target such as `\\host\share\swkotor.exe` made it ask Windows whether that folder exists, which opens a
   connection to that computer and may send the user's Windows credentials. Such a path is now left alone and not
@@ -20,6 +29,13 @@ kept below as [development history](#development-history-local-candidates-never-
   no longer keeps its records in a `Relight` folder under wherever it was started. It stops with advice instead:
   sign in with a working profile, or set `RELIGHT_HOME`. Seen 2026-12-19 on the development Mac; checked by unit
   tests.
+
+### For developers
+
+- The stand-in suite has 64 scenarios (five new): a code page whose protection cannot be put back, a write that
+  fails part-way through a group and is rolled back, a log whose very first line fails, and the copy of the last
+  start's log (`relight.died.log`) that cannot be made or fails part-way. Two limits in
+  [testing](docs/testing.md#not-yet-verified) are gone with them.
 
 ## [1.2.0] - 2026-12-18
 

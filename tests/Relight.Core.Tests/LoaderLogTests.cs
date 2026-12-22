@@ -409,6 +409,10 @@ public class LoaderLogTests
         Assert.Contains("putting back memfix after a failed write at 0x00401000\r\nmemfix not applied: write failed at 0x00401000\r\n", putBack, StringComparison.Ordinal);
         Assert.Equal(CheckStatus.Warn, After(putBack).Status);
         Assert.Throws<InvalidOperationException>(() => LoaderLogBuilder.For(12).Times());
+
+        // Loader 14 (M14/N1): a refused put-back leaves the page writable; "read and execute now" was loader 13's alone.
+        Assert.Throws<InvalidOperationException>(() => LoaderLogBuilder.For(14).CodePageLeft("memfix", writable: false));
+        Assert.Equal(CheckStatus.Warn, After(LoaderLogBuilder.For(14).Times().CodePageLeft("memfix", writable: true).NulGuardCounts(1, 67, 67).Healthy().Exit(95000)).Status);
     }
 
     [Theory]

@@ -2084,15 +2084,42 @@ static int back_after(u32 old, u32 refuse)
     return rl_protect_back((void *)0x1000, 6, old, back_protect);
 }
 
+/* What a protection lets a page do: bit 0 execute, bit 1 read, bit 2 write (write-copy counts as write). */
+static u32 back_rights(u32 protect)
+{
+    switch (protect & 0xFF) {
+    case RL_PAGE_READONLY: return 2;
+    case RL_PAGE_READWRITE: case RL_PAGE_WRITECOPY: return 6;
+    case RL_PAGE_EXECUTE: return 1;
+    case RL_PAGE_EXECUTE_READ: return 3;
+    case RL_PAGE_EXECUTE_READWRITE: case RL_PAGE_EXECUTE_WRITECOPY: return 7;
+    default: return 0;
+    }
+}
+
+/* M15 (M14/N1): one request, rl_protect_after(old). Refused, the page stays as write_code left it (execute,
+ * read and write): loader 13 then asked for "read and execute", which for a page that could not write was the
+ * same request again and for one that could took write away (the stand-in game crashed there, CI run
+ * 50912275709). Whatever Windows answers, the page never ends with fewer rights than it had. */
 static void test_protect_back(void)
 {
+    static const u32 olds[] = { RL_PAGE_EXECUTE_READ, RL_PAGE_EXECUTE_READWRITE, RL_PAGE_EXECUTE_WRITECOPY, RL_PAGE_READWRITE,
+        RL_PAGE_WRITECOPY, RL_PAGE_EXECUTE, RL_PAGE_READONLY, RL_PAGE_NOACCESS, RL_PAGE_EXECUTE_READ | RL_PAGE_GUARD, 0 };
+    u32 i, refuse;
     CHECK("put back as it was", back_after(RL_PAGE_EXECUTE_READ, 0) == RL_BACK_AS_BEFORE && back_calls == 1 && back_page == RL_PAGE_EXECUTE_READ && back_len == 6);
     CHECK("a page that was writable stays writable (H-N4)", back_after(RL_PAGE_READWRITE, 0) == RL_BACK_AS_BEFORE && back_page == RL_PAGE_READWRITE);
-    CHECK("the first refused: read and execute, and the caller is told", back_after(RL_PAGE_READWRITE, 1) == RL_BACK_READ_EXECUTE && back_calls == 2
-        && back_given[0] == RL_PAGE_READWRITE && back_given[1] == RL_PAGE_EXECUTE_READ && back_page == RL_PAGE_EXECUTE_READ);
-    CHECK("both refused: the page stays writable and executable, and the caller is told (it was not checked before M13)",
-        back_after(RL_PAGE_EXECUTE_READ, 3) == RL_BACK_LEFT_WRITABLE && back_calls == 2 && back_page == RL_PAGE_EXECUTE_READWRITE);
-    CHECK("no third try", back_after(RL_PAGE_EXECUTE_READ, 7) == RL_BACK_LEFT_WRITABLE && back_calls == 2);
+    for (i = 0; i < sizeof olds / sizeof olds[0]; i++) {
+        u32 old = olds[i];
+        CHECK("accepted: one request, the protection it had (or read and execute), as before",
+            back_after(old, 0) == RL_BACK_AS_BEFORE && back_calls == 1 && back_given[0] == rl_protect_after(old) && back_page == rl_protect_after(old));
+        CHECK("accepted: never fewer rights than it had", (back_rights(back_page) & back_rights(old)) == back_rights(old));
+        for (refuse = 1; refuse != 0; refuse = refuse == 1 ? 0xFFFFFFFFu : 0) {
+            CHECK("refused: one request only, and the caller is told the page stays writable",
+                back_after(old, refuse) == RL_BACK_LEFT_WRITABLE && back_calls == 1 && back_given[0] == rl_protect_after(old));
+            CHECK("refused: the page keeps execute, read and write, never fewer rights than it had",
+                back_page == RL_PAGE_EXECUTE_READWRITE && (back_rights(back_page) & back_rights(old)) == back_rights(old));
+        }
+    }
     CHECK("no way to change the protection: left writable", rl_protect_back((void *)0x1000, 6, RL_PAGE_EXECUTE_READ, 0) == RL_BACK_LEFT_WRITABLE);
 }
 

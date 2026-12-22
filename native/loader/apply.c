@@ -158,9 +158,9 @@ static int write_code(u32 va, const u8 *bytes, u32 len, int putting_back, const 
             return 0;
         }
         rl_copy((u8 *)at, bytes + (at - va), chunk);
-        /* Put the page's protection back (rl_protect_after); a refused restore becomes "read and
-         * execute", because game code must stay executable. When Windows refuses that too, the page
-         * stays writable: the bytes are in all the same, and the log says so (M13/ERR-001). */
+        /* Put the page's protection back (rl_protect_after). When Windows refuses, the page stays
+         * writable: the bytes are in all the same, and the log says so (M13/ERR-001). Loader 13's
+         * fallback to "read and execute" is gone: it took write away from a page that had it (M14/N1). */
         back = rl_protect_back((void *)at, chunk, old, protect_code);
         if (back != RL_BACK_AS_BEFORE) {
             /* Not begun with the group's name: the tool takes the first line that begins with it
@@ -169,8 +169,7 @@ static int write_code(u32 va, const u8 *bytes, u32 len, int putting_back, const 
             log_hex(at & ~0xFFFu, 8);
             log_text(" (");
             log_text(name);
-            log_text(back == RL_BACK_READ_EXECUTE ? "): the protection could not be put back; it is read and execute now (error "
-                                                  : "): the protection could not be put back; it stays writable (error ");
+            log_text("): the protection could not be put back; it stays writable (error ");
             log_number(protect_error);
             log_text(")\r\n");
         }

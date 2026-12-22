@@ -152,15 +152,17 @@ public sealed class UpgradeTests : IDisposable
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=1920\r\nheight=1080\r\nhud=1\r\n", pc.Cfg());
     }
 
-    [Fact]
-    public async Task A_folder_left_by_1_1_0_is_in_order_the_update_brings_only_the_loader_and_uninstall_leaves_the_pc_as_it_was()
+    [Theory]
+    [InlineData("1.1.0", EarlierRelease.Loader12)]
+    [InlineData("1.2.0", EarlierRelease.Loader13)]
+    public async Task A_folder_left_by_a_release_is_in_order_the_update_brings_only_the_loader_and_uninstall_leaves_the_pc_as_it_was(string release, int loader)
     {
-        // 1.1.0, released 2026-12-17, is what players have: the update from it is the one 1.2.0 must get right.
+        // 1.1.0 (2026-12-17) and 1.2.0 (2026-12-21) are what players have: the update from each must bring only the loader.
         Arrange();
         var pristine = pc.Tree();
-        var cfg = await EarlierRelease.LeftByV110(pc, "2560x1440");
+        var cfg = release == "1.1.0" ? await EarlierRelease.LeftByV110(pc, "2560x1440") : await EarlierRelease.LeftByV120(pc, "2560x1440");
         Assert.Equal("enabled=1\r\nk1dc=1\r\nmemfix=1\r\nwidth=2560\r\nheight=1440\r\nhud=1\r\n", cfg);
-        var log = LoaderLog.Played(EarlierRelease.Loader12, Size("2560x1440"));
+        var log = LoaderLog.Played(loader, Size("2560x1440"));
         pc.Played(log);
         var left = pc.Tree();
 
@@ -169,7 +171,7 @@ public sealed class UpgradeTests : IDisposable
         var relight = status.Result.GetProperty("relight");
         Assert.Equal("Installed", relight.GetProperty("status").GetString());
         Assert.Empty(relight.GetProperty("problems").EnumerateArray());
-        Assert.Equal(EarlierRelease.Loader12, relight.GetProperty("lastRun").GetProperty("version").GetInt32());
+        Assert.Equal(loader, relight.GetProperty("lastRun").GetProperty("version").GetInt32());
         var verify = await pc.Run("verify", "--json");
         Assert.Equal(0, verify.Exit);
         Assert.Equal(("Warn", "Installed by a different Relight version: binkw32.dll."), verify.Row("payload"));
