@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 # Runs the loader for real: inside the stand-in game built by eng/native.ps1.
 # It runs on Windows only. (Wine on the development Mac was tried and dropped: docs/testing.md.)
-# Where neither is available the test says SKIPPED and succeeds, so it never hides as a pass.
+# Elsewhere it says SKIPPED and succeeds, so it never hides as a pass.
 # Only our own stand-ins run here: never the real game, never Synchro's file.
 # It has never run on the development Mac. It runs in CI on GitHub's Windows machine (first on 2026-12-15).
 #   pwsh eng/loader-run.ps1            run every scenario

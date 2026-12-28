@@ -115,7 +115,7 @@ that release's tag.
 | The loader that was built must be the one in the lock, or nothing is packed | `eng/pack.ps1` |
 | The exe must contain exactly that loader | `eng/pack.ps1`, step "the exe carries the locked loader" |
 | A loader change is a decision: `pwsh eng/native.ps1 -UpdateLock` records the new fingerprint, and the commit message says why | `eng/native.ps1`; review |
-| On Windows in CI and in the release workflow, LLVM comes from LLVM's own release, checked by SHA-256 (`eng/tools.ps1`, pins in `eng/pinned-tools.ps1`). `RELIGHT_REQUIRE_NATIVE=1` turns a skipped native build, another LLVM version or a skipped loader run into a failure | `.github/workflows/ci.yml`, `release.yml` |
+| On Windows in CI and in the release workflow, LLVM comes from LLVM's own release, checked by SHA-256 (`eng/tools.ps1`, pins in `eng/pinned-tools.ps1`). A step of its own compares the version with the lock's. `RELIGHT_REQUIRE_NATIVE=1` turns a skipped native build, a loader that is not the lock's or a skipped loader run into a failure | `.github/workflows/ci.yml`, `release.yml` |
 
 ## How the release workflow works
 
@@ -170,7 +170,7 @@ minutes. CI still runs once per change, sized to it:
 
 | Run | When | Run time |
 |---|---|---|
-| A draft pull request | Never: every job is skipped | None |
+| A draft pull request | Never for `ci.yml`: every job is skipped (`security.yml` runs) | None for `ci.yml` |
 | A ready pull request that changes code | Opened ready, marked ready, or pushed to while ready | Windows verify about 12 to 13 minutes with the 64 stand-in scenarios; `native-host` (the loader's host tests and the fuzzers on Linux) about 3.5; MSVC 1 to 2; four Linux jobs about 1 each |
 | A ready pull request that changes only docs | The same | The four Linux jobs, about 1 minute each |
 | A squash merge into `main` | Never for `ci.yml`: the pull request's run checked that code (`security.yml` runs on the push) | None for `ci.yml` |

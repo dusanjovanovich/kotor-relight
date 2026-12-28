@@ -33,7 +33,7 @@ actionlint and zizmor are pinned downloads, and a copy on PATH is not used outsi
   libFuzzer. LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts at
   another folder and wins over Homebrew's. clang and lld-link must be the same version: `native.ps1` prints
   both, and `-UpdateLock` refuses a mix. When Homebrew moves past the version in `native/LOADER.lock`,
-  `pwsh eng/mac.ps1` prints a note and the loader built on the Mac is a developer build (table below). The lock
+  `pwsh eng/mac.ps1` prints a note and the loader built on the Mac may be a developer build (table below). The lock
   moves only with a deliberate loader change, since CI and the release build with the locked version.
 - **Python:** macOS's own `python3` runs `eng/make-icon.py` (standard library only).
 - **git:** `git config --global transfer.fsckObjects true` makes git check every object it fetches.
@@ -51,11 +51,12 @@ What you get depends on the LLVM you have:
 | LLVM on the machine | What `pwsh eng/native.ps1` gives | The tool built after it |
 |---|---|---|
 | 23.1.7, the version in `native/LOADER.lock` | The release loader: its SHA-256 must equal the lock, or the gate fails | Can install; `eng/pack.ps1` can pack it |
-| Another version | A loader with another fingerprint. The script says it is a developer build | Carries that loader. `eng/pack.ps1` refuses to pack it |
+| Another version | The fingerprint decides. The lock's: the release loader (23.1.8 gives it for loader 14, seen 2026-12-28). Another one: the script says it is a developer build | Carries that loader. `eng/pack.ps1` packs only one with the lock's fingerprint |
 | None | The cross-build is skipped with a message | A developer build without a loader: `relight about` and `relight doctor` say so, and `relight install` refuses |
 
-So you need LLVM 23.1.7 to build what a release contains. With `RELIGHT_REQUIRE_NATIVE=1` (set in CI's Windows
-and `native-host` jobs and in the release workflow), the second and third rows are failures, not skips.
+So only LLVM 23.1.7 is sure to build what a release contains, and CI and the release use no other. With `RELIGHT_REQUIRE_NATIVE=1` (set in CI's Windows
+and `native-host` jobs and in the release workflow), a loader with another fingerprint and the third row are
+failures, not skips.
 
 If you change the loader on purpose, its fingerprint changes. Record it with `pwsh eng/native.ps1 -UpdateLock`,
 commit `native/LOADER.lock` with the change, and say why in the commit message. Never update the lock to make a
@@ -109,7 +110,7 @@ silent pass. These switches turn such a skip into a failure; CI and the release 
 1. Branch from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
 2. Commit as you go, each commit after `pwsh eng/check.ps1` passed.
 3. Push the branch (`git push -u origin fix/<what>`) and open a **draft** pull request (`gh pr create --draft`).
-   A draft runs no CI.
+   A draft does not run `ci.yml`; `security.yml` (CodeQL, dependency review) does run on it.
 4. When the change is done, run `pwsh eng/verify.ps1` locally and read its exit code, then `gh pr ready`. CI runs
    once, sized to the change ([releasing.md](releasing.md#ci-minutes)).
 5. The maintainer reviews it and squash-merges it once `ci passed` is green. Afterwards:

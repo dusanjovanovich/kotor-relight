@@ -3,7 +3,7 @@
 # a dependency audit, the native build and the loader run (when the toolchain and Windows are there), a docs check, the
 # leak gate and the supply-chain steps (package age, secret scan, workflow lint). The fuzzing
 # runs in verify-full and in CI's native-host job on every pull request that changes code (since 2026-12-19).
-# Usage: pwsh eng/verify.ps1 [-Floor 80] [-Only 'docs,package age']
+# Usage: pwsh eng/verify.ps1 [-Floor 90] [-Only 'docs,package age']
 # Each step's output: artifacts/gates/verify/<step>.log; the overview: artifacts/gates/verify/summary.json.
 # The floor counts hand-written code only (generated files under obj/ are left out): 88 since 2026-12-16,
 # when that measure was 89.2% on the Mac. Before, generated code was most of what was counted and the floor was 80.

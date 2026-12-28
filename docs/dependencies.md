@@ -77,7 +77,7 @@ Apple's command line tools. The commands are in [contributing.md](contributing.m
 | Tool | From | Why it is installed and not fetched |
 |---|---|---|
 | PowerShell 7 (`pwsh`) | Homebrew `powershell` | runs every script in `eng/`. It brings Homebrew's `dotnet` formula, kept unlinked (`brew unlink dotnet`): linked, it hides the cask's SDK ([contributing.md](contributing.md#setup)) |
-| LLVM + lld (23.1.7 for the release loader) | Homebrew `llvm`, `lld` (`llvm` brings `z3`) | LLVM publishes no macOS build, so it cannot be a pinned download; Apple's clang has no libFuzzer. Another version builds a developer loader only; CI and the release use 23.1.7 |
+| LLVM + lld (23.1.7 for the release loader) | Homebrew `llvm`, `lld` (`llvm` brings `z3`) | LLVM publishes no macOS build, so it cannot be a pinned download; Apple's clang has no libFuzzer. Another version may build a loader with another fingerprint, a developer build; CI and the release use 23.1.7 |
 | GitHub CLI | Homebrew `gh` | pull requests; Homebrew's bottle check uses it |
 | .NET SDK | Homebrew cask `dotnet-sdk@10` | the exact version in `global.json` |
 | git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` (standard library only) |
@@ -85,8 +85,8 @@ Apple's command line tools. The commands are in [contributing.md](contributing.m
 
 Fetched by `eng/tools.ps1` (pinned in `eng/pinned-tools.ps1`, SHA-256 checked, into `artifacts/tools/`). Every
 script that runs one hashes the kept download again first and refuses a copy that is not the pinned file (all but
-LLVM, whose installer is checked at download and not kept). A copy
-on PATH is used only in CI, and only when it reports the pinned version:
+LLVM, whose installer is checked at download and not kept, and the pre-push guard, whose own copy of gitleaks was
+checked when it was installed). A copy on PATH is used only in CI, and only when it reports the pinned version:
 
 | Tool | Version | Publisher | Used by | Provenance |
 |---|---|---|---|---|
