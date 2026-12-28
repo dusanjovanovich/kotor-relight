@@ -11,7 +11,7 @@
 #   pwsh eng/native.ps1 -UpdateLock   the loader was changed on purpose: record its new fingerprint
 #   $env:RELIGHT_LLVM_BIN = 'dir'     where clang, lld-link and the llvm tools are
 #   pwsh eng/native.ps1 -HostOnly     step 1 only (CI's Linux job, native-host)
-#   $env:RELIGHT_REQUIRE_NATIVE = '1' no skipping: a missing tool or another compiler version fails (CI, releases)
+#   $env:RELIGHT_REQUIRE_NATIVE = '1' no skipping: a missing tool or a loader that is not the lock's fails (CI, releases)
 #   $env:RELIGHT_HOST_CC = 'clang-18' the C compiler for step 1 (default cc; it must be clang: -fdeclspec)
 param([switch]$UpdateLock, [switch]$HostOnly)
 . "$PSScriptRoot/lib.ps1"

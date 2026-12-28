@@ -1,7 +1,7 @@
 #!/bin/sh
-# Relight's pre-push guard (M5e audit M4). Installed by eng/install-hooks.ps1 (git config
-# core.hooksPath eng/hooks). Git runs it before every push, with the remote's name and URL as
-# arguments and one line per ref on standard input:
+# Relight's pre-push guard (M5e audit M4). eng/install-hooks.ps1 copies it into .git/hooks, where git
+# runs it: a change here counts only after the next install. Git runs it before every push, with the
+# remote's name and URL as arguments and one line per ref on standard input:
 #   <local ref> <local object> <remote ref> <remote object>
 # It refuses the whole push when anything it would send:
 #   - holds a path on the internal list in any commit: the paths in eng/internal-paths.txt (as in the
@@ -15,19 +15,16 @@
 #     2026-12-17; while it was private, GitHub's free plan could not, and this guard alone did);
 #   - is any tag while CLAUDECODE is set: tags are pushed by hand from a normal terminal, never from
 #     an automated tool's shell (docs/releasing.md);
-#   - holds a secret gitleaks finds in the commits it sends. gitleaks is the pinned copy in
-#     artifacts/tools, its download hashed against the pin at every push (`pwsh eng/tools.ps1 -Find`,
-#     eng/pinned-tools.ps1); a gitleaks on PATH counts only in CI (CI=true) and only at the pinned
-#     version. Without gitleaks, or with a copy that is not the pinned file, the push is refused: it
-#     stood in for the push protection a private repository on GitHub's free plan does not have (the
-#     repository was private until 2026-12-17), and stays as the check before anything leaves the
-#     machine.
+#   - holds a secret gitleaks finds in the commits it sends, merges included. gitleaks is the pinned
+#     copy the installer put beside this hook (relight/gitleaks) and no other: not one on PATH, not
+#     the working tree's. Without it the push is refused.
+# A push runs with its user's full rights, outside any coding tool's sandbox. So this hook runs no
+# file of the working tree, which a sandboxed command can write, and writes nothing into the
+# repository (2026-12-28). It reads one: eng/internal-paths.txt, which can only add to the list below.
 # Deleting a remote ref sends nothing and passes (the rulesets on GitHub guard main and the tags).
 # A ref whose remote object is not here (not fetched yet) is refused: fetch first.
-# POSIX sh and git, so it runs in Git for Windows' sh as well, plus pwsh for the gitleaks check.
+# POSIX sh and git (2.35 or newer, for --diff-merges=remerge), so it runs in Git for Windows' sh as well.
 set -u
-# No usage data from the pwsh this hook starts, also on a push from a terminal outside the gates (eng/lib.ps1).
-export POWERSHELL_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 hooks="$(cd "$(dirname "$0")" && pwd)" || exit 1
 
 zero=0000000000000000000000000000000000000000
@@ -54,31 +51,11 @@ SPEC.md
 eng/hooks-test.ps1
 LIST
 
-# gitleaks: the pinned copy in this repository's artifacts/tools, checked now by eng/tools.ps1 (next to this
-# hook); else, in CI only, the one on PATH when it reports the pinned version. PATH is searched here, in sh,
-# so a stand-in script counts on Windows as well (eng/pre-push-test.ps1).
+# gitleaks: the copy eng/install-hooks.ps1 checked against its pin and put beside this hook.
 gitleaks=""
-gitleaks_problem=""
-if ! command -v pwsh > /dev/null 2>&1; then
-    gitleaks_problem="pwsh is not installed, so the pinned gitleaks cannot be checked (docs/contributing.md, Setup)"
-else
-    found="$(pwsh -NoProfile -File "$hooks/../tools.ps1" -Name gitleaks -Find -LocalOnly -Root "$top" 2> "$work/find")"
-    case $? in
-        0) gitleaks="$found" ;;
-        1) ;;
-        *) gitleaks_problem="$(tr '\n' ' ' < "$work/find")" ;;
-    esac
-    # CI means GitHub's runner: CI=true alone can be typed in any shell, and an agent's shell (CLAUDECODE) never counts
-    # (safety review, 2026-12-19).
-    if [ -z "$gitleaks" ] && [ -z "$gitleaks_problem" ] && [ "${CI:-}" = true ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "${CLAUDECODE:-}" ]; then
-        pinned="$(pwsh -NoProfile -File "$hooks/../tools.ps1" -Name gitleaks -PinnedVersion 2> /dev/null)"
-        candidate="$(command -v gitleaks 2> /dev/null || true)"
-        wanted="(^|[^0-9.])v?$(printf '%s' "$pinned" | sed 's/\./\\./g')([^0-9.]|\$)"
-        if [ -n "$pinned" ] && [ -n "$candidate" ] && "$candidate" version 2>&1 | grep -Eq "$wanted"; then
-            gitleaks="$candidate"
-        fi
-    fi
-fi
+for name in gitleaks gitleaks.exe; do
+    if [ -f "$hooks/relight/$name" ] && [ -x "$hooks/relight/$name" ]; then gitleaks="$hooks/relight/$name"; fi
+done
 
 # One list file's patterns: comments and blank lines dropped.
 patterns_of() { sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' | grep -v '^$' || true; }
@@ -89,8 +66,13 @@ fi
 
 sort -u "$work/patterns" > "$work/specs.base"
 
-while read -r local_ref local_sha remote_ref remote_sha; do
-    [ -n "${local_sha:-}" ] || continue
+while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    # Read from the end: the first field is the ref as it was typed and may hold spaces (HEAD^{/a b}), the other
+    # three never do.
+    remote_sha="${line##* }"; line="${line% *}"
+    remote_ref="${line##* }"; line="${line% *}"
+    local_sha="${line##* }"; local_ref="${line% *}"
     if [ "$local_sha" = "$zero" ]; then
         continue # a delete: nothing is sent
     fi
@@ -148,12 +130,16 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         fi
     done < "$work/addresses"
 
+    # shellcheck disable=SC2086
     if [ -s "$work/commits" ]; then
-        if [ -n "$gitleaks_problem" ]; then
-            refuse "$remote_ref: the commits cannot be checked for secrets: $gitleaks_problem"
-        elif [ -z "$gitleaks" ]; then
-            refuse "$remote_ref: gitleaks is not installed, so the commits cannot be checked for secrets (pwsh eng/tools.ps1 -Name gitleaks fetches the pinned one; a gitleaks on PATH counts only in CI)"
-        elif ! "$gitleaks" git "$top" --log-opts="$range" --redact --no-banner --exit-code 1 > "$work/gitleaks" 2>&1; then
+        # A merge's own changes (a conflict solved by hand) count too: plain `git log -p` shows none for a merge.
+        # git is tried first, because gitleaks can take a log that failed for one with nothing in it.
+        merges="--diff-merges=remerge"
+        if [ -z "$gitleaks" ]; then
+            refuse "$remote_ref: gitleaks is not installed beside this guard, so the commits cannot be checked for secrets (pwsh eng/tools.ps1 -Name gitleaks, then pwsh eng/install-hooks.ps1)"
+        elif ! git log -p -U0 $merges $range > /dev/null 2> "$work/log"; then
+            refuse "$remote_ref: the commits cannot be checked for secrets: $(tr '\n' ' ' < "$work/log")"
+        elif ! "$gitleaks" git "$top" --log-opts="$merges $range" --redact --no-banner --exit-code 1 > "$work/gitleaks" 2>&1; then
             sed 's/^/  /' "$work/gitleaks" >&2
             refuse "$remote_ref: gitleaks found a secret in the commits to push (shown redacted above)"
         fi

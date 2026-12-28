@@ -17,7 +17,7 @@ xcode-select --install                       # Apple's command line tools: git, 
 brew bundle                                  # the Brewfile: pwsh for eng/, LLVM for the loader, gh, the .NET SDK
 brew unlink dotnet                           # Homebrew's .NET, which pwsh brings, must not hide the cask's SDK
 pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked at each use, into artifacts/tools
-pwsh eng/install-hooks.ps1                   # the pre-push guard
+pwsh eng/install-hooks.ps1                   # the pre-push guard and its gitleaks, copied into .git/hooks
 pwsh eng/mac.ps1                             # says what is still missing; changes nothing
 ```
 
@@ -33,7 +33,7 @@ actionlint and zizmor are pinned downloads, and a copy on PATH is not used outsi
   libFuzzer. LLVM publishes no macOS build, so it comes from Homebrew. `RELIGHT_LLVM_BIN` points the scripts at
   another folder and wins over Homebrew's. clang and lld-link must be the same version: `native.ps1` prints
   both, and `-UpdateLock` refuses a mix. When Homebrew moves past the version in `native/LOADER.lock`,
-  `pwsh eng/mac.ps1` prints a note and the loader built on the Mac is a developer build (table below). The lock
+  `pwsh eng/mac.ps1` prints a note and the loader built on the Mac may be a developer build (table below). The lock
   moves only with a deliberate loader change, since CI and the release build with the locked version.
 - **Python:** macOS's own `python3` runs `eng/make-icon.py` (standard library only).
 - **git:** `git config --global transfer.fsckObjects true` makes git check every object it fetches.
@@ -51,11 +51,12 @@ What you get depends on the LLVM you have:
 | LLVM on the machine | What `pwsh eng/native.ps1` gives | The tool built after it |
 |---|---|---|
 | 23.1.7, the version in `native/LOADER.lock` | The release loader: its SHA-256 must equal the lock, or the gate fails | Can install; `eng/pack.ps1` can pack it |
-| Another version | A loader with another fingerprint. The script says it is a developer build | Carries that loader. `eng/pack.ps1` refuses to pack it |
+| Another version | The fingerprint decides. The lock's: the release loader (23.1.8 gives it for loader 14, seen 2026-12-28). Another one: the script says it is a developer build | Carries that loader. `eng/pack.ps1` packs only one with the lock's fingerprint |
 | None | The cross-build is skipped with a message | A developer build without a loader: `relight about` and `relight doctor` say so, and `relight install` refuses |
 
-So you need LLVM 23.1.7 to build what a release contains. With `RELIGHT_REQUIRE_NATIVE=1` (set in CI's Windows
-and `native-host` jobs and in the release workflow), the second and third rows are failures, not skips.
+So only LLVM 23.1.7 is sure to build what a release contains, and CI and the release use no other. With `RELIGHT_REQUIRE_NATIVE=1` (set in CI's Windows
+and `native-host` jobs and in the release workflow), a loader with another fingerprint and the third row are
+failures, not skips.
 
 If you change the loader on purpose, its fingerprint changes. Record it with `pwsh eng/native.ps1 -UpdateLock`,
 commit `native/LOADER.lock` with the change, and say why in the commit message. Never update the lock to make a
@@ -65,7 +66,7 @@ gate pass.
 
 | Command | When | What it runs |
 |---|---|---|
-| `pwsh eng/install-hooks.ps1` | Once per clone, before the first push | Turns on the pre-push guard ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning) lists what it refuses) |
+| `pwsh eng/install-hooks.ps1` | Once per clone, before the first push, and when the guard or the gitleaks pin changes (`pwsh eng/mac.ps1` says so) | Copies the pre-push guard, as committed, and the pinned gitleaks into `.git/hooks` ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning) lists what the guard refuses) |
 | `pwsh eng/check.ps1` | Before each commit | The eng scripts' own tests (`eng/scripts-check.ps1`); format check; build with analyzers; unit and command-line tests; the maintainer's local hook tests (SKIPPED in a clone without them); the tests of the first-test, signing and pre-push guard scripts |
 | `pwsh eng/verify.ps1` | Before a pull request is marked ready | The native build and the loader run (Windows only) first, then check, the coverage floor (88% of hand-written code), end-to-end tests, dependency audit, docs check, leak check, package age, secret scan (gitleaks) and the workflows' lint (actionlint, zizmor) |
 | `pwsh eng/verify-full.ps1` | Before a release | verify, the native fuzzing (seven targets, 25 s each; CI's `native-host` job runs them on every pull request that changes code), the Windows zip and fresh screenshots |
@@ -109,7 +110,7 @@ silent pass. These switches turn such a skip into a failure; CI and the release 
 1. Branch from an up-to-date `main`: `git switch main && git pull --ff-only && git switch -c fix/<what>`.
 2. Commit as you go, each commit after `pwsh eng/check.ps1` passed.
 3. Push the branch (`git push -u origin fix/<what>`) and open a **draft** pull request (`gh pr create --draft`).
-   A draft runs no CI.
+   A draft does not run `ci.yml`; `security.yml` (CodeQL, dependency review) does run on it.
 4. When the change is done, run `pwsh eng/verify.ps1` locally and read its exit code, then `gh pr ready`. CI runs
    once, sized to the change ([releasing.md](releasing.md#ci-minutes)).
 5. The maintainer reviews it and squash-merges it once `ci passed` is green. Afterwards:

@@ -630,9 +630,10 @@ save-leak question; since loader version 4 observe mode logs the core of the sam
 
 `eng/native.ps1` runs the unit tests, cross-builds with clang and lld-link, inspects the result, compares its SHA-256
 with `native/LOADER.lock` and copies it to `artifacts/payload/` (which it empties first, so an older loader is never
-picked up). The lock names the LLVM version, 23.1.7. The same fingerprint from another LLVM version is not expected:
-such a build is reported as a developer build, and fails where `RELIGHT_REQUIRE_NATIVE=1` is set. A different
-fingerprint from the locked version fails until `pwsh eng/native.ps1 -UpdateLock` records it on purpose.
+picked up). The lock names the LLVM version, 23.1.7. The fingerprint decides: a build that has the lock's is the
+release loader, whichever LLVM made it. A different fingerprint from another LLVM version is reported as a developer
+build, and fails where `RELIGHT_REQUIRE_NATIVE=1` is set. A different fingerprint from the locked version fails until
+`pwsh eng/native.ps1 -UpdateLock` records it on purpose.
 `native/CMakeLists.txt` lets Microsoft's compiler build the same sources in CI as a second opinion: the loader, its
 diagnostic and test variants, and the stand-ins. `native.ps1` fails when a C file in `native/loader` is missing from
 its own list or from `CMakeLists.txt`.

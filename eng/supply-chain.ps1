@@ -35,7 +35,8 @@ if ($Check -eq 'secrets') {
     & $gitleaks git --help *> $null
     if ($LASTEXITCODE -ne 0) { throw "secret scan: $gitleaks has no ""git"" command; use the pinned one: pwsh eng/tools.ps1 -Name gitleaks" }
     Write-Output "secret scan: $gitleaks ($((& $gitleaks version 2>&1 | Out-String).Trim()))"
-    $output = & $gitleaks git . --redact --no-banner --exit-code 1 2>&1 | Out-String
+    # gitleaks' own log options, and what a merge itself changed: plain `git log -p` shows nothing for a merge.
+    $output = & $gitleaks git . '--log-opts=--full-history --all --diff-merges=remerge' --redact --no-banner --exit-code 1 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { Write-Output $output; throw 'gitleaks found something that looks like a secret (shown redacted above).' }
     Write-Output 'secret scan: no leaks in the history'
     exit 0

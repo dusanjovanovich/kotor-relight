@@ -10,6 +10,9 @@ kept below as [development history](#development-history-local-candidates-never-
 
 ## [Unreleased]
 
+Nothing changes in the tool. For contributors: the pre-push guard and its gitleaks are now copies in the clone's
+`.git/hooks`. Existing clones run `pwsh eng/install-hooks.ps1` once.
+
 ## [1.3.0] - 2026-12-22
 
 A small release: loader 14, which never leaves a page of the game's code with fewer rights than it had, and fixes for

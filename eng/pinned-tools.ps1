@@ -1,6 +1,6 @@
 # The tools the gates download, each pinned by version and SHA-256, and how a script finds one. Dot-source this
 # file: eng/tools.ps1 installs the tools, eng/supply-chain.ps1 runs them, and
-# eng/hooks/pre-push asks `pwsh eng/tools.ps1 -Name gitleaks -Find` for its gitleaks. Tested by eng/tools-test.ps1.
+# eng/install-hooks.ps1 puts gitleaks beside the pre-push guard. Tested by eng/tools-test.ps1.
 #
 # Where a tool comes from (Resolve-PinnedTool):
 #   1. The pinned copy in artifacts/tools/<name>/. eng/tools.ps1 keeps the download there; at every use its SHA-256
@@ -113,7 +113,7 @@ function Test-ToolVersion([string]$Path, $Download) {
 }
 
 # What a script runs: the pinned copy (checked now), else in CI a copy on PATH at the pinned version, else $null.
-# -LocalOnly: the pinned copy or $null (eng/hooks/pre-push looks on PATH itself, where a shell script counts).
+# -LocalOnly: the pinned copy or $null (eng/mac.ps1 asks what is installed here).
 function Resolve-PinnedTool {
     param([Parameter(Mandatory)][string]$Tool, [string]$Root = $script:RelightToolsRoot, [System.Collections.IDictionary]$Pins = $script:RelightToolPins, [switch]$LocalOnly)
     $copy = Get-PinnedCopy -Tool $Tool -Root $Root -Pins $Pins

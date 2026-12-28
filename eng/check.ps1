@@ -29,9 +29,8 @@ Step 'hook tests' {
 }
 # A child process keeps the script's RELIGHT_HOME out of the gate.
 Step 'first-test script' { pwsh -NoProfile -File "$PSScriptRoot/first-test-test.ps1" }
-# No network. The signing script's tests take about 3 s and need only PowerShell; the push guard's take about 30 s
-# (each push starts pwsh for the gitleaks check) and need git (the hook is a sh script, which git for Windows
-# brings with it).
+# No network. The signing script's tests take about 3 s and need only PowerShell; the push guard's and its
+# installer's take about 30 s and need git (the hook is a sh script, which git for Windows brings with it).
 Step 'sign script' { pwsh -NoProfile -File "$PSScriptRoot/sign-test.ps1" }
 Step 'pre-push guard' {
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
