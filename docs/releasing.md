@@ -90,7 +90,7 @@ Only `vX.Y.Z` release tags go to GitHub, plus a `vX.Y.Z-rc.N` tag for a [release
 The local tags from development (`v0.x`, and the candidates up to the first release and for PC tests) are never
 pushed.
 
-The pre-push guard (`eng/hooks/pre-push`, turned on once per clone with `pwsh eng/install-hooks.ps1`; see
+The pre-push guard (`eng/hooks/pre-push`, installed in each clone with `pwsh eng/install-hooks.ps1`; see
 [CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning)) lets a tag through only when it is `vX.Y.Z` or
 `vX.Y.Z-rc.N` (X and N from 1, no other suffix). It also refuses a push to `main`, every tag pushed from an
 automated coding tool's shell (`CLAUDECODE` set: tags are pushed by hand from a normal terminal), and commits in

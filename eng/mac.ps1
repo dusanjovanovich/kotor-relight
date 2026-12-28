@@ -8,9 +8,8 @@
 #   - the .NET SDK version global.json pins (rollForward is off), through the `dotnet` on the PATH: Homebrew's dotnet
 #     formula (which its powershell formula depends on) hides the cask's SDKs when it is linked (seen 2026-12-21)
 #   - the pinned tools in artifacts/tools, each checked against its pin (pwsh eng/tools.ps1 -Name ...)
-#   - the pre-push guard (core.hooksPath eng/hooks; pwsh eng/install-hooks.ps1), unchanged from the commit
-#   - csharp-ls, the editor's C# language server, at its pin and with the .NET 11 runtime it runs on, when it is
-#     installed (optional: no gate uses it)
+#   - the pre-push guard, installed in .git/hooks as the commit has it, with gitleaks at its pin
+#     (pwsh eng/install-hooks.ps1)
 #   - the two safety settings of docs/contributing.md: git's transfer.fsckObjects and HOMEBREW_VERIFY_ATTESTATIONS
 # Exit 0 when nothing is missing (notes may be printed), 1 otherwise.
 #   pwsh eng/mac.ps1
@@ -56,25 +55,17 @@ foreach ($tool in 'gitleaks', 'actionlint', 'zizmor') {
     if (-not $path) { $missing += "$tool is not in artifacts/tools (pwsh eng/tools.ps1 -Name $tool)" }
 }
 
-$hooks = "$(git -C $root config --get core.hooksPath)".Trim()
-if ($hooks -ne 'eng/hooks') { $missing += "the pre-push guard is not on (core.hooksPath is '$hooks'): pwsh eng/install-hooks.ps1" }
-# The hooks run straight from the tracked files: one changed here (an `exit 0` added, say) is not the guard the
-# repository has. The hook tests in check and CI fail on such a change too (seen 2026-12-18: 26 cases).
-$changed = @(git -C $root status --porcelain -- eng/hooks)
-if ($changed) { $missing += "eng/hooks differs from the commit ($(($changed | ForEach-Object { $_.Substring(3) }) -join ', ')): look at git diff eng/hooks" }
-
-# The editor's C# language server: optional, but when installed it must be the pinned version (a dotnet global tool
-# runs with the developer's rights at every session start).
-$csharpLs = '0.29.0'
-$tools = if ($dotnet) { @(& $dotnet.Source tool list --global 2>$null) } else { @() }
-$line = $tools | Where-Object { $_ -match '^csharp-ls\s' } | Select-Object -First 1
-if ($line -and $line -notmatch "^csharp-ls\s+$([regex]::Escape($csharpLs))\s") {
-    $missing += "csharp-ls is not at $csharpLs ($($line -replace '\s+', ' ')): dotnet tool update --global csharp-ls --version $csharpLs"
-}
-# csharp-ls 0.29.0 targets net11.0: it starts only with a .NET 11 runtime (the unversioned dotnet-sdk cask brings one).
-if ($line -and -not (@(& $dotnet.Source --list-runtimes 2>$null) | Where-Object { $_ -match '^Microsoft\.NETCore\.App 11\.' })) {
-    $missing += 'csharp-ls needs the .NET 11 runtime, which is not installed: brew install --cask dotnet-sdk (docs/dependencies.md)'
-}
+# The guard git runs is a copy in .git/hooks (eng/install-hooks.ps1 says why): it must be the one this commit has.
+$install = 'pwsh eng/install-hooks.ps1'
+$hooksPath = "$(git -C $root config --get core.hooksPath)".Trim()
+$hooks = Join-Path "$(git -C $root rev-parse --path-format=absolute --git-common-dir)".Trim() 'hooks'
+$guard = Join-Path $hooks 'pre-push'
+$pinFile = Join-Path $hooks 'relight/gitleaks.pin'
+$pin = Get-PinnedDownload -Tool gitleaks
+if ($hooksPath) { $missing += "the pre-push guard is not on (core.hooksPath is '$hooksPath', so git looks there): $install" }
+elseif (-not (Test-Path -LiteralPath $guard -PathType Leaf)) { $missing += "the pre-push guard is not installed: $install" }
+elseif ("$(git -C $root hash-object --no-filters -- $guard)" -cne "$(git -C $root rev-parse HEAD:eng/hooks/pre-push)") { $missing += "the installed pre-push guard is not the one this commit has: $install" }
+elseif (-not (Test-Path -LiteralPath $pinFile) -or "$(Get-Content -LiteralPath $pinFile)" -cne "$($pin.Version) $($pin.Sha256)") { $missing += "the pre-push guard's gitleaks is not at its pin ($($pin.Version)): $install" }
 
 # The two safety settings of docs/contributing.md, "Setup".
 if ("$(git config --global --get transfer.fsckObjects)".Trim() -ne 'true') { $missing += 'git does not check fetched objects: git config --global transfer.fsckObjects true' }

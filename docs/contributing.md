@@ -17,7 +17,7 @@ xcode-select --install                       # Apple's command line tools: git, 
 brew bundle                                  # the Brewfile: pwsh for eng/, LLVM for the loader, gh, the .NET SDK
 brew unlink dotnet                           # Homebrew's .NET, which pwsh brings, must not hide the cask's SDK
 pwsh eng/tools.ps1 -Name gitleaks,actionlint,zizmor   # pinned downloads, SHA-256 checked at each use, into artifacts/tools
-pwsh eng/install-hooks.ps1                   # the pre-push guard
+pwsh eng/install-hooks.ps1                   # the pre-push guard and its gitleaks, copied into .git/hooks
 pwsh eng/mac.ps1                             # says what is still missing; changes nothing
 ```
 
@@ -65,7 +65,7 @@ gate pass.
 
 | Command | When | What it runs |
 |---|---|---|
-| `pwsh eng/install-hooks.ps1` | Once per clone, before the first push | Turns on the pre-push guard ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning) lists what it refuses) |
+| `pwsh eng/install-hooks.ps1` | Once per clone, before the first push, and when the guard or the gitleaks pin changes (`pwsh eng/mac.ps1` says so) | Copies the pre-push guard, as committed, and the pinned gitleaks into `.git/hooks` ([CONTRIBUTING.md](../CONTRIBUTING.md#after-cloning) lists what the guard refuses) |
 | `pwsh eng/check.ps1` | Before each commit | The eng scripts' own tests (`eng/scripts-check.ps1`); format check; build with analyzers; unit and command-line tests; the maintainer's local hook tests (SKIPPED in a clone without them); the tests of the first-test, signing and pre-push guard scripts |
 | `pwsh eng/verify.ps1` | Before a pull request is marked ready | The native build and the loader run (Windows only) first, then check, the coverage floor (88% of hand-written code), end-to-end tests, dependency audit, docs check, leak check, package age, secret scan (gitleaks) and the workflows' lint (actionlint, zizmor) |
 | `pwsh eng/verify-full.ps1` | Before a release | verify, the native fuzzing (seven targets, 25 s each; CI's `native-host` job runs them on every pull request that changes code), the Windows zip and fresh screenshots |

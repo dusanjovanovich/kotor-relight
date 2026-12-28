@@ -14,8 +14,15 @@ clever, and so is this page. This is the short version; the full guide is
 
 ## After cloning
 
-Run `pwsh eng/install-hooks.ps1` once in each clone, before your first push. It sets git's `core.hooksPath` to
-`eng/hooks`, whose `pre-push` guard refuses a push that would send any of these:
+Run these once in each clone, before your first push:
+
+```bash
+pwsh eng/tools.ps1 -Name gitleaks   # the pinned download, SHA-256 checked
+pwsh eng/install-hooks.ps1          # the pre-push guard, with that gitleaks beside it
+```
+
+The second copies `eng/hooks/pre-push` into the clone's `.git/hooks`. Run it again when the guard or the gitleaks pin
+changes. The guard refuses a push that would send any of these:
 
 - a path on the internal list (`eng/internal-paths.txt`, plus a minimum list kept in the hook),
 - an author, committer or tagger address that is not a GitHub noreply one (set
@@ -24,9 +31,8 @@ Run `pwsh eng/install-hooks.ps1` once in each clone, before your first push. It 
   1, no other suffix),
 - the branch `main`: changes reach it only through a pull request,
 - any tag from an automated session (release tags are pushed by hand),
-- a secret that gitleaks finds in the commits (fetch the pinned gitleaks first: `pwsh eng/tools.ps1 -Name gitleaks`;
-  the guard checks its download against the pin at every push, needs `pwsh`, and uses a gitleaks on the PATH only
-  in CI).
+- a secret that gitleaks finds in the commits, merges included. The guard uses only the gitleaks installed beside
+  it, and refuses every push without it. It needs git 2.35 or newer.
 
 `git push --no-verify` skips the guard, so please don't use it. The guard's own tests are
 `pwsh eng/pre-push-test.ps1`, part of `check`.

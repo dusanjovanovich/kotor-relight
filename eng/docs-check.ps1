@@ -116,7 +116,7 @@ $past = '[\\/]CHANGELOG\.md$'
 # and third-party skills.
 $aiSetup = Test-Path -LiteralPath (Join-Path $RepoRoot '.claude') -PathType Container
 $skills = @(Get-ChildItem .claude/skills -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) + @(
-    'improve', 'c-review', 'differential-review', 'dotnet', 'dotnet-test', 'dotnet-msbuild', 'csharp-lsp', 'clangd-lsp',
+    'improve', 'c-review', 'differential-review', 'dotnet', 'dotnet-test', 'dotnet-msbuild', 'clangd-lsp',
     'superpowers', 'security-guidance', 'code-review', 'security-review', 'skill-creator', 'pr-review-toolkit')
 $agents = @(Get-ChildItem .claude/agents -Filter *.md -ErrorAction SilentlyContinue | ForEach-Object BaseName) + @(
     'Explore', 'general-purpose', 'Plan', 'claude-code-guide', 'statusline-setup')

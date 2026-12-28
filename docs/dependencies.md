@@ -82,7 +82,6 @@ Apple's command line tools. The commands are in [contributing.md](contributing.m
 | .NET SDK | Homebrew cask `dotnet-sdk@10` | the exact version in `global.json` |
 | git, python3 | macOS (Xcode command line tools) | `python3` 3.9 runs `eng/make-icon.py` (standard library only) |
 | vhs | Homebrew, for a screenshot session only | `eng/screens.ps1`; brings ffmpeg and its codec libraries, so it is uninstalled after (`docs/contributing.md`) |
-| csharp-ls 0.29.0 | a .NET global tool (`dotnet tool install --global csharp-ls --version 0.29.0`, run from the home folder so `global.json` does not pick the SDK), optional | the editor's C# language server for the `csharp-lsp` plugin; no gate uses it. It targets .NET 11, so it needs the .NET 11 runtime (the unversioned `dotnet-sdk` cask). `pwsh eng/mac.ps1` checks both when it is installed |
 
 Fetched by `eng/tools.ps1` (pinned in `eng/pinned-tools.ps1`, SHA-256 checked, into `artifacts/tools/`). Every
 script that runs one hashes the kept download again first and refuses a copy that is not the pinned file (all but
@@ -91,7 +90,7 @@ on PATH is used only in CI, and only when it reports the pinned version:
 
 | Tool | Version | Publisher | Used by | Provenance |
 |---|---|---|---|---|
-| gitleaks | 8.30.1 | gitleaks org | the secret scan, the pre-push guard | the pins equal the project's own checksums file |
+| gitleaks | 8.30.1 | gitleaks org | the secret scan; the pre-push guard (a copy in `.git/hooks`, from the same download) | the pins equal the project's own checksums file |
 | actionlint | 1.7.12 | one maintainer (rhysd) | the workflows check | checksums file and SLSA provenance |
 | zizmor | 1.33.1 | zizmorcore org | the workflows check | SLSA and in-toto release attestations |
 | LLVM (Windows installer) | 23.1.7 | LLVM project | CI and the release on Windows | GitHub's digest, SLSA provenance, signatures |

@@ -514,13 +514,18 @@ Closed in the tool in the last pass before 1.0.0:
   Published releases cannot be changed (immutable releases are on), and a ruleset keeps version tags from being moved
   or deleted: a mistake is fixed by the next version. 1.0.0 was made while the repository was private, by a job
   without the approval step and the attestations. The steps are in [releasing.md](releasing.md).
-- **The pre-push guard.** `eng/hooks/pre-push`, turned on per clone with `pwsh eng/install-hooks.ps1`, refuses:
+- **The pre-push guard.** `eng/hooks/pre-push`, installed per clone with `pwsh eng/install-hooks.ps1`, refuses:
   - a push to `main` (changes go through pull requests);
   - any tag pushed from an automated coding tool's shell (release tags are pushed by hand);
-  - a secret that gitleaks finds in what is pushed;
+  - a secret that gitleaks finds in what is pushed, merges included;
   - a path on the internal list;
   - an address that is not a GitHub noreply one;
   - a tag other than `vX.Y.Z` or `vX.Y.Z-rc.N`.
+
+  Git runs a push hook with its user's full rights, while a coding tool's sandbox can write the working tree. So the
+  guard and its gitleaks are copies in `.git/hooks` (since 2026-12-28; before, git ran them from the working tree).
+  The installer takes the guard only as the commit has it, and unpacks gitleaks from the very bytes it hashed. A push
+  runs no file of the working tree and writes nothing into it.
 
   Its tests are `eng/pre-push-test.ps1`, part of `check`. The hook is local, so a contributor can skip it. GitHub's
   rulesets are the server-side guard for `main` and the version tags (since 2026-12-17).
